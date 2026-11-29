@@ -26,6 +26,7 @@ import { resolveDataDir, layeredFiles, layeredPath, DEFAULTS, createdDataDirs } 
 import { listTools, kindOf, MODEL_KINDS } from './tools.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
 import { siteWindows } from './site-windows.mjs';
+import { search as civitaiSearch, modelDetail as civitaiModel, installFile as civitaiInstall, apiKeyFrom, archOf, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 // 用户数据在数据文件夹里（app/datadir.mjs：RECIPE_DATA → settings.local.json 的 dataDir → 项目的 data/）；默认的 data/ 没有就建好，写了的找不到就报错退出
@@ -1226,6 +1227,54 @@ function addRecipeRun(id, b) {
   return run;
 }
 
+// ---- Civitai：搜、下载、装进本机 ComfyUI（app/civitai.mjs）----
+// 下载任务都在内存里（重启就没了，没下完的 .part 会删掉）；页面每秒问一次 /api/civitai/jobs
+const civitaiJobs = [];
+const civitaiKey = () => apiKeyFrom(readSettings());
+function civitaiDirs() {
+  const home = comfyConfig().home;
+  if (!home) throw new Error('不知道本机 ComfyUI 装在哪：先在「模型」页选好 ComfyUI 的文件夹');
+  const modelsDir = path.join(home, 'ComfyUI', 'models');
+  if (!fs.existsSync(modelsDir)) throw new Error(`${home} 下面没有 ComfyUI\\models 文件夹，ComfyUI 位置选对了吗？`);
+  return { modelsDir, workflowsDir: path.join(home, 'ComfyUI', 'user', 'default', 'workflows') };
+}
+const civitaiJobView = j => ({ id: j.id, name: j.name, folder: j.folder, state: j.state, bytes: j.bytes, total: j.total, error: j.error, rel: j.rel, registered: j.registered, workflow: j.workflow, at: j.at });
+// 装好以后在数据文件夹登记成「模型文件」（带触发词、下载页、许可），「模型」页就能直接用；登记不上不影响装好
+function civitaiRegister(r, b) {
+  const type = FOLDER_TYPE[r.folder];
+  if (!type) return '';
+  const files = listModelFiles(DATA);
+  if (files.some(f => f.file && String(f.file).split(/[\\/]/).pop().toLowerCase() === r.name.toLowerCase())) return '';
+  const m = r.model, v = r.version;
+  const entry = fileEntryFrom({
+    type, arch: archOf(v.baseModel), name: `${m.name || r.name}${v.name ? ' ' + v.name : ''}`.slice(0, 80), trigger: type === 'lora' ? (v.trainedWords || []) : '',
+    source: `https://civitai.com/models/${v.modelId}?modelVersionId=${v.id}`, trainedOn: v.baseModel || '', note: '从 Civitai 下载',
+    license: b.license || '',
+  }, { rel: r.name, folder: r.folder, bytes: r.bytes, type });
+  entry.sha256 = r.sha256;
+  const id = fileIdFor(r.name, new Set(files.map(f => f.id)));
+  const p = inside(path.join(DATA, 'model-files'), id + '.json');
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  writeJsonAtomic(p, entry);
+  return id;
+}
+function startCivitaiInstall(b) {
+  const dirs = civitaiDirs();
+  const job = { id: crypto.randomUUID().slice(0, 8), name: String(b.name || '').slice(0, 120) || '下载中', folder: String(b.folder || ''), state: 'running', bytes: 0, total: 0, at: Date.now(), ctl: new AbortController() };
+  civitaiJobs.push(job);
+  if (civitaiJobs.length > 30) civitaiJobs.splice(0, civitaiJobs.length - 30);
+  (async () => {
+    try {
+      const r = await civitaiInstall(b, { ...dirs, key: civitaiKey(), job, signal: job.ctl.signal });
+      job.name = r.name; job.folder = r.folder; job.workflow = r.workflow; job.rel = r.name;
+      try { job.registered = civitaiRegister(r, b); } catch { job.registered = ''; }
+      modelScan = null; // 下次看「模型文件」重新扫
+      job.state = 'done';
+    } catch (e) { job.state = e.message === '取消了' ? 'cancelled' : 'error'; job.error = e.message; }
+  })();
+  return civitaiJobView(job);
+}
+
 const routes = {
   'GET /api/library': () => library(),
 
@@ -2216,7 +2265,8 @@ Object.assign(routes, {
     const comfy = comfyJobs.filter(j => j.state === 'running').length;
     // 批量重转：正在转（不算停在报价等确认的；出图命令那部分已经算在 draw 里，这里只多算本机步骤那种）
     const batch = [...convertBatches.values()].filter(b => b.state === 'running' && !b.job).length;
-    return { draw, comfy, batch, running: draw + comfy + batch };
+    const download = civitaiJobs.filter(j => j.state === 'running').length;
+    return { draw, comfy, batch, download, running: draw + comfy + batch };
   },
   // 代码有没有更新：后台启动时记下的版本（BOOT）比现在磁盘上的。?page=页面打开时拿到的 public（页面代码的修改时间）
   // restart：后台代码变了，要重启后台；reload：只有页面变了，刷新就行。pid 给「正在重启…」认新后台用（?quick 只回 pid，不查 git）
@@ -2426,6 +2476,31 @@ Object.assign(routes, {
   // 另存为新方案：{ name, id? } → { id, … }
   'POST /api/models/:id/save-as': async (req, { id }) => saveSchemeAs(id, await body(req)),
   // 「模型文件」：登记过的在不在本机、本机有但没登记的。{ home, found, at, state: { 档案 id: { found, folder, rel, bytes } }, extra: [扫到的没登记文件] }
+  // ---- Civitai ----
+  'GET /api/civitai/config': () => {
+    let home = '', modelsDir = '';
+    try { ({ modelsDir } = civitaiDirs()); home = comfyConfig().home; } catch { /* 页面显示没找到 */ }
+    return { keySet: !!civitaiKey(), keyFrom: readSettings().civitaiKey ? 'settings' : process.env.CIVITAI_API_KEY ? 'env' : '', home, modelsDir, types: Object.entries(CIVITAI_TYPES).map(([id, t]) => ({ id, name: t.name, folder: t.folder })), folders: Object.keys(FOLDER_TYPE) };
+  },
+  // 存或清掉 Civitai 的 API Key：{ key }。只存在本机 app/settings.local.json，不会回传给页面
+  'POST /api/civitai/key': async req => {
+    const key = String((await body(req)).key || '').trim();
+    if (/\s/.test(key)) throw new Error('Key 里不能有空格');
+    const s = readSettings();
+    if (key) s.civitaiKey = key; else delete s.civitaiKey;
+    writeJsonAtomic(SETTINGS, s);
+    return { keySet: !!civitaiKey() };
+  },
+  // 搜：?q=&types=LORA,Checkpoint&base=SDXL 1.0,Pony&sort=downloads|new|liked|rating&period=&nsfw=1&page=&cursor=
+  'GET /api/civitai/search': async (req, p, url) => {
+    const g = k => url.searchParams.get(k) || '';
+    return civitaiSearch({ q: g('q'), types: g('types'), base: g('base'), sort: g('sort'), period: g('period'), nsfw: g('nsfw') === '1', page: g('page'), cursor: g('cursor') }, { key: civitaiKey() });
+  },
+  'GET /api/civitai/models/:id': async (req, { id }, url) => civitaiModel(id, { key: civitaiKey(), nsfw: url.searchParams.get('nsfw') === '1' }),
+  // 下载安装：{ versionId, fileId, folder?, allowPickle?, name?, license? } → 任务
+  'POST /api/civitai/install': async req => startCivitaiInstall(await body(req)),
+  'GET /api/civitai/jobs': () => civitaiJobs.map(civitaiJobView),
+  'POST /api/civitai/jobs/:id/cancel': (req, { id }) => { const j = civitaiJobs.find(x => x.id === id); if (!j) throw new Error('没有这个任务'); if (j.state === 'running') j.ctl.abort(); return civitaiJobView(j); },
   'GET /api/model-files/scan': async (req, p, url) => {
     const sc = await scanModelFiles(url.searchParams.get('fresh') === '1');
     const { state, extra } = installState(listModelFiles(DATA), sc);

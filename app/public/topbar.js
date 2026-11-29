@@ -113,11 +113,12 @@ async function checkVersion() {
 async function restartApp() {
   let busy = null;
   try { busy = await api('GET', '/api/busy'); } catch { /* 问不到就当没有 */ }
-  const n = busy?.running || 0;
+  const n = busy?.running || 0, dl = busy?.download || 0;
   // 说法和 tools/start.ps1 -Restart 的弹窗一样
   const ok = await askConfirm('重启配方簿后台？', n
     ? `还有 ${n} 个图在出，重启会丢进度：图照样会存进 tmp\quick，但页面上看不到进度，配方页出的图也不会自动记进出图记录。\n确定重启吗？`
-    : '重启要几秒，好了页面会自动刷新。\n页面上没保存的输入会丢掉。', { ok: '重启', danger: n > 0 });
+    : dl ? `还有 ${dl} 个 Civitai 文件在下，重启会中断，没下完的要重新下。\n确定重启吗？`
+    : '重启要几秒，好了页面会自动刷新。\n页面上没保存的输入会丢掉。', { ok: '重启', danger: n > 0 || dl > 0 });
   if (!ok) return;
   let old;
   try { old = await api('POST', '/api/restart'); } catch (e) { return toast(e.message); }

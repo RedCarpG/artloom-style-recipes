@@ -106,7 +106,7 @@ function pageModels() {
   // 即梦的登录状态在顶栏「出图工具」菜单里
   const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}<div class="grid">${g.models.map(modelCard).join('')}</div>`
     : `<p class="muted small tool-empty">还没有模型档案。${esc(g.tool?.note || '')}</p>`}`;
-  view.innerHTML = `<h1>模型</h1><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数和均分按出图记录里记的模型算。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
+  view.innerHTML = `<div class="head"><h1>模型</h1><a class="btn" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数和均分按出图记录里记的模型算。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
     ${ms.length ? sections.map(sec => `<h2 class="kind-title">${esc(kindName(sec.kind))} <span class="muted small">${esc(LIB.kinds?.[sec.kind]?.hint || '')}${sec.n ? ` · ${sec.n} 个模型` : ''}</span></h2>
       ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div>' : ''}
       ${sec.list.map(groupHtml).join('')}

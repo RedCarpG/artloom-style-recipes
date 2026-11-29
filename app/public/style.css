@@ -1080,3 +1080,25 @@ body.comfy-on #comfy-pane { display: flex; flex-direction: column; flex: 1; min-
 .btn.tools-btn.on { border-color: var(--accent); color: var(--accent); }
 .imgmenu-pop a.tool-btn { display: inline-block; padding: 3px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 13px; white-space: nowrap; }
 .imgmenu-pop a.tool-btn:hover, .imgmenu-pop a.tool-btn:focus-visible { text-decoration: none; border-color: var(--accent); color: var(--accent); }
+
+/* Civitai 页（civitai.js） */
+.cv-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cv-form input[type="search"] { flex: 1 1 240px; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+.cv-nsfw { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.cv-setup-row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cv-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+button.card.cv-card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cv-cover { display: block; width: 100%; aspect-ratio: 4/5; object-fit: cover; background: var(--line); }
+.cv-nocover { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.cv-job { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.cv-job:first-of-type { border-top: 0; }
+.cv-job progress { flex: 1 1 140px; max-width: 280px; }
+.cv-dlg { width: min(92vw, 760px); }
+.cv-detail { display: flex; flex-wrap: wrap; gap: 14px; }
+.cv-big { width: 200px; max-width: 100%; max-height: 280px; object-fit: cover; border-radius: 8px; }
+.cv-info { flex: 1 1 260px; min-width: 0; }
+.cv-files { margin-top: 12px; }
+.cv-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.cv-file-main { min-width: 0; overflow-wrap: anywhere; }
+.cv-file-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cv-trig { cursor: pointer; }

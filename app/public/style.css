@@ -1102,3 +1102,7 @@ button.card.cv-card { display: block; width: 100%; padding: 0; text-align: left;
 .cv-file-main { min-width: 0; overflow-wrap: anywhere; }
 .cv-file-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cv-trig { cursor: pointer; }
+.cv-main-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.cv-more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.cv-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.cv-folder-row { display: block; margin: 8px 0; }

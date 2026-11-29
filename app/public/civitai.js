@@ -90,43 +90,56 @@ function paintCvResults() {
   document.getElementById('cv-retry')?.addEventListener('click', () => cvSearch(cv.items.length > 0 && !!cv.next));
 }
 
-// ---- 模型详情：选版本、选文件、下载 ----
-function openCvModel(m, vi = 0) {
+// ---- 模型详情：选版本、下载 ----
+// 搜索结果里的版本不一定全：打开时再向后台要一次完整的（m._full），版本数变了就重画。
+// 只摆一个最该下的文件（后台挑的：主文件、safetensors、fp16），其他文件和「放进哪个文件夹」收在「其他文件和选项」里
+function openCvModel(m, vi) {
   if (!m) return;
+  if (vi == null) vi = Math.max(0, m.versions.findIndex(x => x.files.length));
   const v = m.versions[vi] || m.versions[0];
   const folders = cv.cfg?.folders || [];
   const img = cvImg(v.image);
-  const fileRow = f => {
-    const warn = f.pickle ? '<span class="state-chip" data-state="bad" title="旧的 pickle 格式（.ckpt/.pt）：打开时可能执行里面的代码。有 safetensors 版本就选那个">旧格式</span>' : '';
-    return `<div class="cv-file" data-fid="${f.id}"><div class="cv-file-main"><b>${esc(f.name)}</b>
-      <span class="muted small">${f.bytes ? fmtBytes(f.bytes) : ''}${[f.format, f.fp, f.size].filter(Boolean).length ? ' · ' + esc([f.format, f.fp, f.size].filter(Boolean).join(' ')) : ''}${f.primary ? ' · 主文件' : ''}</span> ${warn}${f.danger ? '<span class="state-chip" data-state="bad">扫描有危险</span>' : ''}</div>
-      <div class="cv-file-acts">${m.workflow ? '<span class="muted small" title="放进 ComfyUI 的 user/default/workflows，在 ComfyUI 的「工作流」里打开。可能还要装自定义节点（ComfyUI Manager 里补）">→ 工作流文件夹</span>'
-        : `<select data-cvfolder title="放进 ComfyUI\\models 的哪个文件夹。新架构（Flux、Qwen……）的底模常常只有画图部分，要放 diffusion_models">${folders.map(d => `<option ${d === m.folder ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>`}
-        ${f.pickle ? '<label class="small"><input type="checkbox" data-cvpickle> 允许旧格式</label>' : ''}
-        <button class="btn primary" data-cvget ${f.danger ? 'disabled' : ''} title="${cv.cfg?.modelsDir ? '下载并装进本机 ComfyUI' : '先在「模型」页选好 ComfyUI 的位置'}">下载安装</button></div></div>`;
-  };
+  const rec = v.files.find(f => f.recommended), others = v.files.filter(f => f !== rec);
+  const fdesc = f => `${f.bytes ? fmtBytes(f.bytes) : ''}${[f.format, f.fp, f.size].filter(Boolean).length ? ' · ' + [f.format, f.fp, f.size].filter(Boolean).join(' ') : ''}${f.primary ? ' · 主文件' : ''}`;
+  const getBtn = (f, primary) => `<button class="btn ${primary ? 'primary' : ''}" data-cvget="${f.id}" ${f.danger ? 'disabled' : ''} title="${cv.cfg?.modelsDir ? '下载并装进本机 ComfyUI' : '先在「模型」页选好 ComfyUI 的位置'}">${primary ? `下载安装${f.bytes ? ' · ' + fmtBytes(f.bytes) : ''}` : '下载'}</button>`;
+  const otherRow = f => `<div class="cv-file"><div class="cv-file-main"><b>${esc(f.name)}</b> <span class="muted small">${esc(fdesc(f))}</span>
+      ${f.pickle ? '<span class="state-chip" data-state="bad" title="旧的 pickle 格式（.ckpt/.pt）：打开时可能执行里面的代码。有 safetensors 版本就选那个">旧格式</span>' : ''}${f.danger ? '<span class="state-chip" data-state="bad">扫描有危险</span>' : ''}</div>
+    <div class="cv-file-acts">${f.pickle ? `<label class="small"><input type="checkbox" data-cvpickle="${f.id}"> 允许旧格式</label>` : ''}${getBtn(f, false)}</div></div>`;
   modal.innerHTML = `<div class="dlg cv-dlg"><div class="dlg-head"><b>${esc(m.name)}</b><button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></div>
     <div class="cv-detail">${img ? `<img class="cv-big" src="${esc(img)}" referrerpolicy="no-referrer" alt="">` : ''}
       <div class="cv-info">
         <div class="tags"><span class="tag">${esc(m.typeName)}</span>${v.baseModel ? `<span class="tag">${esc(v.baseModel)}</span>` : ''}<span class="tag" title="许可：以 Civitai 页上的为准">${esc(m.license)}</span>
           <span class="tag">↓ ${cvNum(m.downloads)}</span><span class="tag">♥ ${cvNum(m.likes)}</span>${v.early ? '<span class="tag bad-tag" title="抢先体验：要买或等公开才能下">抢先体验</span>' : ''}</div>
         <p class="small muted">${esc(m.creator)} · <a href="${esc(m.link)}" target="_blank" rel="noopener">在 Civitai 打开 ↗</a></p>
-        ${m.versions.length > 1 ? `<label class="small">版本 <select id="cv-ver">${m.versions.map((x, k) => `<option value="${k}" ${k === vi ? 'selected' : ''}>${esc(x.name)}${x.baseModel ? ' · ' + esc(x.baseModel) : ''}</option>`).join('')}</select></label>` : `<p class="small">版本 ${esc(v.name)}</p>`}
+        ${m.versions.length > 1 ? `<label class="small">版本（共 ${m.versions.length} 个） <select id="cv-ver">${m.versions.map((x, k) => `<option value="${k}" ${k === vi ? 'selected' : ''} ${x.files.length ? '' : 'disabled'}>${esc(x.name)}${x.baseModel ? ' · ' + esc(x.baseModel) : ''}${x.files.length ? '' : '（没有能下的文件）'}</option>`).join('')}</select></label>` : `<p class="small">版本 ${esc(v.name)}</p>`}
         ${v.trained.length ? `<p class="small"><b>触发词</b> ${v.trained.map(t => `<code class="cv-trig" data-copy="${esc(t)}" title="点一下复制">${esc(t)}</code>`).join(' ')}</p>` : ''}
-        ${m.tags.length ? `<p class="small muted">${m.tags.map(esc).join(' · ')}</p>` : ''}</div></div>
-    <div class="cv-files">${v.files.map(fileRow).join('') || '<p class="muted">这个版本没有能下载的文件。</p>'}</div></div>`;
-  modal.showModal();
+        ${m.tags.length ? `<p class="small muted">${m.tags.map(esc).join(' · ')}</p>` : ''}
+        ${rec ? `<div class="cv-main-act">${getBtn(rec, true)} <span class="muted small" title="${esc(rec.name)}">${m.workflow ? '放进 ComfyUI 的工作流文件夹（可能还要装自定义节点）' : `放进 models/${esc(m.folder)}`}</span></div>`
+          : `<p class="warn">${v.files.length ? '只有旧格式（.ckpt/.pt）的文件，在下面「其他文件」里确认后才能下。' : '这个版本没有能下的文件。'}</p>`}</div></div>
+    ${others.length || !m.workflow ? `<details class="cv-more"><summary>其他文件和选项</summary>
+      ${m.workflow ? '' : `<label class="small cv-folder-row">放进文件夹 <select id="cv-folder" title="一般不用改。新架构（Flux、Qwen……）的底模如果只有画图部分，要放 diffusion_models">${folders.map(d => `<option ${d === m.folder ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select> <span class="muted">默认按类型放好了，不用改</span></label>`}
+      ${others.map(otherRow).join('')}</details>` : ''}</div>`;
+  if (!modal.open) modal.showModal();
   modal.querySelector('#cv-ver')?.addEventListener('change', e => openCvModel(m, +e.target.value));
   modal.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
-  modal.querySelectorAll('.cv-file').forEach(row => {
-    const f = v.files.find(x => String(x.id) === row.dataset.fid);
-    row.querySelector('[data-cvget]').onclick = async e => {
-      const body = { versionId: v.id, fileId: f.id, name: f.name, license: m.license, folder: row.querySelector('[data-cvfolder]')?.value, allowPickle: !!row.querySelector('[data-cvpickle]')?.checked };
-      e.target.disabled = true;
+  modal.querySelectorAll('[data-cvget]').forEach(btn => {
+    const f = v.files.find(x => String(x.id) === btn.dataset.cvget);
+    btn.onclick = async () => {
+      const body = { versionId: v.id, fileId: f.id, name: f.name, license: m.license, folder: modal.querySelector('#cv-folder')?.value, allowPickle: !!modal.querySelector(`[data-cvpickle="${f.id}"]`)?.checked };
+      btn.disabled = true;
       try { await api('POST', '/api/civitai/install', body); toast('开始下载了，进度在页面上方'); modal.close(); pollCvJobs(); }
-      catch (err) { toast(err.message); e.target.disabled = false; }
+      catch (err) { toast(err.message); btn.disabled = false; }
     };
   });
+  if (!m._full) {
+    m._full = true;
+    api('GET', `/api/civitai/models/${m.id}?nsfw=${cv.nsfw ? 1 : 0}`).then(full => {
+      if (full.versions.length === m.versions.length || !modal.open) return;
+      const same = modal.querySelector('.cv-dlg') && modal.querySelector('.dlg-head b')?.textContent === m.name;
+      m.versions = full.versions;
+      if (same) openCvModel(m, vi < full.versions.length ? vi : undefined);
+    }).catch(() => {});
+  }
 }
 
 // ---- 下载进度 ----

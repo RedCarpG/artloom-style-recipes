@@ -72,7 +72,19 @@ test('搜：整理结果，LoRA 带上 LoCon/DoRA，关着成人内容只用无�
   assert.equal(m.typeName, 'LoRA'); assert.equal(m.folder, 'loras'); assert.equal(m.license, '生成的图可商用');
   assert.equal(m.versions[0].image.url, 'https://image.civitai.com/x/y/width=450/a.jpeg');
   assert.deepEqual(m.versions[0].files.map(f => [f.name, f.pickle]), [['pixel-lora.safetensors', false], ['old.ckpt', true]]);
+  assert.deepEqual(m.versions[0].files.map(f => f.recommended), [true, false]); // 只推荐一个：safetensors 的主文件
   assert.equal(r.json.items[1].workflow, true);
+});
+
+test('小工具：版本没有能下的文件也列出来；推荐文件优先主文件、safetensors、fp16，旧格式不推荐', async () => {
+  const { modelInfo, recommendedFile, fileInfo } = await import('../app/civitai.mjs');
+  const m = modelInfo({ id: 9, name: 'x', type: 'Checkpoint', modelVersions: [{ id: 1, name: 'new', files: [] }, { id: 2, name: 'old', files: [
+    { id: 1, name: 'a-fp32.safetensors', type: 'Model', sizeKB: 8, metadata: { format: 'SafeTensor', fp: 'fp32' } },
+    { id: 2, name: 'a-fp16.safetensors', type: 'Model', sizeKB: 4, metadata: { format: 'SafeTensor', fp: 'fp16' } },
+    { id: 3, name: 'a.ckpt', type: 'Model', sizeKB: 4, primary: true, metadata: { format: 'PickleTensor' } }] }] });
+  assert.equal(m.versions.length, 2); assert.equal(m.versions[0].files.length, 0);
+  assert.equal(m.versions[1].files.find(f => f.recommended).name, 'a-fp16.safetensors');
+  assert.equal(recommendedFile([fileInfo({ id: 1, name: 'only.ckpt', type: 'Model', sizeKB: 1 })]), null);
 });
 
 test('搜：贴 Civitai 网址直接打开那个模型；没填 Key 不带 Authorization', async () => {

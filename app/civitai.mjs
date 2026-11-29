@@ -71,11 +71,20 @@ export function fileInfo(f) {
     wanted: FILE_KINDS.has(f.type || 'Model') && (SAFE_EXT.test(name) || OLD_EXT.test(name)),
   };
 }
+// 一个版本里最该下的文件：能下的、没危险、不是旧格式里挑；主文件优先，再 safetensors、再 fp16（小）、模型本体优先于精简版。没得选返回 null
+export function recommendedFile(files) {
+  const ok = files.filter(f => f.wanted && !f.danger && !f.pickle);
+  const score = f => (f.primary ? 8 : 0) + (/safetensor/i.test(f.format) || /\.safetensors$/i.test(f.name) ? 4 : 0) + (/fp16|bf16/i.test(f.fp) ? 2 : 0) + (f.kind === 'Model' ? 1 : 0);
+  return ok.slice().sort((a, b) => score(b) - score(a))[0] || null;
+}
 export function versionInfo(v, allowNsfw = false) {
+  const files = (v.files || []).map(fileInfo).filter(f => f.wanted);
+  const rec = recommendedFile(files);
+  for (const f of files) f.recommended = f === rec;
   return {
     id: v.id, name: v.name || '', baseModel: v.baseModel || '', trained: (v.trainedWords || []).map(String), published: v.publishedAt || '',
     early: !!v.earlyAccessEndsAt || v.availability === 'EarlyAccess', image: pickImage(v, allowNsfw),
-    files: (v.files || []).map(fileInfo).filter(f => f.wanted),
+    files,
   };
 }
 export function modelInfo(m, allowNsfw = false) {
@@ -85,7 +94,7 @@ export function modelInfo(m, allowNsfw = false) {
     creator: m.creator?.username || '', tags: (m.tags || []).map(x => (typeof x === 'string' ? x : x?.name)).filter(Boolean).slice(0, 8),
     downloads: m.stats?.downloadCount ?? 0, likes: m.stats?.thumbsUpCount ?? m.stats?.favoriteCount ?? 0, nsfw: !!m.nsfw,
     license: licenseText(m.allowCommercialUse), link: `https://civitai.com/models/${m.id}`,
-    versions: (m.modelVersions || []).map(v => versionInfo(v, allowNsfw)).filter(v => v.files.length),
+    versions: (m.modelVersions || []).map(v => versionInfo(v, allowNsfw)), // 没有能下的文件的版本也列出来（页面上灰着），免得以为版本不见了
   };
 }
 
@@ -118,7 +127,7 @@ export async function search(o, { key, fetchFn } = {}) {
     const u = j.metadata?.nextPage && new URL(j.metadata.nextPage);
     if (u) next = u.searchParams.get('cursor') ? { cursor: u.searchParams.get('cursor') } : u.searchParams.get('page') ? { page: Number(u.searchParams.get('page')) } : null;
   } catch { /* 下一页地址认不出就当到头了 */ }
-  return { items: (j.items || []).map(m => modelInfo(m, allowNsfw)).filter(m => m.versions.length), next };
+  return { items: (j.items || []).map(m => modelInfo(m, allowNsfw)).filter(m => m.versions.some(v => v.files.length)), next };
 }
 export async function modelDetail(id, { key, fetchFn, nsfw } = {}) {
   if (!/^\d+$/.test(String(id))) throw new Error('模型 id 不对：' + id);

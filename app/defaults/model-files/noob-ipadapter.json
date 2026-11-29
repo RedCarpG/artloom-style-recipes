@@ -1,0 +1,16 @@
+{
+  "name": "NoobAI IP-Adapter（kataragi，Noobtest 800000）",
+  "short": "Noob IP-Adapter",
+  "type": "ipadapter",
+  "arch": "sdxl",
+  "file": "ip_adapter_Noobtest_800000.bin",
+  "bytes": 1396798350,
+  "sha256": "8bdbc67d432c73e93649d9f87e99753064410a09513692cf77d957de9e0aeef7",
+  "source": [
+    "https://huggingface.co/kataragi/Noob_ipadapter"
+  ],
+  "license": "creativeml-openrail-m（Hugging Face 页写的）",
+  "needs": "ComfyUI 插件 ComfyUI_IPAdapter_plus（https://github.com/cubiq/ComfyUI_IPAdapter_plus，放进 ComfyUI 的 custom_nodes 文件夹，装完重启 ComfyUI），和图像编码器 CLIP-ViT-H（clip-vit-h）",
+  "note": "作者在 NoobAI 1.1 上接着训的 IP-Adapter（底子是 h94 的 ip-adapter_sdxl），作者说训练还不够、权重太高容易崩，建议按图调权重和结束步。.bin 格式，ComfyUI 用 weights_only 读（不执行代码）。社区还有一个 NOOB-IPA-MARK1（配 CLIP-ViT-bigG），原页在 Civitai，Hugging Face 上只有转存，没用",
+  "checked": "2026-11-29"
+}

@@ -1,0 +1,313 @@
+// 转换配方：一串固定步骤（做法），每次放进一张原图，出一张结果。
+//
+// 存法复用普通配方（recipes/<id>/recipe.json），多 kind: "convert"：
+//   - 没有 character、look、target；name 是用户起的
+//   - sources：{ <键>: { file: "inputs/<键>.png", name, date, from? } }，原图复制进配方、按内容去重（键是 sha1 前 8 位）
+//   - versions[].steps：做法，按顺序跑，上一步的输出是下一步的输入
+//   - runs[].source：原图的键；runs[].steps：这次每一步的结果；AI 那一步的中间图在 outputs/<版本>/_steps/
+//
+// 步骤类型写在 STEP_TYPES（像 operations.mjs 的 OPERATIONS），以后加新类型只加一项。
+// 这里放 server.mjs 和 tools/draw.mjs --convert 共用的东西：理参数、登记原图、跑本机步骤、把结果记进配方。
+// AI 改图那一步（要出图模型、即梦要报价）只在 tools/draw.mjs 里跑：配方簿页面上转换带 AI 步骤的配方时，也是在后台跑它。
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { DEFAULTS } from './datadir.mjs';
+import { parseLoraOverrides } from './schemes.mjs';
+
+const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+const str = v => String(v ?? '').trim();
+
+// local: true = 本机跑、不花钱、几秒；false = 要出图模型（在线的花积分、本地的占显卡）
+export const STEP_TYPES = {
+  ai: {
+    name: 'AI 改图', local: false,
+    hint: '拿出图模型改原图：即梦这类多图参考（原图是图1，风格参考图接在后面），或本机 ComfyUI 图生图（原图 + 强度）',
+    // { model: 'jimeng' 或带 img2img 工作流的模型档案 id, jimengModel?, resolution?（即梦）, prompt, negative?,
+    //   denoise?（ComfyUI 改多少，0.05～1，越大越不像原图；默认 0.55）, loras?（ComfyUI：{ 模型文件 id: 强度 }，改出图方案的 LoRA 强度，0 = 不挂；写死在版本里）, refs: 'style'（风格卡的参考图，默认）| [数据文件夹里的路径] | [] }
+    norm(p) {
+      const model = str(p.model);
+      if (!model) throw new Error('AI 改图要写用哪个模型（model）');
+      const prompt = str(p.prompt);
+      if (!prompt) throw new Error('AI 改图要写提示词（prompt）');
+      const out = { type: 'ai', model };
+      if (model === 'jimeng') {
+        if (str(p.jimengModel)) out.jimengModel = str(p.jimengModel);
+        if (str(p.resolution)) out.resolution = str(p.resolution);
+      }
+      out.prompt = prompt;
+      if (str(p.negative)) out.negative = str(p.negative);
+      if (model !== 'jimeng') {
+        const d = p.denoise == null || p.denoise === '' ? 0.55 : Number(p.denoise);
+        if (!(d >= 0.05 && d <= 1)) throw new Error('强度（denoise）要写 0.05～1');
+        out.denoise = Math.round(d * 100) / 100;
+        const l = parseLoraOverrides(p.loras);
+        if (Object.keys(l).length) out.loras = l;
+      }
+      if (p.refs == null || p.refs === 'style') out.refs = 'style';
+      else if (Array.isArray(p.refs)) out.refs = p.refs.map(str).filter(Boolean);
+      else throw new Error('参考图（refs）写 "style"（用风格卡的）或一组路径');
+      return out;
+    },
+  },
+  pixel: {
+    name: '转像素', local: true,
+    hint: '转成严格像素画：整数格、限定调色板、没有半透明和杂点',
+    // { colors: 2～64（默认 16）, cell: 不写 = 自动找格子，写了 = 按原图几像素一格直接缩（2～64），cutBg: 去掉纯色背景 }
+    norm(p) {
+      const colors = p.colors == null || p.colors === '' ? 16 : int(p.colors, 2, 64);
+      if (!colors) throw new Error('颜色数要写成 2～64 的数');
+      const out = { type: 'pixel', colors };
+      if (p.cell != null && p.cell !== '' && Number(p.cell) !== 0) {
+        const cell = Math.round(Number(p.cell));
+        if (!(cell >= 2 && cell <= 64)) throw new Error('一格几像素要写 2～64（不写就自动找格子）');
+        out.cell = cell;
+      }
+      if (p.cutBg) out.cutBg = true;
+      return out;
+    },
+  },
+};
+
+// 一版的做法理一遍：认得的类型、参数在范围里；写坏的报清楚。AI 改图最多一步、只能是第一步（报价、接着出都按这个来）
+export function normSteps(steps) {
+  if (!Array.isArray(steps) || !steps.length) throw new Error('做法至少要有一步');
+  const out = steps.map((s, i) => {
+    const t = STEP_TYPES[s?.type];
+    if (!t) throw new Error(`第 ${i + 1} 步：没有这种步骤（${s?.type ?? '没写 type'}）`);
+    try { return t.norm(s); } catch (e) { throw new Error(`第 ${i + 1} 步：${e.message}`); }
+  });
+  if (out.some((s, i) => s.type === 'ai' && i > 0)) throw new Error('AI 改图只能是第一步');
+  return out;
+}
+export const allLocal = steps => (steps || []).every(s => STEP_TYPES[s.type]?.local);
+export const aiStepOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : null;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// 新建时的模板：app/defaults/converts/<id>.json，{ name, summary, hint, steps }
+export function listTemplates() {
+  const dir = path.join(DEFAULTS, 'converts');
+  if (!fs.existsSync(dir)) return [];
+  // 只有本机步骤（不花钱）的排前面，新建时默认选它
+  return fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort().map(f => {
+    const t = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    return { id: path.basename(f, '.json'), ...t };
+  }).sort((a, b) => (allLocal(a.steps) ? 0 : 1) - (allLocal(b.steps) ? 0 : 1));
+}
+
+// 模板 + 风格卡的像素画要求 → 第一版的做法。像素步骤的颜色数、去不去背景按风格卡填（之后就写死在版本里，不再现读风格卡）
+export function stepsFromTemplate(tpl, pixelSpec) {
+  return normSteps(tpl.steps.map(s => s.type === 'pixel' && pixelSpec
+    ? { ...s, colors: pixelSpec.colors ?? s.colors, ...(pixelSpec.cutBg ? { cutBg: true } : {}) } : s));
+}
+
+// 原图的键：内容的 sha1 前 8 位。hashOf(键) 给出已有那张原图的 sha1（没有这个键给 null）：
+// 是同一张图就还用这个键（去重），是别的图（极少见）就加长
+export function sourceKey(buf, hashOf = () => null) {
+  const h = crypto.createHash('sha1').update(buf).digest('hex');
+  for (let n = 8; n < 40; n += 4) { const k = h.slice(0, n), had = hashOf(k); if (had == null || had === h) return k; }
+  return h;
+}
+export const sha1 = buf => crypto.createHash('sha1').update(buf).digest('hex');
+
+// 下一版的 id：v + 最大的数字 + 1
+export const nextVersionId = r => 'v' + (1 + (r.versions || []).reduce((m, v) => Math.max(m, Number(String(v.id).replace(/\D/g, '')) || 0), 0));
+const nextRunId = r => 'r' + (1 + (r.runs || []).reduce((m, x) => Math.max(m, Number(String(x.id).replace(/\D/g, '')) || 0), 0));
+export const today = () => new Date().toISOString().slice(0, 10);
+
+// ---------- 读写文件（server.mjs 和 draw.mjs 共用） ----------
+const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+export function writeJsonAtomic(p, obj) {
+  const tmp = `${p}.${process.pid}.${Date.now().toString(36)}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  fs.renameSync(tmp, p);
+}
+const inside = (base, rel) => { const p = path.resolve(base, rel); return p === base || p.startsWith(base + path.sep) ? p : null; };
+export function recipeFile(DATA, id) {
+  const p = inside(path.join(DATA, 'recipes'), path.join(String(id), 'recipe.json'));
+  if (!p || !fs.existsSync(p)) throw Object.assign(new Error('找不到这个配方：' + id), { code: 404 });
+  return p;
+}
+export function readConvert(DATA, id) {
+  const p = recipeFile(DATA, id), r = JSON.parse(fs.readFileSync(p, 'utf8'));
+  if (r.kind !== 'convert') throw new Error('这不是转换配方：' + id);
+  r.sources ||= {}; r.runs ||= []; r.versions ||= [];
+  return { p, r, dir: path.dirname(p) };
+}
+// 登记原图：复制进 inputs/<键><扩展名>，按内容去重（同一张图放第二次还是那个键，新旧版本才能对着比）。改 r，不写 recipe.json
+export function addSourceTo(dir, r, buf, name, from = null) {
+  let ext = path.extname(name).toLowerCase();
+  if (!IMAGE_EXT.has(ext)) throw new Error('只能用 png、jpg、webp、gif 图片');
+  if (ext === '.jpeg') ext = '.jpg';
+  if (!buf.length) throw new Error('图是空的');
+  const hashOf = k => { const s = r.sources[k]; if (!s) return null; const f = inside(dir, s.file || ''); try { return sha1(fs.readFileSync(f)); } catch { return 'missing:' + k; } };
+  const key = sourceKey(buf, hashOf);
+  if (r.sources[key]) return { key, existed: true, source: r.sources[key] };
+  const rel = `inputs/${key}${ext}`;
+  fs.mkdirSync(path.join(dir, 'inputs'), { recursive: true });
+  fs.writeFileSync(path.join(dir, rel), buf);
+  r.sources[key] = { file: rel, name: path.basename(name).slice(0, 120), date: today(), ...(from ? { from } : {}) };
+  return { key, existed: false, source: r.sources[key] };
+}
+
+// 图片宽高（只读文件头）：png、gif、webp、jpg；认不出返回 null
+export function imageSize(p) {
+  let fd;
+  try {
+    fd = fs.openSync(p, 'r');
+    const size = fs.fstatSync(fd).size;
+    const read = (pos, n) => { const b = Buffer.alloc(n); return b.subarray(0, fs.readSync(fd, b, 0, n, pos)); };
+    const h = read(0, 32);
+    if (h.length >= 24 && h.readUInt32BE(0) === 0x89504e47) return [h.readUInt32BE(16), h.readUInt32BE(20)];
+    if (h.length >= 10 && h.toString('latin1', 0, 3) === 'GIF') return [h.readUInt16LE(6), h.readUInt16LE(8)];
+    if (h.length >= 30 && h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') {
+      const kind = h.toString('latin1', 12, 16);
+      if (kind === 'VP8X') return [1 + h.readUIntLE(24, 3), 1 + h.readUIntLE(27, 3)];
+      if (kind === 'VP8L') { const b = h.readUInt32LE(21); return [1 + (b & 0x3fff), 1 + ((b >> 14) & 0x3fff)]; }
+      if (kind === 'VP8 ') return [h.readUInt16LE(26) & 0x3fff, h.readUInt16LE(28) & 0x3fff];
+    }
+    if (h.length >= 4 && h[0] === 0xff && h[1] === 0xd8) {
+      for (let pos = 2; pos < size;) {
+        const m = read(pos, 9);
+        if (m.length < 4 || m[0] !== 0xff) break;
+        if (m[1] === 0xff) { pos++; continue; }
+        if (m[1] >= 0xc0 && m[1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m[1])) return m.length >= 9 ? [m.readUInt16BE(7), m.readUInt16BE(5)] : null;
+        pos += 2 + m.readUInt16BE(2);
+      }
+    }
+  } catch { /* 读不了 */ } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* 已经关了 */ } }
+  return null;
+}
+// 原图的宽高 → 最接近的常用比例（即梦要写比例）。ratios：这个模型有的比例，没给就用常用的几种
+const RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '21:9'];
+export function nearRatio([w, h], ratios = RATIOS) {
+  const lg = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
+  return ratios.reduce((best, r) => Math.abs(Math.log(w / h) - lg(r)) < Math.abs(Math.log(w / h) - lg(best)) ? r : best);
+}
+
+// AI 步骤用哪几张参考图：这次另选的（override）> 步骤里写的路径 > 风格卡的参考图（refs: "style"）。都是数据文件夹里的相对路径
+export function aiRefs(DATA, r, step, override = null) {
+  let rels = Array.isArray(override) && override.length ? override : null;
+  if (!rels && Array.isArray(step.refs)) rels = step.refs;
+  if (!rels && step.refs === 'style' && r.style) {
+    try { rels = (JSON.parse(fs.readFileSync(path.join(DATA, 'styles', r.style, 'style.json'), 'utf8')).refs || []).map(x => `styles/${r.style}/${x.file}`); } catch { rels = []; }
+  }
+  return (rels || []).map(rel => {
+    const abs = inside(DATA, rel);
+    if (!abs || !fs.existsSync(abs)) throw new Error('找不到参考图：' + rel);
+    return { rel, abs };
+  });
+}
+
+// 沿用哪条出图的 AI 结果：同一张原图、AI 那一步的做法一模一样、中间图还在（新版本只改了本机步骤时用，不花钱）
+export function reusableRun(r, dir, key, step) {
+  const ai = step && JSON.stringify(step);
+  if (!ai) return null;
+  return (r.runs || []).slice().reverse().find(x => {
+    if (x.source !== key || x.refs) return false; // 那次换过参考图的不算同一个做法
+    const v = (r.versions || []).find(y => y.id === x.version);
+    const s = (x.steps || [])[0];
+    return v && aiStepOf(v.steps) && same(normSteps(v.steps)[0], JSON.parse(ai)) && s?.type === 'ai' && s.file && fs.existsSync(path.join(dir, s.file));
+  }) || null;
+}
+
+// ---------- 本机步骤 ----------
+// 跑 Python 脚本，stdout 最后是一行 JSON。PYTHONIOENCODING：Windows 上 Python 的报错默认按系统代码页（GBK）写，不设的话到页面上是乱码
+export function runPython(script, args, { python = process.env.RECIPE_PYTHON || 'python', timeout = 120000 } = {}) {
+  return new Promise((resolve, reject) => execFile(python, [script, ...args], { windowsHide: true, timeout, maxBuffer: 4 << 20, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (err, out, errOut) => {
+    if (err) return reject(new Error((String(errOut).trim().split('\n').pop() || err.message).slice(0, 200)));
+    try { resolve(JSON.parse(out)); } catch { reject(new Error('脚本的输出读不懂')); }
+  }));
+}
+const PIXEL_PY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pixel.py');
+// 转像素一步：src 转好写到 out，返回记进出图记录的 pixel：{ size, scale, colors, uncertain?, cell?, nogrid?, bg? }
+// lookPy：findLookPy() 的结果（{ path } 或 { path: null }），missing：找不到时的说明；cutTol：去背景的色差
+export async function pixelStep(src, out, s, { lookPy, missing, cutTol, python }) {
+  if (!lookPy?.path) throw new Error(missing || '找不到像素画转换器 look.py');
+  let res;
+  try { res = await runPython(PIXEL_PY, [lookPy.path, src, out, '--colors', String(s.colors), ...(s.cell ? ['--cell', String(s.cell)] : []), ...(s.cutBg ? ['--cut-bg', String(cutTol)] : [])], { python }); }
+  catch (e) { throw /ENOENT/.test(e.message) ? new Error('找不到 Python（转像素要用 Python + Pillow + NumPy，和打分一样）') : new Error('转像素没成功：' + e.message); }
+  return { size: res.native, scale: res.scale, colors: res.colors, ...(res.uncertain ? { uncertain: true } : {}),
+    ...(res.fixed ? { cell: res.cell } : {}), ...(res.nogrid ? { nogrid: true } : {}), ...(res.bg ? { bg: res.bg } : {}) };
+}
+// 从 input 起按顺序跑本机步骤（steps 里只有本机的），中间文件放 tmpDir。
+// 返回 { file（最后一步的输出，没有步骤就是 input）, done: [每一步的记录], tmps: [要删的临时文件], error?: { step: 第几步（从 0 数）, message } }
+export async function runLocalSteps(steps, input, tmpDir, opts) {
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tag = Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+  const done = [], tmps = [];
+  let cur = input;
+  for (const [i, s] of steps.entries()) {
+    const out = path.join(tmpDir, `convert-${tag}-${i}.png`);
+    tmps.push(out);
+    try {
+      if (s.type === 'pixel') done.push({ type: 'pixel', pixel: await pixelStep(cur, out, s, opts) });
+      else throw new Error('本机跑不了这一步：' + s.type);
+    } catch (e) { return { file: cur, done, tmps, error: { step: i, message: e.message } }; }
+    cur = out;
+  }
+  return { file: cur, done, tmps };
+}
+
+// 把这次转换记进配方：最后的图放 outputs/<版本>/<原图键>-N.png，AI 那一步的中间图（ai，有后面的步骤时）放 outputs/<版本>/_steps/<原图键>-N-ai.png。
+// 本机步骤出错（failed）：没有最后的图，记录指向中间图，带 failed，之后能只重跑本机步骤（重试）。
+// 重新读一次配方再写（转的这段时间里可能打过分）；挪文件和写 JSON 挨着做，读库不会把它当成手放进来的新图
+export function saveConvertRun(DATA, id, { version, key, final, ai, aiRecord, localDone = [], failed, refs, reused }) {
+  const { p, r, dir } = readConvert(DATA, id);
+  if (!r.versions.some(x => x.id === version)) throw new Error('这一版不见了：' + version);
+  const folder = `outputs/${version.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`;
+  fs.mkdirSync(path.join(dir, folder, ai && !reused ? '_steps' : ''), { recursive: true });
+  let n = 1;
+  while (fs.existsSync(path.join(dir, folder, `${key}-${n}.png`)) || fs.existsSync(path.join(dir, folder, '_steps', `${key}-${n}-ai.png`))) n++;
+  const steps = [];
+  let file = null;
+  const put = (src, rel) => { fs.copyFileSync(src, path.join(dir, rel)); return rel; };
+  if (ai) {
+    const last = !failed && !localDone.length && final === ai; // AI 是最后一步：结果就是它，不另存中间图
+    const rel = last ? `${folder}/${key}-${n}.png` : `${folder}/_steps/${key}-${n}-ai.png`;
+    if (!reused) put(ai, rel);
+    steps.push({ ...aiRecord, file: reused ? aiRecord.file : rel });
+    if (last) file = rel;
+  }
+  steps.push(...localDone);
+  if (!file && !failed) file = put(final, `${folder}/${key}-${n}.png`);
+  if (!file) file = steps[0]?.file; // 本机步骤出错：先指着中间图
+  if (!file) throw new Error('没有结果可记');
+  const run = { id: nextRunId(r), version, date: today(), source: key, file, steps, score: null, notes: '',
+    ...(refs ? { refs } : {}), ...(reused ? { reused } : {}), ...(failed ? { failed } : {}) };
+  r.runs = r.runs.filter(x => x.file !== file); // 读库抢先把这张记成了没有原图的出图：换成这一条
+  r.runs.push(run);
+  writeJsonAtomic(p, r);
+  return run;
+}
+
+// 重试：AI 那一步出好了、后面的本机步骤出错的那条，只用中间图重跑本机步骤（不再花钱、不占显卡）。成功了改成正常的结果
+export async function retryConvertRun(DATA, id, runId, tmpDir, opts) {
+  let { r } = readConvert(DATA, id);
+  const x = r.runs.find(z => z.id === runId);
+  if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
+  if (!x.failed) throw new Error('这条没出错，不用重试');
+  const v = r.versions.find(z => z.id === x.version);
+  if (!v) throw new Error('这一版不见了');
+  const ai = (x.steps || [])[0];
+  const { dir } = readConvert(DATA, id);
+  const mid = ai?.file && inside(dir, ai.file);
+  if (!mid || !fs.existsSync(mid)) throw new Error('AI 那一步的中间图找不到了');
+  const local = normSteps(v.steps).filter(s => STEP_TYPES[s.type].local);
+  const res = await runLocalSteps(local, mid, tmpDir, opts);
+  try {
+    if (res.error) throw new Error(res.error.message);
+    ({ r } = readConvert(DATA, id));
+    const y = r.runs.find(z => z.id === runId);
+    if (!y) throw new Error('这条出图记录不见了');
+    const n = (/-(\d+)-ai\.png$/.exec(ai.file) || [])[1] || '1';
+    let rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}.png`);
+    for (let k = 2; fs.existsSync(path.join(dir, rel)); k++) rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}-${k}.png`);
+    fs.copyFileSync(res.file, path.join(dir, rel));
+    y.file = rel; y.steps = [ai, ...res.done]; delete y.failed;
+    writeJsonAtomic(recipeFile(DATA, id), r);
+    return y;
+  } finally { for (const t of res.tmps) fs.rmSync(t, { force: true }); }
+}

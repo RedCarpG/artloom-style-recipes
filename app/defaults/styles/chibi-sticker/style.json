@@ -1,0 +1,28 @@
+{
+  "id": "chibi-sticker",
+  "name": "Q 版贴纸",
+  "summary": "2～3 头身的 Q 版角色贴纸：圆滚滚的造型，外圈一道粗白边，透明或纯色背景，适合做表情包。",
+  "aspects": [
+    { "name": "整体", "text": "Q 版（大头小身）角色贴纸，像表情包或周边贴纸；可爱、夸张、一眼看懂情绪" },
+    { "name": "构图", "text": "单个角色全身，居中，占画面七到八成；姿势和表情夸张（比心、挥手、叉腰、哭脸），没有场景" },
+    { "name": "造型", "text": "2～3 头身：头很大，身体短小圆润，手脚是小圆头；眼睛大、位置偏下；保留角色最认得出的发型、发色和一两件标志服饰，其余细节简化" },
+    { "name": "线条", "text": "清楚的深色外轮廓线，略粗、圆润；内部线稍细；整个角色外面再包一圈均匀的粗白边（贴纸边），白边外可有一道很淡的投影" },
+    { "name": "上色", "text": "平涂加一阶柔和阴影，脸颊有腮红；高光简单（眼睛里两个高光点、头发一道高光）" },
+    { "name": "配色", "text": "明亮、饱和度偏高，以角色自己的主色为主；背景透明，或者一种和角色拉开的纯色" },
+    { "name": "点缀", "text": "可以加一两个简单的漫画符号（爱心、汗滴、星星、怒气符号），贴在角色旁边，也在白边以内" }
+  ],
+  "avoid": [
+    "正常头身比、写实比例",
+    "复杂场景背景、多个角色",
+    "没有白边，或者白边粗细不均、断开",
+    "厚涂、复杂的光影和纹理",
+    "文字、水印、签名（要文字时另外写）"
+  ],
+  "prompt": {
+    "zh": "Q版贴纸风格：2到3头身，大头小身，圆滚滚的手脚，表情和动作夸张；深色圆润的外轮廓线，整个角色外面包一圈均匀的粗白边；平涂加一阶柔和阴影，脸颊有腮红；配色明亮，单个角色居中，纯色背景，没有场景。",
+    "en": "chibi, sticker, white outline, die-cut sticker, full body, single character, centered, cute, big head, exaggerated expression, flat color, thick outline, simple background, solid color background",
+    "negative": "realistic proportions, tall, detailed background, scenery, multiple characters, painterly, 3d, photo, gradient background, text, watermark, signature"
+  },
+  "refs": [],
+  "analyzedRefs": []
+}

@@ -1,0 +1,63 @@
+{
+  "name": "NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）",
+  "aliases": [],
+  "tool": "ComfyUI",
+  "family": "本地工作流",
+  "status": "示例：像素小人",
+  "comfy": {
+    "workflow": "sdxl-t2i",
+    "checkpoint": "noobai-xl-1.1",
+    "loras": [
+      {
+        "file": "pixel-art-xl-1.5",
+        "strength": 0.6
+      }
+    ],
+    "refWorkflow": "sdxl-t2i-ref"
+  },
+  "img2img": {
+    "workflow": "sdxl-i2i"
+  },
+  "refSyntax": "不能在提示词里用文字点名「图1」。配方这一版有参考图时，换用带 IP-Adapter 的文生图工作流（comfy.refWorkflow：sdxl-t2i-ref），只接 1 张：参考图的配色、服装、人物气质会带进来，构图、比例、姿势还是听提示词。强度写在设置「参考图强度」（0.5～0.8），「参考图起始」管前多少步不接。要装 ComfyUI_IPAdapter_plus 插件和两个模型文件（模型页列着）。角色想更像，还可以用角色卡的图训角色 LoRA（15 张左右），训好登记成模型文件、另存一个方案挂上",
+  "promptStyle": "同 NoobAI-XL 1.1（英文 danbooru 标签）。LoRA 的触发词（pixelart, pixel，写在模型文件里）放在提示词开头，再写 pixel art, chibi, sprite；提示词里缺触发词时配方簿会提醒。要转成严格像素画的话：人物全身 Q 版用 3:4；背景写 simple background, plain background 加一种和头发、衣服、配饰颜色都远的中间色（比如 flat slate blue background），「转像素」才能干净地去掉背景。传了负向提示词，就会整句换掉工作流里的官方负向：要把官方那句（nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands）一起写进去。",
+  "params": [
+    "尺寸",
+    "步数",
+    "CFG",
+    "采样器",
+    "seed",
+    "LoRA 强度",
+    "参考图强度",
+    "参考图起始"
+  ],
+  "defaults": {
+    "尺寸": "880×1184（3:4，约 100 万像素）",
+    "步数": "25～30",
+    "CFG": "5～6",
+    "采样器": "Euler a",
+    "LoRA 强度": "0.6（作者建议 0.75）：在出图方案的「组成」里设，出图时能临时改",
+    "张数": "一次出几张挑",
+    "转像素": "按 8 像素一格、16 色、去掉纯色背景（出图命令 --cell 8 --colors 16 --cut-bg 16）；脸和头发颜色被并在一起时加到 24 色",
+    "参考图强度": "0.6（IP-Adapter，sdxl-t2i-ref）；参考图和想要的比例不一样时（比如拿正常比例的全身图出 Q 版），强度高了会把比例一起带进来",
+    "参考图起始": "0.15（前 15% 步数不接，先让提示词定好比例和构图，参考图只管配色和服装）；参考图本身就是想要的比例和构图（如挑中的草稿）时写 0"
+  },
+  "vram": "和 NoobAI-XL 1.1 一样（LoRA 只多几十 MB）；接参考图时多读一个 IP-Adapter（约 1.4GB）和 CLIP-ViT-H 图像编码器（约 2.5GB），更吃显存",
+  "strengths": [
+    "比只用 NoobAI 更像像素画：颜色更平、描边更清楚",
+    "转像素（按 8 像素一格、去掉纯色背景）后能当 Aseprite 底稿",
+    "能接一张参考图（IP-Adapter）：角色的配色、发色分布、服装往参考图靠，比只靠文字描述更像"
+  ],
+  "limits": [
+    "SDXL 系出的「像素风」图格子大小不一，自动找格子常找不到：转换配方选「按 8 像素一格」",
+    "1～2 像素的小细节（痣、小配饰）画不准，转完在 Aseprite 里手点",
+    "LoRA 的训练图大多是风景（元数据里 no humans、scenery 多）",
+    "参考图和想要的比例不一样时，即使前 15% 步数不接，有的 seed 还是会被带歪：多出几张挑",
+    "许可见模型文件：底模禁止商用；像素 LoRA 的转存页没写清许可，发布作品前以 Civitai 原页为准"
+  ],
+  "source": [
+    "https://civarchive.com/models/43820"
+  ],
+  "checked": "2026-11-29",
+  "note": "底模、LoRA、IP-Adapter 的文件、大小、哈希、下载页在模型文件档案（app/defaults/model-files）。这是一个示例方案：同一份通用工作流 sdxl-t2i / sdxl-i2i（有参考图时 sdxl-t2i-ref），底模加一个 LoRA；换别的底模或 LoRA，在「模型」页另存成自己的方案。",
+  "maxRefs": 1
+}

@@ -1,0 +1,41 @@
+{
+  "name": "Seedream 4.5",
+  "aliases": [
+    "即梦 4.5",
+    "doubao-seedream-4-5-251128"
+  ],
+  "tool": "即梦",
+  "family": "多图参考",
+  "promptLimit": 300,
+  "refSyntax": "中文提示词里用「图1、图2……」点名每张参考图管什么",
+  "params": [
+    "比例",
+    "分辨率",
+    "参考强度（只有即梦网页有，API 没有这个参数，也没有 seed）"
+  ],
+  "checked": "2026-11-23",
+  "apiId": "doubao-seedream-4-5-251128",
+  "status": "即将下线",
+  "maxRefs": 14,
+  "resolutions": [
+    "2K",
+    "4K"
+  ],
+  "promptTips": [
+    "官方建议中文提示词不超过 300 字、英文不超过 600 词，太长会丢细节",
+    "要画进画面的文字放在双引号里"
+  ],
+  "strengths": [
+    "多图组合、原图保持比 4.0 好",
+    "组图（参考图 + 出图合计不超过 15 张）"
+  ],
+  "limits": [
+    "即将下线"
+  ],
+  "source": [
+    "https://docs.volcengine.com/docs/82379/1824121",
+    "https://ark.volcengine.com/region:cn-beijing/docs/model-list",
+    "https://ark.volcengine.com/region:cn-beijing/docs/image-generation-api",
+    "https://ark.volcengine.com/region:cn-beijing/docs/seedream-4-0-5-0-prompt-guide"
+  ]
+}

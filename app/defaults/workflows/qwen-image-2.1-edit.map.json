@@ -1,0 +1,46 @@
+{
+  "name": "Qwen-Image-2.1 Turbo 改图（修脸）",
+  "source": "同上，画布用 TextEncodeQwenImage21 第三个输出（和图1一样大），节点说明里写着别的尺寸会让改的地方跑偏；修脸把裁块当图1改，再由 patch.py 贴回原图",
+  "imported": "2026-11-27",
+  "mapping": {
+    "seed": [
+      "13",
+      "noise_seed"
+    ],
+    "cfg": [
+      "14",
+      "cfg"
+    ],
+    "sampler": [
+      "12",
+      "sampler_name"
+    ],
+    "prompt": [
+      "10",
+      "prompt"
+    ],
+    "negative": [
+      "10",
+      "negative_prompt"
+    ],
+    "resolution": [
+      "10",
+      "resolution"
+    ],
+    "images": [
+      [
+        "20",
+        "image"
+      ],
+      [
+        "21",
+        "image"
+      ]
+    ]
+  },
+  "unsure": [],
+  "notes": [
+    "画布接的是 #10 TextEncodeQwenImage21，不是空白画布，宽高跟着它走，传不进去",
+    "步数由 #11 ManualSigmas 定，没有「步数」这一项"
+  ]
+}

@@ -1,0 +1,250 @@
+// 角色页「设定图」的「生成…」：按模板挑参考图、填提示词（app/sheets.mjs），出图任务、存进角色（server.mjs）
+// 真出图花积分、要显卡，这里用一个假的出图脚本（RECIPE_DRAW）代替 tools/draw.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startServer, FIXTURE } from './helpers.mjs';
+import { sheetPlan, toRefSyntax, nearRatio } from '../app/sheets.mjs';
+import { parseJimengModels, parseCliOutput, jimengModels, FALLBACK } from '../app/jimeng-models.mjs';
+
+// 一个角色：日常装有正面、背面、侧面全身和三视图，共用的正脸；素体里一张训练服版、一张人台版
+const card = {
+  _dir: 'characters/Cirra', name: 'Cirra',
+  looks: [{ id: 'daily', name: '日常装', kind: 'outfit', promptBlock: '黑色立领短上衣，黑色工装裤。' }, { id: 'base', name: '素体', kind: 'base' }],
+  refs: [
+    { file: 'refs/face.png', _view: 'portrait-front' },
+    { file: 'refs/d/side.png', look: 'daily', _view: 'fullbody-side' },
+    { file: 'refs/d/back.png', look: 'daily', _view: 'fullbody-back' },
+    { file: 'refs/d/front.png', look: 'daily', _view: 'fullbody-front' },
+    { file: 'refs/d/turn.png', look: 'daily', _view: 'body-turnaround' },
+    { file: 'refs/b/mannequin.png', look: 'base', _view: 'body-turnaround', note: '人台版素体' },
+    { file: 'refs/b/suit.png', look: 'base', _view: 'body-turnaround', note: '训练服' },
+  ],
+};
+const files = p => p.refs.map(r => r.file.split('/').pop());
+
+test('三视图：图1 正面、图2 背面、图3 侧面、图4 正脸，服装用造型的 promptBlock', () => {
+  const p = sheetPlan(card, { op: 'turnaround', look: 'daily' });
+  assert.deepEqual(files(p), ['front.png', 'back.png', 'side.png', 'face.png']);
+  assert.match(p.prompt, /画图1到图3同一个角色/);
+  assert.match(p.prompt, /脸照图4/);
+  assert.match(p.prompt, /黑色立领短上衣，黑色工装裤/);
+  assert.deepEqual(p.target, { look: 'daily', view: 'body-turnaround' });
+  assert.deepEqual(p.missing, []);
+});
+
+test('三视图：缺正面全身时说出来，图的编号跟着少', () => {
+  const c = { ...card, refs: card.refs.filter(r => !/front|back/.test(r.file)) };
+  const p = sheetPlan(c, { op: 'turnaround', look: 'daily' });
+  assert.deepEqual(files(p), ['side.png', 'face.png']);
+  assert.ok(p.missing.some(m => /正面全身/.test(m)));
+  assert.match(p.prompt, /脸照图2/);
+});
+
+test('头部三视图：图1 正脸、图2 造型三视图、图3 侧脸，16:9，存进这个造型；造型写了发型就带上，左右特征按角色卡', () => {
+  const c = { ...card,
+    traits: [{ part: '标志', text: '泪痣在左眼下方（正面看在画面右侧）' }, { part: '头发', text: '长直发，中分' }, { part: '手', text: '左手戴戒指' }],
+    looks: [{ ...card.looks[0], promptBlock: '白色大衣。发型：长发在右耳下扎成低马尾，黑色发圈，从右肩搭到胸前。' }, card.looks[1]],
+    refs: [...card.refs, { file: 'refs/d/side-face.png', look: 'daily', _view: 'portrait-side' }, { file: 'refs/d/head.png', look: 'daily', _view: 'head-turnaround' }] };
+  const p = sheetPlan(c, { op: 'head-turnaround', look: 'daily' });
+  assert.deepEqual(files(p), ['face.png', 'turn.png', 'side-face.png'], '已有的头部三视图不当参考图');
+  assert.equal(p.ratio, '16:9');
+  assert.deepEqual(p.target, { look: 'daily', view: 'head-turnaround' });
+  assert.deepEqual(p.missing, []);
+  assert.match(p.prompt, /^画图1同一个角色的头部设定图，脸照图1，发型、发色、耳饰照图2（发型：长发在右耳下扎成低马尾，黑色发圈，从右肩搭到胸前）/);
+  assert.match(p.prompt, /正面、四分之三侧面（脸朝画面左）、正侧面（脸朝画面左）、背面/);
+  assert.match(p.prompt, /四个头一样大/);
+  assert.match(p.prompt, /同一个平静的表情/);
+  assert.match(p.prompt, /侧面轮廓照图3/);
+  assert.match(p.prompt, /泪痣在左眼下方（正面看在画面右侧）/);
+  assert.doesNotMatch(p.prompt, /中分|戒指/, '没写左右的、手上的特征不放进来');
+  assert.match(p.note, /^头部三视图（日常装）/);
+});
+
+test('头部三视图：缺正脸、缺全身三视图时说出来；没三视图先用背面全身', () => {
+  const c = { ...card, refs: card.refs.filter(r => !/face|turn/.test(r.file)) };
+  const p = sheetPlan(c, { op: 'head-turnaround', look: 'daily' });
+  assert.deepEqual(files(p), ['back.png']);
+  assert.ok(p.missing.some(m => /正脸/.test(m)));
+  assert.ok(p.missing.some(m => /全身三视图.*背面全身代替/.test(m)));
+  assert.match(p.prompt, /发型、发色、耳饰照图1/);
+  assert.doesNotMatch(p.prompt, /只在一边/, '角色卡没写左右特征就不写这句');
+});
+
+test('素体：图1 造型三视图、图2 正脸，存进素体造型；人台版用训练服版素体，不用已有的人台版', () => {
+  const p = sheetPlan(card, { op: 'base-body', look: 'daily', dims: () => [2496, 1664] });
+  assert.deepEqual(files(p), ['turn.png', 'face.png']);
+  assert.equal(p.ratio, '3:2', '比例照三视图的尺寸');
+  assert.deepEqual(p.target, { look: 'base', view: 'body-turnaround' });
+  assert.doesNotMatch(p.prompt, /人台|关节/, '训练服版不写人台（会画成人偶）');
+  const m = sheetPlan(card, { op: 'base-body', look: 'daily', variant: 'mannequin' });
+  assert.deepEqual(files(m), ['suit.png', 'turn.png']);
+  assert.match(m.prompt, /脖子以下/);
+  assert.match(m.prompt, /完全哑光/);
+  assert.match(sheetPlan({ ...card, looks: card.looks.slice(0, 1) }, { op: 'base-body', look: 'daily' }).error, /素体造型/);
+});
+
+test('表情差分：图1 定稿正脸，预设表情和自己写的都行，存成共用的表情表', () => {
+  const p = sheetPlan(card, { op: 'expression', expression: '闭眼', dims: () => [1024, 1024] });
+  assert.deepEqual(files(p), ['face.png']);
+  assert.match(p.prompt, /^只把图1里Cirra的眼睛闭上，其他（脸型、发型、角度、光线、画风）全部不变。$/);
+  assert.equal(p.ratio, '1:1');
+  assert.deepEqual(p.target, { look: '', view: 'expressions' });
+  assert.match(sheetPlan(card, { op: 'expression', expression: '无奈地叹气' }).prompt, /表情改成：无奈地叹气/);
+});
+
+test('图几的写法跟模型走；比例取最接近的常用比例', () => {
+  assert.equal(toRefSyntax('照图1，脸照图2', '<image1>'), '照<image1>，脸照<image2>');
+  assert.equal(toRefSyntax('照图1', ''), '照图1');
+  assert.equal(nearRatio(2816, 1584), '16:9');
+  assert.equal(nearRatio(1920, 1080), '16:9');
+  assert.equal(nearRatio(1000, 1350), '3:4');
+});
+
+// 即梦 CLI 的模型列表（dreamina-canvas model ls --type image --format json，CLI 1.5.0 的样子，只留两个）
+const mode = (ratios, res, cnt, refs) => ({ name: 'i2i', flags: [{ flag: '--ratio', values: ratios }, { flag: '--resolution', values: res, defaultValue: res[0] }, { flag: '--count', ...cnt }], references: { min: 1, max: refs } });
+const CLI_MODELS = { ok: true, data: { items: [
+  { type: 'image', model: 'jm_image_model_yc_mj82', displayName: '图片美学模型 V8.2', modes: [mode(['1:1', '16:9', '4:5'], ['1K', '2K'], { min: 4, max: 4 }, 20)] },
+  { type: 'image', model: 'seedream_5.5', displayName: 'Seedream 5.5', modes: [{ name: 't2i', flags: [] }, mode(['1:1', '16:9', '3:4', '3:2'], ['1.5K', '2K', '3K'], { min: 1, max: 8 }, 10)] },
+  { type: 'video', model: 'seedance', displayName: '视频', modes: [] },
+] } };
+
+test('即梦模型：按 CLI 列表整理，用带参考图那一档的规格，Seedream 5.5 排第一，视频不要', () => {
+  const l = parseJimengModels(CLI_MODELS);
+  assert.deepEqual(l.map(x => x.jimengModel), ['seedream_5.5', 'jm_image_model_yc_mj82']);
+  assert.deepEqual(l[0].resolutions, ['1.5K', '2K', '3K']);
+  assert.equal(l[0].defaultResolution, '2K');
+  assert.equal(l[0].maxRefs, 10);
+  assert.deepEqual([l[1].countMin, l[1].countMax, l[1].defaultResolution], [4, 4, '2K']);
+});
+
+test('即梦模型：CLI 输出前后夹着提示文字也认得出；存着一份时直接用，不等 CLI（问一次要 5 秒）', () => {
+  const json = JSON.stringify(CLI_MODELS);
+  assert.equal(parseCliOutput(`有新版本可以升级\n${json}\n`).data.items.length, 3);
+  assert.equal(parseCliOutput('{"ok":false}\n出错了'), null);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jm-cache-'));
+  try {
+    fs.mkdirSync(path.join(root, 'tmp', 'quick'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'tmp', 'quick', 'jimeng-models.json'), JSON.stringify({ at: Date.now(), list: parseJimengModels(CLI_MODELS) }));
+    const t = Date.now(), r = jimengModels(root);
+    assert.ok(Date.now() - t < 200, '马上返回');
+    assert.equal(r.pending, false);
+    assert.deepEqual(r.list.map(x => x.jimengModel), ['seedream_5.5', 'jm_image_model_yc_mj82']);
+    assert.notDeepEqual(r.list, FALLBACK);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// ---- 接口：方案、出图任务、存进角色 ----
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sheets-test-'));
+const cliModels = path.join(tmp, 'jimeng-models.json');
+fs.writeFileSync(cliModels, JSON.stringify(CLI_MODELS));
+// 本机设置用临时的：只选即梦（不读这台电脑自己的 app/settings.local.json）
+const settings = path.join(tmp, 'settings.json');
+fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
+const quick = path.join(tmp, 'quick');
+const fakeDraw = path.join(tmp, 'fake-draw.mjs');
+// 假的出图命令：--quote 报 6 积分；--resume 出一张图到 RECIPE_QUICK；参数原样记下来给测试看
+fs.writeFileSync(fakeDraw, `
+import fs from 'node:fs'; import path from 'node:path';
+const a = process.argv.slice(2), q = process.env.RECIPE_QUICK;
+fs.mkdirSync(q, { recursive: true });
+fs.appendFileSync(path.join(q, 'args.jsonl'), JSON.stringify(a) + '\\n');
+if (a.includes('--quote')) { console.log(JSON.stringify({ ok: true, message: '报价', needsApproval: true, quote: { engine: 'jimeng', credits: 6, balance: 100 }, resume: 'sub-1' })); process.exit(0); }
+if (a.includes('--resume')) {
+  const dir = path.join(q, '2026-11-28'); fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'sheet_1.png');
+  fs.copyFileSync(process.env.FAKE_PNG, f);
+  console.log(JSON.stringify({ ok: true, files: [f], kept: [f] })); process.exit(0);
+}
+console.log(JSON.stringify({ ok: false, error: '假脚本不认识这些参数' })); process.exit(1);
+`);
+let srv;
+before(async () => {
+  srv = await startServer({ RECIPE_DRAW: fakeDraw, RECIPE_QUICK: quick, RECIPE_JIMENG_MODELS: cliModels, RECIPE_SETTINGS: settings, FAKE_PNG: path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png') });
+});
+after(async () => { await srv?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+async function waitJob(id) {
+  for (let i = 0; i < 100; i++) {
+    const j = await srv.api('GET', '/api/draw/jobs/' + id);
+    if (j.json.state !== 'running') return j.json;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  throw new Error('出图任务一直没结束');
+}
+
+test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 同意的积分出图 → 存进角色（记好造型、图类，不标「新」）', async () => {
+  const plan = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=expression&expression=闭眼&model=jimeng');
+  assert.equal(plan.status, 200, plan.text);
+  assert.deepEqual(plan.json.refs.map(r => r.file), ['characters/Cirra/refs/cirra_shared_portrait-front.png']);
+  assert.ok(plan.json.expressions.includes('闭眼'));
+  const turn = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=turnaround&look=daily&model=jimeng');
+  assert.ok(turn.json.missing.some(m => /正面全身/.test(m)), '夹具里日常装没有正面全身：要说出来');
+  const head = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=head-turnaround&look=daily&model=jimeng');
+  assert.equal(head.status, 200, head.text);
+  assert.deepEqual(head.json.target, { look: 'daily', view: 'head-turnaround' });
+  assert.ok(head.json.refs[0]?.file.endsWith('portrait-front.png'), '图1 是正脸');
+
+  const models = await srv.api('GET', '/api/draw/models');
+  assert.deepEqual((await srv.api('GET', '/api/draw/models-status')).json, { pending: false, jimengError: null });
+  assert.deepEqual(models.json.map(m => m.id), ['jimeng:seedream_5.5', 'jimeng:jm_image_model_yc_mj82'], '即梦按 CLI 一个个列；没选的本机模型不列');
+  assert.ok(models.json.every(m => m.kind === 'online'), '即梦的都标成在线模型（对话框按本地 / 在线分组）');
+  const req = { prompt: plan.json.prompt, model: 'jimeng:seedream_5.5', ratio: '1:1', refs: plan.json.refs.map(r => r.file), name: 'Cirra-expression' };
+  const noQuote = await srv.api('POST', '/api/draw', req);
+  assert.equal(noQuote.status, 400, '即梦没报价就出图要拒绝');
+
+  const q = await waitJob((await srv.api('POST', '/api/draw', { ...req, quote: true })).json.job);
+  assert.equal(q.state, 'quote');
+  assert.equal(q.result.quote.credits, 6);
+  const args = fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.ok(args[0].includes('--quote') && args[0].includes('--json'));
+  const after = (a, f) => a[a.indexOf(f) + 1];
+  assert.equal(after(args[0], '--model'), 'jimeng');
+  assert.equal(after(args[0], '--jimeng-model'), 'seedream_5.5', '具体模型传给出图命令');
+  assert.equal(after(args[0], '--resolution'), '2K');
+  assert.ok(args[0].some(x => x.endsWith('cirra_shared_portrait-front.png')), '参考图换成磁盘上的路径传给出图命令');
+
+  const d = await waitJob((await srv.api('POST', '/api/draw', { resume: q.result.resume, maxCredits: q.result.quote.credits })).json.job);
+  assert.equal(d.state, 'done', JSON.stringify(d));
+  assert.deepEqual(d.result.files, ['2026-11-28/sheet_1.png']);
+  assert.deepEqual(fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l))[1].slice(0, 4), ['--resume', 'sub-1', '--max-credits', '6']);
+  assert.equal((await fetch(srv.base + '/quick/2026-11-28/sheet_1.png')).status, 200, '出好的图能在页面上看');
+  assert.equal((await fetch(srv.base + '/quick/args.jsonl')).status, 404, '/quick/ 只给图片');
+
+  // 和夹具里的正脸内容一样会被去重，改几个字节再存
+  fs.appendFileSync(path.join(quick, '2026-11-28', 'sheet_1.png'), Buffer.from('x'));
+  const saved = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file: '2026-11-28/sheet_1.png', look: '', view: 'expressions', note: '表情差分：闭眼' });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.view, 'expressions');
+  const c = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
+  const ref = c.refs.find(r => r.file === saved.json.file);
+  assert.equal(ref.note, '表情差分：闭眼');
+  assert.ok(c.analyzedRefs.includes(ref.file), '自己出的设定图不标「新」');
+});
+
+test('接口：存进角色只认 tmp/quick 里的图片，跑出去的路径、不存在的造型都拒绝', async () => {
+  for (const file of ['../fake-draw.mjs', '../../x.png', 'args.jsonl']) {
+    const r = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file, look: '', view: '' });
+    assert.equal(r.status, 400, file);
+  }
+  const r = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file: '2026-11-28/sheet_1.png', look: 'no-such-look', view: '' });
+  assert.equal(r.status, 400);
+  assert.equal((await fetch(srv.base + '/quick/..%2Ffake-draw.mjs')).status, 404);
+});
+
+test('接口：比例、张数、参考图张数按所选的即梦模型检查', async () => {
+  const base = { prompt: '只把图1里Cirra的眼睛闭上', refs: ['characters/Cirra/refs/cirra_shared_portrait-front.png'], quote: true };
+  const badRatio = await srv.api('POST', '/api/draw', { ...base, model: 'jimeng:seedream_5.5', ratio: '21:9' });
+  assert.equal(badRatio.status, 400);
+  assert.match(badRatio.json.error, /没有 21:9/);
+  const bad = await srv.api('POST', '/api/draw', { ...base, model: 'jimeng:no-such', ratio: '1:1' });
+  assert.equal(bad.status, 400);
+  // 美学 V8.2 一次固定 4 张：写 1 也按 4 张报价；分辨率不在它的范围里就用它的默认
+  const j = await waitJob((await srv.api('POST', '/api/draw', { ...base, model: 'jimeng:jm_image_model_yc_mj82', ratio: '4:5', count: 1, resolution: '3K' })).json.job);
+  assert.equal(j.state, 'quote');
+  const a = fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop();
+  const after = f => a[a.indexOf(f) + 1];
+  assert.deepEqual([after('--jimeng-model'), after('--count'), after('--resolution'), after('--ratio')], ['jm_image_model_yc_mj82', '4', '2K', '4:5']);
+});

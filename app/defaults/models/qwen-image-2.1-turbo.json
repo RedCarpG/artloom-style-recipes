@@ -1,0 +1,64 @@
+{
+  "name": "Qwen-Image-2.1 Turbo（ComfyUI）",
+  "aliases": [
+    "qwen_image_2.1_turbo_int8_convrot",
+    "qwen_image_2.1_turbo_bf16",
+    "qwen-image-2.1-turbo-Q4_K_M",
+    "Qwen-Image-2.1-Turbo"
+  ],
+  "tool": "ComfyUI",
+  "family": "多图参考",
+  "status": "示例：多图参考",
+  "comfy": {
+    "workflow": "qwen-image-2.1-turbo",
+    "url": "http://127.0.0.1:8188"
+  },
+  "maxRefs": 10,
+  "resolutions": [
+    "按百万像素选：1MP 约 1024×1024；16:9 原生最高 2752×1536（8GB 显存先用小的试）"
+  ],
+  "refSyntax": "提示词里用 <image1>、<image2>…… 指代第几张参考图（ComfyUI 官方教程），不是「图1」。「Text Encode Qwen Image 2.1」节点有 16 个图片槽，官方模板接了 10 个；image_1 是被编辑的那张，其余提供内容。",
+  "promptStyle": "自然语言，中英文都行（文本编码器是 Qwen3-VL-8B）。和即梦一样写清每张图管什么、要什么画面，只是把「图1」换成 <image1>。CFG 是 1，负向提示词不起作用，不想要的写进正向（「不要……」）。",
+  "params": [
+    "步数",
+    "CFG",
+    "采样器",
+    "seed",
+    "尺寸（百万像素）"
+  ],
+  "defaults": {
+    "步数": "8（Turbo 固定的 ManualSigmas 调度，官方说别单独加步数）",
+    "CFG": "1",
+    "采样器": "euler",
+    "尺寸": "16:9，先试约 1MP（如 1344×768），跑得动再加大",
+    "seed": "固定一个，只改提示词比较"
+  },
+  "vram": "文件：画图部分（int8）约 7.3GB、文本编码器约 9.4GB、VAE 约 0.7GB。显存放不下的部分 ComfyUI 会放到内存，显存小就先用小尺寸试；ComfyUI 启动要一两分钟，出完图别急着关，用「释放显存」腾显存",
+  "strengths": [
+    "和即梦一样传多张参考图、用文字说每张管什么，配方的 intent 和写法几乎能直接搬",
+    "官方说能保住人物长相，画面文字（标题）也能写",
+    "Turbo 8 步一张"
+  ],
+  "limits": [
+    "许可是 Qwen Research License：只允许研究或评估用途，商用要另外授权",
+    "社区说参考图的画风可能压过别的要求",
+    "参考图里的文字会被抄进画面（风格图上的标题被原样画了出来），要写「不要画 <imageN> 里的文字」"
+  ],
+  "source": [
+    "https://huggingface.co/Qwen/Qwen-Image-2.1",
+    "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+    "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
+  ],
+  "checked": "2026-11-23",
+  "note": "参考图上限、许可、文件按官方 model card、LICENSE、ComfyUI 官方教程和 Hugging Face 文件列表核实。",
+  "install": "ComfyUI Windows 便携版（自带 Python）。装在哪写在设置 comfyHome（tools\\setup.ps1 -ComfyHome <文件夹>），没写会到各盘根目录、用户文件夹找 ComfyUI、ComfyUI_windows_portable。手动启动：双击便携版里的 run_nvidia_gpu.bat，网页在 http://127.0.0.1:8188",
+  "operations": {
+    "fix-face": {
+      "workflow": "qwen-image-2.1-edit"
+    },
+    "turnaround": {},
+    "base-body": {},
+    "expression": {}
+  }
+}

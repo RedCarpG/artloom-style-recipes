@@ -1,0 +1,58 @@
+{
+  "name": "NoobAI-XL 1.1（ComfyUI）",
+  "aliases": [
+    "noobaiXL_v11",
+    "noobai-XL-1.1",
+    "NoobAI-XL-v1.1",
+    "noobaiXLNAIXL_epsilonPred11Version"
+  ],
+  "tool": "ComfyUI",
+  "family": "本地工作流",
+  "comfy": {
+    "workflow": "sdxl-t2i",
+    "checkpoint": "noobai-xl-1.1"
+  },
+  "img2img": {
+    "workflow": "sdxl-i2i"
+  },
+  "status": "示例：二次元底模，只用文字出图",
+  "refSyntax": "不能在提示词里用文字点名「图1、图2」。风格图接 IP-Adapter（ComfyUI_IPAdapter_plus，weight_type 选 style transfer；NoobAI 有社区做的专用 IP-Adapter：NOOB-IPA-MARK1，要配 CLIP-ViT-bigG 图像编码器）。角色靠角色 LoRA（用角色卡的参考图训练，15 张左右）。参考图怎么接写在 settings 里。",
+  "promptStyle": "英文 danbooru 标签，顺序：人数 → 角色 → 作品 → 画师 → 特殊标签 → 一般标签（官方 model card）。正向开头加 masterpiece, best quality, newest, absurdres, highres, safe,；负向用 nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands。每 75 个 token 是一段，重要的写在前面。",
+  "params": [
+    "底模（checkpoint）",
+    "尺寸",
+    "步数",
+    "CFG",
+    "采样器",
+    "seed",
+    "IP-Adapter 权重",
+    "LoRA 权重"
+  ],
+  "defaults": {
+    "尺寸": "1344×768（16:9，约 100 万像素；壁纸再分块放大到 2560×1440）",
+    "步数": "25～30",
+    "CFG": "5～6",
+    "采样器": "Euler a",
+    "IP-Adapter": "风格图一张，style transfer，权重 0.6～0.8 起步（社区经验）",
+    "LoRA": "角色 LoRA 0.7～0.9 起步：训好登记成模型文件，另存一个方案挂上"
+  },
+  "vram": "SDXL 底模约 7GB，8GB 显卡能跑（社区经验）；加 IP-Adapter（bigG 图像编码器）更吃显存",
+  "strengths": [
+    "二次元生态最大：LoRA、IP-Adapter、偏厚涂的合并模型多（如 SquishySliMIX、ChenkinNoob-XL，社区）",
+    "出得快，能固定 seed 重出同一张",
+    "参数和工作流写进 PNG，加图时自动读出来"
+  ],
+  "limits": [
+    "许可见模型文件（底模禁止一切商用，发布的衍生模型和 LoRA 要开源）",
+    "角色一致性要靠自己训练 LoRA（kohya 文档说 8GB 能训，要开省显存选项）",
+    "画面里的文字（标题）基本写不对，要后期加",
+    "参考图带画风靠 IP-Adapter，没有即梦那样「用文字说每张图管什么」"
+  ],
+  "source": [
+    "https://huggingface.co/Laxhar/noobai-XL-1.1",
+    "https://github.com/cubiq/ComfyUI_IPAdapter_plus",
+    "https://raw.githubusercontent.com/kohya-ss/sd-scripts/main/docs/train_SDXL-en.md"
+  ],
+  "checked": "2026-11-23",
+  "note": "采样参数、提示词写法、许可按官方 model card；IP-Adapter 权重、偏厚涂的合并模型来自社区经验。在意许可可以换 Illustrious-XL v2.0（CreativeML OpenRAIL-M），但它的卡上没给采样参数。自带的工作流 sdxl-t2i 只接文字，sdxl-i2i 用原图做图生图，sdxl-t2i-ref 多接一张参考图（IP-Adapter，要装 ComfyUI_IPAdapter_plus 插件和两个模型文件；「NoobAI-XL 1.1 + 像素 LoRA」方案已经挂上，这个方案要用就在 comfy.refWorkflow 填 sdxl-t2i-ref）。同一份工作流换任何 SDXL 底模、挂 LoRA，都在「模型」页另存成自己的方案。"
+}

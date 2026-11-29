@@ -1,0 +1,18 @@
+{
+  "id": "convert__pixel",
+  "kind": "convert",
+  "name": "转像素（测试）",
+  "style": "painterly-splash",
+  "status": "试验中",
+  "sources": {
+    "3bd00db7": { "file": "inputs/3bd00db7.png", "name": "portrait.png", "date": "2026-11-29", "from": { "path": "characters/Cirra/refs/cirra_shared_portrait-front.png" } }
+  },
+  "versions": [
+    { "id": "v1", "date": "2026-11-29", "summary": "按 8 像素一格，16 色", "steps": [{ "type": "pixel", "cell": 8, "colors": 16 }] }
+  ],
+  "runs": [
+    { "id": "r1", "version": "v1", "date": "2026-11-29", "source": "3bd00db7", "file": "outputs/v1/3bd00db7-1.png",
+      "steps": [{ "type": "pixel", "pixel": { "size": [1, 1], "scale": 1, "colors": 1, "cell": 8 } }], "score": 6, "notes": "" }
+  ],
+  "lessons": []
+}

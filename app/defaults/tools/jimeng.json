@@ -1,0 +1,10 @@
+{
+  "name": "即梦",
+  "kind": "online",
+  "aliases": ["即梦", "Dreamina", "jimeng"],
+  "cost": "花即梦积分",
+  "site": "https://jimeng.jianying.com",
+  "draw": "jimeng",
+  "balance": "jimeng",
+  "note": "出图命令走即梦 CLI（tools/setup.ps1 选了即梦才装），先报价、同意了再扣分。具体模型（Seedream 5.5 等）在出图时选。"
+}

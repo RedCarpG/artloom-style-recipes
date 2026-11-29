@@ -1,0 +1,15 @@
+{
+  "name": "Qwen-Image-2.1 VAE",
+  "short": "Qwen-Image VAE",
+  "type": "vae",
+  "arch": "qwen-image",
+  "file": "qwen_image_2.1_vae_bf16.safetensors",
+  "bytes": 675509688,
+  "source": [
+    "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
+  ],
+  "license": "Qwen Research License：只允许研究或评估用途，商用要另外授权（https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE）",
+  "checked": "2026-11-23",
+  "note": "Comfy-Org/Qwen-Image-2.1 的 vae/ 下（0.68GB）"
+}

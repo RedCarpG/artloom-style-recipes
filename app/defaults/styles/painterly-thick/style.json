@@ -1,0 +1,29 @@
+{
+  "id": "painterly-thick",
+  "name": "厚涂插画",
+  "summary": "数字厚涂：用色块和笔触塑造体积，明确的体积光，亮部暖、暗部冷。",
+  "aspects": [
+    { "name": "整体", "text": "半写实的数字厚涂插画，像游戏立绘或概念图；靠色块和笔触塑形，不靠线稿；脸和视觉中心画得细，往外逐渐放松" },
+    { "name": "构图", "text": "半身或七分身，人物占画面大部分，略带角度（四分之三侧面、轻微仰视）；背景是概括的环境色和光" },
+    { "name": "线条", "text": "基本不描线，形体边缘由明暗和颜色交界决定；边缘有虚有实：受光的轮廓清楚，背光处溶进背景" },
+    { "name": "笔触", "text": "看得见方向一致的笔触，跟着形体结构走；大面用大笔铺，细节用小笔点；局部保留粗糙的笔触和干笔" },
+    { "name": "光影", "text": "一个强主光（侧上方）塑造明确的体积，加一道反方向的环境光或轮廓光；明暗交界线清楚，暗部里有反光" },
+    { "name": "配色", "text": "冷暖对比：亮部偏暖（橙黄），暗部偏冷（蓝紫），或者反过来；整体饱和度中等，最饱和的颜色只放在视觉中心" },
+    { "name": "材质", "text": "皮肤、金属、布料、头发靠高光的形状和笔触区分：金属锐利、布料柔和、头发成束概括" },
+    { "name": "气氛", "text": "背景有空气感：远处偏冷、偏灰、更虚，可有少量光斑或尘埃" }
+  ],
+  "avoid": [
+    "粗黑描边、赛璐璐硬边阴影、平涂",
+    "光滑没有笔触的塑料感、喷枪渐变",
+    "整张画同样精细，没有虚实主次",
+    "照片质感、3D 渲染感",
+    "文字、水印、签名"
+  ],
+  "prompt": {
+    "zh": "数字厚涂插画风格：用色块和方向一致的笔触塑造体积，几乎不描线；侧上方强主光加反方向轮廓光，明暗交界清楚；亮部偏暖、暗部偏冷；脸部精细，越往边缘笔触越松，背景虚化有空气感。",
+    "en": "painterly, digital painting, thick paint, visible brush strokes, impasto, volumetric lighting, rim light, warm and cool contrast, dramatic lighting, semi-realistic, detailed face, depth of field",
+    "negative": "lineart, thick outline, cel shading, flat color, anime screencap, smooth airbrush, plastic, 3d render, photo, text, watermark, signature"
+  },
+  "refs": [],
+  "analyzedRefs": []
+}

@@ -1,0 +1,15 @@
+{
+  "name": "CLIP-ViT-H-14（IP-Adapter 的图像编码器）",
+  "short": "CLIP-ViT-H",
+  "type": "clip-vision",
+  "arch": "vit-h",
+  "file": "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors",
+  "bytes": 2528373448,
+  "sha256": "6ca9667da1ca9e0b0f75e46bb030f7e011f44f86cbfb8d5a36590fcd7507b030",
+  "source": [
+    "https://huggingface.co/h94/IP-Adapter/blob/main/models/image_encoder/model.safetensors"
+  ],
+  "license": "Apache-2.0（h94/IP-Adapter）",
+  "note": "h94/IP-Adapter 的 models/image_encoder/model.safetensors，下好改名成这个文件名（ComfyUI_IPAdapter_plus 按这个名字认）",
+  "checked": "2026-11-29"
+}

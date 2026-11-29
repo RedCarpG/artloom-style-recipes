@@ -1,0 +1,15 @@
+{
+  "name": "Qwen3-VL 8B int8（文本编码器）",
+  "short": "Qwen3-VL 8B",
+  "type": "text-encoder",
+  "arch": "qwen-image",
+  "file": "qwen3vl_8b_int8_convrot.safetensors",
+  "bytes": 9350798360,
+  "source": [
+    "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
+  ],
+  "license": "Qwen Research License：只允许研究或评估用途，商用要另外授权（https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE）",
+  "checked": "2026-11-23",
+  "note": "Comfy-Org/Qwen-Image-2.1 的 text_encoders/ 下（9.35GB）"
+}

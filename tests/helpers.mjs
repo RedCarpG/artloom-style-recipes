@@ -1,0 +1,90 @@
+// 测试用的小工具：把 tests/fixtures/data 拷到临时目录，在随机端口起一个配方簿，跑完关掉、删掉。
+// 只用 Node 自带的东西，不装包。
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const FIXTURE = path.join(ROOT, 'tests', 'fixtures', 'data');
+// 用户真实的数据文件夹（项目的 data/ 和 app/settings.local.json 的 dataDir，都算；只找不建）：测试前后比一下，证明没碰
+import { resolveDataDir } from '../app/datadir.mjs';
+export const REAL_DATA_DIRS = [path.join(ROOT, 'data'), (() => { try { return resolveDataDir({ env: { ...process.env, RECIPE_DATA: '', RECIPE_SETTINGS: '' } }); } catch { return null; } })()]
+  .filter(Boolean).filter((d, i, a) => a.indexOf(d) === i).filter(d => fs.existsSync(d));
+export const RECIPE = 'silver-blue__painterly-splash__jimeng';
+// 页面脚本：index.html 按顺序加载的 .js（app.js 拆成了好几个普通脚本，共用全局）
+export const PAGE_SCRIPTS = () => [...fs.readFileSync(path.join(ROOT, 'app', 'public', 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+// 页面代码全文：按加载顺序拼起来，找「页面上有没有这段」用
+export const pageJs = () => PAGE_SCRIPTS().map(f => fs.readFileSync(path.join(ROOT, 'app', 'public', f), 'utf8')).join('\n');
+
+// fetch 不让连的端口（WHATWG fetch 的 bad ports）：系统随机给到这些时换一个，不然测试偶尔报 bad port
+const BAD_PORTS = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+async function freePort() {
+  for (;;) { const p = await anyPort(); if (!BAD_PORTS.has(p)) return p; }
+}
+function anyPort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  });
+}
+
+// data/ 下每个文件的 路径+大小+修改时间：跑测试前后比一下，证明没碰用户的真数据。
+// 顶层的 .cache（页面格子的缩略图）不算：用户自己的配方簿开着时会随时重做缩略图，不是测试碰的
+export function snapshot(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory() && d === dir && e.name === '.cache') continue;
+      if (e.isDirectory()) walk(p);
+      else { const s = fs.statSync(p); out.push(`${path.relative(dir, p)}|${s.size}|${s.mtimeMs}`); }
+    }
+  })(dir);
+  return out.sort();
+}
+
+export async function startServer(env = {}) {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'style-recipes-test-'));
+  fs.cpSync(FIXTURE, data, { recursive: true });
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
+    env: { ...process.env, RECIPE_DATA: data, PORT: String(port), RECIPE_WARM: '0', ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', c => log += c);
+  child.stderr.on('data', c => log += c);
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('配方簿 10 秒内没起来：\n' + log)), 10000);
+    child.stdout.on('data', () => { if (log.includes('配方簿已打开')) { clearTimeout(t); resolve(); } });
+    child.on('exit', code => { clearTimeout(t); reject(new Error(`配方簿退出了（${code}）：\n` + log)); });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  // 写操作要带本应用的 Origin（server.mjs 的 trusted()）
+  const api = async (method, url, body) => {
+    const res = await fetch(base + url, {
+      method,
+      headers: { Origin: base, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json; try { json = JSON.parse(text); } catch { json = undefined; }
+    return { status: res.status, json, text, res };
+  };
+  const stop = async () => {
+    if (child.exitCode == null) {
+      const gone = new Promise(r => child.once('exit', r));
+      child.kill();
+      await gone;
+    }
+    // Windows 上 server 刚退出时文件可能还被占着一会儿（全套并行跑、负载重时报 EPERM）：多试几次
+    fs.rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  };
+  return { base, port, data, api, stop, log: () => log };
+}

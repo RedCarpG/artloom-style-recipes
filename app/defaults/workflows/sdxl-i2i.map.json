@@ -1,0 +1,75 @@
+{
+  "name": "SDXL 图生图",
+  "aliases": [
+    "noobai-xl-1.1-i2i",
+    {
+      "id": "noobai-xl-1.1-pixel-lora-i2i",
+      "loras": [
+        {
+          "file": "pixel-art-xl-1.5",
+          "strength": 0.75
+        }
+      ]
+    }
+  ],
+  "source": "在 sdxl-t2i 文生图上把空白画布（EmptyLatentImage）换成 LoadImage → ImageScaleToTotalPixels（缩到约 100 万像素，SDXL 的尺寸）→ VAEEncode，KSampler 的 denoise 接映射（默认 0.55）；都是 ComfyUI 自带节点。以前叫 noobai-xl-1.1-i2i",
+  "imported": "2026-11-30",
+  "mapping": {
+    "seed": [
+      "3",
+      "seed"
+    ],
+    "steps": [
+      "3",
+      "steps"
+    ],
+    "cfg": [
+      "3",
+      "cfg"
+    ],
+    "sampler": [
+      "3",
+      "sampler_name"
+    ],
+    "prompt": [
+      "6",
+      "text"
+    ],
+    "negative": [
+      "7",
+      "text"
+    ],
+    "denoise": [
+      "3",
+      "denoise"
+    ],
+    "images": [
+      [
+        "11",
+        "image"
+      ]
+    ],
+    "checkpoint": [
+      "4",
+      "ckpt_name"
+    ],
+    "loraAt": {
+      "model": [
+        "4",
+        0
+      ],
+      "clip": [
+        "4",
+        1
+      ]
+    }
+  },
+  "unsure": [],
+  "notes": [
+    "图1 是要改的原图（转换配方的原图）；只有这一个读图槽，风格参考图要接 IP-Adapter，还没做",
+    "强度（denoise）越大越不像原图：0.3～0.5 保留轮廓、只改画风，0.6 以上会改形",
+    "尺寸跟着原图走（缩到约 100 万像素），映射里没有宽高",
+    "底模、LoRA 由出图方案填、接（同 sdxl-t2i）"
+  ],
+  "loras": []
+}

@@ -1,0 +1,54 @@
+{
+  "name": "Seedream 5.5",
+  "aliases": [
+    "即梦 5.5",
+    "doubao-seedream-5-5-261028"
+  ],
+  "tool": "即梦",
+  "family": "多图参考",
+  "promptLimit": 300,
+  "refSyntax": "中文提示词里用「图1、图2……」点名每张参考图管什么",
+  "params": [
+    "比例",
+    "分辨率",
+    "参考强度（只有即梦网页有，API 没有这个参数，也没有 seed）"
+  ],
+  "checked": "2026-11-23",
+  "apiId": "doubao-seedream-5-5-261028",
+  "status": "推荐",
+  "maxRefs": 10,
+  "resolutions": [
+    "1K",
+    "1.5K",
+    "2K"
+  ],
+  "promptTips": [
+    "官方建议中文提示词不超过 300 字、英文不超过 600 词，太长会丢细节",
+    "要画进画面的文字放在双引号里"
+  ],
+  "strengths": [
+    "写实光影和皮肤质感更好",
+    "文字渲染更清楚（官方：严重文字错误率 0.4%）",
+    "多轮局部编辑：没改的区域保持不变，可连续改上百轮",
+    "能直接出透明背景（RGBA）",
+    "能拆图层（1 张底图 + 最多 99 层）"
+  ],
+  "limits": [
+    "没有 4K，最高 2K",
+    "官方提示词指南还没出 5.5 专门的版本",
+    "不支持组图"
+  ],
+  "source": [
+    "https://docs.volcengine.com/docs/82379/1824121",
+    "https://ark.volcengine.com/region:cn-beijing/docs/model-list",
+    "https://ark.volcengine.com/region:cn-beijing/docs/image-generation-api",
+    "https://seed.bytedance.com/en/blog/more-realistic-images-more-stable-editing-across-100-rounds-introducing-seedream-5-5"
+  ],
+  "operations": {
+    "fix-hand": {},
+    "fix-face": {},
+    "turnaround": {},
+    "base-body": {},
+    "expression": {}
+  }
+}

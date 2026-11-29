@@ -1,0 +1,29 @@
+{
+  "id": "watercolor-storybook",
+  "name": "水彩绘本",
+  "summary": "儿童绘本式的透明水彩：湿画法晕染，大片留白，看得见纸纹，温柔安静。",
+  "aspects": [
+    { "name": "整体", "text": "手绘透明水彩，像儿童绘本的一页插图；形体简化、圆润，人物表情温和，不追求精细写实" },
+    { "name": "构图", "text": "人物不大，占画面三分之一左右，四周留很多空白；画面边缘的颜色淡出到白纸，不画满到画框" },
+    { "name": "线条", "text": "线条很少，用细的彩色铅笔线或淡墨线勾一部分轮廓，线可以断开；很多边缘只靠颜色交界，不描线" },
+    { "name": "上色", "text": "湿画法：颜色在纸上互相渗开，边缘有自然的水痕和颜料沉淀；先铺一层淡色，再叠一两层，暗部是叠色不是加黑" },
+    { "name": "留白", "text": "最亮的地方直接留出白纸（高光、脸颊、云），不用白色颜料覆盖" },
+    { "name": "光影", "text": "光线柔和，明暗对比弱；阴影是偏蓝、偏紫的透明色" },
+    { "name": "配色", "text": "柔和的低饱和色：暖黄、浅粉、灰蓝、草绿；整张画两三个主色调，颜色互相渗透" },
+    { "name": "质感", "text": "看得见粗纹水彩纸的纹理，颜料在纸纹凹处沉积；局部有干笔飞白和小水滴溅点" }
+  ],
+  "avoid": [
+    "数码平涂、硬边赛璐璐阴影、粗黑描边",
+    "高饱和、高对比的颜色，纯黑的暗部",
+    "画满整张纸、没有留白",
+    "光滑的数码渐变、3D 质感",
+    "文字、水印、签名"
+  ],
+  "prompt": {
+    "zh": "儿童绘本透明水彩风格：湿画法晕染，颜色在纸上自然渗开、边缘有水痕；大片留白，最亮处直接露出白纸；细碎的彩铅线只勾一部分轮廓；柔和低饱和的暖黄、浅粉、灰蓝；看得见粗纹水彩纸的纹理。",
+    "en": "watercolor (medium), traditional media, picture book illustration, wet on wet, color bleeding, paper texture, white background, negative space, pastel colors, soft colors, light pencil lines",
+    "negative": "digital painting, cel shading, thick lineart, black outline, high contrast, saturated colors, 3d, photo, smooth gradient, text, watermark, signature"
+  },
+  "refs": [],
+  "analyzedRefs": []
+}

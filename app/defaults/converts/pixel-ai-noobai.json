@@ -1,0 +1,11 @@
+{
+  "name": "AI 改成像素风再转像素",
+  "hint": "本机 ComfyUI：NoobAI-XL 1.1 + 像素 LoRA 图生图把原图改成像素风（不花钱，占显卡），再按 8 像素一格转成严格像素画、去掉纯色背景",
+  "summary": "NoobAI + 像素 LoRA 图生图（强度 0.5），再按 8 像素一格转像素",
+  "steps": [
+    { "type": "ai", "model": "noobai-xl-1.1-pixel-lora", "denoise": 0.5, "refs": [],
+      "prompt": "pixelart, pixel, pixel art, chibi, sprite, masterpiece, best quality, safe, simple background, green background",
+      "negative": "nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, anti-aliasing, blurry, gradient" },
+    { "type": "pixel", "cell": 8, "colors": 16, "cutBg": true }
+  ]
+}

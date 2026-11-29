@@ -1,0 +1,38 @@
+# 「问 Claude」的对话记录
+data/.chat/
+
+# 删掉的图（小应用移到这里，不彻底删）
+**/_deleted/
+
+# 写到一半的临时文件
+*.tmp
+
+# 临时文件夹：即梦 CLI 的任务记录（jimeng-state）、试出的图（jimeng-out）等，不进仓库
+tmp/
+
+# tools/setup.ps1 装到项目里的东西：即梦 CLI、检测模型、即梦 Skill（每台电脑自己装）
+.local/
+.claude/skills/dreamina-canvas-cli/
+.agents/skills/dreamina-canvas-cli/
+**/.renaming-*
+
+# 本机设置
+.claude/settings.local.json
+
+# 本机的桌面壁纸文件夹设置
+app/settings.local.json
+
+# 配方簿在后台运行时的输出和出错信息
+app/*.log
+
+app/comfyui.log
+
+# 页面格子里的小图（配方簿自己做的，删了会重做）
+data/.cache/
+
+# 用户数据：默认在项目的 data/（app/settings.local.json 的 dataDir 可以指到别处），不进这个仓库
+/data/
+/data.old-*/
+
+# 每台电脑自己的 Claude Code 说明（比如用 @ 引用数据文件夹的 dev/NOTES.md），不进 git
+CLAUDE.local.md

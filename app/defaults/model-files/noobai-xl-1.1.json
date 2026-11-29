@@ -1,0 +1,15 @@
+{
+  "name": "NoobAI-XL 1.1（eps）",
+  "short": "NoobAI-XL 1.1",
+  "type": "checkpoint",
+  "arch": "sdxl",
+  "file": "NoobAI-XL-v1.1.safetensors",
+  "bytes": 7105349958,
+  "sha256": "6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51",
+  "source": [
+    "https://huggingface.co/Laxhar/noobai-XL-1.1"
+  ],
+  "license": "fair-ai-public-license-1.0-sd：禁止一切商用，发布的衍生模型和 LoRA 要开源",
+  "note": "eps 版；别下 Vpred 版，用法不同",
+  "checked": "2026-11-29"
+}

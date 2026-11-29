@@ -1,0 +1,29 @@
+{
+  "id": "anime-cel",
+  "name": "日系赛璐璐动画",
+  "summary": "电视动画截图式的赛璐璐上色：干净均匀的线稿，两三阶硬边阴影，明快的配色。",
+  "aspects": [
+    { "name": "整体", "text": "日式电视动画的赛璐璐上色，像一帧动画截图或宣传设定图；脸和身体是常见的动画比例，眼睛大而清楚" },
+    { "name": "构图", "text": "半身到全身，人物占画面一半以上，镜头平视或略俯；背景可以是简单的场景或天空，比人物画得更概括" },
+    { "name": "线条", "text": "干净连续的线稿，粗细均匀，外轮廓稍粗、内部细节线稍细；线色是深棕或深灰，不是死黑；头发分成几大束，线条利落" },
+    { "name": "上色", "text": "平涂底色加一阶硬边阴影，头发、衣服褶皱、脖子下这些地方再加一阶更深的阴影；阴影边缘清晰，不晕染" },
+    { "name": "光影", "text": "一个明确的主光源，阴影形状概括成块；头发上一条带状高光，眼睛里有清楚的高光点；逆光时轮廓加一条亮边" },
+    { "name": "配色", "text": "明快、干净，饱和度中等；阴影色是底色偏冷、偏紫的一档，不是简单加黑；肤色阴影偏粉橙" },
+    { "name": "质感", "text": "材质靠高光形状区分（金属是锐利的白色块，布料没有高光），整体保持平面感，没有纹理和笔触" },
+    { "name": "背景", "text": "简化的场景或天空：大色块加少量渐变，比人物柔和，不抢主体" }
+  ],
+  "avoid": [
+    "厚涂、看得见的笔触、水彩晕染、写实皮肤质感",
+    "柔和的渐变阴影、喷枪效果",
+    "粗细变化很大的速写线、草稿线、断续的线",
+    "过度饱和的霓虹色、发灰发脏的配色",
+    "文字、水印、签名"
+  ],
+  "prompt": {
+    "zh": "日系电视动画赛璐璐风格：干净均匀的深色线稿，平涂底色加一到两阶硬边阴影，阴影偏冷偏紫，头发带状高光，眼睛有清楚的高光点；配色明快干净，背景用大色块简化，比人物柔和。",
+    "en": "anime screencap, anime coloring, cel shading, clean lineart, flat color, hard shadows, two-tone shading, bright colors, sharp focus, simple background",
+    "negative": "painterly, brush strokes, watercolor, realistic, 3d, photo, sketch, rough lines, soft shading, airbrush, blurry, text, watermark, signature"
+  },
+  "refs": [],
+  "analyzedRefs": []
+}

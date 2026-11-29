@@ -1,0 +1,23 @@
+{
+  "name": "Pixel Art XL 1.5（creativehotia）",
+  "short": "像素 LoRA",
+  "type": "lora",
+  "arch": "sdxl",
+  "trainedOn": "Pony",
+  "file": "illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors",
+  "bytes": 57423076,
+  "sha256": "7ecc99ddcb93d92169e01d1ce8e525d207002da450265c0e92c297ff15e3bf81",
+  "trigger": [
+    "pixelart",
+    "pixel"
+  ],
+  "strength": 0.75,
+  "strengthNote": "作者建议 NoobAI 上用 0.75，自带的示例方案用 0.6；强度在出图方案里设，出图时能临时改",
+  "source": [
+    "https://huggingface.co/Muapi/illustrious-pixel-art-xl-1.5-by-creativehotia",
+    "https://civarchive.com/models/43820"
+  ],
+  "license": "Hugging Face 转存页没写清许可，发布作品前以 Civitai 原页（作者 creativehotia）为准",
+  "note": "SDXL LoRA，dim 8。作者原页在 Civitai，这里用 Hugging Face 上的转存，哈希按转存记。训练图大多是风景（元数据里 no humans、scenery 多）",
+  "checked": "2026-11-29"
+}

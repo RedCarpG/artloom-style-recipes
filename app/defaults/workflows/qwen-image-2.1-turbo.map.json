@@ -1,0 +1,53 @@
+{
+  "name": "Qwen-Image-2.1 Turbo 出图",
+  "source": "照 ComfyUI 官方模板「Qwen Image 2.1 Turbo 图片编辑」，去掉提示词增强那一支",
+  "imported": "2026-11-27",
+  "mapping": {
+    "seed": [
+      "13",
+      "noise_seed"
+    ],
+    "cfg": [
+      "14",
+      "cfg"
+    ],
+    "sampler": [
+      "12",
+      "sampler_name"
+    ],
+    "prompt": [
+      "10",
+      "prompt"
+    ],
+    "negative": [
+      "10",
+      "negative_prompt"
+    ],
+    "width": [
+      "15",
+      "width"
+    ],
+    "height": [
+      "15",
+      "height"
+    ],
+    "resolution": [
+      "10",
+      "resolution"
+    ],
+    "images": [
+      [
+        "20",
+        "image"
+      ],
+      [
+        "21",
+        "image"
+      ]
+    ]
+  },
+  "unsure": [],
+  "notes": [
+    "步数由 #11 ManualSigmas 定，没有「步数」这一项"
+  ]
+}

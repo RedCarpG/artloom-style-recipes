@@ -1,0 +1,6 @@
+{
+  "name": "转像素 · 8 像素一格",
+  "hint": "NoobAI 这类 SDXL 出的图：格子大小不一，直接按 8 像素一格缩小，去掉纯色背景",
+  "summary": "按 8 像素一格缩小，并到 16 色，去掉纯色背景",
+  "steps": [{ "type": "pixel", "cell": 8, "colors": 16, "cutBg": true }]
+}

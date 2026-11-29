@@ -1,0 +1,28 @@
+{
+  "id": "flat-vector",
+  "name": "扁平矢量插画",
+  "summary": "矢量风的扁平插画：几何化的形，纯色块，少渐变，统一粗细的描边或干脆不描边。",
+  "aspects": [
+    { "name": "整体", "text": "扁平矢量插画，像海报、App 引导页或杂志插图；人物和物体都简化成几何形（圆、圆角矩形、三角），干净利落" },
+    { "name": "构图", "text": "画面简洁，主体清楚，周围留出整块空间；常用对称或网格式排布，可加几个简单的几何装饰（圆点、波浪线、叶片）" },
+    { "name": "造型", "text": "五官极简（点状或短线眼睛，可以没有嘴），手脚简化，比例可以夸张（小头长腿或大头）；轮廓是平滑的曲线和直线，没有毛边" },
+    { "name": "线条", "text": "二选一：全图统一粗细的描边（同一种深色），或者完全不描边、只靠色块交界区分形状；不要两种混用" },
+    { "name": "上色", "text": "纯色平涂，每块一种颜色；阴影最多一阶，用同色系深一档的几何色块表现；渐变只用在大背景，而且很轻" },
+    { "name": "配色", "text": "限定 4～6 种颜色的调色板，饱和度中等偏高，搭配和谐（比如珊瑚橙、深蓝、米白、薄荷绿）；整张画颜色统一" },
+    { "name": "质感", "text": "表面光滑，没有纹理和笔触；可以用少量颗粒噪点或几何图案做点缀" }
+  ],
+  "avoid": [
+    "写实明暗、厚涂笔触、水彩晕染",
+    "复杂的渐变、发光、模糊的阴影",
+    "细碎的线条和毛发细节",
+    "颜色太多、互相打架",
+    "文字、水印、签名"
+  ],
+  "prompt": {
+    "zh": "扁平矢量插画风格：人物和物体简化成圆、圆角矩形等几何形，五官极简；纯色平涂，阴影最多一阶同色系色块，几乎不用渐变；全图统一粗细的深色描边，或者完全不描边；限定四到六种和谐的颜色，画面干净留白。",
+    "en": "flat design, vector art, flat color, minimalist, geometric shapes, simple shapes, limited palette, clean lines, no gradient, simple background, graphic design, illustration",
+    "negative": "realistic, 3d, painterly, brush strokes, watercolor, gradient, soft shading, detailed texture, sketch, photo, text, watermark, signature"
+  },
+  "refs": [],
+  "analyzedRefs": []
+}

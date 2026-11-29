@@ -1,0 +1,59 @@
+# 项目档案：画风配方簿
+
+Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`（无框架）。用法见 `README.md`。
+
+**先读数据文件夹的 `dev/NOTES.md`（有的话）**：数据文件夹默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir`（或环境变量 `RECIPE_DATA`）就在那里。那份文件是这台电脑和用户自己的约定（仓库地址、本机路径、分支流程、个人习惯），这份 `CLAUDE.md` 只写通用的；两边冲突时以 `dev/NOTES.md` 为准。
+- 页面脚本按页面和功能分成几个普通 `<script>`（不是模块，共用全局，`index.html` 按顺序加载）：哪个文件管什么写在 `app/public/app.js` 开头。加新文件要加进 `index.html`（测试会查）；加载时就跑的语句只能用排在前面的文件里的东西。
+- 启动：`启动配方簿.cmd`（快捷方式也是它）→ `tools/start.ps1`：4567 上已经是配方簿就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启配方簿.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
+
+## 数据在单独的文件夹
+- 用户数据（角色、风格、配方、出图、收藏）在单独的数据文件夹（最好是用户自己的私有 git 仓库），不在代码仓库里。下面说的「数据文件夹」都指它。
+- 配方簿和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，配方簿第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
+- 模型档案、出图工具清单、ComfyUI 工作流的默认值在代码的 `app/defaults/models`、`app/defaults/tools`、`app/defaults/workflows`；数据文件夹的 `models/`、`tools/`、`workflows/` 同名的优先。
+- 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。配方簿改档案、导入工作流只写数据文件夹。
+- 代码仓库是公开的：不放用户数据（没有 `data/`）、参考图、出图、真实界面截图、本机路径、私人仓库名。风格参考图多半是别人的作品，数据文件夹的仓库只能是私有的。
+
+## 改代码
+- 一件事一条短分支，开 PR 合进 `main`；具体谁合并、要不要 draft，看 `dev/NOTES.md`。
+- 多个会话可能同时在改，开工前看清任务给的写入边界，别动别人在改的文件。
+
+## 快速检查
+- `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，几百毫秒）。
+- 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
+- 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
+- `tests/public-clean.test.mjs` 扫要进 git 的文件（`git ls-files`，新文件要先 `git add` 才扫得到）：用户名路径、邮箱、token、聊天记录片段、会话 id、会话分支名，图片只许应用图标和测试用的 1×1 PNG。私人字样（本机路径、私有仓库名）不写在测试里，读数据文件夹的 `dev/public-scan.json`（或环境变量 `RECIPE_PUBLIC_SCAN`），没有就跳过那一项。挂了就改成通用写法，个人的约定写进 `dev/NOTES.md`。
+
+## 规矩
+- **数据文件夹是用户真实的角色、评分和出图，不要随手改。** 测试和试验写操作一律用临时数据目录（`RECIPE_DATA=<临时目录>`）。
+- fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
+- 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
+- 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
+- 测试在本机跑 `npm test`，不依赖 CI。
+
+## 作图环境（每台电脑自己装，不进 git）
+- `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。
+- 临时文件放项目的 `tmp/`（即梦出图下载到 `tmp/jimeng-out`），不往 C 盘放。
+- 从 Claude 桌面版里跑即梦 CLI，shell 没带上 `DREAMINA_CANVAS_STATE_DIR` 时先手动设好，否则写 `%APPDATA%` 会报 `local_state_io_failed`（MSIX 虚拟化）。
+- 用哪些出图模型由用户在 `setup.ps1` 里选（`-ChooseModels`），记在 `app/settings.local.json` 的 `models`，`draw.mjs` 只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
+- 这台电脑的 ComfyUI 位置写在 `app/settings.local.json` 的 `comfyHome`（`setup.ps1 -ComfyHome`），优先于模型档案的 `comfy.home`；都没写就到各盘根目录、用户文件夹找 `ComfyUI`、`ComfyUI_windows_portable`（`app/comfy.mjs` 的 `detectComfyHome`）。默认档案里不写本机路径（测试会查）。
+
+## 出图命令
+- `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），图存 `tmp/quick/`，不写数据文件夹。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
+- `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。
+- 每一单记进 `tmp/quick/log.jsonl`（`--history` 看），`--from` 记是哪个项目要的；`--out` 只是另外复制，项目里总留一份。
+
+## 项目 skill
+- `.claude/skills/` 下自己写的 skill：`recipes`（卡片、配方、改版、打分）、`character-design`（设计新造型、新角色，三视图、素体、表情差分）、`quick-draw`（出图命令）、`local-models`（模型怎么选、装、用）。`.agents/skills/` 里各有一份一样的给 Codex，两边一起改（测试会比）。
+- 「问 AI」面板（`app/chat.mjs`）把 `recipes/SKILL.md` 正文放进系统提示词，`character-design` 用到时读。面板里只有 Read/Glob/Grep/Edit/Write，这两份 skill 的做法不能依赖运行命令。改了要重启配方簿才生效。
+- 规则写在这几份项目 skill 里；别处的全局 skill 只当入口，指到这个仓库。
+
+## 只有本机能验证的
+要真软件、真硬件的，测试里跳过，写进 PR 在本机看：
+- 端口 4567 上用户自己在跑的配方簿（测试用随机端口，别去连、别重启 4567）。
+- ComfyUI：本机便携版、显卡出图。
+- 打分裁手脸：Python + `.local\models` 里的 onnx 模型（旧位置 `%LOCALAPPDATA%\style-recipes\models` 也认）。
+- 转像素：Python + Pillow + NumPy，加可选的 image-inspection skill 的 `look.py`（`app/pixel.mjs` 按 `RECIPE_LOOK_PY` → 设置 `lookPy` → `~/.claude/skills` → `~/.agents/skills` 找，找不到「转像素」变灰）。转换规则在那个 skill 里改，不抄进本项目。
+- 出图命令真出图：即梦（花积分、要登录）、ComfyUI（要显卡）。
+- 「问 AI」：本机登录的 Claude Code / Codex。
+- 桌面壁纸、资源管理器（PowerShell / explorer.exe，只支持 Windows）。
+- 即梦网页出图。

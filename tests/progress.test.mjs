@@ -86,7 +86,7 @@ const t = setInterval(() => { if (!fs.existsSync(${JSON.stringify(flag)})) retur
     assert.equal(j.progress.label, '即梦生成中');
     assert.ok(j.progress.elapsed >= 12 && j.progress.elapsed < 30, JSON.stringify(j.progress));
     assert.deepEqual(j.log, ['已提交，等即梦出图……'], '进度行不进日志');
-    assert.deepEqual((await srv.api('GET', '/api/busy')).json, { draw: 1, comfy: 0, batch: 0, running: 1 }, '重启前问的：有一个图在出');
+    assert.deepEqual((await srv.api('GET', '/api/busy')).json, { draw: 1, comfy: 0, batch: 0, download: 0, running: 1 }, '重启前问的：有一个图在出');
     fs.writeFileSync(flag, '');
     for (let i = 0; i < 100 && j.state === 'running'; i++) { await new Promise(r => setTimeout(r, 30)); j = (await srv.api('GET', '/api/draw/jobs/' + job)).json; }
     assert.equal(j.state, 'quote');

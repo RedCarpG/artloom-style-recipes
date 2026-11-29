@@ -49,6 +49,8 @@
 
 *「模型」页：上面是出图方案（底模 + LoRA + 工作流），下面是 ComfyUI 里的模型文件，缺哪些、多大、什么许可一眼看到。*
 
+**从 Civitai 找模型**：「模型」页右上角「在 Civitai 找」。能按关键词（或直接贴 Civitai 模型页网址）、类型（底模、LoRA、工作流……）、架构（SDXL、Pony、Illustrious、Flux……）搜，看版本、触发词、许可；选一个文件点「下载安装」，会放进 ComfyUI 的 `models` 对应文件夹（工作流放进 `ComfyUI\user\default\workflows`），校验哈希，并在数据文件夹登记成「模型文件」（带触发词和下载页）。很多文件要登录才下得了：在 civitai.com 的账号设置里生成 API Key，填在页面上，只存在本机 `app/settings.local.json`。旧的 `.ckpt`/`.pt` 格式要勾「允许旧格式」才下（能执行代码，有 safetensors 版本最好换那个）；许可以 Civitai 页上的为准。
+
 ### 自带的示例方案
 
 拿来就能用，也可以当起点改成自己的。文件放进便携版的 `ComfyUI\models\<文件夹>\`；「模型」页会查缺哪些，缺的点「缺 ↗」打开下载页。

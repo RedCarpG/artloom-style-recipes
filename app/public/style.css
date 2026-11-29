@@ -1071,7 +1071,8 @@ body.comfy-on #comfy-pane { display: flex; flex-direction: column; flex: 1; min-
 .tool-chip:hover { text-decoration: none; background: var(--accent-soft); color: var(--accent); }
 .tool-chip.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tool-chip .credit-num { color: var(--muted); font-size: 12px; }
-.tool-chip.more { padding: 3px 6px; color: var(--muted); }
+.tool-chip.more { padding: 3px 8px; font-weight: 600; }
+.tool-chip[data-state="bad"] i { background: var(--danger); }
 .tool-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .tool-chip[data-state="on"] i { background: #2e9d57; }
 .tool-chip[data-state="busy"] i, .tool-chip[data-state="starting"] i { background: #e0a100; animation: comfy-pulse 1.2s ease-in-out infinite; }

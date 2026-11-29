@@ -7,14 +7,19 @@
 // 出好的图直接拖回配方簿。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
 const siteTools = () => (LIB.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
 const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在配方簿旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），出好的图拖回配方簿">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
+const siteOpening = new Set(); // 正在开的：开窗口要几秒，期间再点不会多开一个
 async function openSite(id) {
   const t = (LIB.tools || []).find(t => t.id === id);
   if (!t?.site) return toast('这个工具没写网址');
+  if (siteOpening.has(id)) return toast(`${t.name}正在打开，等几秒`);
+  siteOpening.add(id);
+  toast(`正在打开${t.name}网页，要几秒…`);
   try {
     const r = await api('POST', '/api/open-site', { tool: id });
     if (r.ok) { siteOpen.add(id); paintToolsStrip(); toast(`已在旁边打开${t.name}，出好的图拖进这里就能记下`); }
     else window.open(t.site, '_blank', 'noopener');
   } catch (e) { toast(e.message); }
+  finally { siteOpening.delete(id); }
 }
 // 「出图工具」菜单里「刷新」：这个工具从配方簿开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
 async function refreshSite(id) {
@@ -155,7 +160,7 @@ function paintComfyDot(c) {
   const st = c?.local ? comfyState(c) : null;
   toolsBtn.dataset.state = st || '';
   toolsBtn.innerHTML = `${st ? '<i aria-hidden="true"></i>' : ''}出图工具`;
-  toolsBtn.title = st ? `本机 ComfyUI ${COMFY_STATE_NAME[st]}。点开能释放显存、关闭，打开即梦这些出图网页` : '打开即梦这些出图网页';
+  toolsBtn.title = st ? `本机 ComfyUI ${COMFY_STATE_NAME[st]}。点开能释放显存、关闭，看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
   toolsBtn.setAttribute('aria-label', st ? `出图工具（本机 ComfyUI ${COMFY_STATE_NAME[st]}）` : '出图工具');
   if (toolsMenu.matches(':popover-open')) fillToolsMenu();
   comfyTabSync(c); // 「ComfyUI」页（comfy-tab.js）
@@ -201,25 +206,76 @@ function comfyRowHtml(c) {
     act: (st === 'off' && c.home ? menuBtn('data-toolsact="start"', '启动', '要一两分钟；不点的话出图时也会自动开') : '') + page,
     more: `<span class="muted">${esc(info)}</span>${acts ? `<span class="tool-more-acts">${acts}</span>` : ''}` });
 }
+// 即梦登录（配方簿后台的即梦 CLI；在 Claude 会话里登的配方簿看不到，所以在这里登）：点「登录」先开一个空标签页，
+// 拿到授权链接再跳过去，每 2 秒问一次，登上了或失败了停（最多等 5 分钟）。登录好了马上重查积分
+let jmLogin = null; // 在等授权时有值：{ login: { url, userCode }, msg }
+const jimengLoginRow = (t, c) => {
+  if (jmLogin && !jmLogin.msg) {
+    const l = jmLogin.login;
+    return toolRow({ id: t.id, name: t.name, state: '<span class="state-chip" data-state="starting">等你确认…</span>', act: menuBtn('data-jmstop', '不登了', '先不登了'),
+      more: `<span>已在浏览器打开即梦的授权页，确认后这里会自动变好（最多等 5 分钟）。</span>${l?.url ? `<span class="muted">没打开的话<a href="${esc(l.url)}" target="_blank" rel="noopener">点这里</a>${l.userCode ? `，验证码 <b>${esc(l.userCode)}</b>` : ''}。</span>` : ''}` });
+  }
+  const msg = jmLogin?.msg || c.error || '配方簿这边的即梦还没登录，出图会报「没登录」。';
+  return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(msg)}">没登录</span>`,
+    act: menuBtn('data-jmlogin', '登录', '在浏览器里打开即梦的授权页，确认后配方簿就能用即梦出图'), more: `<span class="muted">${esc(msg)}</span>`, warn: msg });
+};
+async function jimengMenuLogin() {
+  const tab = window.open('', '_blank');
+  if (tab) tab.document.write('<meta charset="utf-8"><title>即梦登录</title><p style="font:16px sans-serif;margin:40px">正在打开即梦的授权页…</p>');
+  const me = jmLogin = { login: null };
+  const repaint = () => { fillToolsMenu(); paintToolsStrip(); };
+  repaint();
+  try {
+    let a = await api('POST', '/api/jimeng/login');
+    me.login = a.login;
+    if (tab) { if (a.loggedIn) tab.close(); else if (a.login?.url) tab.location.href = a.login.url; }
+    repaint();
+    for (let i = 0; !a.loggedIn && i < 170; i++) {
+      await new Promise(res => setTimeout(res, 2000));
+      if (jmLogin !== me) return; // 点了「不登了」
+      a = await api('GET', '/api/jimeng/auth');
+      if (a.login?.state === 'failed') throw new Error(a.login.error || '没登录上');
+    }
+    if (!a.loggedIn) throw new Error('5 分钟内没在浏览器里确认，再点一次「登录」');
+    jmAuth = { ...a, at: Date.now() }; // 配方页的即梦框也用这份
+    jmLogin = null; toast('即梦登录好了');
+  } catch (e) {
+    try { tab?.close(); } catch { /* 用户自己关了 */ }
+    if (jmLogin === me) jmLogin = { msg: '即梦没登录上：' + e.message };
+  }
+  await loadCredits(true, 'jimeng'); repaint();
+}
+toolsMenu.addEventListener('click', e => {
+  if (e.target.closest('[data-jmlogin]')) jimengMenuLogin();
+  else if (e.target.closest('[data-jmstop]')) { jmLogin = null; fillToolsMenu(); paintToolsStrip(); }
+});
 // 在线工具：没装好（没装 CLI、没登录）的返回 null，放到最后一行
 function siteRowHtml(t) {
   const c = creditsLast[t.id], domain = t.site.replace(/^https?:\/\//, '');
-  if (c && (c.state === 'nocli' || c.state === 'login')) return null;
+  if (c && (c.state === 'nocli' || c.state === 'login')) {
+    if (!t.draw) return null;
+    // 接了出图命令的工具：没装、没登录也留一行红色小标，点「去设置」到模型页装、登录
+    const msg = c.state === 'nocli' ? '没装 CLI' : '没登录';
+    if (t.draw === 'jimeng' && c.state === 'login') return jimengLoginRow(t, c);
+    return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(c.error || msg)}">${msg}</span>`,
+      act: '', more: `<span class="muted">${esc(c.error || msg)}</span>`, warn: c.error || msg });
+  }
   // 从配方簿开的窗口还开着：这行的按钮换成「刷新」，展开里留「再开一个」
   const isOpen = siteOpen.has(t.id);
   const open = isOpen ? menuBtn(`data-siterefresh="${esc(t.id)}"`, '刷新', `切到已经开着的${t.name}窗口，刷新它（F5）`)
-    : menuBtn(`data-opensite="${esc(t.id)}"`, '打开', `在配方簿旁边开一个${t.name}窗口（${domain}），出好的图拖回配方簿`);
+    : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在配方簿旁边开一个${t.name}窗口（${domain}），要几秒；出好的图拖回配方簿`, siteOpening.has(t.id) ? '正在打开，等几秒' : '');
   const another = isOpen ? menuBtn(`data-opensite="${esc(t.id)}"`, '再开一个', `在配方簿旁边再开一个${t.name}窗口`) : '';
   const again = `<button type="button" role="menuitem" class="tool-btn" data-credits-refresh="${esc(t.id)}" title="现在去查一次（要几秒）">↻ 重新查</button>${another}`;
   let state, more, warn = '';
   if (!c) { state = '<span class="muted">查询中…</span>'; more = `<span class="muted">正在查积分</span>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
   else if (c.state === 'site') { state = `<span class="muted">${esc(t.cost || '')}</span>`; more = `<span class="muted">余额去网站看：</span><a href="${esc(t.site)}" target="_blank" rel="noopener" role="menuitem">${esc(domain)}</a>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
   else if (c.state === 'ok') {
-    state = `<span class="credit-num">剩 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
+    const cli = t.draw ? `<span class="state-chip" data-state="on" title="配方簿已连上${esc(t.name)} CLI（登录好了，能直接出图）">CLI 已连接</span> ` : '';
+    state = `${cli}<span class="credit-num">剩 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
     more = `<span class="muted">${c.expiring ? `<span class="credit-soon">${esc(String(c.expiring.credits))} 积分 ${monthDay(c.expiring.at)}过期</span> · ` : ''}${agoText(c.checkedAt)}</span><span class="tool-more-acts">${again}</span>`;
   } else {
     warn = c.error || '查不到积分';
-    state = `<span class="muted">查不到</span>`;
+    state = `${t.draw ? '<span class="state-chip" data-state="bad" title="没连上这个工具的 CLI，或查询出错了">CLI 异常</span> ' : ''}<span class="muted">查不到</span>`;
     more = `<span class="muted">${esc(String(c.error || '查不到积分').replace(/^查不到积分：/, ''))} · ${agoText(c.checkedAt)}</span><span class="tool-more-acts">${again}</span>`;
   }
   return toolRow({ id: t.id, name: t.name, state, act: open, more, warn });
@@ -339,7 +395,6 @@ toolsMenu.addEventListener('click', async e => {
     toast(what === 'start' ? 'ComfyUI 开好了' : what === 'free' ? (r.freed ? '显存释放了，下次出图会重新读模型' : 'ComfyUI 本来就没开') : (r.stopped ? 'ComfyUI 关了' : 'ComfyUI 本来就没开'));
   } catch (err) { toast(err.message); }
   pollComfyDot();
-  if (view.querySelector('.comfy-panel')) checkComfy();
 });
 // ---------- 窗口够宽时「出图工具」横着摊开 ----------
 // 顶栏放得下就不收进菜单：本机 ComfyUI（点了去「ComfyUI」页，圆点是开没开）、能用的在线工具（点了打开或刷新它的窗口，带剩多少积分）一个个排开，
@@ -348,12 +403,15 @@ const toolsStrip = document.getElementById('tools-strip');
 function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
   const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在配方簿里打开它的网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
-  const sites = (LIB ? siteTools() : []).filter(t => !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
-    const cr = creditsLast[t.id], open = siteOpen.has(t.id);
+  // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
+  const sites = (LIB ? siteTools() : []).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
+    const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
     const num = cr?.state === 'ok' ? `<span class="credit-num">剩 <b>${esc(String(cr.available))}</b></span>` : '';
-    return `<button type="button" class="tool-chip" ${open ? 'data-siterefresh' : 'data-opensite'}="${esc(t.id)}" title="${esc(open ? `切到已经开着的${t.name}窗口，刷新它` : `在配方簿旁边开一个${t.name}窗口，出好的图拖回配方簿`)}">${esc(t.name)}${num}</button>`;
+    const dot = !t.draw ? '' : `<i aria-hidden="true"></i>`;
+    const tip = t.draw ? (cr?.state === 'ok' ? `${t.name} CLI 已连接` : bad ? `${t.name} CLI ${cr.state === 'nocli' ? '没装' : '没登录'}` : `${t.name} CLI 状态查询中`) : t.name;
+    return `<button type="button" class="tool-chip" popovertarget="draw-tools-menu" ${t.draw ? `data-state="${cr?.state === 'ok' ? 'on' : bad ? 'bad' : ''}"` : ''} title="${esc(tip)}。点开菜单，里面有「打开网页」">${dot}${esc(t.name)}${bad ? `<span class="credit-num">${cr.state === 'nocli' ? '没装' : '没登录'}</span>` : num}</button>`;
   }).join('');
-  return `${comfy}${sites}<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="出图工具：释放显存、关闭 ComfyUI，积分详情" aria-label="出图工具菜单">▾</button>`;
+  return `<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="出图工具：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">出图工具 ▾</button>${comfy}${sites}`;
 }
 function paintToolsStrip() {
   const html = toolsStripHtml();

@@ -431,12 +431,12 @@ function jimengInner(ctx) {
   if (mine && jm.phase === 'loggingin') return `<span class="jm-status small">已在浏览器打开即梦的授权页，确认后这里会自动接着走（最多等 5 分钟）。
     ${jm.login?.url ? `浏览器没打开的话<a href="${esc(jm.login.url)}" target="_blank" rel="noopener">点这里</a>${jm.login.userCode ? `，验证码 <b>${esc(jm.login.userCode)}</b>` : ''}。` : ''}</span><button class="btn" data-jmcancel>不登了</button>`;
   const idle = `用${what}和 ${n} 张参考图让即梦出图；先报价，不扣分`;
-  const status = !mine ? (busy ? '另一份提示词在用即梦出图，等它出完' : idle)
-    : jm.phase === 'loggedin' ? '即梦登录好了，再点「用即梦出图」报价'
+  const status = !mine ? (busy ? '另一份提示词在用即梦CLI出图，等它出完' : idle)
+    : jm.phase === 'loggedin' ? '即梦登录好了，再点「用即梦CLI出图」报价'
     : jm.phase === 'quoting' || jm.phase === 'drawing' ? null
     : jm.phase === 'saving' ? '出好了，正在记进出图记录…'
     : jm.phase === 'done' ? jm.msg : '没出成：' + jm.msg;
-  return `<button class="btn ${ctx.variant ? '' : 'primary'}" data-jmquote ${busy ? 'disabled' : ''} title="先报价（不扣分），看过价钱再决定出不出">用即梦出图</button>
+  return `<button class="btn ${ctx.variant ? '' : 'primary'}" data-jmquote ${busy ? 'disabled' : ''} title="先报价（不扣分），看过价钱再决定出不出">用即梦CLI出图</button>
     ${(({ list, def }) => `<select data-jmres title="分辨率：越高越清楚，也越贵（Seedream 5.5 的 1.5K 一张 4 积分，2K 一张 6 积分）">${list.map(x => `<option ${x === ((mine && jm.resolution) || def) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`)(jimengResChoices(ctx))}
     <select data-jmcount title="一次出几张（有的模型一次最少几张，报价时会按模型改）">${[1, 2, 3, 4].map(k => `<option value="${k}" ${k === ((mine && jm.count) || 1) ? 'selected' : ''}>${k} 张</option>`).join('')}</select>
     ${status == null ? `<span class="jm-status">${drawProgressHtml(jm.progress, jm.log?.at(-1) || (jm.phase === 'quoting' ? '正在问即梦要多少积分…' : ''))}</span>` : `<span class="jm-status muted small">${esc(status)}</span>`}`;

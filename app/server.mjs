@@ -11,7 +11,7 @@ import { createChat, PROVIDERS } from './chat.mjs';
 import { genMeta } from './genmeta.mjs';
 import { gridThumb, gridThumbFresh } from './thumbs.mjs';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, readWorkflow, listWorkflows, saveWorkflow, workflowId,
-  parseWorkflowText, detectMapping, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, detectComfyHome, findWorkflow, stripLoras } from './comfy.mjs';
+  parseWorkflowText, detectMapping, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, detectComfyHome, isComfyHome, findWorkflow, stripLoras } from './comfy.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, matchScheme, FILE_TYPES, fileByRef, parseLoraOverrides, scanModels, installState, hashFile, fileIdFor, fileEntryFrom } from './schemes.mjs';
 import { comfyDefaults, parseOverrides, editedFields, seedFor, promptChangeText, FIELD_NAMES, runMismatch } from './comfy-overrides.mjs';
 import { OPERATIONS, refOf, opDetail, faceRefOf } from './operations.mjs';
@@ -360,12 +360,12 @@ function syncRecipeNames() {
 const safeName = s => String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 80) || 'image';
 
 // Windows 上弹出“选择文件夹”窗口；别的系统不支持，返回 null 让页面改成手填
-function pickFolder() {
+function pickFolder(desc = '选择存放参考图的文件夹') {
   if (process.platform !== 'win32') return Promise.resolve({ path: null, unsupported: true });
   const ps = `Add-Type -AssemblyName System.Windows.Forms
 $o = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; WindowState='Minimized'}
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '选择存放参考图的文件夹'
+$d.Description = '${String(desc).replace(/'/g, "''").slice(0, 80)}'
 if ($d.ShowDialog($o) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write($d.SelectedPath) }`;
   return new Promise((resolve, reject) => {
     const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
@@ -1597,7 +1597,7 @@ const routes = {
   // 收藏、取消收藏：{ path, on, auto? }
   'POST /api/favorites': async (req) => { const b = await body(req); return setFav(b.path, !!b.on, !!b.auto); },
 
-  'POST /api/pick-folder': () => pickFolder(),
+  'POST /api/pick-folder': async req => pickFolder((await body(req)).description || undefined),
 
   // 「换衣服用新配方」：看这个配方的版本各画的是哪套衣服（按每一版的参考图认），多于一套时可以把一套拆出去
   'GET /api/recipes/:id/split-plan': (req, { id }) => splitPlan(id),
@@ -2170,6 +2170,22 @@ Object.assign(routes, {
   'GET /api/cache': () => chat.cacheInfo(),
   // ComfyUI 开着没有（模型档案里写了 comfy.url 就用那个，默认本机 8188）
   // local：这台电脑选了带 ComfyUI 工作流的模型（顶栏的小圆点只在这时显示）；idleSince：从什么时候开始闲着（后台每分钟看一次时记的）
+  // 本机 ComfyUI 装在哪（不去问 ComfyUI）：setting 是本机设置里写的，auto 是自动找到的
+  'GET /api/comfy/home': () => ({ home: comfyConfig().home || '', setting: readSettings().comfyHome || '' }),
+  // 「模型」页选 ComfyUI 的文件夹：{ home }，传空就是改回自动找。要选便携版那一层（里面有 ComfyUI 和 python_embeded）
+  'POST /api/comfy/home': async req => {
+    const dir = String((await body(req)).home || '').trim().replace(/^"(.*)"$/, '$1');
+    const s = readSettings();
+    if (!dir) delete s.comfyHome;
+    else {
+      const abs = path.resolve(dir);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
+      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
+      s.comfyHome = abs;
+    }
+    writeJsonAtomic(SETTINGS, s);
+    return { home: comfyConfig().home || '', setting: s.comfyHome || '' };
+  },
   'GET /api/comfy/status': async () => {
     const c = comfyConfig(), status = await comfyStatus(c.url), queue = status ? await comfyQueueLen(c.url) : null;
     return { status, url: c.url, home: c.home, starting: !!comfyStarting, busy: !!comfyBusy, queue, local: listModels().some(m => m.comfy?.workflow && (!Array.isArray(readSettings().models) || readSettings().models.includes(m.id))),

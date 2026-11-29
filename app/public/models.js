@@ -29,59 +29,37 @@ function modelCard(m) {
         ${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div></div></a>`;
 }
 
-// 「模型」页最上面的本机 ComfyUI：开没开、显卡、正在出的图，启动 / 释放显存 / 关闭
-// 不自动去问 ComfyUI，点「查看状态」才问；记着上次看到的（和几点看的），换页回来照样显示
-let comfyLast = null; // { c: /api/comfy/status 的结果（问不到是 null）, at: 时间戳 }
-function comfyPanelHtml(last) {
-  const checkBtn = t => `<button class="btn" data-comfyctl="check" title="点了才去问 ComfyUI">${t}</button>`;
-  // 一行：名字、状态小标、几点看的、右边按钮；下面一行事实（版本、显卡、显存……），自动开关的说明进悬停
-  const head = (chip, when, btns) => `<div class="panel-head"><h2>本机 ComfyUI ${chip}${when}</h2><span class="set-acts">${btns}</span></div>`;
-  if (!last) return `<div class="panel comfy-panel">${head('<span class="state-chip">还没查看</span>', '', checkBtn('查看状态'))}</div>`;
-  const c = last.c, when = ` <span class="muted small">${hhmm(last.at)}</span>`;
-  if (!c) return `<div class="panel comfy-panel">${head('<span class="state-chip" data-state="bad" title="配方簿后台没有回应">查不到</span>', when, checkBtn('↻ 刷新'))}</div>`;
-  const on = !!c.status, s = c.status || {};
-  const gb = n => (n / (1 << 30)).toFixed(1);
-  const device = String(s.device || '').replace(/^cuda:\d+\s*/, '').replace(/\s*:\s*\w+$/, '');
-  const st = comfyState(c);
-  const j = comfyJob && comfyJob.state === 'running' ? comfyJob : null, jr = j && byId(LIB.recipes, j.recipe);
-  const job = j ? `<p>正在出图：${jr ? `<a href="#/recipe/${encodeURIComponent(jr.id)}">${esc(recipeName(jr))}</a>` : esc(j.recipe)} ${esc(j.version)}，出好 ${j.done}/${j.count} 张</p><div class="sheet-progress">${drawProgressHtml(j.progress, j.step || '出图中')}</div>` : '';
-  const why = c.busy || c.queue ? 'disabled title="有图在出，出完才能点"' : '';
-  const btns = checkBtn('↻ 刷新') + (on ? ` <button class="btn" data-comfyctl="free" ${why || 'title="程序还开着，下次第一张慢一些"'}>释放显存</button> <button class="btn" data-comfyctl="stop" ${why || 'title="下次出图会自动再开"'}>关闭</button>`
-    : c.home ? ` <button class="btn primary" data-comfyctl="start" ${c.starting ? 'disabled' : 'title="要一两分钟；不点的话出图时也会自动开"'}>${c.starting ? '正在启动…' : '启动'}</button>` : '');
-  const free = c.idleFreeMinutes, stop = c.idleStopMinutes;
-  const auto = free || stop ? [free && `闲 ${free} 分钟释放显存`, stop && `闲 ${stop} 分钟自动关`].filter(Boolean).join(' · ') : '闲着不自动关';
-  return `<div class="panel comfy-panel">${head(`<span class="state-chip" data-state="${st}">${COMFY_STATE_NAME[st]}</span>`, when, btns)}
-    <div class="kv">${on ? `<span><b>版本</b>${esc(s.version || '')}</span>${device ? `<span><b>显卡</b>${esc(device)}</span>` : ''}${s.vramFree != null ? `<span><b>空闲显存</b>${gb(s.vramFree)}${s.vramTotal ? ' / ' + gb(s.vramTotal) : ''} GB</span>` : ''}` : ''}
-      <span><b>安装位置</b>${c.home ? esc(c.home) : '<span title="本机设置 comfyHome、模型档案 comfy.home 都没写，常见位置也没找到，不能自动启动。运行 tools\\setup.ps1 -ComfyHome 加上便携版文件夹">没找到</span>'}</span><span><b>网页</b>${on ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.url)}</a>` : esc(c.url)}</span>
-      <span title="${esc(comfyAutoText(c))}"><b>自动</b>${auto}</span></div>
-    ${job}</div>`;
+// 「模型」页的 ComfyUI 位置：开没开、显卡、启动关闭都在顶栏「出图工具」里，这里只管 ComfyUI 装在哪（模型文件就在它下面的 ComfyUI\models）。
+// 不去问 ComfyUI 开没开，只读本机设置（GET /api/comfy/home）；选好文件夹存进 app/settings.local.json 的 comfyHome
+function comfyHomePanelHtml(h) {
+  if (!h) return '<div class="panel comfy-panel"><div class="panel-head"><h2>ComfyUI 位置</h2></div><p class="muted small">读取中…</p></div>';
+  const where = h.home ? esc(h.home) : '<span class="warn">没找到</span>';
+  const src = h.setting ? '本机设置里写的' : h.home ? '自动找到的' : '';
+  return `<div class="panel comfy-panel"><div class="panel-head"><h2>ComfyUI 位置 <span class="muted small">${src}</span></h2>
+    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 便携版的文件夹（里面有 ComfyUI 和 python_embeded）">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
+    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(h.home)}\ComfyUI\models</span>` : ''}</div>
+    <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">开没开、启动、释放显存、关闭，在顶栏「出图工具」里。</p></div>`;
 }
-// 把面板画成 comfyLast 的样子，给按钮接上
-function paintComfyPanel() {
+let comfyHomeInfo = null;
+async function paintComfyPanel() {
   const el = view.querySelector('.comfy-panel');
   if (!el) return;
-  el.outerHTML = comfyPanelHtml(comfyLast);
-  view.querySelectorAll('[data-comfyctl]').forEach(b => b.onclick = async () => {
-    const what = b.dataset.comfyctl;
-    view.querySelectorAll('[data-comfyctl]').forEach(x => { x.disabled = true; });
-    b.textContent = { check: '正在看…', start: '正在启动…（一两分钟）', free: '正在释放…', stop: '正在关…' }[what];
-    if (what !== 'check') try {
-      const r = await api('POST', '/api/comfy/' + what);
-      toast(what === 'start' ? 'ComfyUI 开好了' : what === 'free' ? (r.freed ? '显存释放了，下次出图会重新读模型' : 'ComfyUI 本来就没开') : (r.stopped ? 'ComfyUI 关了' : 'ComfyUI 本来就没开'));
-    } catch (e) { toast(e.message); }
-    checkComfy();
+  if (!comfyHomeInfo) { el.outerHTML = comfyHomePanelHtml(null); try { comfyHomeInfo = await api('GET', '/api/comfy/home'); } catch (e) { toast(e.message); comfyHomeInfo = { home: '' }; } }
+  const cur = view.querySelector('.comfy-panel');
+  if (!cur) return;
+  cur.outerHTML = comfyHomePanelHtml(comfyHomeInfo);
+  view.querySelectorAll('[data-comfyhome]').forEach(b => b.onclick = async () => {
+    let home = '';
+    if (b.dataset.comfyhome === 'pick') {
+      b.disabled = true;
+      try { home = (await api('POST', '/api/pick-folder', { description: '选择 ComfyUI 的文件夹（里面有 ComfyUI 和 python_embeded）' })).path; } catch (e) { toast(e.message); }
+      b.disabled = false;
+      if (!home) return;
+    }
+    try { comfyHomeInfo = await api('POST', '/api/comfy/home', { home }); toast(home ? 'ComfyUI 位置记下了' : '改回自动找了'); }
+    catch (e) { toast(e.message); }
+    paintComfyPanel(); pollComfyDot();
   });
-}
-// 问一次 ComfyUI 开没开（只在点了按钮之后）；正在启动或正在出图时，过几秒自己再看一次，直到停下或离开这一页
-let comfyPanelTimer = 0;
-async function checkComfy() {
-  clearTimeout(comfyPanelTimer);
-  let c = null;
-  try { c = await api('GET', '/api/comfy/status'); } catch { /* 显示问不到 */ }
-  comfyLast = { c, at: Date.now() };
-  paintComfyPanel();
-  paintComfyDot(c);
-  if (c && (c.starting || c.busy || c.queue)) comfyPanelTimer = setTimeout(() => { if (view.querySelector('.comfy-panel')) checkComfy(); }, 3000);
 }
 
 // 「模型」页和顶栏菜单里那段说明：没开会自动开、闲着会自动释放和关掉、在哪改
@@ -124,9 +102,8 @@ function pageModels() {
   const toolTip = t => [t.cost, t.draw ? '接了出图命令，配方簿能直接出图' : t.kind === 'online' ? '没接出图命令：在它的网站出，图拖回配方簿' : ''].filter(Boolean).join('；');
   const toolHead = ({ tool: t, models }) => `<div class="tool-title"><b ${t ? `title="${esc(toolTip(t))}"` : ''}>${esc(t?.name || models[0]?.tool || '其他')}</b>
     ${t?.kind === 'online' ? `<span class="tool-credit small" data-credit-tool="${esc(t.id)}">${creditHtml(t.id)}</span>` : t?.cost ? `<span class="muted small">${esc(t.cost)}</span>` : ''}
-    ${t?.draw === 'jimeng' ? '<span class="jimeng-auth small"></span>' : ''}
     ${t?.kind === 'online' ? siteBtn(t, 'btn small-btn') : ''}</div>`;
-  // 即梦那组的登录状态见 jimengLoginPanel（配方簿后台的即梦 CLI）
+  // 即梦的登录状态在顶栏「出图工具」菜单里
   const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}<div class="grid">${g.models.map(modelCard).join('')}</div>`
     : `<p class="muted small tool-empty">还没有模型档案。${esc(g.tool?.note || '')}</p>`}`;
   view.innerHTML = `<h1>模型</h1><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数和均分按出图记录里记的模型算。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
@@ -135,71 +112,9 @@ function pageModels() {
       ${sec.list.map(groupHtml).join('')}
       ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
       : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用配方簿 skill 给模型 X 建档案」。</div>'}`;
-  paintComfyPanel(); // 不自动问 ComfyUI，显示上次看到的
+  paintComfyPanel();
   if (document.getElementById('model-files')) { paintModelFiles(); loadModelFiles(); } // 后台扫过的直接给，没扫过的现扫（不卡页面）
-  jimengLoginPanel();
   loadCredits(); // 在线工具还剩多少积分（后台先给上次查的）
-}
-
-// 模型页即梦那组的登录状态。登录用的是配方簿后台的即梦 CLI（在 Claude 会话里登的，配方簿看不到，所以要在这里登）。
-// 进页面就在后台问一次（CLI 要 3 秒左右，后台会记一会儿）；登录的做法和配方页的 jimengLoginFlow 一样：
-// 点击时先开空标签页，拿到授权链接再跳过去，每 2 秒问一次，登上了或失败了停
-let jmPanel = { phase: 'asking' }; // asking | in | out | error | loggingin | failed；login: 后台给的 { url, userCode }
-function jimengPanelHtml() {
-  const p = jmPanel, a = p.auth || {};
-  const exp = a.expiresAt ? `，到 ${esc(String(a.expiresAt).slice(0, 10))}` : '';
-  if (p.phase === 'asking') return '<span class="muted">查登录…</span>';
-  if (p.phase === 'in') return `<span class="state-chip" data-state="on" title="配方簿能直接用即梦出图${exp}">已登录</span>`;
-  if (p.phase === 'loggingin') return `<span>已在浏览器打开即梦的授权页，确认后这里会自动变成「已登录」（最多等 5 分钟）。</span>
-    ${p.login?.url ? `<span class="muted">浏览器没打开的话<a href="${esc(p.login.url)}" target="_blank" rel="noopener">点这里</a>${p.login.userCode ? `，验证码 <b>${esc(p.login.userCode)}</b>` : ''}。</span>` : ''}
-    <button class="btn" data-jmstop>不登了</button>`;
-  const why = p.phase === 'error' ? `查不到登录状态：${esc(a.error || p.msg || '')}` : p.phase === 'failed' ? esc(p.msg || '没登录上') : '配方簿这边的即梦还没登录，出图会报「没登录」。';
-  return `<span class="state-chip" data-state="${p.phase === 'error' ? 'bad' : 'off'}" title="${why}">${p.phase === 'error' ? '查不到登录' : '没登录'}</span>
-    <button class="btn primary" data-jmloginpanel title="在浏览器里打开即梦的授权页，确认后配方簿就能用即梦出图">登录即梦</button>
-    ${p.phase === 'error' ? '<button type="button" class="icon-link" data-jmrecheck title="重新查登录" aria-label="重新查即梦登录">↻</button>' : ''}`;
-}
-function paintJimengPanel() {
-  const el = view.querySelector('.jimeng-auth');
-  if (!el) return;
-  el.innerHTML = jimengPanelHtml();
-  const li = el.querySelector('[data-jmloginpanel]'), re = el.querySelector('[data-jmrecheck]'), st = el.querySelector('[data-jmstop]');
-  if (li) li.onclick = jimengPanelLogin;
-  if (re) re.onclick = () => jimengLoginPanel(true);
-  if (st) st.onclick = () => { jmPanel = { phase: 'out' }; paintJimengPanel(); };
-}
-const jmPanelPhase = a => a.loggedIn ? 'in' : a.error ? 'error' : 'out';
-async function jimengLoginPanel(fresh = false) {
-  if (!view.querySelector('.jimeng-auth')) return;
-  if (jmPanel.phase === 'loggingin') return paintJimengPanel(); // 换页回来接着等
-  jmPanel = { phase: 'asking' }; paintJimengPanel();
-  try { const a = await api('GET', '/api/jimeng/auth' + (fresh ? '?fresh=1' : '')); jmPanel = { phase: jmPanelPhase(a), auth: a }; }
-  catch (e) { jmPanel = { phase: 'error', msg: e.message }; }
-  jmAuth = jmPanel.auth ? { ...jmPanel.auth, at: Date.now() } : jmAuth; // 配方页的即梦框也用这份
-  paintJimengPanel();
-}
-async function jimengPanelLogin() {
-  const tab = window.open('', '_blank');
-  if (tab) tab.document.write('<meta charset="utf-8"><title>即梦登录</title><p style="font:16px sans-serif;margin:40px">正在打开即梦的授权页…</p>');
-  jmPanel = { phase: 'loggingin' }; paintJimengPanel();
-  const me = jmPanel;
-  try {
-    let a = await api('POST', '/api/jimeng/login');
-    me.login = a.login;
-    if (tab) { if (a.loggedIn) tab.close(); else if (a.login?.url) tab.location.href = a.login.url; }
-    paintJimengPanel();
-    for (let i = 0; !a.loggedIn && i < 170; i++) {
-      await new Promise(res => setTimeout(res, 2000));
-      if (jmPanel !== me) return; // 点了「不登了」
-      a = await api('GET', '/api/jimeng/auth');
-      if (a.login?.state === 'failed') throw new Error(a.login.error || '没登录上');
-    }
-    if (!a.loggedIn) throw new Error('5 分钟内没在浏览器里确认，再点一次「登录即梦」');
-    jmPanel = { phase: 'in', auth: a }; jmAuth = { ...a, at: Date.now() };
-  } catch (e) {
-    try { tab?.close(); } catch { /* 用户自己关了 */ }
-    if (jmPanel === me) jmPanel = { phase: 'failed', msg: '即梦没登录上：' + e.message };
-  }
-  paintJimengPanel();
 }
 
 function modelCheckHtml(c) {

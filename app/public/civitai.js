@@ -5,7 +5,7 @@
 const CV_BASES = ['SDXL 1.0', 'Pony', 'Illustrious', 'NoobAI', 'SD 1.5', 'Flux.1 D', 'Flux.1 S', 'Qwen', 'Z-Image', 'Wan Video 2.2'];
 const CV_SORTS = { downloads: '最多下载', liked: '最多点赞', rating: '好评', new: '最新' };
 // 搜索条件和结果留在内存里：点进模型详情、去别的页再回来，不用重搜
-const cv = { q: '', type: '', base: '', sort: 'downloads', nsfw: false, items: [], next: null, loading: false, err: '', searched: false, cfg: null, jobs: [], timer: 0 };
+const cv = { q: '', type: '', base: '', sort: 'downloads', nsfw: false, items: [], next: null, loading: false, err: '', searched: false, cfg: null, jobs: [], timer: 0, refreshed: new Set() };
 const cvNum = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n || 0);
 const cvImg = im => (im?.url && /^https:\/\//.test(im.url) ? im.url : '');
 
@@ -162,6 +162,13 @@ async function pollCvJobs() {
   if (location.hash.split('/')[1] !== 'civitai') return;
   try { cv.jobs = await api('GET', '/api/civitai/jobs'); } catch { return; }
   paintCvJobs();
+  // 刚下完的：重读配方簿、清掉前端记着的「模型文件」扫描，回「模型」页就能看到，不用刷新页面
+  const fresh = cv.jobs.filter(j => j.state === 'done' && !cv.refreshed.has(j.id));
+  if (fresh.length) {
+    fresh.forEach(j => cv.refreshed.add(j.id));
+    try { await load(); } catch { /* 下次回窗口会再读 */ }
+    mfScan = null;
+  }
   const running = cv.jobs.filter(j => j.state === 'running').length;
   if (running) cv.timer = setTimeout(pollCvJobs, 1000);
 }

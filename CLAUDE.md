@@ -18,7 +18,10 @@ Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`
 - 多个会话可能同时在改，开工前看清任务给的写入边界，别动别人在改的文件。
 
 ## 快速检查
-- `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，几百毫秒）。
+- `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
+- `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
+- `npm run dev`：在 4568 端口起配方簿，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
+- 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
 - 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
 - `tests/public-clean.test.mjs` 扫要进 git 的文件（`git ls-files`，新文件要先 `git add` 才扫得到）：用户名路径、邮箱、token、聊天记录片段、会话 id、会话分支名，图片只许应用图标和测试用的 1×1 PNG。私人字样（本机路径、私有仓库名）不写在测试里，读数据文件夹的 `dev/public-scan.json`（或环境变量 `RECIPE_PUBLIC_SCAN`），没有就跳过那一项。挂了就改成通用写法，个人的约定写进 `dev/NOTES.md`。

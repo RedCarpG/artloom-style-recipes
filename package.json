@@ -1,6 +1,8 @@
 {
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "check": "node tools/check.mjs",
+    "dev": "node tools/dev.mjs"
   }
 }

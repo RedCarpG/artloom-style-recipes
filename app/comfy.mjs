@@ -490,7 +490,7 @@ async function comfySocket(url, clientId, onMsg) {
       ws = new WebSocket(url.replace(/^http/i, 'ws') + '/ws?clientId=' + encodeURIComponent(clientId));
       ws.onmessage = e => handle(e.data);
       await new Promise(res => {
-        const t = setTimeout(res, 1500);
+        const t = setTimeout(res, Number(process.env.RECIPE_COMFY_WS_MS) || 1500); // 测试里调短：假的 ComfyUI 不接 websocket，每次都要等满
         const end = () => { clearTimeout(t); res(); };
         ws.onopen = end; ws.onerror = end; ws.onclose = end;
       });
@@ -528,7 +528,7 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
   const wake = sock.wake.then(() => { woke = true; });
   while (Date.now() - start < maxMs) {
     let timer;
-    await Promise.race([new Promise(res => { timer = setTimeout(res, 2000); }), ...(woke ? [] : [wake])]);
+    await Promise.race([new Promise(res => { timer = setTimeout(res, Number(process.env.RECIPE_COMFY_POLL_MS) || 2000); }), ...(woke ? [] : [wake])]);
     clearTimeout(timer); // 不然出完了进程还要多等这 2 秒才退出
     onTick?.();
     const h = await (await fetch(url + '/history/' + id, { signal: timeout(10000) })).json().catch(() => ({}));

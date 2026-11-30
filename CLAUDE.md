@@ -18,7 +18,10 @@ Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`
 - 多个会话可能同时在改，开工前看清任务给的写入边界，别动别人在改的文件。
 
 ## 快速检查
-- `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，几百毫秒）。
+- `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
+- `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
+- `npm run dev`：在 4568 端口起配方簿，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
+- 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
 - 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
 - `tests/public-clean.test.mjs` 扫要进 git 的文件（`git ls-files`，新文件要先 `git add` 才扫得到）：用户名路径、邮箱、token、聊天记录片段、会话 id、会话分支名，图片只许应用图标和测试用的 1×1 PNG。私人字样（本机路径、私有仓库名）不写在测试里，读数据文件夹的 `dev/public-scan.json`（或环境变量 `RECIPE_PUBLIC_SCAN`），没有就跳过那一项。挂了就改成通用写法，个人的约定写进 `dev/NOTES.md`。
@@ -28,7 +31,7 @@ Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
 - 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
 - 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
-- 测试在本机跑 `npm test`，不依赖 CI。
+- 仓库是公开的，PR 和推到 `main` 都会跑 GitHub Actions（`.github/workflows/test.yml`：`npm run check` + `npm test`，Node 20、22，Linux）。推之前仍先在本机跑 `npm test`；CI 红了先修，别合。CI 上没有 Windows、ComfyUI、即梦，这些见下面「只有本机能验证的」。
 
 ## 作图环境（每台电脑自己装，不进 git）
 - `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。

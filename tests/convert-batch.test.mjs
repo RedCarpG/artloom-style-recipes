@@ -69,7 +69,10 @@ test('批量重转（只有本机步骤）：一张张直接转，转不了的�
     const start = await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [a, TINY_KEY, b] });
     assert.equal(start.status, 200, start.text);
     assert.equal(start.json.engine, 'local');
-    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [a] })).json.error || 'done-already', /已经有一批|done-already/);
+    // 第一批还在跑就报「已经有一批」；转得太快（没有 look.py 时每张立刻失败）第一批已经完了，第二批就开成了，后面认最近的那一批
+    const second = await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [a] });
+    assert.match(second.json.error || 'done-already', /已经有一批|done-already/);
+    const latestId = second.json.id || start.json.id;
     const done = await waitBatch(s, start.json.id);
     assert.equal(done.state, 'done');
     assert.equal(done.done, 3);
@@ -79,7 +82,7 @@ test('批量重转（只有本机步骤）：一张张直接转，转不了的�
     const lib = (await s.api('GET', '/api/library')).json.recipes.find(x => x.id === CONVERT);
     assert.equal(lib.runs.filter(x => x.version === 'v1' && [a, b].includes(x.source)).length, CAN_PIXEL ? 2 : 0);
     // 这个配方最近的一批（页面重新打开时接着看）
-    assert.equal((await s.api('GET', `/api/recipes/${CONVERT}/batch`)).json.id, start.json.id);
+    assert.equal((await s.api('GET', `/api/recipes/${CONVERT}/batch`)).json.id, latestId);
     // 没选原图、原图不存在
     assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [] })).json.error, /没选/);
     assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: ['nope'] })).json.error, /没有这张原图/);

@@ -1,6 +1,24 @@
 {
   "files": [
-    { "path": "recipes/momo__watercolor-storybook__jimeng/outputs/v2/v2-2.png", "at": "2026-11-24T10:00:00.000Z" },
-    { "path": "recipes/cirra__cel-flat-poster__jimeng/outputs/v1/v1-1.png", "at": "2026-11-25T09:30:00.000Z" }
+    {
+      "path": "recipes/momo__watercolor-storybook__jimeng/outputs/v2/v2-2.png",
+      "at": "2026-11-24T10:00:00.000Z"
+    },
+    {
+      "path": "recipes/cirra__cel-flat-poster__jimeng/outputs/v1/v1-1.png",
+      "at": "2026-11-25T09:30:00.000Z"
+    },
+    {
+      "path": "recipes/momo__pixel-sprite__comfy/outputs/v2/v2-2.png",
+      "at": "2026-11-27T12:00:00.000Z"
+    },
+    {
+      "path": "recipes/convert__momo-pixel/outputs/v2/a1b2c3d4-1.png",
+      "at": "2026-11-28T08:00:00.000Z"
+    },
+    {
+      "path": "characters/Momo/refs/momo_expressions.png",
+      "at": "2026-11-28T09:00:00.000Z"
+    }
   ]
 }

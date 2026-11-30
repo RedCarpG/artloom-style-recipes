@@ -36,7 +36,8 @@ export function referencedImages(data) {
   const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
   for (const id of dirs('characters')) {
     const c = json(path.join(data, 'characters', id, 'character.json'));
-    for (const r of c.refs || []) add(`characters/${id}/${r.file}`, [768, 1024], `${c.name} ref`);
+    // 三视图、表情表是横的一长条，别的人设图是竖的
+    for (const r of c.refs || []) add(`characters/${id}/${r.file}`, /turnaround|expressions/.test(r.file) ? [1280, 720] : [768, 1024], `${c.name} ref`);
   }
   for (const id of dirs('styles')) {
     const s = json(path.join(data, 'styles', id, 'style.json'));
@@ -45,19 +46,39 @@ export function referencedImages(data) {
   for (const id of dirs('recipes')) {
     const r = json(path.join(data, 'recipes', id, 'recipe.json'));
     for (const v of r.versions || []) for (const u of v.uploads || []) add(u.file, [768, 1024], 'ref');
+    // 转换配方：原图（sources）和转出来的图，按竖图算
+    for (const x of Object.values(r.sources || {})) add(`recipes/${id}/${x.file}`, [768, 1024], 'source');
     for (const x of r.runs || []) {
       const v = (r.versions || []).find(v => v.id === x.version);
-      add(`recipes/${id}/${x.file}`, sizeFor(v?.settings?.['比例'], [4, 3]), `${x.version} ${x.id}`);
+      add(`recipes/${id}/${x.file}`, r.kind === 'convert' ? [768, 1024] : sizeFor(v?.settings?.['比例'], [4, 3]), `${x.version} ${x.id}`);
     }
   }
   try { for (const f of json(path.join(data, 'favorites.json')).files || []) add(f.path, [1024, 768], 'favorite'); } catch { /* 没有收藏 */ }
   return [...out.values()];
 }
 
-// 演示数据：examples/data + site/demo-data，图片按 site/demo-images.json 下载，没给的生成占位图
-export async function makeDemoData(dest, { images = readImageMap(), log = () => {} } = {}) {
+// 演示数据的 JSON：examples/data + site/demo-data。内置风格（app/defaults/styles，只有文字）也拷进来，
+// 没有参考图的补两张占位的，演示版里每个能放图的地方都有图
+export function assembleDemoData(dest) {
   fs.cpSync(path.join(ROOT, 'examples', 'data'), dest, { recursive: true });
   fs.cpSync(path.join(ROOT, 'site', 'demo-data'), dest, { recursive: true });
+  const builtin = path.join(ROOT, 'app', 'defaults', 'styles');
+  for (const id of fs.readdirSync(builtin)) {
+    const to = path.join(dest, 'styles', id, 'style.json');
+    if (fs.existsSync(to) || !fs.existsSync(path.join(builtin, id, 'style.json'))) continue;
+    const s = JSON.parse(fs.readFileSync(path.join(builtin, id, 'style.json'), 'utf8'));
+    if (!(s.refs || []).length) {
+      s.refs = [1, 2].map(n => ({ file: `refs/0${n}-${id}-example.png`, note: '示例参考图（演示版的占位图）' }));
+      s.analyzedRefs = s.refs.map(r => r.file);
+    }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, JSON.stringify(s, null, 2));
+  }
+}
+
+// 演示数据：assembleDemoData，图片按 site/demo-images.json 下载，没给的生成占位图
+export async function makeDemoData(dest, { images = readImageMap(), log = () => {} } = {}) {
+  assembleDemoData(dest);
   for (const img of referencedImages(dest)) {
     const abs = path.join(dest, ...img.rel.split('/'));
     if (fs.existsSync(abs)) continue;
@@ -173,8 +194,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--list-images')) {
     // 演示数据用到的全部图片路径（换真图时写进 site/demo-images.json 的 images）
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'artloom-site-'));
-    fs.cpSync(path.join(ROOT, 'examples', 'data'), tmp, { recursive: true });
-    fs.cpSync(path.join(ROOT, 'site', 'demo-data'), tmp, { recursive: true });
+    assembleDemoData(tmp);
     for (const x of referencedImages(tmp)) console.log(`${x.rel}  (${x.size.join('×')})`);
     fs.rmSync(tmp, { recursive: true, force: true });
   } else {

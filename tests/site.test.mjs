@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { ROOT, PAGE_SCRIPTS } from './helpers.mjs';
-import { buildSite, referencedImages } from '../tools/build-site.mjs';
+import { buildSite, referencedImages, assembleDemoData } from '../tools/build-site.mjs';
 import { serveSite } from '../tools/serve-site.mjs';
 import { placeholderPng, isPlaceholderPng } from '../tools/placeholder-png.mjs';
 
@@ -20,10 +20,10 @@ const plain = x => JSON.parse(JSON.stringify(x)); // vm 里的对象、数组和
 // 在 vm 里跑 core.js：demo 决定 <html> 上有没有 data-demo；files 是演示网站上有的文件（相对 app/）
 function loadCore({ demo, files = {} }) {
   const calls = [], inserted = [];
-  const el = () => ({ classList: { add() {}, remove() {} }, textContent: '', innerHTML: '', querySelector: () => null, insertAdjacentHTML: (pos, h) => inserted.push(h) });
+  const el = () => ({ classList: { add() {}, remove() {} }, textContent: '', innerHTML: '', offsetHeight: 40, querySelector: () => null, insertAdjacentHTML: (pos, h) => inserted.push(h) });
   const toastEl = el();
   const document = {
-    documentElement: { hasAttribute: n => demo && n === 'data-demo' },
+    documentElement: { hasAttribute: n => demo && n === 'data-demo', style: { setProperty() {} } },
     getElementById: id => (id === 'toast' ? toastEl : el()),
     querySelector: () => el(),
   };
@@ -126,13 +126,30 @@ test('构建：网站放在子路径下能打开，页面引用的文件、读�
     assert.deepEqual(lib.recipes.map(r => r.id).sort(), demoRecipes);
     assert.ok(lib.recipes.every(r => (r.runs || []).length), '每个演示配方都有出图记录');
     assert.ok(lib.favorites.length >= 1, '有收藏');
+    assert.match(intro, /class="demo-bar"/, '介绍页最上面有演示说明条');
+
+    // 能放图的地方都有图：每个角色、每个风格（含内置风格）都有参考图，每个造型都有全身三视图，
+    // 每个配方的每一版都有出图，每个模型档案都有记成它的出图
+    for (const c of lib.characters) {
+      assert.ok((c.refs || []).length, `角色 ${c.id} 有参考图`);
+      for (const l of c.looks || []) assert.ok(c.refs.some(f => f.look === l.id), `角色 ${c.id} 的造型 ${l.id} 有图`);
+    }
+    for (const s of lib.styles) assert.ok((s.refs || []).length, `风格 ${s.id} 有参考图`);
+    for (const r of lib.recipes) for (const v of r.versions || []) assert.ok(r.runs.some(x => x.version === v.id), `配方 ${r.id} 的 ${v.id} 有出图`);
+    assert.ok(lib.recipes.some(r => r.kind === 'convert'), '有转换配方');
+    const norm = t => String(t || '').toLowerCase().replace(/\s+/g, '');
+    const usedModels = lib.recipes.flatMap(r => r.runs.map(x => norm(x.model || r.versions.find(v => v.id === x.version)?.settings?.['模型'])));
+    for (const m of lib.models) assert.ok([m.id, m.name, ...(m.aliases || [])].some(n => usedModels.includes(norm(n))), `模型 ${m.name} 有出图`);
 
     // 图片：出图记录、参考图、收藏用到的都在，而且都是占位图
     const imgs = new Set();
+    for (const c of lib.characters) for (const x of c.refs) imgs.add(`${c._dir}/${x.file}`);
+    for (const s of lib.styles) for (const x of s.refs) imgs.add(`${s._dir}/${x.file}`);
+    for (const r of lib.recipes) for (const x of Object.values(r.sources || {})) imgs.add(`${r._dir}/${x.file}`);
     for (const r of lib.recipes) for (const x of r.runs) imgs.add(`${r._dir}/${x.file}`);
     for (const c of lib.characters) for (const x of c.refs || []) imgs.add(`${c._dir}/${x.file}`);
     for (const f of lib.favorites) imgs.add(f.path);
-    assert.ok(imgs.size >= 10);
+    assert.ok(imgs.size >= 50, `图片位置 ${imgs.size} 个`);
     for (const rel of imgs) {
       const r = await get('app/demo/data/' + rel.split('/').map(encodeURIComponent).join('/'));
       assert.ok(isPlaceholderPng(Buffer.from(await r.arrayBuffer())), `${rel} 是占位图`);
@@ -146,8 +163,7 @@ test('构建：网站放在子路径下能打开，页面引用的文件、读�
 test('演示数据：引用到的图片路径都能算出来（换真图时按这些路径写 site/demo-images.json）', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'artloom-demo-data-'));
   try {
-    fs.cpSync(path.join(ROOT, 'examples', 'data'), tmp, { recursive: true });
-    fs.cpSync(path.join(ROOT, 'site', 'demo-data'), tmp, { recursive: true });
+    assembleDemoData(tmp);
     const rels = referencedImages(tmp).map(x => x.rel);
     assert.ok(rels.includes('recipes/momo__watercolor-storybook__jimeng/outputs/v2/v2-2.png'));
     assert.ok(rels.includes('characters/Momo/refs/momo_portrait-front.png'));

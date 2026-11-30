@@ -5,7 +5,7 @@
 | 文件 | 管什么 |
 | --- | --- |
 | `site/index.html` | 介绍页（站点首页）。`{{shot:名字}}` 是截图位置 |
-| `site/demo-data/` | 演示数据（只有 JSON）：在 `examples/data/` 上面再加的角色、风格、配方、出图记录、收藏。都是编的 |
+| `site/demo-data/` | 演示数据（只有 JSON）：在 `examples/data/` 上面再加的角色、风格、配方、出图记录、收藏，都是编的。内置风格（`app/defaults/styles`）构建时也拷进来、补两张占位参考图。目标是演示版里每个能放图的地方都有图（`tests/site.test.mjs` 查：每个角色、造型、风格、配方的每一版、每个模型都有图） |
 | `site/demo-images.json` | 真图的网址（默认是空的，全用占位图） |
 | `tools/build-site.mjs` | 生成网站，默认到 `tmp/site/` |
 | `tools/serve-site.mjs` | 本机像 GitHub Pages 一样放在子路径下看 |
@@ -28,6 +28,7 @@ node tools/serve-site.mjs
 - 构建时用演示数据在随机端口起一个真的 ArtLoom 后台，把读的接口（`/api/library`、工作流）存成 `app/demo/api/*.json`，列在 `app/demo/api/index.json`。
 - 演示模式下 `api()` 和页面里直接 `fetch('/api/…')` 的地方都不请求后台：读的读这些 JSON；开 ComfyUI、出图任务这类状态接口给「没开」；写的、出图、ComfyUI、即梦、Civitai、问 AI 统一提示「演示版不能用，下载到本机运行」。
 - 地址都是相对的（`demo/api/…`、`demo/data/…`），放在任何子路径下都能用。
+- 最上面一条黄色的「演示版」说明条贴顶不滚走（介绍页也有一条）；它的高度写进 `--demo-h`，顶栏和各页贴顶的栏往下让（`style.css` 的「演示版」一节）。
 
 ## 换成真图
 

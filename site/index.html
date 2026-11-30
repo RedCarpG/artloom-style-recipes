@@ -34,10 +34,22 @@
     code { font: 14px/1.5 ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; }
     .note { background: var(--accent-soft); border-radius: 12px; padding: 16px 20px; }
     .note ul { margin: 8px 0 0; padding-left: 1.2em; }
+    /* 最上面的说明条：和演示版里那条一样（app/public/style.css 的「演示版」一节），贴顶不滚走 */
+    .demo-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 20px; font-size: 15px; line-height: 1.45; font-weight: 600; color: #1d1d1f; background: #ffd43b; border-bottom: 2px solid #e0a100; }
+    .demo-badge { padding: 2px 10px; border-radius: 6px; font-size: 14px; letter-spacing: .08em; color: #ffd43b; background: #1d1d1f; }
+    .demo-text { flex: 1 1 260px; }
+    .demo-links { display: flex; gap: 14px; }
+    .demo-bar a { color: #1d1d1f; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+    @media (prefers-color-scheme: dark) { .demo-bar { background: #f5b400; border-bottom-color: #ffd43b; } }
+    @media (max-width: 640px) { .demo-bar { padding: 7px 14px; font-size: 14px; gap: 4px 10px; } .demo-bar .demo-more { display: none; } .demo-text { flex-basis: auto; } main { padding: 0 16px 48px; } header.hero { padding-top: 40px; } }
+    h2[id] { scroll-margin-top: 72px; }
     footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 56px; padding-top: 20px; }
   </style>
 </head>
 <body>
+<div class="demo-bar" role="note"><b class="demo-badge">演示网站</b>
+  <span class="demo-text">只能看<span class="demo-more">介绍和演示版</span>，保存、出图、问 AI 要下载到本机运行。</span>
+  <span class="demo-links"><a href="app/">打开演示版</a><a href="#install">安装</a></span></div>
 <main>
   <header class="hero">
     <div class="brand"><img src="icon.svg" alt=""><span>ArtLoom · 画风配方簿</span></div>
@@ -63,7 +75,7 @@
   <figure><img src="{{shot:character}}" alt="角色页截图" loading="lazy"><figcaption>角色页：参考图按造型分好，特征和容易画错的地方写在旁边。</figcaption></figure>
   <figure><img src="{{shot:models}}" alt="模型页截图" loading="lazy"><figcaption>模型页：出图方案（底模 + LoRA + 工作流）和 ComfyUI 里的模型文件。</figcaption></figure>
 
-  <h2>安装（Windows）</h2>
+  <h2 id="install">安装（Windows）</h2>
   <ol>
     <li>装 <a href="https://nodejs.org">Node.js</a> 18 以上（LTS 版就行）。ArtLoom 本身不用装任何 npm 包。</li>
     <li>下载代码：<code>git clone https://github.com/RedCarpG/artloom-style-recipes.git</code>，或上面的「下载 ZIP」解压。</li>

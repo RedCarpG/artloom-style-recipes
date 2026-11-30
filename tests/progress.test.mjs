@@ -1,4 +1,4 @@
-// 出图进度（即梦每几秒问一次状态、配方簿把 @progress 行变成进度条）和 ComfyUI 闲置自动释放
+// 出图进度（即梦每几秒问一次状态、ArtLoom 把 @progress 行变成进度条）和 ComfyUI 闲置自动释放
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -139,7 +139,7 @@ test('ComfyUI 闲置自动释放：闲够设定的分钟才释放一次；有活
   } finally { await srv.stop(); fakeComfy.close(); }
 });
 
-// 假的 ComfyUI（队列、历史可改，记下 /free）+ 一个指到它的配方簿。关闭用 RECIPE_COMFY_STOP_DRYRUN 当作关了，不去杀进程
+// 假的 ComfyUI（队列、历史可改，记下 /free）+ 一个指到它的 ArtLoom。关闭用 RECIPE_COMFY_STOP_DRYRUN 当作关了，不去杀进程
 async function fakeComfySetup(name, settingsObj) {
   const st = { running: [], lastJob: 0, frees: 0, queueAsks: 0, busyOnAsk: 0 };
   const fakeComfy = http.createServer((req, res) => {

@@ -1,7 +1,7 @@
-﻿# 在配方簿旁边开一个在线工具的网页窗口（配方簿后台 POST /api/open-site 调用）：用 Edge 应用窗口（--app），和配方簿同一份 Edge 资料。
+﻿# 在 ArtLoom 旁边开一个在线工具的网页窗口（ArtLoom 后台 POST /api/open-site 调用）：用 Edge 应用窗口（--app），和 ArtLoom 同一份 Edge 资料。
 # Edge 已经开着时不认 --window-position / --window-size，所以开好以后用 Win32 自己摆：
-#   配方簿窗口（调用时的前台窗口，就是刚点按钮的那个；不是的话找标题带「画风配方簿」或「ArtLoom」的）右边或左边空着就放那；没地方就配方簿占左半屏、新窗口占右半屏。
-# 输出一行 JSON：{ placed, how, hwnd, pid }。hwnd、pid 是新窗口的句柄和进程号：配方簿后台（app/site-windows.mjs）记着，菜单里「刷新」用 app/site-window.ps1 找回这个窗口。
+#   ArtLoom 窗口（调用时的前台窗口，就是刚点按钮的那个；不是的话找标题带「ArtLoom」的）右边或左边空着就放那；没地方就 ArtLoom 占左半屏、新窗口占右半屏。
+# 输出一行 JSON：{ placed, how, hwnd, pid }。hwnd、pid 是新窗口的句柄和进程号：ArtLoom 后台（app/site-windows.mjs）记着，菜单里「刷新」用 app/site-window.ps1 找回这个窗口。
 param([Parameter(Mandatory)][string]$Browser, [Parameter(Mandatory)][string]$Url)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -37,12 +37,12 @@ $name = [IO.Path]::GetFileNameWithoutExtension($Browser)
 function Get-Pids { $s = New-Object 'System.Collections.Generic.HashSet[uint32]'; Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object { [void]$s.Add([uint32]$_.Id) }; return ,$s }
 function Get-Tops { return [W]::Tops((Get-Pids)) }
 
-# 配方簿窗口：前台窗口是这个浏览器的、标题带「画风配方簿」或「ArtLoom」才算（现在的标题是「ArtLoom 画风配方簿」，旧的是「画风配方簿」）；否则不动它，新窗口按主屏幕摆
+# ArtLoom 窗口：前台窗口是这个浏览器的、标题带「ArtLoom」才算（以前的标题「画风配方簿」也认，没重启前开着的旧窗口还是它）；否则不动它，新窗口按主屏幕摆
 function Test-RecipeTitle($t) { $t -like '*画风配方簿*' -or $t -like '*ArtLoom*' }
 $fg = [W]::GetForegroundWindow()
 $fgPid = [uint32]0; [void][W]::GetWindowThreadProcessId($fg, [ref]$fgPid)
 $recipe = if ((Get-Pids).Contains($fgPid) -and (Test-RecipeTitle ([W]::Title($fg)))) { $fg } else { [IntPtr]::Zero }
-# 前台不是（比如点完按钮焦点被别的程序抢了）：找一个标题带「画风配方簿」或「ArtLoom」的窗口
+# 前台不是（比如点完按钮焦点被别的程序抢了）：找一个标题带「ArtLoom」的窗口
 if ($recipe -eq [IntPtr]::Zero) { $recipe = @(Get-Tops | Where-Object { Test-RecipeTitle ([W]::Title($_)) }) | Select-Object -First 1; if (-not $recipe) { $recipe = [IntPtr]::Zero } }
 
 $before = @(Get-Tops)

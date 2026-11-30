@@ -5,5 +5,5 @@
   "cost": "按月订阅",
   "site": "https://www.midjourney.com",
   "draw": null,
-  "note": "还没接出图命令：在它的网站里出图，下载后拖回配方簿。要用的话给具体版本（如 V7）建一份模型档案，tool 写 Midjourney。"
+  "note": "还没接出图命令：在它的网站里出图，下载后拖回 ArtLoom。要用的话给具体版本（如 V7）建一份模型档案，tool 写 Midjourney。"
 }

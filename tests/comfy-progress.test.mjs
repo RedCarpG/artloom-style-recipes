@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
 import { comfyRun, parseComfyMessage } from '../app/comfy.mjs';
-// 实时步数靠全局 WebSocket（Node 22 才默认有；Node 20 没有时配方簿退回成按以前耗时估算）：没有就跳过这几个
+// 实时步数靠全局 WebSocket（Node 22 才默认有；Node 20 没有时 ArtLoom 退回成按以前耗时估算）：没有就跳过这几个
 const NO_WS = typeof WebSocket !== 'function' && 'Node 没有全局 WebSocket（要 Node 22 以上）';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comfy-progress-test-'));

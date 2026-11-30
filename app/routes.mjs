@@ -32,7 +32,7 @@ export const routes = {
     if (!files.length) throw new Error('没有要记的图');
     return files.map(f => addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, filename: path.basename(f), data: fs.readFileSync(f) }));
   },
-  // 即梦登没登录（配方簿这边的 CLI 看到的）；正在等浏览器里确认时带上授权链接
+  // 即梦登没登录（ArtLoom 这边的 CLI 看到的）；正在等浏览器里确认时带上授权链接
   'GET /api/jimeng/auth': (req, p, url) => jimengAuth(url.searchParams.has('fresh')),
   // 在线工具还剩多少积分：?tool=jimeng 只问一个，?fresh=1 等这次查完（不然先给上次的）
   'GET /api/credits': async (req, p, url) => ({ tools: await credits(url.searchParams.get('tool'), url.searchParams.has('fresh')) }),
@@ -87,7 +87,7 @@ export const routes = {
   'POST /api/undo': async req => {
     const { token } = await body(req);
     const u = undoLog.get(String(token || ''));
-    if (!u) throw new Error('太久了，撤销不了（或者配方簿重启过）。图片还在 _deleted 文件夹里，可以手动挪回去');
+    if (!u) throw new Error('太久了，撤销不了（或者 ArtLoom 重启过）。图片还在 _deleted 文件夹里，可以手动挪回去');
     if (u.moved && fs.existsSync(u.moved.from)) throw new Error('原来的位置已经有同名的图了，撤销不了');
     const c = readJson(u.p);
     if (u.type === 'run') {
@@ -403,7 +403,7 @@ export const routes = {
     if (!dest || !path.isAbsolute(dest)) throw new Error('请选一个文件夹（要写完整路径）');
     if (!fs.existsSync(dest) || !fs.statSync(dest).isDirectory()) throw new Error('找不到这个文件夹：' + dest);
     const abs = path.resolve(dest);
-    for (const no of [DATA, APP_DIR]) if (abs === no || abs.startsWith(no + path.sep)) throw new Error('不能导出到配方簿自己的文件夹里，请换一个');
+    for (const no of [DATA, APP_DIR]) if (abs === no || abs.startsWith(no + path.sep)) throw new Error('不能导出到 ArtLoom 自己的文件夹里，请换一个');
     const { files, folder } = loraFiles(id, b);
     const dir = writeFolder(abs, folder, files);
     return { dir, count: files.length / 2 };
@@ -454,8 +454,8 @@ export const routes = {
   },
 
   // 打开在线工具的网页（即梦、Midjourney……）：{ tool: 工具 id, refresh }。网址只认工具清单里的 site，不收页面传来的网址。
-  // 用 Edge 的应用窗口开（和 tools/start.ps1 开配方簿一样：平常的 Edge 资料，登录状态共用，图能直接拖回配方簿），
-  // app/open-site.ps1 再把它摆到配方簿旁边。这些网站都不让嵌进别的页面（X-Frame-Options: SAMEORIGIN），所以只能另开窗口。
+  // 用 Edge 的应用窗口开（和 tools/start.ps1 开 ArtLoom 一样：平常的 Edge 资料，登录状态共用，图能直接拖回 ArtLoom），
+  // app/open-site.ps1 再把它摆到 ArtLoom 旁边。这些网站都不让嵌进别的页面（X-Frame-Options: SAMEORIGIN），所以只能另开窗口。
   // refresh：这个工具上次开的窗口还开着，就带到前台按 F5（app/site-windows.mjs），返回 { refreshed, focused }；关了就照常另开一个（opened）。
   // 没有 Edge / Chrome（或不是 Windows）返回 { ok: false }，页面改用新标签页开。
   'POST /api/open-site': async (req) => {
@@ -473,7 +473,7 @@ export const routes = {
     siteWins.open(t.id, exe, t.site).then(r => { if (r?.error) console.error('开窗口出错：', r.error); });
     return { ok: true, site: t.site, opened: true, ...(dry ? { dry: true } : {}) };
   },
-  // 哪些在线工具的窗口（从配方簿开的）还开着：{ open: [工具 id] }。「出图工具」菜单打开时问，开着的那行显示「刷新」
+  // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「出图工具」菜单打开时问，开着的那行显示「刷新」
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),
 };
 

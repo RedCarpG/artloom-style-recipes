@@ -1,4 +1,4 @@
-// 盲评打分：AI 不看 recipe.json（里面有用户的分和评价），分写进 ai-scores.json，说完后配方簿并进出图记录
+// 盲评打分：AI 不看 recipe.json（里面有用户的分和评价），分写进 ai-scores.json，说完后 ArtLoom 并进出图记录
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

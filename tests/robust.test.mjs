@@ -1,4 +1,4 @@
-// 坏输入不能把配方簿弄挂：坏的网址、AI 写坏的分数、解不开的链接
+// 坏输入不能把 ArtLoom 弄挂：坏的网址、AI 写坏的分数、解不开的链接
 // 页面那几条要用无头浏览器（playwright）；这台电脑没装就跳过，不算失败
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ const noBrowser = chromium ? false : '没装 playwright，跳过页面测试';
 before(async () => { srv = await startServer(); });
 after(async () => { await srv?.stop(); });
 
-test('网址里有坏的百分号编码：回 400，配方簿照常运行', async () => {
+test('网址里有坏的百分号编码：回 400，ArtLoom 照常运行', async () => {
   for (const url of ['/data/%E0%A4%A', '/%E0', '/api/recipes/%E0%A4%A/runs/r1']) {
     const r = await fetch(srv.base + url, { headers: { Origin: srv.base } });
     assert.equal(r.status, 400, url);

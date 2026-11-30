@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 列表页：配方、角色、风格的列表和新建对话框，收藏页
+// ArtLoom 前端 · 列表页：配方、角色、风格的列表和新建对话框，收藏页
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -38,7 +38,7 @@ function refCard(kind, x) {
 function emptyHint(what) {
   return what === '配方'
     ? `<div class="empty">还没有配方。点上面的「新建配方」，选好角色和风格交给 AI 写。</div>`
-    : `<div class="empty">还没有${what}。点上面的「新建${what}」起个名字，再把参考图拖进去；<br>也可以在 AI 对话里说「用配方簿 skill 新建${what}」，把图发给它。</div>`;
+    : `<div class="empty">还没有${what}。点上面的「新建${what}」起个名字，再把参考图拖进去；<br>也可以在 AI 对话里说「用 ArtLoom skill 新建${what}」，把图发给它。</div>`;
 }
 
 function pageHome() {
@@ -90,7 +90,7 @@ async function newRecipeDialog() {
   if (!v) return;
   const c = byId(cs, v.get('char')), s = byId(ss, v.get('style')), l = v.get('look') && (c.looks || []).find(x => x.id === v.get('look'));
   const tool = v.get('tool'), purpose = String(v.get('purpose') || '').trim();
-  prefillChat(`用配方簿 skill，给角色「${c.name}」（characters/${c.id}）${l ? `的「${l.name}」造型` : ''}配风格「${s.name}」（styles/${s.id}），新建一个配方。`
+  prefillChat(`用 ArtLoom skill，给角色「${c.name}」（characters/${c.id}）${l ? `的「${l.name}」造型` : ''}配风格「${s.name}」（styles/${s.id}），新建一个配方。`
     + (tool ? `出图工具用 ${tool}。` : '出图工具你按这两张卡推荐一个，说明理由。') + (purpose ? `用途：${purpose}。` : '')
     + '先告诉我打算怎么写（参考图选哪几张、提示词大意），我同意再写文件。');
 }

@@ -1,4 +1,4 @@
-﻿# 配方簿开过的在线工具窗口（app/open-site.ps1 输出的句柄和进程号，app/site-windows.mjs 记着）：查还在不在、带到前台并刷新。
+﻿# ArtLoom 开过的在线工具窗口（app/open-site.ps1 输出的句柄和进程号，app/site-windows.mjs 记着）：查还在不在、带到前台并刷新。
 #   -Action check   -Windows "句柄:进程号,句柄:进程号"  → {"alive":[还开着的句柄]}
 #   -Action refresh -Windows "句柄:进程号"              → {"alive":false} 关了；{"alive":true,"focused":true,"refreshed":true} 刷新了；
 #                                                          {"alive":true,"focused":false} 没能切到前台（这时不按 F5，免得刷到别的窗口）
@@ -53,7 +53,7 @@ if (-not $w -or -not (Test-Alive $w)) { '{"alive":false}'; exit 0 }
 $h = [IntPtr]$w.Hwnd
 if (-not [SW]::Focus($h)) { '{"alive":true,"focused":false}'; exit 0 }
 Start-Sleep -Milliseconds 150
-# 按 F5 之前再看一眼前台还是它：不是就不按（按到配方簿上会把配方簿刷新掉）
+# 按 F5 之前再看一眼前台还是它：不是就不按（按到 ArtLoom 上会把 ArtLoom 刷新掉）
 if ([SW]::GetForegroundWindow() -ne $h) { '{"alive":true,"focused":false}'; exit 0 }
 [SW]::keybd_event(0x74, 0, 0, [UIntPtr]::Zero)  # F5 按下
 [SW]::keybd_event(0x74, 0, 2, [UIntPtr]::Zero)  # F5 松开

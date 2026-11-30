@@ -86,7 +86,7 @@ Object.assign(routes, {
     return stopComfy(url);
   },
   'GET /api/comfy/jobs': () => comfyJobs.slice(-10).map(comfyJobView),
-  // 正在出的图（只读）：重启配方簿.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
+  // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
   'GET /api/busy': () => {
     const draw = [...drawJobs.values()].filter(j => j.state === 'running').length;
     const comfy = comfyJobs.filter(j => j.state === 'running').length;

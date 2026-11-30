@@ -45,7 +45,7 @@ export function tidyRecipeOutputs(dir, r) {
   let dirty = false;
   r.runs ||= [];
   // 每一版、每个动作都建好文件夹，用户知道往哪放
-  // 已经有的就不再建：每次读配方簿都要看一遍，几十个文件夹一个个去建也要几十毫秒
+  // 已经有的就不再建：每次读 ArtLoom 都要看一遍，几十个文件夹一个个去建也要几十毫秒
   const known = new Map(); // 文件夹名 → 版本 id
   const have = new Set(fs.existsSync(out) ? subFolders(out) : []);
   for (const v of r.versions || []) {
@@ -97,7 +97,7 @@ export function tidyRecipeOutputs(dir, r) {
   let runSizes = null; // 已有出图的大小，用到才看一次
   for (const { f, t } of fresh) {
     // 和已有出图内容一样的跳过。先比大小，大小一样再比整张 md5（按修改时间缓存），
-    // 这样文件夹里留着的重复图不会每次读配方簿都整张读一遍
+    // 这样文件夹里留着的重复图不会每次读 ArtLoom 都整张读一遍
     const abs = path.join(dir, f), size = fs.statSync(abs).size;
     runSizes ||= r.runs.map(x => { const g = inside(dir, x.file || ''); try { return g ? { g, size: fs.statSync(g).size } : null; } catch { return null; } }).filter(Boolean);
     if (runSizes.some(x => x.size === size && fullHash(x.g) === fullHash(abs))) continue;

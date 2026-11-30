@@ -82,7 +82,7 @@ export async function sendThumb(res, req, rel) {
   return t ? sendFile(res, t, req, { type: sniffType(t), dimsOf: src }) : sendFile(res, src, req);
 }
 // 启动后在后台把 data 里所有图的小图先做好（排在页面要的图后面），第一次打开收藏、出图记录就不用等。
-// 全程异步：找图、看做没做过都不占着服务器，刚打开配方簿就点进配方页，页面要的接口和小图不用排在它后面
+// 全程异步：找图、看做没做过都不占着服务器，刚打开 ArtLoom 就点进配方页，页面要的接口和小图不用排在它后面
 export async function warmThumbs() {
   const fsp = fs.promises;
   const walk = async d => {
@@ -115,7 +115,7 @@ export function moveToBin(dir, rel, sub) {
   fs.renameSync(src, to);
   return { from: src, to };
 }
-// 删除的「撤销」：只记在内存里最近 30 次（配方簿重启就没了，图片还在 _deleted 里）
+// 删除的「撤销」：只记在内存里最近 30 次（ArtLoom 重启就没了，图片还在 _deleted 里）
 export const undoLog = new Map();
 export function rememberUndo(u) {
   const token = crypto.randomBytes(8).toString('hex');

@@ -1,4 +1,4 @@
-// 测试用的小工具：把 tests/fixtures/data 拷到临时目录，在随机端口起一个配方簿，跑完关掉、删掉。
+// 测试用的小工具：把 tests/fixtures/data 拷到临时目录，在随机端口起一个 ArtLoom，跑完关掉、删掉。
 // 只用 Node 自带的东西，不装包。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ function anyPort() {
 }
 
 // data/ 下每个文件的 路径+大小+修改时间：跑测试前后比一下，证明没碰用户的真数据。
-// 顶层的 .cache（页面格子的缩略图）不算：用户自己的配方簿开着时会随时重做缩略图，不是测试碰的
+// 顶层的 .cache（页面格子的缩略图）不算：用户自己的 ArtLoom 开着时会随时重做缩略图，不是测试碰的
 export function snapshot(dir) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
@@ -81,9 +81,9 @@ export async function startServer(env = {}) {
   child.stdout.on('data', c => log += c);
   child.stderr.on('data', c => log += c);
   await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('配方簿 10 秒内没起来：\n' + log)), 10000);
-    child.stdout.on('data', () => { if (log.includes('配方簿已打开')) { clearTimeout(t); resolve(); } });
-    child.on('exit', code => { clearTimeout(t); reject(new Error(`配方簿退出了（${code}）：\n` + log)); });
+    const t = setTimeout(() => reject(new Error('ArtLoom 10 秒内没起来：\n' + log)), 10000);
+    child.stdout.on('data', () => { if (log.includes('ArtLoom 已打开')) { clearTimeout(t); resolve(); } });
+    child.on('exit', code => { clearTimeout(t); reject(new Error(`ArtLoom 退出了（${code}）：\n` + log)); });
   });
   const base = `http://127.0.0.1:${port}`;
   // 写操作要带本应用的 Origin（server.mjs 的 trusted()）

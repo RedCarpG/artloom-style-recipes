@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 模型页：模型档案、本机 ComfyUI 面板、即梦登录、装好了没有、ComfyUI 工作流
+// ArtLoom 前端 · 模型页：模型档案、本机 ComfyUI 面板、即梦登录、装好了没有、ComfyUI 工作流
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -99,7 +99,7 @@ function pageModels() {
     return { kind, list, n: list.reduce((s, g) => s + g.models.length, 0) };
   });
   // 工具一行：名字（怎么收费、接没接出图命令进悬停）、余额、即梦的登录状态、「打开」
-  const toolTip = t => [t.cost, t.draw ? '接了出图命令，配方簿能直接出图' : t.kind === 'online' ? '没接出图命令：在它的网站出，图拖回配方簿' : ''].filter(Boolean).join('；');
+  const toolTip = t => [t.cost, t.draw ? '接了出图命令，ArtLoom 能直接出图' : t.kind === 'online' ? '没接出图命令：在它的网站出，图拖回 ArtLoom' : ''].filter(Boolean).join('；');
   const toolHead = ({ tool: t, models }) => `<div class="tool-title"><b ${t ? `title="${esc(toolTip(t))}"` : ''}>${esc(t?.name || models[0]?.tool || '其他')}</b>
     ${t?.kind === 'online' ? `<span class="tool-credit small" data-credit-tool="${esc(t.id)}">${creditHtml(t.id)}</span>` : t?.cost ? `<span class="muted small">${esc(t.cost)}</span>` : ''}
     ${t?.kind === 'online' ? siteBtn(t, 'btn small-btn') : ''}</div>`;
@@ -111,7 +111,7 @@ function pageModels() {
       ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div>' : ''}
       ${sec.list.map(groupHtml).join('')}
       ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
-      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用配方簿 skill 给模型 X 建档案」。</div>'}`;
+      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}`;
   paintComfyPanel();
   if (document.getElementById('model-files')) { paintModelFiles(); loadModelFiles(); } // 后台扫过的直接给，没扫过的现扫（不卡页面）
   loadCredits(); // 在线工具还剩多少积分（后台先给上次查的）
@@ -293,7 +293,7 @@ function paintWorkflowDetail(modelId) {
     <p class="muted small">${[d.source && `来源：${esc(d.source)}`, d.imported && `${esc(d.imported)} 导入`, d.confirmed && `${esc(d.confirmed)} 确认过映射`,
       d.usedBy?.length ? `在用：${esc(d.usedBy.map(u => `${u.modelName} · ${u.slotName}`).join('、'))}` : '没挂到哪个模型上'].filter(Boolean).join('；')}</p>
     ${d.notes?.length ? `<ul class="list small muted">${d.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    <p class="small"><b>映射</b>：出图时配方簿把这些值填进工作流（${d.unsure?.length ? `<span class="warn">${d.unsure.length} 项认不准，请选一下再保存</span>` : '自动认的，不对就改'}）</p>
+    <p class="small"><b>映射</b>：出图时 ArtLoom 把这些值填进工作流（${d.unsure?.length ? `<span class="warn">${d.unsure.length} 项认不准，请选一下再保存</span>` : '自动认的，不对就改'}）</p>
     <table>${d.fields.map(row).join('')}</table>
     <p class="set-acts"><button class="btn primary" data-wfsave>保存映射</button> <button class="btn" data-wfredetect>重新自动认</button></p>
     <h3>本机能不能跑</h3>${workflowCheckHtml(k)}

@@ -8,7 +8,7 @@ import { codeVersion } from './version.mjs';
 export const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 // 用户数据在数据文件夹里（app/datadir.mjs：RECIPE_DATA → settings.local.json 的 dataDir → 项目的 data/）；默认的 data/ 没有就建好，写了的找不到就报错退出
 export let DATA;
-try { DATA = resolveDataDir({ create: true }); } catch (e) { console.error('配方簿打不开：' + e.message); process.exit(1); }
+try { DATA = resolveDataDir({ create: true }); } catch (e) { console.error('ArtLoom 打不开：' + e.message); process.exit(1); }
 export const PUBLIC = path.join(APP_DIR, 'public');
 export const PORT = Number(process.env.PORT || 4567);
 // 启动时的代码版本（app/version.mjs）：页面问 /api/version 时比一下现在磁盘上的，有更新就在顶栏提示

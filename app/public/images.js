@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 图片：放大看图、出图参数、桌面壁纸、收藏 ♡、图片右键菜单、角标（尺寸、几 K）、上传查重（相似图）
+// ArtLoom 前端 · 图片：放大看图、出图参数、桌面壁纸、收藏 ♡、图片右键菜单、角标（尺寸、几 K）、上传查重（相似图）
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -289,7 +289,7 @@ async function wallpaperDialog() {
       ${w.current && !w.slideshow ? `<br><span class="muted small wall-path">${esc(w.current)}</span>` : ''}</p>
     <p>壁纸文件夹：${wallFolderText(w)}</p>
     ${w.ownMissing ? `<p class="warn">你之前选的文件夹找不到了：${esc(w.ownMissing)}</p>` : ''}
-    <p class="muted small">在配方簿里的图片上点右键（或者图片右上角的「⋯」），可以设成桌面背景，或者放进壁纸文件夹。${w.slideshow ? '放进幻灯片放映的文件夹，以后会轮到它。' : ''}</p>
+    <p class="muted small">在 ArtLoom 里的图片上点右键（或者图片右上角的「⋯」），可以设成桌面背景，或者放进壁纸文件夹。${w.slideshow ? '放进幻灯片放映的文件夹，以后会轮到它。' : ''}</p>
     <div class="acts">${w.folder ? '<button class="btn primary" id="wall-open">打开壁纸文件夹</button>' : ''}
       <button class="btn" id="wall-pick">${w.folder ? '换一个文件夹' : '选壁纸文件夹'}</button>
       ${w.source === 'own' && (w.slideshowFolders || []).length ? '<button class="btn" id="wall-reset">改回幻灯片放映的文件夹</button>' : ''}</div></div>`;

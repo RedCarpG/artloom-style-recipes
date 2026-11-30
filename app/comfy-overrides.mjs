@@ -81,7 +81,7 @@ export function promptChangeText(from, to) {
 }
 
 // ---- 出图记录和这一版对不上的参数（平均分不算，页面上标出来）----
-// 比的是出图记录的 gen（配方簿出图时记的，或拖进来的图里读出来的）和这一版给这个模型的那份提示词、设置；
+// 比的是出图记录的 gen（ArtLoom 出图时记的，或拖进来的图里读出来的）和这一版给这个模型的那份提示词、设置；
 // LoRA 强度比的是出图记录的 run.comfy.loras 和出图方案现在的。seed 不比（本来就该不一样）。
 // 只比两边都有的：这一版没写负向、步数这些就不比；分支（variant）出的图正向本来就不一样，不比正向。
 // 返回 [{ field, run, version }]，没有就是空的
@@ -103,7 +103,7 @@ export function runMismatch(x, v, schemeLoras) {
   if (g.negative != null && rd.negative && normText(g.negative) !== normText(rd.negative)) out.push({ field: '负向提示词', run: g.negative, version: rd.negative });
   for (const [k, name, sv] of [['steps', '步数', s['步数']], ['cfg', 'CFG', s['CFG'] ?? s['cfg']], ['refWeight', '参考图强度', s['参考图强度']], ['refStart', '参考图起始', s['参考图起始']]])
     if (g[k] != null && sv != null && sv !== '' && numDiff(g[k], sv)) out.push({ field: name, run: g[k], version: num(sv) });
-  // LoRA：出图记录写了组成（配方簿出的）才比；方案里有、这次没挂的算 0
+  // LoRA：出图记录写了组成（ArtLoom 出的）才比；方案里有、这次没挂的算 0
   if (x.comfy && schemeLoras) {
     const used = new Map((x.comfy.loras || []).map(l => [l.file, Number(l.strength)]));
     const want = new Map(schemeLoras.map(l => [l.file, Number(l.strength)]));

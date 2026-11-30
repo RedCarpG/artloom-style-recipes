@@ -1,16 +1,16 @@
-# 项目档案：画风配方簿
+# 项目档案：ArtLoom
 
 Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求入口和启动，按功能拆成 `app/` 下的 paths、cards、recipes、comfy-jobs、routes 等模块，对照表在 `server.mjs` 开头；加接口写进 `routes.mjs` / `routes-ai.mjs`），前端 `app/public/`（无框架）。用法见 `README.md`。
 
 **先读数据文件夹的 `dev/NOTES.md`（有的话）**：数据文件夹默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir`（或环境变量 `RECIPE_DATA`）就在那里。那份文件是这台电脑和用户自己的约定（仓库地址、本机路径、分支流程、个人习惯），这份 `CLAUDE.md` 只写通用的；两边冲突时以 `dev/NOTES.md` 为准。
 - 页面脚本按页面和功能分成几个普通 `<script>`（不是模块，共用全局，`index.html` 按顺序加载）：哪个文件管什么写在 `app/public/app.js` 开头。加新文件要加进 `index.html`（测试会查）；加载时就跑的语句只能用排在前面的文件里的东西。
-- 启动：`启动配方簿.cmd`（快捷方式也是它）→ `tools/start.ps1`：4567 上已经是配方簿就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启配方簿.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
+- 启动：`启动 ArtLoom.cmd`（快捷方式也是它）→ `tools/start.ps1`：4567 上已经是 ArtLoom 就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启 ArtLoom.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
 
 ## 数据在单独的文件夹
 - 用户数据（角色、风格、配方、出图、收藏）在单独的数据文件夹（最好是用户自己的私有 git 仓库），不在代码仓库里。下面说的「数据文件夹」都指它。
-- 配方簿和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，配方簿第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
+- ArtLoom 和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，ArtLoom 第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
 - 模型档案、出图工具清单、ComfyUI 工作流的默认值在代码的 `app/defaults/models`、`app/defaults/tools`、`app/defaults/workflows`；数据文件夹的 `models/`、`tools/`、`workflows/` 同名的优先。
-- 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。配方簿改档案、导入工作流只写数据文件夹。
+- 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。ArtLoom 改档案、导入工作流只写数据文件夹。
 - 代码仓库是公开的：不放用户数据（没有 `data/`）、参考图、出图、真实界面截图、本机路径、私人仓库名。风格参考图多半是别人的作品，数据文件夹的仓库只能是私有的。
 
 ## 改代码
@@ -21,7 +21,7 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 - `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
 - `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
 - push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`，约 3 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
-- `npm run dev`：在 4568 端口起配方簿，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
+- `npm run dev`：在 4568 端口起 ArtLoom，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
 - 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
 - 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
@@ -30,7 +30,7 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 ## 规矩
 - **数据文件夹是用户真实的角色、评分和出图，不要随手改。** 测试和试验写操作一律用临时数据目录（`RECIPE_DATA=<临时目录>`）。
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
-- 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
+- 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启 ArtLoom（页面设置里的「重启后台」，或双击 `重启 ArtLoom.cmd`；`启动 ArtLoom.cmd` 和快捷方式不会重启）才生效，PR 里写明。
 - 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
 - 完整的 `npm test` 本机可以不跑，交给 CI（改了 ComfyUI、即梦、数据文件夹相关的除外，见下面「只有本机能验证的」）；push 前检查必须过。PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 20）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
 - 测试里等「后台做完某件事」用轮询到条件成立、按时间算的期限（不是固定次数 × 固定间隔）：全套并行跑、机器忙时起一个 node 子进程要好几秒，按次数算的期限会偶尔不够。
@@ -49,12 +49,12 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 
 ## 项目 skill
 - `.claude/skills/` 下自己写的 skill：`recipes`（卡片、配方、改版、打分）、`character-design`（设计新造型、新角色，三视图、素体、表情差分）、`quick-draw`（出图命令）、`local-models`（模型怎么选、装、用）。`.agents/skills/` 里各有一份一样的给 Codex，两边一起改（测试会比）。
-- 「问 AI」面板（`app/chat.mjs`）把 `recipes/SKILL.md` 正文放进系统提示词，`character-design` 用到时读。面板里只有 Read/Glob/Grep/Edit/Write，这两份 skill 的做法不能依赖运行命令。改了要重启配方簿才生效。
+- 「问 AI」面板（`app/chat.mjs`）把 `recipes/SKILL.md` 正文放进系统提示词，`character-design` 用到时读。面板里只有 Read/Glob/Grep/Edit/Write，这两份 skill 的做法不能依赖运行命令。改了要重启 ArtLoom 才生效。
 - 规则写在这几份项目 skill 里；别处的全局 skill 只当入口，指到这个仓库。
 
 ## 只有本机能验证的
 要真软件、真硬件的，测试里跳过，写进 PR 在本机看：
-- 端口 4567 上用户自己在跑的配方簿（测试用随机端口，别去连、别重启 4567）。
+- 端口 4567 上用户自己在跑的 ArtLoom（测试用随机端口，别去连、别重启 4567）。
 - ComfyUI：本机便携版、显卡出图。
 - 打分裁手脸：Python + `.local\models` 里的 onnx 模型（旧位置 `%LOCALAPPDATA%\style-recipes\models` 也认）。
 - 转像素：Python + Pillow + NumPy，加可选的 image-inspection skill 的 `look.py`（`app/pixel.mjs` 按 `RECIPE_LOOK_PY` → 设置 `lookPy` → `~/.claude/skills` → `~/.agents/skills` 找，找不到「转像素」变灰）。转换规则在那个 skill 里改，不抄进本项目。

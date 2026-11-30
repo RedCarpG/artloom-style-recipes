@@ -1,12 +1,12 @@
-// 画风配方簿前端 · 顶栏：刷新页面、打开和刷新在线工具的网页、拖文件进窗口的提示、重启后台和更新提示、「出图工具」菜单、在线工具的积分
+// ArtLoom 前端 · 顶栏：刷新页面、打开和刷新在线工具的网页、拖文件进窗口的提示、重启后台和更新提示、「出图工具」菜单、在线工具的积分
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
 // ---------- 打开在线工具的网页（即梦、Midjourney……）----------
-// 这些网站不让嵌进别的页面，所以在配方簿旁边另开一个没有地址栏的窗口（后台用 Edge 应用窗口开，登录状态和平常的 Edge 共用），
-// 出好的图直接拖回配方簿。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
+// 这些网站不让嵌进别的页面，所以在 ArtLoom 旁边另开一个没有地址栏的窗口（后台用 Edge 应用窗口开，登录状态和平常的 Edge 共用），
+// 出好的图直接拖回 ArtLoom。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
 const siteTools = () => (LIB.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
-const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在配方簿旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），出好的图拖回配方簿">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
+const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在 ArtLoom 旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），出好的图拖回 ArtLoom">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
 const siteOpening = new Set(); // 正在开的：开窗口要几秒，期间再点不会多开一个
 async function openSite(id) {
   const t = (LIB.tools || []).find(t => t.id === id);
@@ -21,7 +21,7 @@ async function openSite(id) {
   } catch (e) { toast(e.message); }
   finally { siteOpening.delete(id); }
 }
-// 「出图工具」菜单里「刷新」：这个工具从配方簿开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
+// 「出图工具」菜单里「刷新」：这个工具从 ArtLoom 开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
 async function refreshSite(id) {
   const t = (LIB.tools || []).find(t => t.id === id);
   if (!t) return;
@@ -34,7 +34,7 @@ async function refreshSite(id) {
     else if (!r.ok) window.open(t.site, '_blank', 'noopener');
   } catch (e) { toast(e.message); }
 }
-// 哪些在线工具的窗口（从配方簿开的）还开着：菜单打开时问一次后台（要查 Windows 窗口，一两秒），回来了重画菜单
+// 哪些在线工具的窗口（从 ArtLoom 开的）还开着：菜单打开时问一次后台（要查 Windows 窗口，一两秒），回来了重画菜单
 const siteOpen = new Set();
 async function loadSiteOpen() {
   let r;
@@ -53,7 +53,7 @@ document.addEventListener('click', e => {
   else openSite(b.dataset.opensite);
 });
 
-// ---------- 顶栏「刷新」：配方簿是没有地址栏的应用窗口，没有浏览器的刷新按钮（F5 也行）----------
+// ---------- 顶栏「刷新」：ArtLoom 是没有地址栏的应用窗口，没有浏览器的刷新按钮（F5 也行）----------
 // 出图任务在后台，刷新不会停；但只在页面上的东西会丢：没保存的输入、「问 AI」正在回的那句（刷新会让它停下）、
 // 配方页、设定图正在出的图（/api/draw 的任务，照样出完存进 tmp\quick，但不会自动记进出图记录）。有这些就先问一句，没有就直接刷新
 const RELOAD_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
@@ -85,7 +85,7 @@ addEventListener('drop', dragFilesOff, true);
 addEventListener('dragend', dragFilesOff, true);
 
 // ---------- 重启后台、有更新时提示 ----------
-// 后台（app/server.mjs 这些）改了要重启才生效。以前要双击 重启配方簿.cmd，现在页面里就能点：
+// 后台（app/server.mjs 这些）改了要重启才生效。以前要双击 重启 ArtLoom.cmd，现在页面里就能点：
 // 后台另开 tools/start.ps1 -Restart 关掉自己、起新的，页面等新后台连上了自动刷新。
 // 有没有更新：GET /api/version 比后台启动时和现在磁盘上的代码，每分钟、切回窗口时问一次
 let pageCode = null; // 页面打开时页面代码（app/public）的版本，之后变了就提示刷新
@@ -94,7 +94,7 @@ function restartSection() {
   const hint = verInfo.restart ? '<span class="state-chip" data-state="busy" title="代码有更新，重启后生效">有更新</span>'
     : verInfo.reload ? '<span class="state-chip" title="页面有更新，刷新页面就行，不用重启">页面有更新</span>' : '';
   return `<section class="set-group"><div class="set-row"><h3>重启后台</h3>${hint}
-    <button type="button" class="btn" id="restart-app" title="改了代码、拉了更新后点这里，不用再去双击 重启配方簿.cmd。重启要几秒，页面会自动刷新">重启</button></div></section>`;
+    <button type="button" class="btn" id="restart-app" title="改了代码、拉了更新后点这里，不用再去双击 重启 ArtLoom.cmd。重启要几秒，页面会自动刷新">重启</button></div></section>`;
 }
 async function checkVersion() {
   let v;
@@ -115,7 +115,7 @@ async function restartApp() {
   try { busy = await api('GET', '/api/busy'); } catch { /* 问不到就当没有 */ }
   const n = busy?.running || 0, dl = busy?.download || 0;
   // 说法和 tools/start.ps1 -Restart 的弹窗一样
-  const ok = await askConfirm('重启配方簿后台？', n
+  const ok = await askConfirm('重启 ArtLoom 后台？', n
     ? `还有 ${n} 个图在出，重启会丢进度：图照样会存进 tmp\quick，但页面上看不到进度，配方页出的图也不会自动记进出图记录。\n确定重启吗？`
     : dl ? `还有 ${dl} 个 Civitai 文件在下，重启会中断，没下完的要重新下。\n确定重启吗？`
     : '重启要几秒，好了页面会自动刷新。\n页面上没保存的输入会丢掉。', { ok: '重启', danger: n > 0 || dl > 0 });
@@ -138,7 +138,7 @@ async function restartApp() {
   }
   modal.oncancel = null;
   modal.innerHTML = `<div class="dlg form restarting"><b>30 秒了，新的后台还没连上</b>
-    <p>看一下 <code>app\server-error.log</code> 里写了什么；没写的话，双击 <code>重启配方簿.cmd</code> 再试一次。</p>
+    <p>看一下 <code>app\server-error.log</code> 里写了什么；没写的话，双击 <code>重启 ArtLoom.cmd</code> 再试一次。</p>
     <div class="acts"><button type="button" class="btn" data-close>关闭</button><button type="button" class="btn primary" id="restart-retry">刷新页面</button></div></div>`;
   document.getElementById('restart-retry').onclick = () => location.reload();
 }
@@ -202,12 +202,12 @@ function comfyRowHtml(c) {
   const why = busy ? '有图在出，出完才能点' : '';
   const acts = st === 'on' || st === 'busy'
     ? menuBtn('data-toolsact="free"', '释放显存', '程序还开着，下次第一张慢一些', why) + menuBtn('data-toolsact="stop"', '关闭', '关掉 ComfyUI，下次出图会自动再开', why) : '';
-  const page = '<a role="menuitem" class="tool-btn" href="#/comfy" data-toolsact="page" title="在配方簿里打开 ComfyUI 的网页">打开</a>';
+  const page = '<a role="menuitem" class="tool-btn" href="#/comfy" data-toolsact="page" title="在 ArtLoom 里打开 ComfyUI 的网页">打开</a>';
   return toolRow({ id: 'comfyui', name: 'ComfyUI', label: '本机 ComfyUI', state: `<span class="state-chip" data-state="${st}">${COMFY_STATE_NAME[st]}</span>`,
     act: (st === 'off' && c.home ? menuBtn('data-toolsact="start"', '启动', '要一两分钟；不点的话出图时也会自动开') : '') + page,
     more: `<span class="muted">${esc(info)}</span>${acts ? `<span class="tool-more-acts">${acts}</span>` : ''}` });
 }
-// 即梦登录（配方簿后台的即梦 CLI；在 Claude 会话里登的配方簿看不到，所以在这里登）：点「登录」先开一个空标签页，
+// 即梦登录（ArtLoom 后台的即梦 CLI；在 Claude 会话里登的 ArtLoom 看不到，所以在这里登）：点「登录」先开一个空标签页，
 // 拿到授权链接再跳过去，每 2 秒问一次，登上了或失败了停（最多等 5 分钟）。登录好了马上重查积分
 let jmLogin = null; // 在等授权时有值：{ login: { url, userCode }, msg }
 const jimengLoginRow = (t, c) => {
@@ -216,9 +216,9 @@ const jimengLoginRow = (t, c) => {
     return toolRow({ id: t.id, name: t.name, state: '<span class="state-chip" data-state="starting">等你确认…</span>', act: menuBtn('data-jmstop', '不登了', '先不登了'),
       more: `<span>已在浏览器打开即梦的授权页，确认后这里会自动变好（最多等 5 分钟）。</span>${l?.url ? `<span class="muted">没打开的话<a href="${esc(l.url)}" target="_blank" rel="noopener">点这里</a>${l.userCode ? `，验证码 <b>${esc(l.userCode)}</b>` : ''}。</span>` : ''}` });
   }
-  const msg = jmLogin?.msg || c.error || '配方簿这边的即梦还没登录，出图会报「没登录」。';
+  const msg = jmLogin?.msg || c.error || 'ArtLoom 这边的即梦还没登录，出图会报「没登录」。';
   return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(msg)}">没登录</span>`,
-    act: menuBtn('data-jmlogin', '登录', '在浏览器里打开即梦的授权页，确认后配方簿就能用即梦出图'), more: `<span class="muted">${esc(msg)}</span>`, warn: msg });
+    act: menuBtn('data-jmlogin', '登录', '在浏览器里打开即梦的授权页，确认后 ArtLoom 就能用即梦出图'), more: `<span class="muted">${esc(msg)}</span>`, warn: msg });
 };
 async function jimengMenuLogin() {
   const tab = window.open('', '_blank');
@@ -261,17 +261,17 @@ function siteRowHtml(t) {
     return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(c.error || msg)}">${msg}</span>`,
       act: '', more: `<span class="muted">${esc(c.error || msg)}</span>`, warn: c.error || msg });
   }
-  // 从配方簿开的窗口还开着：这行的按钮换成「刷新」，展开里留「再开一个」
+  // 从 ArtLoom 开的窗口还开着：这行的按钮换成「刷新」，展开里留「再开一个」
   const isOpen = siteOpen.has(t.id);
   const open = isOpen ? menuBtn(`data-siterefresh="${esc(t.id)}"`, '刷新', `切到已经开着的${t.name}窗口，刷新它（F5）`)
-    : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在配方簿旁边开一个${t.name}窗口（${domain}），要几秒；出好的图拖回配方簿`, siteOpening.has(t.id) ? '正在打开，等几秒' : '');
-  const another = isOpen ? menuBtn(`data-opensite="${esc(t.id)}"`, '再开一个', `在配方簿旁边再开一个${t.name}窗口`) : '';
+    : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在 ArtLoom 旁边开一个${t.name}窗口（${domain}），要几秒；出好的图拖回 ArtLoom`, siteOpening.has(t.id) ? '正在打开，等几秒' : '');
+  const another = isOpen ? menuBtn(`data-opensite="${esc(t.id)}"`, '再开一个', `在 ArtLoom 旁边再开一个${t.name}窗口`) : '';
   const again = `<button type="button" role="menuitem" class="tool-btn" data-credits-refresh="${esc(t.id)}" title="现在去查一次（要几秒）">↻ 重新查</button>${another}`;
   let state, more, warn = '';
   if (!c) { state = '<span class="muted">查询中…</span>'; more = `<span class="muted">正在查积分</span>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
   else if (c.state === 'site') { state = `<span class="muted">${esc(t.cost || '')}</span>`; more = `<span class="muted">余额去网站看：</span><a href="${esc(t.site)}" target="_blank" rel="noopener" role="menuitem">${esc(domain)}</a>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
   else if (c.state === 'ok') {
-    const cli = t.draw ? `<span class="state-chip" data-state="on" title="配方簿已连上${esc(t.name)} CLI（登录好了，能直接出图）">CLI 已连接</span> ` : '';
+    const cli = t.draw ? `<span class="state-chip" data-state="on" title="ArtLoom 已连上${esc(t.name)} CLI（登录好了，能直接出图）">CLI 已连接</span> ` : '';
     state = `${cli}<span class="credit-num">剩 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
     more = `<span class="muted">${c.expiring ? `<span class="credit-soon">${esc(String(c.expiring.credits))} 积分 ${monthDay(c.expiring.at)}过期</span> · ` : ''}${agoText(c.checkedAt)}</span><span class="tool-more-acts">${again}</span>`;
   } else {
@@ -289,7 +289,7 @@ function fillToolsMenu() {
   const sites = siteTools(), rows = sites.map(t => [t, siteRowHtml(t)]);
   const ready = rows.filter(([, h]) => h), notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
   const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') +
-    `<div class="tools-menu-head" title="在配方簿旁边开一个网页窗口，出好的图拖回配方簿">在线</div>
+    `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，出好的图拖回 ArtLoom">在线</div>
       ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${sites.length ? '在线工具都还没装好' : '工具清单里还没有在线工具'}</p>`}
     ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">还没装好：${esc(notReady.join('、'))}</a>` : ''}
     <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">更多设置（模型页）</a>`;
@@ -403,7 +403,7 @@ toolsMenu.addEventListener('click', async e => {
 const toolsStrip = document.getElementById('tools-strip');
 function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
-  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在配方簿里打开它的网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
+  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在 ArtLoom 里打开它的网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
   const sites = (LIB ? siteTools() : []).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);

@@ -4,5 +4,5 @@
   "aliases": ["ComfyUI", "A1111", "Forge"],
   "cost": "不花钱，用本机显卡（要 N 卡）",
   "draw": "comfyui",
-  "note": "每个模型一份档案，有 comfy.workflow 的才能用出图命令；在配方簿「模型」页导入工作流。"
+  "note": "每个模型一份档案，有 comfy.workflow 的才能用出图命令；在 ArtLoom「模型」页导入工作流。"
 }

@@ -74,4 +74,4 @@ export function findLookPy({ env = process.env, settings = {} } = {}) {
 }
 
 export const LOOK_MISSING = '「转像素」要用像素画转换器 look.py（image-inspection skill 里的脚本，可选，不装不影响别的功能），这台电脑上没找到。'
-  + '有的话把那个 skill 放进 ~/.claude/skills 或 ~/.agents/skills，或者在 app/settings.local.json 里写 "lookPy": "<look.py 的路径>"，重启配方簿';
+  + '有的话把那个 skill 放进 ~/.claude/skills 或 ~/.agents/skills，或者在 app/settings.local.json 里写 "lookPy": "<look.py 的路径>"，重启 ArtLoom';

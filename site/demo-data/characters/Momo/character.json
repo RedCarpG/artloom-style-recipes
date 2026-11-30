@@ -1,0 +1,104 @@
+{
+  "id": "Momo",
+  "name": "Momo",
+  "alias": "桃桃",
+  "refs": [
+    {
+      "file": "refs/momo_portrait-front.png",
+      "note": "正面头像，看五官和发型"
+    },
+    {
+      "file": "refs/momo_portrait-side.png",
+      "note": "侧脸，看刘海和耳朵的位置"
+    },
+    {
+      "file": "refs/momo_head-turnaround.png",
+      "note": "头部三视图：正面、四分之三侧、侧面、背面"
+    },
+    {
+      "file": "refs/momo_expressions.png",
+      "note": "表情表：笑、惊讶、闭眼、鼓脸"
+    },
+    {
+      "file": "refs/00-base/momo_base_body-turnaround.png",
+      "note": "素体三视图，看身材比例",
+      "look": "base"
+    },
+    {
+      "file": "refs/01-raincoat/momo_raincoat_fullbody.png",
+      "note": "全身正面，看雨衣和靴子",
+      "look": "raincoat"
+    },
+    {
+      "file": "refs/01-raincoat/momo_raincoat_fullbody-side.png",
+      "note": "全身侧面",
+      "look": "raincoat"
+    },
+    {
+      "file": "refs/01-raincoat/momo_raincoat_fullbody-back.png",
+      "note": "全身背面，看帽子放在背后",
+      "look": "raincoat"
+    },
+    {
+      "file": "refs/01-raincoat/momo_raincoat_body-turnaround.png",
+      "note": "雨衣造型的全身三视图",
+      "look": "raincoat"
+    }
+  ],
+  "traits": [
+    {
+      "part": "头发",
+      "text": "齐下巴的短波波头，蜜桃棕色，空气感齐刘海；右侧别一枚黄色小星星发夹"
+    },
+    {
+      "part": "眼睛",
+      "text": "圆圆的浅绿色眼睛，下眼睑有一点点雀斑"
+    },
+    {
+      "part": "脸",
+      "text": "圆脸，脸颊常带红晕，笑起来露一颗小虎牙"
+    },
+    {
+      "part": "气质",
+      "text": "好奇、活泼、有点冒失"
+    }
+  ],
+  "ownStyle": "人设图是干净的数码线稿加平涂：细黑线，几乎没有阴影，白底。换风格时只取角色特征，不要沿用线稿平涂的质感。",
+  "pitfalls": [
+    "星星发夹容易丢，或者跑到左边",
+    "雀斑容易被画成脏点，或者整张脸都是",
+    "圆眼睛容易被画成细长眼，显得年纪大"
+  ],
+  "promptBlock": "齐下巴的蜜桃棕色短波波头，空气感齐刘海，右侧别一枚黄色小星星发夹；圆圆的浅绿色眼睛，下眼睑有少量雀斑；圆脸，脸颊微红，笑起来露一颗小虎牙；活泼好奇的少女。",
+  "analyzedRefs": [
+    "refs/momo_portrait-front.png",
+    "refs/momo_portrait-side.png",
+    "refs/momo_head-turnaround.png",
+    "refs/momo_expressions.png",
+    "refs/00-base/momo_base_body-turnaround.png",
+    "refs/01-raincoat/momo_raincoat_fullbody.png",
+    "refs/01-raincoat/momo_raincoat_fullbody-side.png",
+    "refs/01-raincoat/momo_raincoat_fullbody-back.png",
+    "refs/01-raincoat/momo_raincoat_body-turnaround.png"
+  ],
+  "looks": [
+    {
+      "id": "base",
+      "name": "素体",
+      "kind": "base",
+      "folder": "00-base"
+    },
+    {
+      "id": "raincoat",
+      "name": "黄色雨衣",
+      "kind": "outfit",
+      "folder": "01-raincoat",
+      "outfit": "明黄色带帽短雨衣（下摆到大腿，前面一排白色圆扣）+ 白色短袜 + 深绿色雨靴（靴口有一圈白边）+ 透明塑料雨伞。",
+      "promptBlock": "明黄色带帽短雨衣，前襟一排白色圆扣；白色短袜，深绿色雨靴，靴口白边；手拿透明塑料雨伞。",
+      "pitfalls": [
+        "雨靴容易画成运动鞋",
+        "雨衣帽子常常戴在头上把刘海遮住：要写「帽子放在背后」"
+      ]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 ## 快速检查
 - `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
 - `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
-- push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`，约 3 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
+- push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`（含现场生成网站再扫），约 8 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
 - `npm run dev`：在 4568 端口起 ArtLoom，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
 - 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
@@ -51,6 +51,12 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 - `.claude/skills/` 下自己写的 skill：`recipes`（卡片、配方、改版、打分）、`character-design`（设计新造型、新角色，三视图、素体、表情差分）、`quick-draw`（出图命令）、`local-models`（模型怎么选、装、用）。`.agents/skills/` 里各有一份一样的给 Codex，两边一起改（测试会比）。
 - 「问 AI」面板（`app/chat.mjs`）把 `recipes/SKILL.md` 正文放进系统提示词，`character-design` 用到时读。面板里只有 Read/Glob/Grep/Edit/Write，这两份 skill 的做法不能依赖运行命令。改了要重启 ArtLoom 才生效。
 - 规则写在这几份项目 skill 里；别处的全局 skill 只当入口，指到这个仓库。
+
+## 网站（GitHub Pages）
+- 介绍页 + 演示版：`tools/build-site.mjs` 从 `app/public` 原样拷前端，`<html>` 加 `data-demo`，用 `examples/data` + `site/demo-data` 起一个后台把读的接口存成 JSON；图全是生成的占位图（真图只写网址进 `site/demo-images.json`，不进仓库）。说明在 `site/README.md`。
+- 演示模式在 `core.js` 开头（`DEMO`）：`api()` 和页面里直接 `fetch('/api/…')` 都接住，读的读存好的 JSON，写的、出图的报「演示版不能用」。本机运行没有 `data-demo`，行为不变（`tests/site.test.mjs` 查）。页面里新加的地址要用相对的，新加页面一打开就问的状态接口，演示版里报错就在 `DEMO_STUBS` 给个「没开」的回答。
+- `pages.yml`：推到 `main` 发布到 `gh-pages` 根目录（`clean-exclude: pr-preview/`）；`pr-preview.yml`：每个 PR 发布到 `pr-preview/pr-<编号>/`，关掉自动删。
+- 公开扫描（`public-clean.test.mjs`，push 前也跑）会现场生成一份网站一起扫，所以 push 前检查多几秒。
 
 ## 只有本机能验证的
 要真软件、真硬件的，测试里跳过，写进 PR 在本机看：

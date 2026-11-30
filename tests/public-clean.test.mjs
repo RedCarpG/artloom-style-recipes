@@ -94,3 +94,36 @@ test('公开仓库：数据文件夹 dev/public-scan.json 里列的私人字样�
   const hits = scan([['私人字样', l => { const s = l.toLowerCase(); return lower.some(t => s.includes(t)); }]]);
   assert.deepEqual(hits, [], `下面这些出现了 ${priv.file} 里的私人字样：\n` + hits.join('\n'));
 });
+
+// ---- 公开网站（GitHub Pages）：tools/build-site.mjs 生成的东西不进 git，但发布出去就公开了，同样要扫 ----
+// 现场生成一份（真图的网址传空：全用占位图，不连网），文字按上面同样的规则和私人名单扫；
+// 图片只许应用图标和生成的占位图（带 tools/placeholder-png.mjs 的标记）。用户以后挑的真图走 site/demo-images.json 的网址，那些在这里不生成、也就不查
+test('公开网站：生成的介绍页和演示版里没有个人信息、私人字样，图片只有图标和占位图', async () => {
+  const { buildSite } = await import('../tools/build-site.mjs');
+  const { isPlaceholderPng } = await import('../tools/placeholder-png.mjs');
+  const os = await import('node:os');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'artloom-site-scan-'));
+  try {
+    await buildSite(out, { log: () => {}, images: {}, shots: {} });
+    const files = [];
+    (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(p); } })(out);
+    const rel = p => path.relative(out, p).replace(/\\/g, '/');
+    const terms = (priv?.terms || []).map(t => t.toLowerCase());
+    const hits = [], badImages = [];
+    for (const f of files) {
+      if (IMAGE.test(f)) {
+        if (/^(app\/)?icon\.(ico|png|svg)$/.test(rel(f))) continue;
+        if (!isPlaceholderPng(fs.readFileSync(f))) badImages.push(rel(f));
+        continue;
+      }
+      fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
+        for (const [name, re] of RULES) if (re.test(line)) hits.push(`${name} · ${rel(f)}:${i + 1}: ${line.trim().slice(0, 120)}`);
+        const low = line.toLowerCase();
+        for (const t of terms) if (low.includes(t)) hits.push(`私人字样 · ${rel(f)}:${i + 1}: …${line.slice(Math.max(0, low.indexOf(t) - 40), low.indexOf(t) + t.length + 40)}…`);
+      });
+    }
+    assert.ok(files.length > 30, '网站生成出来了');
+    assert.deepEqual(hits, [], '生成的网站里有不该公开的东西（多半是演示数据或接口回答带出了本机信息，改 site/demo-data 或 build-site.mjs 的 scrub）：\n' + hits.join('\n'));
+    assert.deepEqual(badImages, [], '生成的网站里有不是占位图的图片：\n' + badImages.join('\n'));
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});

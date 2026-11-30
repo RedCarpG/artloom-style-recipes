@@ -1106,3 +1106,21 @@ button.card.cv-card { display: block; width: 100%; padding: 0; text-align: left;
 .cv-more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .cv-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cv-folder-row { display: block; margin: 8px 0; }
+
+/* 演示版（GitHub Pages）：只在 <html data-demo> 时有，core.js 在顶栏上面加一条醒目的说明条，贴顶不滚走。
+   它的高度是 --demo-h（core.js 量好写上），顶栏和各页贴顶的栏都往下让这么多。本机运行没有 data-demo，这些都不起作用 */
+.demo-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 9px 20px; font-size: 15px; line-height: 1.45; font-weight: 600; color: #1d1d1f; background: #ffd43b; border-bottom: 2px solid #e0a100; }
+.demo-badge { padding: 2px 10px; border-radius: 6px; font-size: 14px; letter-spacing: .08em; color: #ffd43b; background: #1d1d1f; }
+.demo-text { flex: 1 1 260px; }
+.demo-links { display: flex; gap: 14px; }
+.demo-bar a { color: #1d1d1f; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.demo-bar a:hover { color: #000; text-decoration-thickness: 2px; }
+@media (prefers-color-scheme: dark) { .demo-bar { background: #f5b400; border-bottom-color: #ffd43b; } }
+@media (max-width: 640px) { .demo-bar { padding: 7px 14px; font-size: 14px; gap: 4px 10px; } .demo-bar .demo-more { display: none; } .demo-text { flex-basis: auto; } }
+html[data-demo] .top { top: var(--demo-h, 0px); }
+html[data-demo] .versions, html[data-demo] .page-toc, html[data-demo] .d-bar { top: calc(53px + var(--demo-h, 0px)); }
+html[data-demo] .filter { top: calc(53px + var(--vbar, 0px) + var(--demo-h, 0px)); }
+html[data-demo] .split .col-text { top: calc(64px + var(--vbar, 0px) + var(--demo-h, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px) - var(--demo-h, 0px)); }
+html[data-demo] .split .panel, html[data-demo] .split .section-title { scroll-margin-top: calc(60px + var(--vbar, 0px) + var(--demo-h, 0px)); }
+html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }

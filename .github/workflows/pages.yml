@@ -1,0 +1,35 @@
+# 主站：推到 main（或手动点 Run workflow）时，用 tools/build-site.mjs 生成介绍页 + 演示版，发布到 gh-pages 分支的根目录。
+# 网址：https://redcarpg.github.io/artloom-style-recipes/（仓库 Settings → Pages 的来源要设成 gh-pages 分支的根目录）。
+# gh-pages 里的 pr-preview/ 是各个 PR 的预览（pr-preview.yml 管），这里发布时留着不动（clean-exclude），也不强推（force: false）。
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 生成网站
+        run: node tools/build-site.mjs --out _site
+      - name: 发布到 gh-pages（留着 pr-preview/）
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: _site
+          branch: gh-pages
+          clean-exclude: pr-preview/
+          force: false

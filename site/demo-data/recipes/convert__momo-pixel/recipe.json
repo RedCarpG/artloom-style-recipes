@@ -1,0 +1,123 @@
+{
+  "id": "convert__momo-pixel",
+  "kind": "convert",
+  "name": "Momo 转像素",
+  "style": "pixel-sprite",
+  "status": "试验中",
+  "sources": {
+    "a1b2c3d4": {
+      "file": "inputs/a1b2c3d4.png",
+      "name": "v2-2.png",
+      "date": "2026-11-28",
+      "from": {
+        "path": "recipes/momo__pixel-sprite__comfy/outputs/v2/v2-2.png"
+      }
+    },
+    "e5f6a7b8": {
+      "file": "inputs/e5f6a7b8.png",
+      "name": "v2-1.png",
+      "date": "2026-11-28",
+      "from": {
+        "path": "recipes/momo__pixel-sprite__comfy/outputs/v2/v2-1.png"
+      }
+    }
+  },
+  "versions": [
+    {
+      "id": "v1",
+      "date": "2026-11-28",
+      "summary": "8 像素一格，16 色",
+      "steps": [
+        {
+          "type": "pixel",
+          "cell": 8,
+          "colors": 16
+        }
+      ]
+    },
+    {
+      "id": "v2",
+      "date": "2026-11-28",
+      "summary": "24 色：脸和头发不再并成一色",
+      "steps": [
+        {
+          "type": "pixel",
+          "cell": 8,
+          "colors": 24
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "id": "r1",
+      "version": "v1",
+      "date": "2026-11-28",
+      "source": "a1b2c3d4",
+      "file": "outputs/v1/a1b2c3d4-1.png",
+      "steps": [
+        {
+          "type": "pixel",
+          "pixel": {
+            "size": [
+              110,
+              148
+            ],
+            "scale": 8,
+            "colors": 16,
+            "cell": 8
+          }
+        }
+      ],
+      "score": 6,
+      "notes": "脸和头发并成一色"
+    },
+    {
+      "id": "r2",
+      "version": "v2",
+      "date": "2026-11-28",
+      "source": "a1b2c3d4",
+      "file": "outputs/v2/a1b2c3d4-1.png",
+      "steps": [
+        {
+          "type": "pixel",
+          "pixel": {
+            "size": [
+              110,
+              148
+            ],
+            "scale": 8,
+            "colors": 24,
+            "cell": 8
+          }
+        }
+      ],
+      "score": 8,
+      "notes": ""
+    },
+    {
+      "id": "r3",
+      "version": "v2",
+      "date": "2026-11-28",
+      "source": "e5f6a7b8",
+      "file": "outputs/v2/e5f6a7b8-1.png",
+      "steps": [
+        {
+          "type": "pixel",
+          "pixel": {
+            "size": [
+              110,
+              148
+            ],
+            "scale": 8,
+            "colors": 24,
+            "cell": 8
+          }
+        }
+      ],
+      "score": 7,
+      "notes": ""
+    }
+  ],
+  "lessons": []
+}

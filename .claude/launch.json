@@ -3,6 +3,7 @@
   "configurations": [
     { "name": "recipe-library", "runtimeExecutable": "node", "runtimeArgs": ["app/server.mjs"], "port": 4567 },
     { "name": "recipe-library-copy", "runtimeExecutable": "node", "runtimeArgs": ["app/server.mjs"], "port": 4568,
-      "env": { "PORT": "4568", "RECIPE_DATA": "tmp/testdata", "RECIPE_COMFY_DETECT": "0", "RECIPE_SETTINGS": "tmp/settings-test.json" } }
+      "env": { "PORT": "4568", "RECIPE_DATA": "tmp/testdata", "RECIPE_COMFY_DETECT": "0", "RECIPE_SETTINGS": "tmp/settings-test.json" } },
+    { "name": "demo-site", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve-site.mjs", "--port", "4570"], "port": 4570, "url": "http://localhost:4570" }
   ]
 }

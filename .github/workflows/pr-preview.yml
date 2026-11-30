@@ -1,0 +1,39 @@
+# PR 预览：每个 PR 打开、推新提交时，用 tools/build-site.mjs 生成网站，发布到 gh-pages 分支的 pr-preview/pr-<编号>/，
+# 网址 https://redcarpg.github.io/artloom-style-recipes/pr-preview/pr-<编号>/，PR 下会自动留一条带链接的评论。
+# PR 关闭（合并或不合并）后自动删掉这个预览。主站见 pages.yml。
+# 从 fork 来的 PR 拿不到写权限，不做预览（rossjrw/pr-preview-action v1 也不支持）。
+name: pr-preview
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: github.event.action != 'closed'
+        with:
+          node-version: 24
+      - name: 生成网站
+        if: github.event.action != 'closed'
+        run: node tools/build-site.mjs --out _site
+      - name: 发布或删掉预览
+        uses: rossjrw/pr-preview-action@v1
+        with:
+          source-dir: _site
+          preview-branch: gh-pages
+          umbrella-dir: pr-preview
+          qr-code: false

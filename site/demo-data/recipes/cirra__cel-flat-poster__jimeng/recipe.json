@@ -1,0 +1,165 @@
+{
+  "id": "cirra__cel-flat-poster__jimeng",
+  "name": "Cirra × 赛璐璐平涂海报",
+  "character": "Cirra",
+  "style": "cel-flat-poster",
+  "target": "即梦",
+  "purpose": "竖版海报（9:16）",
+  "status": "已验证",
+  "versions": [
+    {
+      "id": "v1",
+      "date": "2026-11-25",
+      "basedOn": null,
+      "summary": "只有文字角色卡（没有人设图）+ 2 张风格图：看文字描述能不能保住角色",
+      "uploads": [
+        {
+          "slot": "图1",
+          "file": "styles/cel-flat-poster/refs/01-city-night.png",
+          "use": "只学画风"
+        },
+        {
+          "slot": "图2",
+          "file": "styles/cel-flat-poster/refs/02-rooftop.png",
+          "use": "只学画风"
+        }
+      ],
+      "settings": {
+        "模型": "Seedream 5.0 pro",
+        "比例": "9:16",
+        "分辨率": "2K",
+        "参考强度": "45"
+      },
+      "prompt": "按图1和图2的绘画风格，画一位成熟冷酷的女性角色。\n\n角色：过腰的银白色长直发，中分，头发内层有钴蓝色挑染；蓝色细长眼，黑色上挑眼线，半垂眼，眼神冷淡；左眼下方（正面看在画面右侧）有一颗小泪痣；冷白皮肤，银色小圆环耳环；穿黑色机能风短夹克。\n\n画面：深夜的天台，低机位仰视，她站在栏杆边回头看镜头，身后是透视很强的霓虹楼群。\n\n风格（来自图1图2）：日式动画宣传海报，赛璐璐两层上色，粗细变化的黑色描边，深靛蓝夜色配品红、青色霓虹撞色。\n\n不要画出图1图2里的人物和招牌文字。",
+      "changes": [],
+      "extras": []
+    },
+    {
+      "id": "v2",
+      "date": "2026-11-26",
+      "basedOn": "v1",
+      "summary": "补上 2 张人设图：泪痣、挑染交给参考图管，同一版换几个在线模型比一比",
+      "uploads": [
+        {
+          "slot": "图1",
+          "file": "characters/Cirra/refs/cirra_portrait-front.png",
+          "use": "角色：五官、泪痣"
+        },
+        {
+          "slot": "图2",
+          "file": "characters/Cirra/refs/01-daily/cirra_daily_fullbody-front.png",
+          "use": "角色：服装和整体"
+        },
+        {
+          "slot": "图3",
+          "file": "styles/cel-flat-poster/refs/01-city-night.png",
+          "use": "只学画风"
+        },
+        {
+          "slot": "图4",
+          "file": "styles/cel-flat-poster/refs/02-rooftop.png",
+          "use": "只学画风"
+        }
+      ],
+      "settings": {
+        "模型": "Seedream 5.0 pro",
+        "比例": "9:16",
+        "分辨率": "2K",
+        "参考强度": "45"
+      },
+      "prompt": "画图1和图2中的这位女性角色，只按图3和图4的绘画风格来画。\n\n角色：过腰的银白色长直发，中分，头发内层有钴蓝色挑染；蓝色细长眼，黑色上挑眼线，半垂眼，眼神冷淡；左眼下方（正面看在画面右侧）有一颗小泪痣；冷白皮肤，银色小圆环耳环；穿黑色机能风短夹克。\n\n画面：深夜的天台，低机位仰视，她站在栏杆边回头看镜头，身后是透视很强的霓虹楼群。\n\n风格（来自图3图4）：日式动画宣传海报，赛璐璐两层上色，粗细变化的黑色描边，深靛蓝夜色配品红、青色霓虹撞色。\n\n不要沿用图1图2的画风；不要画出图3图4里的人物和招牌文字。",
+      "changes": [
+        {
+          "problem": "泪痣画到另一边，挑染几乎没有",
+          "fix": "加图1（正脸）、图2（全身）两张人设图，文字照旧"
+        }
+      ],
+      "extras": []
+    }
+  ],
+  "runs": [
+    {
+      "id": "r1",
+      "version": "v1",
+      "date": "2026-11-25",
+      "file": "outputs/v1/v1-1.png",
+      "score": 7,
+      "notes": "海报感很足，配色对。泪痣画到了另一边；挑染只在发尾一点点"
+    },
+    {
+      "id": "r2",
+      "version": "v1",
+      "date": "2026-11-25",
+      "file": "outputs/v1/v1-2.png",
+      "score": null,
+      "aiScore": 6,
+      "notes": ""
+    },
+    {
+      "id": "r3",
+      "version": "v2",
+      "date": "2026-11-26",
+      "file": "outputs/v2/v2-1.png",
+      "score": 8,
+      "notes": "泪痣、挑染都对了；海报感保住"
+    },
+    {
+      "id": "r4",
+      "version": "v2",
+      "date": "2026-11-26",
+      "file": "outputs/v2/v2-2.png",
+      "model": "Seedream 5.0 flash",
+      "score": 7,
+      "notes": "快，细节少一点，描边偏细"
+    },
+    {
+      "id": "r5",
+      "version": "v2",
+      "date": "2026-11-26",
+      "file": "outputs/v2/v2-3.png",
+      "model": "Seedream 4.5",
+      "score": 6,
+      "notes": "霓虹颜色发灰"
+    },
+    {
+      "id": "r6",
+      "version": "v2",
+      "date": "2026-11-26",
+      "file": "outputs/v2/v2-4.png",
+      "model": "Seedream 4.0",
+      "score": 5,
+      "notes": "脸偏幼，挑染又丢了"
+    },
+    {
+      "id": "r7",
+      "version": "v2",
+      "date": "2026-11-26",
+      "file": "outputs/v2/v2-5.png",
+      "model": "Seedream 5.0 lite",
+      "score": 6,
+      "aiScore": 6,
+      "notes": "构图对，楼群糊成一片"
+    }
+  ],
+  "lessons": [
+    {
+      "text": "只有文字角色卡时，泪痣、挑染这类小特征容易丢：最好补一张人设图",
+      "scope": "多图参考",
+      "verifiedOn": [
+        "Seedream 5.0 pro"
+      ]
+    },
+    {
+      "text": "同一版换模型比：5.0 pro 最稳，5.0 flash 快但细节少，4.x 和 5.0 lite 都不如",
+      "scope": "在线模型",
+      "verifiedOn": [
+        "Seedream 5.0 pro",
+        "Seedream 5.0 flash",
+        "Seedream 4.5",
+        "Seedream 4.0",
+        "Seedream 5.0 lite"
+      ]
+    }
+  ],
+  "cover": "r3"
+}

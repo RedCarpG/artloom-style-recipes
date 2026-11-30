@@ -10,7 +10,60 @@ const ui = { version: {}, filter: {}, branch: {}, only: {}, model: {}, render: {
 let curRenderModel = ''; // 每个配方当前看的版本、出图筛选（这一版 'this' / 全部 'all'、分支、收藏/打分）、对比选中的两张
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const dataUrl = rel => '/data/' + rel.split('/').map(encodeURIComponent).join('/');
+
+// ---------- 演示版（GitHub Pages 上的静态网站，tools/build-site.mjs 生成）----------
+// 构建时在 <html> 上写 data-demo；本机正常运行时没有这个标记，下面这些都不起作用。
+// 演示版没有后台：读的接口改读构建时存好的 JSON（demo/api/…），写的、出图、问 AI 的一律提示下载到本机。
+// 地址都用相对的（demo/…），放在子路径下（/仓库名/app/、/仓库名/pr-preview/pr-N/app/）也能用。
+const DEMO = document.documentElement.hasAttribute('data-demo');
+const DEMO_MSG = '演示版不能用，下载到本机运行';
+// 没存 JSON、但页面一打开就会问的状态接口：直接给「什么都没开」的回答，免得到处报错
+const DEMO_STUBS = {
+  '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
+  '/api/comfy/home': { home: '', setting: '' },
+  '/api/comfy/jobs': [], '/api/civitai/jobs': [],
+  '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, running: 0 },
+  '/api/site-windows': { open: [] },
+  '/api/credits': { tools: [] },
+  '/api/ai/status': {},
+  '/api/chat': { messages: [], ready: false, hint: DEMO_MSG, models: [], busy: false },
+};
+// 演示版的一次请求 → { status, json }。GET 先看上面的现成回答，再看构建时存了哪些（demo/api/index.json 列着），
+// 存了就读 demo/api/<路径>.json，都没有就说演示版不能用（不去请求不存在的文件，控制台不报 404）
+let demoSaved = null;
+async function demoRequest(method, url) {
+  const p = decodeSafe(String(url).split('?')[0]);
+  if (method !== 'GET' && method !== 'HEAD') return { status: 403, json: { error: DEMO_MSG } };
+  if (Object.hasOwn(DEMO_STUBS, p)) return { status: 200, json: DEMO_STUBS[p] };
+  demoSaved ||= demoFetch('demo/api/index.json').then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
+  if ((await demoSaved).has(p)) {
+    const rel = p.replace(/^\/api\//, '').split('/').map(encodeURIComponent).join('/');
+    const r = await demoFetch(`demo/api/${rel}.json`).catch(() => null);
+    if (r?.ok) return { status: 200, json: await r.json() };
+  }
+  return { status: 404, json: { error: DEMO_MSG } };
+}
+const demoFetch = window.fetch.bind(window);
+if (DEMO) {
+  // 页面里还有几处直接 fetch('/api/…')（问 AI 的流式回答、导出训练集、等重启）：统一接到这里，不发到后台
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.startsWith('/api/')) return demoFetch(input, init);
+    const { status, json } = await demoRequest(String(init.method || 'GET').toUpperCase(), url);
+    return new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } });
+  };
+  // 最上面一条醒目的说明：这是演示版、去哪下载（介绍页在上一层）。贴在顶上不随页面滚走；
+  // 它有多高写进 --demo-h，顶栏和别的贴顶的栏往下让这么多（style.css 的「演示版」一节）
+  document.querySelector('header.top')?.insertAdjacentHTML('beforebegin', `<div class="demo-bar" role="note"><b class="demo-badge">演示版</b>
+    <span class="demo-text">只能看，不能保存、出图、问 AI<span class="demo-more">；数据和图都是示例</span>。</span>
+    <span class="demo-links"><a href="../#install">下载到本机运行</a><a class="demo-more" href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">GitHub</a></span></div>`);
+  const bar = document.querySelector('.demo-bar');
+  const fitBar = () => document.documentElement.style.setProperty('--demo-h', (bar?.offsetHeight || 0) + 'px');
+  fitBar();
+  if (bar && window.ResizeObserver) new ResizeObserver(fitBar).observe(bar);
+}
+
+const dataUrl = rel => (DEMO ? 'demo/data/' : '/data/') + rel.split('/').map(encodeURIComponent).join('/');
 // 格子里显示的小图（服务器做的，短边 480，几十 KB）；点开放大、复制、设壁纸、角标的尺寸都还是按原图
 const thumbOf = src => src && src.startsWith('/data/') ? '/thumb/' + src.slice(6) : src;
 const thumbUrl = rel => thumbOf(dataUrl(rel));
@@ -46,6 +99,12 @@ function toastUndo(msg, token) {
 }
 
 async function api(method, url, body) {
+  if (DEMO) {
+    const { status, json } = await demoRequest(method, url);
+    if (status === 200) return json;
+    if (method !== 'GET') toast(DEMO_MSG); // 写的、出图的：就算调用的地方没接住错，也要让人看到这句
+    throw new Error(json.error || DEMO_MSG);
+  }
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || '出错了');
@@ -55,7 +114,7 @@ async function api(method, url, body) {
 let FAV = new Set(); // 收藏的图：data 里的相对路径
 let libText = ''; // 上次读到的 ArtLoom 原文，切回窗口时比一下变没变
 async function libraryText() {
-  const r = await fetch('/api/library');
+  const r = await fetch(DEMO ? 'demo/api/library.json' : '/api/library');
   const t = await r.text();
   if (!r.ok) { let err = ''; try { err = JSON.parse(t).error; } catch { /* 不是 JSON */ } throw new Error(err || '出错了'); }
   return t;

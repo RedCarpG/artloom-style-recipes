@@ -1,0 +1,62 @@
+{
+  "id": "momo__watercolor-storybook__jimeng",
+  "name": "Momo × 水彩绘本",
+  "character": "Momo",
+  "style": "watercolor-storybook",
+  "target": "即梦",
+  "purpose": "绘本内页插图（4:3）",
+  "status": "已验证",
+  "look": "raincoat",
+  "versions": [
+    {
+      "id": "v1",
+      "date": "2026-11-23",
+      "basedOn": null,
+      "summary": "第一版：3 张人设 + 2 张风格图",
+      "uploads": [
+        { "slot": "图1", "file": "characters/Momo/refs/01-raincoat/momo_raincoat_fullbody.png", "use": "角色：雨衣和整体" },
+        { "slot": "图2", "file": "characters/Momo/refs/momo_portrait-front.png", "use": "角色：五官和发型" },
+        { "slot": "图3", "file": "styles/watercolor-storybook/refs/01-forest-cottage.png", "use": "只学画风" },
+        { "slot": "图4", "file": "styles/watercolor-storybook/refs/02-rainy-street.png", "use": "只学画风" }
+      ],
+      "settings": { "模型": "Seedream 5.5", "比例": "4:3", "分辨率": "2K", "参考强度": "55" },
+      "prompt": "画图1和图2中的这个女孩，只按图3和图4的绘画风格来画。\n\n角色（严格保持与图1图2一致）：齐下巴的蜜桃棕色短波波头，空气感齐刘海，右侧别一枚黄色小星星发夹；圆圆的浅绿色眼睛，下眼睑有少量雀斑；圆脸，脸颊微红。穿明黄色带帽短雨衣，深绿色雨靴，手拿透明塑料雨伞。\n\n画面：下雨的小镇石板路，女孩踮脚跳过一个水洼，水洼里倒映着她和雨伞。\n\n风格（来自图3图4）：透明水彩绘本插画，能看到水彩纸纹理，暖黄、浅橙、苔绿为主，阴影是透明的蓝紫叠色，四周留白晕开。\n\n不要沿用图1图2的线稿平涂；不要画出图3图4里的房子和人物。",
+      "changes": [],
+      "extras": []
+    },
+    {
+      "id": "v2",
+      "date": "2026-11-24",
+      "basedOn": "v1",
+      "summary": "人物缩小、留白加大；写清发夹在右边、雨衣帽子放背后",
+      "uploads": [
+        { "slot": "图1", "file": "characters/Momo/refs/01-raincoat/momo_raincoat_fullbody.png", "use": "角色：雨衣和整体" },
+        { "slot": "图2", "file": "characters/Momo/refs/momo_portrait-front.png", "use": "角色：五官和发型" },
+        { "slot": "图3", "file": "styles/watercolor-storybook/refs/01-forest-cottage.png", "use": "只学画风" },
+        { "slot": "图4", "file": "styles/watercolor-storybook/refs/02-rainy-street.png", "use": "只学画风" }
+      ],
+      "settings": { "模型": "Seedream 5.5", "比例": "4:3", "分辨率": "2K", "参考强度": "55" },
+      "prompt": "画图1和图2中的这个女孩，只按图3和图4的绘画风格来画，用作绘本内页。\n\n角色（严格保持与图1图2一致）：齐下巴的蜜桃棕色短波波头，空气感齐刘海，画面中她自己的右侧头发上别一枚黄色小星星发夹；圆圆的浅绿色眼睛，下眼睑有两三颗淡淡的雀斑；圆脸，脸颊微红。穿明黄色短雨衣，雨衣帽子放在背后、不戴在头上；深绿色雨靴，靴口白边；手拿透明塑料雨伞。\n\n构图：女孩在画面右下三分之一，只占画面约 30%，踮脚跳过一个水洼，水洼里有她的倒影。画面左上大片是晕开的雨雾和留白，留给绘本文字。\n\n风格（来自图3图4）：透明水彩绘本插画，水彩纸纹理明显，暖黄、浅橙、苔绿为主，暗部是透明的蓝紫叠色，不用黑色，没有描边。\n\n不要沿用图1图2的线稿平涂；不要画出图3图4里的房子和人物；不要画文字。",
+      "changes": [
+        { "problem": "人物太大，没地方放绘本文字", "fix": "人物放右下、只占约 30%，左上留白" },
+        { "problem": "发夹跑到了左边", "fix": "写明「画面中她自己的右侧」" },
+        { "problem": "雨衣帽子戴在头上，把刘海挡住了", "fix": "写明「帽子放在背后、不戴在头上」" },
+        { "problem": "雀斑太多，像脏点", "fix": "写成「两三颗淡淡的雀斑」" }
+      ],
+      "extras": [
+        { "label": "要画晴天版时，把画面那段换成这句", "text": "雨后放晴，女孩收起雨伞，抬头看屋檐上滴下的水珠，地上的水洼映着蓝天。" }
+      ]
+    }
+  ],
+  "runs": [
+    { "id": "r1", "version": "v1", "date": "2026-11-23", "file": "outputs/v1/v1-1.png", "score": 6, "notes": "水彩质感对了，纸纹也有。人物太大，几乎占满画面；发夹画在左边" },
+    { "id": "r2", "version": "v1", "date": "2026-11-23", "file": "outputs/v1/v1-2.png", "score": 5, "aiScore": 6, "notes": "雨衣帽子戴在头上，刘海看不见了；雀斑画成了一脸脏点" },
+    { "id": "r3", "version": "v2", "date": "2026-11-24", "file": "outputs/v2/v2-1.png", "score": 8, "notes": "留白够了，发夹在右边。水洼倒影有点糊" },
+    { "id": "r4", "version": "v2", "date": "2026-11-24", "file": "outputs/v2/v2-2.png", "score": 9, "aiScore": 8, "notes": "目前最好：构图、发夹、雀斑都对，倒影清楚。可以直接放进绘本" }
+  ],
+  "lessons": [
+    { "text": "左右写「画面中她自己的右侧」比只写「右侧」稳，发夹不再跑到另一边", "scope": "多图参考", "verifiedOn": ["Seedream 5.5"] },
+    { "text": "雀斑写具体数量（两三颗）比写「少量」好，不会画成一脸", "scope": "Seedream 5.5", "verifiedOn": ["Seedream 5.5"] }
+  ],
+  "cover": "r4"
+}

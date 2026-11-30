@@ -1,0 +1,96 @@
+{
+  "id": "momo__pixel-sprite__comfy",
+  "name": "Momo × 严格像素画",
+  "character": "Momo",
+  "style": "pixel-sprite",
+  "target": "ComfyUI",
+  "purpose": "游戏小人（3:4），出好再转像素",
+  "status": "试验中",
+  "look": "raincoat",
+  "versions": [
+    {
+      "id": "v1",
+      "date": "2026-11-27",
+      "basedOn": null,
+      "summary": "只用底模，英文标签出图",
+      "uploads": [],
+      "settings": {
+        "模型": "NoobAI-XL 1.1（ComfyUI）",
+        "比例": "3:4",
+        "步数": "28",
+        "CFG": "5"
+      },
+      "prompt": "masterpiece, best quality, 1girl, solo, chibi, full body, standing, short bob hair, peach brown hair, blunt bangs, star hair clip, green eyes, freckles, yellow raincoat, hood down, green rain boots, holding clear umbrella, pixel art, flat slate blue background",
+      "changes": [],
+      "extras": []
+    },
+    {
+      "id": "v2",
+      "date": "2026-11-27",
+      "basedOn": "v1",
+      "summary": "换成底模 + 像素 LoRA 0.6，再接一张参考图带配色",
+      "uploads": [
+        {
+          "slot": "图1",
+          "file": "characters/Momo/refs/01-raincoat/momo_raincoat_fullbody.png",
+          "use": "参考图（IP-Adapter）：配色和雨衣"
+        }
+      ],
+      "settings": {
+        "模型": "NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）",
+        "比例": "3:4",
+        "步数": "28",
+        "CFG": "5",
+        "LoRA 强度": "0.6"
+      },
+      "prompt": "pixel art, 1girl, solo, chibi, full body, standing, short bob hair, peach brown hair, blunt bangs, star hair clip, green eyes, yellow raincoat, hood down, green rain boots, holding clear umbrella, flat slate blue background",
+      "changes": [
+        {
+          "problem": "只是「像素风」，放大看边缘是糊的",
+          "fix": "换底模 + 像素 LoRA，强度 0.6"
+        },
+        {
+          "problem": "雀斑画成一团",
+          "fix": "去掉 freckles"
+        }
+      ],
+      "extras": []
+    }
+  ],
+  "runs": [
+    {
+      "id": "r1",
+      "version": "v1",
+      "date": "2026-11-27",
+      "file": "outputs/v1/v1-1.png",
+      "score": 5,
+      "notes": "比例对，但不像像素画"
+    },
+    {
+      "id": "r2",
+      "version": "v2",
+      "date": "2026-11-27",
+      "file": "outputs/v2/v2-1.png",
+      "score": 7,
+      "notes": "像素味出来了，伞柄断了一截"
+    },
+    {
+      "id": "r3",
+      "version": "v2",
+      "date": "2026-11-27",
+      "file": "outputs/v2/v2-2.png",
+      "score": 8,
+      "notes": "干净，可以拿去转像素"
+    }
+  ],
+  "lessons": [
+    {
+      "text": "像素 LoRA 0.6 比 0.75 干净：深色边缘不会带一圈紫光",
+      "scope": "NoobAI-XL 1.1 + 像素 LoRA",
+      "verifiedOn": [
+        "NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）"
+      ]
+    }
+  ],
+  "cover": "r3"
+}

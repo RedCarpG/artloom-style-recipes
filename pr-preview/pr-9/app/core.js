@@ -52,9 +52,15 @@ if (DEMO) {
     const { status, json } = await demoRequest(String(init.method || 'GET').toUpperCase(), url);
     return new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } });
   };
-  // 顶栏下面一条说明：这是演示版、去哪下载（介绍页在上一层）
-  document.querySelector('header.top')?.insertAdjacentHTML('afterend', `<div class="demo-bar" role="note">演示版：数据和图都是示例，只能浏览；保存、出图、问 AI 要下载到本机运行。
-    <a href="../">介绍和安装</a> · <a href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">GitHub</a></div>`);
+  // 最上面一条醒目的说明：这是演示版、去哪下载（介绍页在上一层）。贴在顶上不随页面滚走；
+  // 它有多高写进 --demo-h，顶栏和别的贴顶的栏往下让这么多（style.css 的「演示版」一节）
+  document.querySelector('header.top')?.insertAdjacentHTML('beforebegin', `<div class="demo-bar" role="note"><b class="demo-badge">演示版</b>
+    <span class="demo-text">只能看，不能保存、出图、问 AI<span class="demo-more">；数据和图都是示例</span>。</span>
+    <span class="demo-links"><a href="../#install">下载到本机运行</a><a class="demo-more" href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">GitHub</a></span></div>`);
+  const bar = document.querySelector('.demo-bar');
+  const fitBar = () => document.documentElement.style.setProperty('--demo-h', (bar?.offsetHeight || 0) + 'px');
+  fitBar();
+  if (bar && window.ResizeObserver) new ResizeObserver(fitBar).observe(bar);
 }
 
 const dataUrl = rel => (DEMO ? 'demo/data/' : '/data/') + rel.split('/').map(encodeURIComponent).join('/');

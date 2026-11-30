@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer, FIXTURE } from './helpers.mjs';
+import { startServer, FIXTURE, waitFor } from './helpers.mjs';
 
 const RID = 'silver-blue__painterly-splash__jimeng';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'recipe-draw-test-'));
@@ -48,14 +48,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-async function waitJob(id) {
-  for (let i = 0; i < 100; i++) {
-    const j = await srv.api('GET', '/api/draw/jobs/' + id);
-    if (j.json.state !== 'running') return j.json;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  throw new Error('出图任务一直没结束');
-}
+const waitJob = id => waitFor(async () => { const j = (await srv.api('GET', '/api/draw/jobs/' + id)).json; return j.state !== 'running' && j; }, { what: '出图任务', detail: srv.log });
 const recipe = () => JSON.parse(fs.readFileSync(path.join(srv.data, 'recipes', RID, 'recipe.json'), 'utf8'));
 
 test('配方页用即梦出图：配方的参考图按顺序传、比例和分辨率照设置；报价后按同意的积分出；出好的图记进这一版', async () => {
@@ -119,9 +112,7 @@ test('登录即梦：没登录 → 登录给授权链接、后台等确认 → �
   assert.equal(l.json.login.userCode, 'ABCD');
   // 等的时候再点：不重发 login
   assert.equal((await srv.api('POST', '/api/jimeng/login')).json.login.state, 'waiting');
-  let a;
-  for (let i = 0; i < 50; i++) { a = (await srv.api('GET', '/api/jimeng/auth')).json; if (a.loggedIn) break; await new Promise(r => setTimeout(r, 100)); }
-  assert.equal(a.loggedIn, true);
+  await waitFor(async () => (await srv.api('GET', '/api/jimeng/auth')).json.loggedIn, { every: 100, what: '即梦登上', detail: () => 'CLI 调用：' + fs.readFileSync(loggedFlag + '.log', 'utf8') + '\n' + srv.log() });
   const calls = fs.readFileSync(loggedFlag + '.log', 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.equal(calls.filter(c => c[1] === 'login').length, 1, '等确认的时候只发一次 login');
   const w = calls.find(c => c[1] === 'wait');

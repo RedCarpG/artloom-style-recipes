@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { startServer, FIXTURE, ROOT } from './helpers.mjs';
+import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'progress-test-'));
 const PNG = path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
@@ -80,15 +80,15 @@ const t = setInterval(() => { if (!fs.existsSync(${JSON.stringify(flag)})) retur
     const post = await srv.api('POST', '/api/draw', { prompt: 'x', model: 'jimeng:seedream_5.5', ratio: '1:1', quote: true });
     assert.equal(post.status, 200, post.text);
     const { job } = post.json;
-    let j;
-    for (let i = 0; i < 100 && !(j?.progress); i++) { await new Promise(r => setTimeout(r, 30)); j = (await srv.api('GET', '/api/draw/jobs/' + job)).json; }
+    const get = async () => (await srv.api('GET', '/api/draw/jobs/' + job)).json;
+    let j = await waitFor(async () => { const x = await get(); return x.progress && x; }, { what: '出图任务报进度', detail: srv.log });
     assert.equal(j.state, 'running');
     assert.equal(j.progress.label, '即梦生成中');
     assert.ok(j.progress.elapsed >= 12 && j.progress.elapsed < 30, JSON.stringify(j.progress));
     assert.deepEqual(j.log, ['已提交，等即梦出图……'], '进度行不进日志');
     assert.deepEqual((await srv.api('GET', '/api/busy')).json, { draw: 1, comfy: 0, batch: 0, download: 0, running: 1 }, '重启前问的：有一个图在出');
     fs.writeFileSync(flag, '');
-    for (let i = 0; i < 100 && j.state === 'running'; i++) { await new Promise(r => setTimeout(r, 30)); j = (await srv.api('GET', '/api/draw/jobs/' + job)).json; }
+    j = await waitFor(async () => { const x = await get(); return x.state !== 'running' && x; }, { what: '报价结束', detail: srv.log });
     assert.equal(j.state, 'quote');
     assert.equal(j.progress, null);
     assert.equal((await srv.api('GET', '/api/busy')).json.running, 0, '等报价不算在出图');

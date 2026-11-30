@@ -1,5 +1,7 @@
 # ArtLoom 画风配方簿
 
+[![test](https://github.com/RedCarpG/artloom-style-recipes/actions/workflows/test.yml/badge.svg)](https://github.com/RedCarpG/artloom-style-recipes/actions/workflows/test.yml)
+
 一个在本机运行的小应用，帮你把自己的角色画成想要的画风：角色卡、风格卡、提示词配方和每次出图、打分都存下来，用即梦这类在线模型或本机 ComfyUI 出图，按出图记录一版版改。
 
 出过好图的配方，下次直接复制提示词就能用。

@@ -31,7 +31,8 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
 - 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
 - 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
-- 仓库是公开的，PR 和推到 `main` 都会跑 GitHub Actions（`.github/workflows/test.yml`：`npm run check` + `npm test`，Node 20、22，Linux）。推之前仍先在本机跑 `npm test`；CI 红了先修，别合。CI 上没有 Windows、ComfyUI、即梦，这些见下面「只有本机能验证的」。
+- 本机先跑 `npm test`；PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 20）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
+- 测试里等「后台做完某件事」用轮询到条件成立、按时间算的期限（不是固定次数 × 固定间隔）：全套并行跑、机器忙时起一个 node 子进程要好几秒，按次数算的期限会偶尔不够。
 
 ## 作图环境（每台电脑自己装，不进 git）
 - `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。

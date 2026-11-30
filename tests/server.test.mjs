@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, snapshot, REAL_DATA_DIRS, RECIPE, PAGE_SCRIPTS, ROOT } from './helpers.mjs';
+import { startServer, snapshot, REAL_DATA_DIRS, RECIPE, PAGE_SCRIPTS, ROOT, waitFor } from './helpers.mjs';
 
 let srv;
 const realBefore = REAL_DATA_DIRS.map(snapshot);
@@ -179,13 +179,9 @@ test('打完分往出图文件夹放图：读配方簿时照样记成这一版�
   const dir = path.join(srv.data, 'recipes', RECIPE, 'outputs', ver);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'dropped-after-score.png'), png);
-  let run = null;
-  for (let i = 0; i < 40 && !run; i++) { // 等文件变动传到服务器
-    const lib = JSON.parse((await srv.api('GET', '/api/library')).text);
-    run = lib.recipes.find(y => y.id === RECIPE).runs.find(y => y.file === `outputs/${ver}/dropped-after-score.png`);
-    if (!run) await new Promise(res => setTimeout(res, 100));
-  }
-  assert.ok(run, '放进去的图记成了出图');
+  // 等文件变动传到服务器：放进去的图记成了出图
+  const run = await waitFor(async () => JSON.parse((await srv.api('GET', '/api/library')).text).recipes.find(y => y.id === RECIPE).runs.find(y => y.file === `outputs/${ver}/dropped-after-score.png`),
+    { every: 100, what: '放进去的图记成出图' });
   assert.equal(run.version, ver);
   assert.equal(readRecipe().runs.find(y => y.id === x.id).score, 7, '打的分还在');
 });

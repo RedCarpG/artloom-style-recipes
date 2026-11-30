@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { ROOT, FIXTURE, startServer, RECIPE, PAGE_SCRIPTS } from './helpers.mjs';
+import { ROOT, FIXTURE, startServer, RECIPE, PAGE_SCRIPTS, waitFor } from './helpers.mjs';
 import { listModelFiles, schemeStack, parseLoraOverrides } from '../app/schemes.mjs';
 import { findWorkflow } from '../app/comfy.mjs';
 import { normSteps } from '../app/convert.mjs';
@@ -132,12 +132,9 @@ test('配方页出图框：带 loras 的这一批按临时强度出、记进出�
     const run = async loras => {
       const j = await s.api('POST', `/api/recipes/${RECIPE}/comfy`, { version: v.id, model: PX, count: 1, ...(loras ? { loras } : {}) });
       assert.equal(j.status, 200, j.text);
-      for (let i = 0; i < 100; i++) {
-        const x = (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id);
-        if (x?.state !== 'running') { assert.equal(x.state, 'done', JSON.stringify(x)); return x; }
-        await new Promise(res => setTimeout(res, 100));
-      }
-      throw new Error('没出完');
+      const x = await waitFor(async () => { const y = (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id); return y?.state !== 'running' && y; }, { what: '出图', detail: s.log });
+      assert.equal(x.state, 'done', JSON.stringify(x));
+      return x;
     };
     const j1 = await run({ 'pixel-art-xl-1.5': 0.35 });
     assert.deepEqual(loraNodes(c.graphs.at(-1)), [[PX_FILE, 0.35, 0.35]]);

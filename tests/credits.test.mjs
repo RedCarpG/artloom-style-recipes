@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer } from './helpers.mjs';
+import { startServer, waitFor } from './helpers.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'credits-test-'));
 const mode = path.join(tmp, 'mode'), calls = path.join(tmp, 'calls.log');
@@ -62,26 +62,16 @@ test('即梦给余额和快过期的积分；Midjourney 说去网站看', async 
 
 test('记着上次的：再问不跑 CLI；出图、报价结束后先给旧的、后台重查', async () => {
   const n = accountCalls();
-  const t0 = performance.now();
   assert.equal(byId(await credits('?tool=jimeng'), 'jimeng').available, 418);
-  assert.ok(performance.now() - t0 < 1000, '用记着的');
-  assert.equal(accountCalls(), n);
+  assert.equal(accountCalls(), n, '用记着的：没跑 CLI');
   // 出一次图（假的，马上报价结束）
   const job = (await srv.api('POST', '/api/draw', { resume: 's0', maxCredits: 0 })).json.job;
-  for (let i = 0; i < 50 && (await srv.api('GET', '/api/draw/jobs/' + job)).json.state === 'running'; i++) await new Promise(r => setTimeout(r, 50));
-  const t1 = performance.now();
+  await waitFor(async () => (await srv.api('GET', '/api/draw/jobs/' + job)).json.state !== 'running', { what: '报价结束' });
   const stale = byId(await credits('?tool=jimeng'), 'jimeng');
-  assert.ok(performance.now() - t1 < 1000, '不等重查');
   assert.equal(stale.available, 418);
-  assert.equal(stale.refreshing, true);
+  assert.equal(stale.refreshing, true, '先给旧的，不等重查完');
   // 等后台重查完（测试一起跑时机器忙，假 CLI 可能要好几秒）
-  let done = null;
-  for (let i = 0; i < 100 && !done; i++) {
-    await new Promise(r => setTimeout(r, 100));
-    const now = byId(await credits('?tool=jimeng'), 'jimeng');
-    if (!now.refreshing) done = now;
-  }
-  assert.ok(done, '10 秒内重查完了');
+  const done = await waitFor(async () => { const now = byId(await credits('?tool=jimeng'), 'jimeng'); return !now.refreshing && now; }, { every: 100, what: '后台重查积分' });
   assert.ok(done.checkedAt > stale.checkedAt, '是新查的');
   assert.equal(accountCalls(), n + 1, '后台只重查了一次');
 });

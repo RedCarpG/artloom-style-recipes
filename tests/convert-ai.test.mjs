@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { startServer, ROOT, FIXTURE } from './helpers.mjs';
+import { startServer, ROOT, FIXTURE, waitFor } from './helpers.mjs';
 import { normSteps, aiStepOf, nearRatio } from '../app/convert.mjs';
 import { findLookPy } from '../app/pixel.mjs';
 
@@ -76,14 +76,7 @@ function addAiVersion(data, steps) {
   return id;
 }
 const JIMENG_STEPS = [{ type: 'ai', model: 'jimeng', prompt: '把图1改成像素风小人', refs: 'style' }, { type: 'pixel', cell: 8, colors: 4, cutBg: true }];
-async function waitJob(s, id) {
-  for (let i = 0; i < 300; i++) {
-    const j = await s.api('GET', '/api/draw/jobs/' + id);
-    if (j.json.state !== 'running') return j.json;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  throw new Error('出图任务一直没结束');
-}
+const waitJob = (s, id) => waitFor(async () => { const j = (await s.api('GET', '/api/draw/jobs/' + id)).json; return j.state !== 'running' && j; }, { what: '出图任务', detail: s.log });
 
 test('AI 改图的做法：要写模型和提示词，即梦不带强度，本地模型强度默认 0.55；只能是第一步；原图宽高认成最近的比例', () => {
   assert.deepEqual(normSteps([{ type: 'ai', model: 'jimeng', prompt: 'x', denoise: 0.3 }]), [{ type: 'ai', model: 'jimeng', prompt: 'x', refs: 'style' }]);

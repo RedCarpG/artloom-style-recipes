@@ -197,7 +197,7 @@ test('页面：即梦先报价、按同意的积分出；这次换参考图记�
     await s.api('POST', `/api/recipes/${CONVERT}/versions`, { steps: [{ ...JIMENG_STEPS[0], prompt: '别的提示词' }, JIMENG_STEPS[1]] });
     assert.match((await s.api('POST', url, { source: key, reuse: true })).json.error, /没有能沿用/);
     rec = readRecipe(s.data);
-    assert.equal(rec.runs.filter(x => x.source === key).length, 3);
+    assert.equal(rec.runs.filter(x => x.source === key).length, CAN_PIXEL ? 3 : 2); // 没有 look.py 时转像素那一步失败，不多出结果
   } finally { await s.stop(); }
 });
 

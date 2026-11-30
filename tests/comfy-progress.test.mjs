@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
-import { startServer, FIXTURE, ROOT } from './helpers.mjs';
+import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
 import { comfyRun, parseComfyMessage } from '../app/comfy.mjs';
 // 实时步数靠全局 WebSocket（Node 22 才默认有；Node 20 没有时配方簿退回成按以前耗时估算）：没有就跳过这几个
 const NO_WS = typeof WebSocket !== 'function' && 'Node 没有全局 WebSocket（要 Node 22 以上）';
@@ -98,22 +98,31 @@ test('解析 ComfyUI 的 websocket 消息：步数、跑完、出错；别的 pr
 
 test('comfyRun：从 websocket 拿到真实步数，每次用不同的 clientId，出完关掉 websocket', { skip: NO_WS }, async () => {
   const c = await fakeComfy();
+  // 看历史的间隔调成 60 秒：只有 websocket 说「跑完了」时马上去取图，才能在期限内出完。
+  // 以前比的是「1.5 秒内出完」，全套并行跑、机器忙时连 websocket 都可能超过 1.5 秒，偶尔误报。
+  // 连 websocket 的等待也放宽（默认 1.5 秒就不等了，不等它的话进度会漏掉前几步）
+  const env = { poll: process.env.RECIPE_COMFY_POLL_MS, ws: process.env.RECIPE_COMFY_WS_MS };
+  process.env.RECIPE_COMFY_POLL_MS = '60000';
+  process.env.RECIPE_COMFY_WS_MS = '30000';
   try {
     const seen = [];
     const t0 = Date.now();
     const out = await comfyRun(c.url, { 1: { class_type: 'X', inputs: {} } }, { onProgress: p => seen.push(p) });
+    assert.ok(Date.now() - t0 < 30000, 'websocket 说跑完了就马上取图，不用等一轮看历史：用了 ' + (Date.now() - t0) + 'ms');
     assert.equal(out.length, 1);
     assert.ok(out[0].buf.equals(PNG));
     assert.deepEqual(seen.map(p => p.value), [1, 2, 3, 4, 5, 6, 7, 8], '别的 prompt 的进度不算');
     assert.ok(seen.every(p => p.max === 8 && p.node === '3'));
-    assert.ok(Date.now() - t0 < 1500, 'websocket 说跑完了就马上取图，不用等 2 秒一轮');
     await comfyRun(c.url, { 1: { class_type: 'X', inputs: {} } });
     const [a, b] = c.st.prompts.map(p => p.client_id);
     assert.ok(a && b && a !== b, '两次的 clientId 不一样');
     assert.ok(c.st.sockets.has(a), '/prompt 带的 client_id 和连 websocket 的一样');
-    for (let i = 0; i < 50 && c.st.wsClosed < 2; i++) await new Promise(r => setTimeout(r, 20));
+    await waitFor(() => c.st.wsClosed >= 2, { every: 20, what: '出完关掉 websocket' });
     assert.equal(c.st.wsClosed, 2, '出完关掉 websocket');
-  } finally { c.close(); }
+  } finally {
+    for (const [k, v] of [['RECIPE_COMFY_POLL_MS', env.poll], ['RECIPE_COMFY_WS_MS', env.ws]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    c.close();
+  }
 });
 
 test('comfyRun：websocket 连不上照样靠 /history 出图，只是没有步数', async () => {
@@ -181,15 +190,14 @@ test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/
     assert.equal(post.status, 200, post.text);
     const id = post.json.id;
     const job = async () => (await srv.api('GET', '/api/comfy/jobs')).json.find(j => j.id === id);
-    let j;
-    for (let i = 0; i < 200 && !(j?.progress?.value === 3); i++) { await new Promise(r => setTimeout(r, 20)); j = await job(); }
+    let j = await waitFor(job, { until: x => x?.progress?.value === 3, every: 20, what: '试跑走到第 3 步', detail: srv.log });
     assert.equal(j.state, 'running', JSON.stringify(j));
     assert.deepEqual([j.progress.stage, j.progress.value, j.progress.max], ['steps', 3, 8]);
     assert.equal(j.progress.label, '试跑');
     assert.equal(typeof j.progress.elapsed, 'number');
     assert.equal(j.progress.estimate, 60, '还没出过：一张按 60 秒估');
     release();
-    for (let i = 0; i < 200 && j.state === 'running'; i++) { await new Promise(r => setTimeout(r, 20)); j = await job(); }
+    j = await waitFor(job, { until: x => x.state !== 'running', every: 20, what: '试跑出完', detail: srv.log });
     assert.equal(j.state, 'done', JSON.stringify(j));
     assert.equal(j.progress, null, '出完就没有进度了');
     assert.equal(j.files.length, 1);

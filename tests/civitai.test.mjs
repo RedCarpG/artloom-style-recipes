@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { startServer, pageJs, PAGE_SCRIPTS } from './helpers.mjs';
+import { startServer, pageJs, PAGE_SCRIPTS, waitFor } from './helpers.mjs';
 import { safeName, archOf, search } from '../app/civitai.mjs';
 
 const LORA_BYTES = Buffer.from('fake-lora-weights'.repeat(500));
@@ -50,10 +50,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); mock?.close(); fs.rmSync(home, { recursive: true, force: true }); });
 
-const waitJob = async id => {
-  for (let i = 0; i < 100; i++) { const j = (await srv.api('GET', '/api/civitai/jobs')).json.find(x => x.id === id); if (j && j.state !== 'running') return j; await new Promise(r => setTimeout(r, 50)); }
-  throw new Error('下载没结束');
-};
+const waitJob = id => waitFor(async () => (await srv.api('GET', '/api/civitai/jobs')).json.find(x => x.id === id), { until: j => j && j.state !== 'running', what: '下载', detail: srv.log });
 
 test('小工具：文件名清理、架构认法', () => {
   assert.equal(safeName('../../evil/..\\x:y.safetensors'), 'x_y.safetensors');

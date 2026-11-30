@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer, FIXTURE } from './helpers.mjs';
+import { startServer, FIXTURE, waitFor } from './helpers.mjs';
 import { sheetPlan, toRefSyntax, nearRatio } from '../app/sheets.mjs';
 import { parseJimengModels, parseCliOutput, jimengModels, FALLBACK } from '../app/jimeng-models.mjs';
 
@@ -128,9 +128,8 @@ test('即梦模型：CLI 输出前后夹着提示文字也认得出；存着一�
   try {
     fs.mkdirSync(path.join(root, 'tmp', 'quick'), { recursive: true });
     fs.writeFileSync(path.join(root, 'tmp', 'quick', 'jimeng-models.json'), JSON.stringify({ at: Date.now(), list: parseJimengModels(CLI_MODELS) }));
-    const t = Date.now(), r = jimengModels(root);
-    assert.ok(Date.now() - t < 200, '马上返回');
-    assert.equal(r.pending, false);
+    const r = jimengModels(root);
+    assert.equal(r.pending, false, '存着一份就直接用，不等 CLI');
     assert.deepEqual(r.list.map(x => x.jimengModel), ['seedream_5.5', 'jm_image_model_yc_mj82']);
     assert.notDeepEqual(r.list, FALLBACK);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -166,14 +165,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-async function waitJob(id) {
-  for (let i = 0; i < 100; i++) {
-    const j = await srv.api('GET', '/api/draw/jobs/' + id);
-    if (j.json.state !== 'running') return j.json;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  throw new Error('出图任务一直没结束');
-}
+const waitJob = id => waitFor(async () => (await srv.api('GET', '/api/draw/jobs/' + id)).json, { until: j => j.state !== 'running', what: '出图任务', detail: srv.log });
 
 test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 同意的积分出图 → 存进角色（记好造型、图类，不标「新」）', async () => {
   const plan = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=expression&expression=闭眼&model=jimeng');

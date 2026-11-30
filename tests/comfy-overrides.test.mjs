@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ROOT, FIXTURE, startServer, RECIPE, pageJs } from './helpers.mjs';
+import { ROOT, FIXTURE, startServer, RECIPE, pageJs, waitFor } from './helpers.mjs';
 import { findWorkflow } from '../app/comfy.mjs';
 import { comfyDefaults, parseOverrides, editedFields, seedFor, tagDiff, promptChangeText, wfValue, runMismatch } from '../app/comfy-overrides.mjs';
 
@@ -82,12 +82,9 @@ async function setup() {
   const draw = async b => {
     const j = await s.api('POST', `/api/recipes/${RECIPE}/comfy`, { model: PX, count: 1, ...b });
     assert.equal(j.status, 200, j.text);
-    for (let i = 0; i < 100; i++) {
-      const x = (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id);
-      if (x?.state !== 'running') { assert.equal(x.state, 'done', JSON.stringify(x)); return x; }
-      await new Promise(res => setTimeout(res, 100));
-    }
-    throw new Error('没出完');
+    const x = await waitFor(async () => (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id), { until: y => y && y.state !== 'running', what: '出图', detail: s.log });
+    assert.equal(x.state, 'done', JSON.stringify(x));
+    return x;
   };
   return { c, s, read, write, draw, done: async () => { await s.stop(); c.close(); fs.rmSync(tmp, { recursive: true, force: true }); } };
 }

@@ -9,7 +9,7 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
-import { startServer, ROOT, FIXTURE } from './helpers.mjs';
+import { startServer, ROOT, FIXTURE, waitFor } from './helpers.mjs';
 import { findLookPy } from '../app/pixel.mjs';
 
 const CONVERT = 'convert__pixel', TINY_KEY = '3bd00db7';
@@ -52,14 +52,8 @@ async function addSources(s) {
   for (const f of [SPRITE_A, SPRITE_B]) keys.push((await s.api('POST', `/api/recipes/${CONVERT}/sources`, { filename: path.basename(f), dataBase64: fs.readFileSync(f).toString('base64') })).json.key);
   return keys;
 }
-async function waitBatch(s, id, until = st => !['running', 'quoting'].includes(st)) {
-  for (let i = 0; i < 400; i++) {
-    const b = (await s.api('GET', '/api/convert-batches/' + id)).json;
-    if (until(b.state)) return b;
-    await new Promise(r => setTimeout(r, 100));
-  }
-  throw new Error('这一批一直没转完');
-}
+const waitBatch = (s, id, until = st => !['running', 'quoting'].includes(st)) =>
+  waitFor(async () => (await s.api('GET', '/api/convert-batches/' + id)).json, { until: b => until(b.state), what: '这一批转完', detail: s.log });
 const JIMENG = [{ type: 'ai', model: 'jimeng', prompt: '把图1改成像素风小人', refs: [] }, { type: 'pixel', cell: 8, colors: 4, cutBg: true }];
 
 test('批量重转（只有本机步骤）：一张张直接转，转不了的记「没成功」、别的照转；同一个配方不能同时开两批', async () => {
@@ -155,9 +149,8 @@ test('批量重转（本机 ComfyUI）：排队一张张跑，跑的时候 /api/
     const [a, b] = await addSources(s);
     const start = await s.api('POST', `/api/recipes/${CONVERT}/batch`, { version: v, sources: [a, b] });
     assert.equal(start.json.engine, 'comfyui');
-    let sawBusy = false;
-    for (let i = 0; i < 100 && !sawBusy; i++) { sawBusy = (await s.api('GET', '/api/busy')).json.running > 0; if (!sawBusy) await new Promise(r => setTimeout(r, 50)); }
-    assert.ok(sawBusy, '转的时候算「有图在出」，重启前会问');
+    // 转的时候算「有图在出」，重启前会问
+    await waitFor(async () => (await s.api('GET', '/api/busy')).json.running > 0, { what: '/api/busy 报有图在出' });
     const done = await waitBatch(s, start.json.id);
     assert.equal(done.state, 'done', JSON.stringify(done));
     assert.equal(st.prompts, 2, '一张一张交给 ComfyUI');

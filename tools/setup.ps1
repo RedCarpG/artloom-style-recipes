@@ -1,11 +1,11 @@
-﻿# 安装作图环境：在一台新电脑或新的工作区里，把画风配方簿要用的东西装好、查一遍。
+﻿# 安装作图环境：在一台新电脑或新的工作区里，把 ArtLoom 要用的东西装好、查一遍。
 # 双击项目根目录的「安装作图环境.cmd」，或者在 PowerShell 里运行：
 #   tools\setup.ps1                  第一次会问用哪些出图模型；之后按上次选的装缺的、查一遍
 #   tools\setup.ps1 -Models jimeng,qwen-image-2.1-turbo   直接指定用哪些模型（不问）；-Models none 一个都不用
 #   tools\setup.ps1 -ChooseModels    重新选模型
 #   tools\setup.ps1 -CheckOnly       只查不装
 #   tools\setup.ps1 -UpgradeJimeng   重装（升级）即梦 CLI
-#   tools\setup.ps1 -ComfyHome E:\ComfyUI   告诉配方簿这台电脑的 ComfyUI 便携版装在哪
+#   tools\setup.ps1 -ComfyHome E:\ComfyUI   告诉 ArtLoom 这台电脑的 ComfyUI 便携版装在哪
 #   tools\setup.ps1 -SkipLogin       不弹即梦登录
 #   tools\setup.ps1 -DataDir E:\我的数据   数据文件夹放在别处（默认是项目的 data\；比如放进自己的私有 git 仓库），记进 dataDir
 #   tools\setup.ps1 -DataRepo <git 地址>    数据文件夹还没有时从这个仓库克隆（一般和 -DataDir 一起用）
@@ -103,7 +103,7 @@ function Step-Data {
         if (-not (Has node)) { Warn '没装 Node.js，建不了数据文件夹：到 https://nodejs.org 装 LTS 版，装好重新运行'; return }
         $out = & node (Join-Path $Root 'app\datadir.mjs') --create $target 2>&1
         if ($LASTEXITCODE -ne 0) { Warn "新建数据文件夹没成功：$out"; return }
-        Ok "新建了数据文件夹 $target（里面有一张示例角色卡 Cirra，不要可以在配方簿里删掉）"
+        Ok "新建了数据文件夹 $target（里面有一张示例角色卡 Cirra，不要可以在 ArtLoom 里删掉）"
         Info '想换电脑也能用：在这个文件夹里 git init，推到你自己的私有仓库（风格参考图多半是别人的作品，别公开）；换电脑时 tools\setup.ps1 -DataRepo <地址> -DataDir <放哪>'
     } else {
         if (-not (Has git)) { Warn '没装 git，拉不了数据仓库：装好 Git for Windows 再运行一次'; return }
@@ -114,7 +114,7 @@ function Step-Data {
     }
     $script:DataPath = $target
     # 默认的 data\ 不用记；放在别处的才写 dataDir
-    if (-not $CheckOnly -and $target -ne $defaultData -and $s.dataDir -ne $target) { Save-Setting 'dataDir' $target; Info "已记进 app\settings.local.json 的 dataDir（重启配方簿才生效）" }
+    if (-not $CheckOnly -and $target -ne $defaultData -and $s.dataDir -ne $target) { Save-Setting 'dataDir' $target; Info "已记进 app\settings.local.json 的 dataDir（重启 ArtLoom 才生效）" }
     if ($DataRepo -and -not $CheckOnly) { Save-Setting 'dataRepo' $DataRepo }
 }
 
@@ -134,7 +134,7 @@ function Get-Catalog {
         $m = $x.Json
         if ($m.tool -ne 'ComfyUI') { continue }
         $note = '本机 ComfyUI 出图，不花钱，要 N 卡'
-        if (-not $m.comfy.workflow) { $note += '；还没有工作流，出图命令用不了（先在配方簿「模型」页导入）' }
+        if (-not $m.comfy.workflow) { $note += '；还没有工作流，出图命令用不了（先在 ArtLoom「模型」页导入）' }
         if ($m.status) { $note += "；档案状态：$($m.status)" }
         $list.Add([pscustomobject]@{ Id = $x.Id; Name = $m.name; Group = 'local'; Kind = 'comfy'; Note = $note; Profile = $m })
     }
@@ -173,7 +173,7 @@ function Step-Choose($catalog) {
             Say ("   {0}. {1}  [{2}]" -f ($i + 1), $c.Name, $c.Id)
             Info $c.Note
         }
-        if ($script:ManualTools.Count) { Info ('还没接出图命令的在线工具（在它的网站出，图拖回配方簿）：' + ($script:ManualTools -join '、')) }
+        if ($script:ManualTools.Count) { Info ('还没接出图命令的在线工具（在它的网站出，图拖回 ArtLoom）：' + ($script:ManualTools -join '、')) }
         $default = if ($saved.Count) { ($saved | ForEach-Object { [array]::IndexOf($ids, $_) + 1 } | Where-Object { $_ -gt 0 }) -join ',' } else { '' }
         $answer = Read-Host ("   要用哪些？写编号，用逗号隔开（如 1,2；写 0 一个都不用）" + $(if ($default) { "，直接回车 = $default" } else { '' }))
         if (-not $answer.Trim()) { $answer = $default }
@@ -194,13 +194,13 @@ function Step-Choose($catalog) {
         Info '已记进 app\settings.local.json（这台电脑自己的设置）'
     }
     if ($pick.Count) { Ok ('用这些模型出图：' + (($pick | ForEach-Object { $id = $_; ($catalog | Where-Object { $_.Id -eq $id }).Name }) -join '、')) }
-    else { Warn '一个出图模型都没选：出图命令用不了（配方簿本身照常能用）' }
+    else { Warn '一个出图模型都没选：出图命令用不了（ArtLoom 本身照常能用）' }
     return $pick
 }
 
-# ---------- Node.js（配方簿本身） ----------
+# ---------- Node.js（ArtLoom 本身） ----------
 function Step-Node {
-    Say '2. Node.js（配方簿要 18 以上）'
+    Say '2. Node.js（ArtLoom 要 18 以上）'
     if (-not (Has node)) { Warn 'Node.js 没装：到 https://nodejs.org 装 LTS 版，装好重新运行'; return }
     $v = (& node --version).TrimStart('v')
     if ([int]($v.Split('.')[0]) -ge 18) { Ok "Node.js $v" } else { Warn "Node.js $v 太旧，要 18 以上" }
@@ -321,7 +321,7 @@ function Step-Comfy($chosen, $catalog) {
         $ComfyHome = (Resolve-Path $ComfyHome).Path
         Save-Setting 'comfyHome' $ComfyHome
         $s = Read-Settings
-        Info "已写进 app\settings.local.json：comfyHome = $ComfyHome（重启配方簿生效）"
+        Info "已写进 app\settings.local.json：comfyHome = $ComfyHome（重启 ArtLoom 生效）"
     }
     if (-not $comfy.Count) { Info '没选本机模型，跳过'; return }
 
@@ -333,7 +333,7 @@ function Step-Comfy($chosen, $catalog) {
         if ($p) { $home_ = $p.Profile.comfy.home; $from = "模型档案 $($p.Id)" }
     }
     if (-not $home_) {
-        # 都没写：和配方簿一样到常见位置找（app\comfy.mjs 的 detectComfyHome）
+        # 都没写：和 ArtLoom 一样到常见位置找（app\comfy.mjs 的 detectComfyHome）
         $bases = @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | ForEach-Object { $_.Root }) + @($HOME, (Join-Path $HOME 'Desktop'), (Join-Path $HOME 'Downloads'), (Join-Path $HOME 'Documents'))
         foreach ($b in $bases) { foreach ($n in 'ComfyUI', 'ComfyUI_windows_portable') {
             $d = Join-Path $b $n
@@ -367,7 +367,7 @@ function Step-Comfy($chosen, $catalog) {
         $m = $c.Profile
         $need = $needs[$c.Id]
         $wf = $m.comfy.workflow
-        if (-not $wf) { Warn "$($c.Name)：还没有工作流，出图命令用不了。在 ComfyUI 里「导出 (API)」，拖进配方簿「模型」页这个模型的详情" }
+        if (-not $wf) { Warn "$($c.Name)：还没有工作流，出图命令用不了。在 ComfyUI 里「导出 (API)」，拖进 ArtLoom「模型」页这个模型的详情" }
         elseif ($need -and $need.workflows -and -not $need.workflows.generate) { Warn "$($c.Name)：找不到工作流 $wf（app\defaults\workflows 和数据文件夹的 workflows 里都没有）" }
         if ($need.error) { Warn "$($c.Name)：$($need.error)" }
         $missing = @(); $sources = @()
@@ -401,10 +401,10 @@ function Step-AI {
     Say '7. 「问 AI」用的 Claude Code / Codex'
     if (Has claude) { Ok 'Claude Code 已装（没登录的话运行一次 claude 登录）' }
     else { Warn 'Claude Code 没装：npm install -g @anthropic-ai/claude-code，再运行一次 claude 登录' }
-    if (Has codex) { Ok 'Codex 已装（配方簿用自己的登录：设置 → 登录 Codex）' } else { Info 'Codex 没装（可选）' }
+    if (Has codex) { Ok 'Codex 已装（ArtLoom 用自己的登录：设置 → 登录 Codex）' } else { Info 'Codex 没装（可选）' }
 }
 
-Say "画风配方簿 · 安装作图环境（$Root）"
+Say "ArtLoom · 安装作图环境（$Root）"
 if ($CheckOnly) { Say '只检查，不安装。' }
 try { Step-Data } catch { Warn "数据文件夹出错：$($_.Exception.Message)" }
 $catalog = Get-Catalog
@@ -417,4 +417,4 @@ Say ''
 Say '结果：'
 $Summary | ForEach-Object { Say "  $_" }
 Say ''
-Say '装了新东西的话：重开终端和 AI 会话；改过 ComfyUI 位置、数据文件夹要重启配方簿（双击 重启配方簿.cmd）。'
+Say '装了新东西的话：重开终端和 AI 会话；改过 ComfyUI 位置、数据文件夹要重启 ArtLoom（双击 重启 ArtLoom.cmd）。'

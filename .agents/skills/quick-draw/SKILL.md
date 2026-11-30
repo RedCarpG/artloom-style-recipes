@@ -1,14 +1,14 @@
 ---
 name: quick-draw
-description: 用画风配方簿出图：随手要一张图、临时图、给别的工具或项目配图，或者用自己的角色出一张试试；按转换配方把一张图转成像素画这类（--convert）。调 tools/draw.mjs，即梦（花积分）或本机 ComfyUI（Qwen-Image 等，不花积分）；先报价、用户同意再出，记进出图记录。不用于正式配方的改版、打分。
+description: 用 ArtLoom 出图：随手要一张图、临时图、给别的工具或项目配图，或者用自己的角色出一张试试；按转换配方把一张图转成像素画这类（--convert）。调 tools/draw.mjs，即梦（花积分）或本机 ComfyUI（Qwen-Image 等，不花积分）；先报价、用户同意再出，记进出图记录。不用于正式配方的改版、打分。
 ---
 
 # 出图（tools/draw.mjs）
 
-配方簿的出图入口，别的项目、工具也调它。不用开配方簿小应用；图总会在项目的 `tmp/quick/<日期>/` 留一份，每一单（报价、出好、出错）记进 `tmp/quick/log.jsonl`。
+ArtLoom 的出图入口，别的项目、工具也调它。不用开 ArtLoom 小应用；图总会在项目的 `tmp/quick/<日期>/` 留一份，每一单（报价、出好、出错）记进 `tmp/quick/log.jsonl`。
 
 ```
-node <配方簿>\tools\draw.mjs "提示词" --model <模型> --ratio <比例> [--ref 图片 ...] [--count 1] [--from 谁要的] [--out 文件夹] [--name 名字] [--quote] [--json]
+node <ArtLoom>\tools\draw.mjs "提示词" --model <模型> --ratio <比例> [--ref 图片 ...] [--count 1] [--from 谁要的] [--out 文件夹] [--name 名字] [--quote] [--json]
 ```
 
 - **`--model` 和 `--ratio` 必须写，没有默认值。** `--list` 列出能用的模型；`--help` 看全部选项。
@@ -19,19 +19,19 @@ node <配方簿>\tools\draw.mjs "提示词" --model <模型> --ratio <比例> [-
 
 ## 按转换配方转一张图（`--convert`）
 
-别的项目（比如游戏要像素小人）要把一张现成的图转成固定的样子，用配方簿里的**转换配方**（做法固定、每次换一张图，比如「转像素」「AI 改成像素风再转像素」）：
+别的项目（比如游戏要像素小人）要把一张现成的图转成固定的样子，用 ArtLoom 里的**转换配方**（做法固定、每次换一张图，比如「转像素」「AI 改成像素风再转像素」）：
 
 ```
-node <配方簿>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out 文件夹] [--from 谁要的] [--version v2] [--ref 风格图 ...] [--reuse] [--json]
+node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out 文件夹] [--from 谁要的] [--version v2] [--ref 风格图 ...] [--reuse] [--json]
 ```
 
-- 转换配方的 id 在配方簿首页「转换」那一块（文件夹名，`convert__` 开头）。不知道用哪个就问用户。
-- 结果**记进那个转换配方**（数据文件夹里，用户在配方簿里能看、能打分），`--out` 另复制一份给调用方；`tmp/quick` 不留。原图也复制进配方，同一张图不存两份。
+- 转换配方的 id 在 ArtLoom 首页「转换」那一块（文件夹名，`convert__` 开头）。不知道用哪个就问用户。
+- 结果**记进那个转换配方**（数据文件夹里，用户在 ArtLoom 里能看、能打分），`--out` 另复制一份给调用方；`tmp/quick` 不留。原图也复制进配方，同一张图不存两份。
 - 只有本机步骤（转像素）的直接出，几秒，不花钱。
 - 有「AI 改图」那一步的：**即梦照上面的规矩先报价**（不写 `--max-credits` 退出码 10，把报价告诉用户，同意了照续跑命令 `--resume <id> --max-credits <N>` 出）；本机 ComfyUI 图生图直接出（不花钱，占显卡）。
 - `--ref` 是这次另换的风格参考图（即梦才接；不写就用做法里的，一般是风格卡的参考图）。`--reuse` 沿用以前同一张原图、同样 AI 做法出过的图，只重跑本机步骤（不花钱）。
-- `--json` 的结果：`{"ok":true,"run":{...},"files":["结果图的完整路径"],"recipe":"<id>"}`；`run.failed` 有值表示 AI 那一步出好了、后面的转像素没成功（中间图留着，让用户在配方簿里点「重试」，不用再花钱）。
-- 转换配方的做法（提示词、强度、几色）不在这里改：让用户在配方簿里「改做法」，或者照 `recipes` skill 改。
+- `--json` 的结果：`{"ok":true,"run":{...},"files":["结果图的完整路径"],"recipe":"<id>"}`；`run.failed` 有值表示 AI 那一步出好了、后面的转像素没成功（中间图留着，让用户在 ArtLoom 里点「重试」，不用再花钱）。
+- 转换配方的做法（提示词、强度、几色）不在这里改：让用户在 ArtLoom 里「改做法」，或者照 `recipes` skill 改。
 
 ## 先和用户确认三件事
 
@@ -43,7 +43,7 @@ node <配方簿>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out
 
 提示词里指代参考图：即梦写「图1」「图2」，Qwen-Image 写 `<image1>`、`<image2>`，按 `--ref` 的顺序。
 
-**LoRA 强度（本地出图方案）：** 方案挂的 LoRA 和强度在模型档案的 `comfy.loras`（`--list` 每行括号里写着组成，比如「NoobAI-XL 1.1 + 像素 LoRA 0.6」）。这一次想换强度：`--lora <模型文件 id>=<强度>`，可以写好几个（`--lora pixel-art-xl-1.5=0.4 --lora cirra-v1=0.8`），`0` = 这次不挂，方案里没有的会加上（要先在配方簿「模型文件」里登记过、和底模架构一样）。范围 -2～2，常用 0.5～1。只管这一次、方案不改，实际用的强度记进出图记录（`--history` 里 `comfy.loras`）。即梦不能用。比较强度时固定 `--seed`，只改 `--lora`。转换配方的做法里也能写（AI 改图那一步的 `loras: { "<模型文件 id>": 强度 }`，在配方簿「改做法」里改）。
+**LoRA 强度（本地出图方案）：** 方案挂的 LoRA 和强度在模型档案的 `comfy.loras`（`--list` 每行括号里写着组成，比如「NoobAI-XL 1.1 + 像素 LoRA 0.6」）。这一次想换强度：`--lora <模型文件 id>=<强度>`，可以写好几个（`--lora pixel-art-xl-1.5=0.4 --lora cirra-v1=0.8`），`0` = 这次不挂，方案里没有的会加上（要先在 ArtLoom「模型文件」里登记过、和底模架构一样）。范围 -2～2，常用 0.5～1。只管这一次、方案不改，实际用的强度记进出图记录（`--history` 里 `comfy.loras`）。即梦不能用。比较强度时固定 `--seed`，只改 `--lora`。转换配方的做法里也能写（AI 改图那一步的 `loras: { "<模型文件 id>": 强度 }`，在 ArtLoom「改做法」里改）。
 
 ## 即梦的积分
 
@@ -61,15 +61,15 @@ node <配方簿>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out
 ## 出完
 
 - **亲眼看图**（读图片文件），对照提示词和角色卡说哪里对、哪里不对，再把路径给用户。
-- 不往数据文件夹里写（`--convert` 例外：结果记进那个转换配方）。想收进某个配方，用配方簿小应用把图拖进那个配方的出图记录。
-- 用了 ComfyUI 的话提醒用户它还开着、占显存，不用了在配方簿「模型」页「释放显存」或「关闭 ComfyUI」。
+- 不往数据文件夹里写（`--convert` 例外：结果记进那个转换配方）。想收进某个配方，用 ArtLoom 小应用把图拖进那个配方的出图记录。
+- 用了 ComfyUI 的话提醒用户它还开着、占显存，不用了在 ArtLoom「模型」页「释放显存」或「关闭 ComfyUI」。
 
 ## 出错
 
 | 报错 | 怎么办 |
 |---|---|
-| 没找到即梦 CLI / 没登录 | 让用户双击配方簿的 `安装作图环境.cmd` |
-| `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到配方簿的 `tmp\jimeng-state`，同上 |
+| 没找到即梦 CLI / 没登录 | 让用户双击 ArtLoom 的 `安装作图环境.cmd` |
+| `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到 ArtLoom 的 `tmp\jimeng-state`，同上 |
 | 找不到 ComfyUI | `tools\setup.ps1 -ComfyHome <便携版文件夹>` |
 | 提交后超时 | 不重新提交；按输出里的 `operation wait` 命令接着等 |
 | 上传参考图超时 | 超过 2 MB 的参考图出图命令会先用 Python（Pillow）压成同尺寸 JPG 再传（存在 `tmp/quick/ref-cache`）；没装 Pillow 就照原图传，还超时就自己先压小 |

@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 模型分两层：「模型」页的「模型文件」、方案页的「组成」、提示词里缺 LoRA 触发词的提醒
+// ArtLoom 前端 · 模型分两层：「模型」页的「模型文件」、方案页的「组成」、提示词里缺 LoRA 触发词的提醒
 // 普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -84,7 +84,7 @@ function mfExtraHtml(x) {
   const hk = `${x.folder}/${x.rel}`;
   return `<div class="mf-row mf-extra">
     <span class="mf-toggle"><span class="mf-caret"></span><span class="mf-name" title="models/${esc(hk)}">${esc(x.rel)}</span></span>
-    <span class="state-chip" title="本机 ComfyUI 的 models 里有，配方簿还没登记：登记了才能在方案里挂上、看用在哪">没登记</span>
+    <span class="state-chip" title="本机 ComfyUI 的 models 里有，ArtLoom 还没登记：登记了才能在方案里挂上、看用在哪">没登记</span>
     <span class="mf-size muted small">${fmtBytes(x.bytes)}</span>
     <span class="mf-trig"></span><span class="mf-lic"></span>
     <span class="mf-used"><button class="btn" data-mfreg="${esc(hk)}" title="写进数据文件夹的 model-files/">登记…</button></span>

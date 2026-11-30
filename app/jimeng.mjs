@@ -6,8 +6,8 @@ import { listTools } from './tools.mjs';
 import { APP_DIR, DATA } from './paths.mjs';
 
 // ---- 即梦登录（页面上的「登录即梦」）----
-// 配方簿在 Claude 外面跑（双击 启动配方簿.cmd）：Claude 会话里登录的即梦，凭据跟着 Claude 的 MSIX 虚拟化走，这里看不到，
-// 所以由配方簿自己发起登录：auth login 在默认浏览器打开授权页，后台 auth wait 等用户确认（最多 5 分钟），凭据存在这边。
+// ArtLoom 在 Claude 外面跑（双击 启动 ArtLoom.cmd）：Claude 会话里登录的即梦，凭据跟着 Claude 的 MSIX 虚拟化走，这里看不到，
+// 所以由 ArtLoom 自己发起登录：auth login 在默认浏览器打开授权页，后台 auth wait 等用户确认（最多 5 分钟），凭据存在这边。
 // 测试用 RECIPE_JIMENG_CLI 指向一个假的 .mjs 脚本
 const JIMENG_CLI = process.env.RECIPE_JIMENG_CLI || (p => fs.existsSync(p) ? p : 'dreamina-canvas')(path.join(APP_DIR, '..', '.local', 'bin', 'dreamina-canvas.exe'));
 function jimengCli(args, timeout = 30000) {
@@ -53,7 +53,7 @@ const BALANCE_ENGINES = {
     const available = d ? num(d.credits?.available ?? d.availableCredits) : NaN;
     if (!Number.isFinite(available)) {
       const a = await jimengAuth(true).catch(() => null); // 分清是没登录还是别的错
-      if (a && !a.loggedIn && !a.error) return { state: 'login', error: '配方簿这边的即梦还没登录' };
+      if (a && !a.loggedIn && !a.error) return { state: 'login', error: 'ArtLoom 这边的即梦还没登录' };
       return { state: 'error', error: '查不到积分：' + cliError(r) };
     }
     // 最早过期的那一笔，7 天内过期就提示

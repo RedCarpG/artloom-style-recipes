@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 顶栏右上角的设置（齿轮）：「问 AI」用哪家、登录、缓存、重启后台、关于
+// ArtLoom 前端 · 顶栏右上角的设置（齿轮）：「问 AI」用哪家、登录、缓存、重启后台、关于
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -20,7 +20,7 @@ async function settingsDialog(tab = 'settings') {
     ${restartSection()}`;
   const about = `
     <div class="about">
-      <div class="about-name">ArtLoom 画风配方簿 <span class="muted small">版本 ${APP_VERSION}</span></div>
+      <div class="about-name">ArtLoom <span class="muted small">版本 ${APP_VERSION}</span></div>
       <p>把自己的角色画成想要的画风：角色卡、风格卡、提示词配方和每次出图、打分都存下来，按出图记录一版版改；出过好图的配方，下次直接复制提示词就能用。</p>
       <dl>
         <dt>数据</dt><dd>都在本机的数据文件夹里（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；想放别处（比如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\setup.ps1 -DataDir</code>。</dd>
@@ -151,8 +151,8 @@ function codexLoginBox(l) {
     <div>1. 打开 <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a>，登录你的 ChatGPT / OpenAI 账号</div>
     <div>2. 输入这个一次性代码（15 分钟内有效）：<code class="login-code">${esc(l.code)}</code>
       <button type="button" class="btn small-btn" id="codex-code-copy" data-code="${esc(l.code)}">复制</button></div>
-    <div class="muted small">登录好了这里会自动变成「能用」，没变就点 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。这是配方簿单独用的登录，你自己的 Codex 不受影响。</div></div>`;
+    <div class="muted small">登录好了这里会自动变成「能用」，没变就点 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。这是 ArtLoom 单独用的登录，你自己的 Codex 不受影响。</div></div>`;
   return `<div class="login-box">${l?.error ? `<div class="warn">${esc(l.error)}</div>` : ''}
-    <button type="button" class="btn small-btn" id="codex-login" title="拿一个一次性代码，在网页上输入就登录好了。这是配方簿单独用的登录，你自己的 Codex 不受影响">登录 Codex</button></div>`;
+    <button type="button" class="btn small-btn" id="codex-login" title="拿一个一次性代码，在网页上输入就登录好了。这是 ArtLoom 单独用的登录，你自己的 Codex 不受影响">登录 Codex</button></div>`;
 }
 document.getElementById('settings').onclick = () => settingsDialog();

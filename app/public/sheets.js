@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 修手修脸（opsDialog）、角色页的设定图和「生成…」对话框、导出训练集（LoRA）
+// ArtLoom 前端 · 修手修脸（opsDialog）、角色页的设定图和「生成…」对话框、导出训练集（LoRA）
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -70,7 +70,7 @@ function opsDialog(r, x, opId = null) {
     const promptBox = `<textarea class="ops-prompt" rows="5">${esc(d.prompt)}</textarea>`;
     if (d.workflow) {
       bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
-        <p class="small">配方簿把${figs.length > 1 ? '这几张图' : '裁块'}和下面的提示词交给本机 ComfyUI（${esc(prof.name)}），修好自动贴回原图，记在 ${esc(run.id)} 下面。ComfyUI 没开会先启动它。</p>
+        <p class="small">ArtLoom 把${figs.length > 1 ? '这几张图' : '裁块'}和下面的提示词交给本机 ComfyUI（${esc(prof.name)}），修好自动贴回原图，记在 ${esc(run.id)} 下面。ComfyUI 没开会先启动它。</p>
         <label class="small">提示词（可以改）${promptBox}</label>
         <div class="acts"><button class="btn primary" data-oprun>用 ComfyUI 修</button></div>`;
     } else {
@@ -79,7 +79,7 @@ function opsDialog(r, x, opId = null) {
           <li>在${esc(prof?.tool || '出图工具')}新建图片生成，模型选 ${esc(prof?.name || st.model)}，按顺序传上面${figs.length > 1 ? ' ' + figs.length + ' 张图' : '这张图'}（点「复制图片」再粘贴，或从文件夹拖过去）。</li>
           <li>比例选 ${nearRatio(w, h)}（和裁块最接近的；不完全一样也行，贴回时会居中裁掉多的）。</li>
           <li>提示词（可以改）：${promptBox}<button class="btn" data-opcopyprompt>复制提示词</button></li>
-          <li>挑一张修好的，拖到下面。配方簿按原位置缩回去贴上，边缘羽化，记在 ${esc(run.id)} 下面。</li>
+          <li>挑一张修好的，拖到下面。ArtLoom 按原位置缩回去贴上，边缘羽化，记在 ${esc(run.id)} 下面。</li>
         </ol>
         <label class="drop" id="opsdrop">把修好的图拖到这里，或者点这里选文件，也可以直接 Ctrl+V 粘贴<input type="file" id="opsfile" accept="image/*" hidden></label>`;
       // 不用 bindDrop：它会换掉配方页的 document.onpaste

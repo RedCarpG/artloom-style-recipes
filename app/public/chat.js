@@ -13,7 +13,7 @@ const foldKey = i => `${chatUi.ctx}#${i}`;
 const AI_PROVIDERS = [
   { id: 'claude', name: 'Claude', how: '用本机登录的 Claude Code，用量算在你的 Claude 订阅里，不用 API key',
     models: [['sonnet', 'Sonnet'], ['haiku', 'Haiku 省']], modelTip: 'Haiku 便宜、快，适合小改动；看图打分、改提示词用 Sonnet', wired: true },
-  { id: 'codex', name: 'Codex', how: '用本机的 Codex（OpenAI），给配方簿单独登录一次，用量算在你的 ChatGPT 订阅里',
+  { id: 'codex', name: 'Codex', how: '用本机的 Codex（OpenAI），给 ArtLoom 单独登录一次，用量算在你的 ChatGPT 订阅里',
     models: [], modelTip: '「默认」让 Codex 按你的账号自己选；名字带 Luna 的便宜、快，适合小改动', wired: true }, // 能选哪些由后台按账号给（chatUi.models）
   { id: 'openai-compatible', name: '其他 AI（OpenAI 兼容接口）', how: 'DeepSeek、通义千问、本机 Ollama 这类，填地址和 key 就能用', models: [], wired: false },
 ];
@@ -38,7 +38,7 @@ function ctxLabel(ctx) {
   if (kind === 'character') return '角色：' + (LIB.characters.find(c => c.id === id)?.name ?? id);
   if (kind === 'style') return '风格：' + (LIB.styles.find(c => c.id === id)?.name ?? id);
   if (kind === 'recipe') { const r = LIB.recipes.find(x => x.id === id); return '配方：' + (r ? recipeName(r) : id); }
-  return '整个配方簿';
+  return '整个 ArtLoom';
 }
 function ctxSuggestions(ctx) {
   const kind = ctx.split(':')[0];

@@ -4,8 +4,8 @@
 // - 操作写在这里（OPERATIONS）：叫什么、要什么输入、提示词模板。
 // - 每个模型能做哪些操作，写在模型档案（app/defaults/models 或数据文件夹 models/ 里的 *.json）的 operations 里：
 //     "operations": { "fix-hand": {}, "fix-face": { "workflow": "qwen-image-2.1-edit" } }
-//   空对象 = 手动做（配方簿给裁好的图和提示词，用户自己去即梦这类网页上出图，再拖回来）；
-//   写了 workflow = 配方簿用 ComfyUI 直接跑那套工作流（workflows/<名字>.json，在「模型」页导入）。
+//   空对象 = 手动做（ArtLoom 给裁好的图和提示词，用户自己去即梦这类网页上出图，再拖回来）；
+//   写了 workflow = ArtLoom 用 ComfyUI 直接跑那套工作流（workflows/<名字>.json，在「模型」页导入）。
 // - 页面上只列当前选的模型支持的操作。以后加新模型：写模型档案的 operations（要跑 ComfyUI 的在「模型」页导入工作流、挂上去），不用改按钮。
 //
 // 操作的 input：

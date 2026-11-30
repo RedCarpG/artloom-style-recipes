@@ -31,7 +31,7 @@ test('数据文件夹：没写 dataDir 就用项目的 data/；dataDir 优先', 
 
 test('数据文件夹：默认的 data/ 没有时，只有 create 才建（拷示例）；写了的找不到照样报错，不建', () => {
   const root = fs.mkdtempSync(path.join(tmp, 'root-'));
-  assert.throws(() => resolveDataDir({ env: {}, settingsFile: settings({}), root }), /数据文件夹还没建.*启动配方簿/);
+  assert.throws(() => resolveDataDir({ env: {}, settingsFile: settings({}), root }), /数据文件夹还没建.*启动 ArtLoom/);
   assert.ok(!fs.existsSync(path.join(root, 'data')), '不带 create 不建');
   const got = resolveDataDir({ env: {}, settingsFile: settings({}), root, create: true });
   assert.equal(got, path.join(root, 'data'));
@@ -42,11 +42,11 @@ test('数据文件夹：默认的 data/ 没有时，只有 create 才建（拷�
   assert.throws(() => resolveDataDir({ env: { RECIPE_DATA: path.join(tmp, '不存在') }, create: true }), /数据文件夹不存在.*RECIPE_DATA/);
 });
 
-test('配方簿：数据文件夹不存在就退出，出错信息说清楚', () => {
+test('ArtLoom：数据文件夹不存在就退出，出错信息说清楚', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], { encoding: 'utf8', timeout: 10000,
     env: { ...process.env, RECIPE_DATA: path.join(tmp, '不存在'), PORT: '1' } });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /配方簿打不开：数据文件夹不存在/);
+  assert.match(r.stderr, /ArtLoom 打不开：数据文件夹不存在/);
 });
 
 test('新用户：新建数据文件夹带示例角色卡（没有图），写进设置；已有东西的文件夹不动', () => {
@@ -77,7 +77,7 @@ test('示例数据里没有图片', () => {
   assert.deepEqual(files.filter(f => !/\.(json|gitignore|md)$/i.test(f) && path.basename(f) !== '.gitignore'), []);
 });
 
-test('真实数据文件夹的快照不算顶层 .cache（用户的配方簿开着会重做缩略图）', () => {
+test('真实数据文件夹的快照不算顶层 .cache（用户的 ArtLoom 开着会重做缩略图）', () => {
   const d = fs.mkdtempSync(path.join(tmp, 'snap-'));
   fs.mkdirSync(path.join(d, '.cache')); fs.mkdirSync(path.join(d, 'recipes', '.cache'), { recursive: true });
   fs.writeFileSync(path.join(d, 'a.json'), '{}');
@@ -123,7 +123,7 @@ const defaultsBefore = snapshot(DEFAULTS);
 before(async () => { srv = await startServer(); });
 after(async () => { await srv?.stop(); });
 
-test('配方簿：默认的模型档案、工作流都列出来，数据文件夹的盖过默认的', async () => {
+test('ArtLoom：默认的模型档案、工作流都列出来，数据文件夹的盖过默认的', async () => {
   const { json: lib } = await srv.api('GET', '/api/library');
   const q = lib.models.find(m => m.id === 'qwen-image-2.1-turbo');
   assert.equal(q?._from, 'default');
@@ -132,7 +132,7 @@ test('配方簿：默认的模型档案、工作流都列出来，数据文件�
   assert.ok(json.workflows.some(w => w.id === 'qwen-image-2.1-turbo'), '默认工作流在列表里');
 });
 
-test('配方簿：改默认档案的工作流、改默认工作流的映射，都存进数据文件夹，app/defaults 不动', async () => {
+test('ArtLoom：改默认档案的工作流、改默认工作流的映射，都存进数据文件夹，app/defaults 不动', async () => {
   const r = await srv.api('POST', '/api/models/qwen-image-2.1-turbo/workflow', { slot: 'generate', workflow: 'qwen-image-2.1-edit' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const saved = JSON.parse(fs.readFileSync(path.join(srv.data, 'models', 'qwen-image-2.1-turbo.json'), 'utf8'));

@@ -19,7 +19,7 @@
     "workflow": "sdxl-i2i"
   },
   "refSyntax": "不能在提示词里用文字点名「图1」。配方这一版有参考图时，换用带 IP-Adapter 的文生图工作流（comfy.refWorkflow：sdxl-t2i-ref），只接 1 张：参考图的配色、服装、人物气质会带进来，构图、比例、姿势还是听提示词。强度写在设置「参考图强度」（0.5～0.8），「参考图起始」管前多少步不接。要装 ComfyUI_IPAdapter_plus 插件和两个模型文件（模型页列着）。角色想更像，还可以用角色卡的图训角色 LoRA（15 张左右），训好登记成模型文件、另存一个方案挂上",
-  "promptStyle": "同 NoobAI-XL 1.1（英文 danbooru 标签）。LoRA 的触发词（pixelart, pixel，写在模型文件里）放在提示词开头，再写 pixel art, chibi, sprite；提示词里缺触发词时配方簿会提醒。要转成严格像素画的话：人物全身 Q 版用 3:4；背景写 simple background, plain background 加一种和头发、衣服、配饰颜色都远的中间色（比如 flat slate blue background），「转像素」才能干净地去掉背景。传了负向提示词，就会整句换掉工作流里的官方负向：要把官方那句（nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands）一起写进去。",
+  "promptStyle": "同 NoobAI-XL 1.1（英文 danbooru 标签）。LoRA 的触发词（pixelart, pixel，写在模型文件里）放在提示词开头，再写 pixel art, chibi, sprite；提示词里缺触发词时 ArtLoom 会提醒。要转成严格像素画的话：人物全身 Q 版用 3:4；背景写 simple background, plain background 加一种和头发、衣服、配饰颜色都远的中间色（比如 flat slate blue background），「转像素」才能干净地去掉背景。传了负向提示词，就会整句换掉工作流里的官方负向：要把官方那句（nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands）一起写进去。",
   "params": [
     "尺寸",
     "步数",

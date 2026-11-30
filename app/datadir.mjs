@@ -1,10 +1,10 @@
-// 数据文件夹在哪、默认的模型档案和工作流在哪。配方簿（server.mjs）和出图命令（tools/draw.mjs）都用这里。
+// 数据文件夹在哪、默认的模型档案和工作流在哪。ArtLoom（server.mjs）和出图命令（tools/draw.mjs）都用这里。
 // 用户数据（角色、风格、配方、出图、收藏）在数据文件夹里，默认是项目的 data/（不进 git）。按这个顺序找：
 //   1. 环境变量 RECIPE_DATA（测试、临时试验用）
 //   2. app/settings.local.json 的 dataDir（tools/setup.ps1 -DataDir 写的；相对路径按代码仓库的根目录算）。
 //      想把数据放别处（比如自己的私有 git 仓库）就写它
 //   3. 都没写：项目的 data/
-// 只有默认的 data/ 会自动建（createDataDir，拷 examples/data 的示例角色卡）：setup.ps1 建，配方簿第一次启动也建（create: true）。
+// 只有默认的 data/ 会自动建（createDataDir，拷 examples/data 的示例角色卡）：setup.ps1 建，ArtLoom 第一次启动也建（create: true）。
 // 写了 dataDir 却不存在就报错，不会悄悄建一个空的（数据仓库没拉下来时，空文件夹会让人以为数据丢了）。
 // 命令行：node app/datadir.mjs --create <文件夹> [--empty] [--save]
 // 模型档案（models/）和 ComfyUI 工作流（workflows/）不是个人数据：默认的在 app/defaults/，
@@ -25,7 +25,7 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 export const defaultDataDir = (root = ROOT) => path.join(root, 'data');
 
 // 找到就返回绝对路径；找不到抛出一句能照着做的错。
-// create：默认的 data/ 还没有时新建（拷示例），记进 createdDataDirs（配方簿启动时用）；写了 RECIPE_DATA、dataDir 的不建
+// create：默认的 data/ 还没有时新建（拷示例），记进 createdDataDirs（ArtLoom 启动时用）；写了 RECIPE_DATA、dataDir 的不建
 export function resolveDataDir({ env = process.env, settingsFile = env.RECIPE_SETTINGS || SETTINGS_FILE, root = ROOT, create = false } = {}) {
   let dir = env.RECIPE_DATA, from = '环境变量 RECIPE_DATA';
   if (!dir) {
@@ -36,7 +36,7 @@ export function resolveDataDir({ env = process.env, settingsFile = env.RECIPE_SE
   if (!dir) {
     dir = defaultDataDir(root);
     if (!fs.existsSync(dir)) {
-      if (!create) throw new Error(`数据文件夹还没建：${dir}。双击「启动配方簿.cmd」或「安装作图环境.cmd」会建好（带一张示例角色卡）；`
+      if (!create) throw new Error(`数据文件夹还没建：${dir}。双击「启动 ArtLoom.cmd」或「安装作图环境.cmd」会建好（带一张示例角色卡）；`
         + '想放别处（比如自己的私有 git 仓库），运行 tools\\setup.ps1 -DataDir <文件夹>，或在 app/settings.local.json 里写 "dataDir"。');
       createDataDir(dir);
       return markCreated(dir);
@@ -47,7 +47,7 @@ export function resolveDataDir({ env = process.env, settingsFile = env.RECIPE_SE
     + '先拉下来，或者运行 tools\\setup.ps1 -DataRepo <地址> -DataDir <文件夹>。');
   return dir;
 }
-// 这次启动刚建的数据文件夹（配方簿打一行日志用）
+// 这次启动刚建的数据文件夹（ArtLoom 打一行日志用）
 export const createdDataDirs = new Set();
 const markCreated = dir => { createdDataDirs.add(dir); return dir; };
 

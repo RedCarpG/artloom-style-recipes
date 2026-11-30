@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 公共：全局状态（LIB、view、modal、ui、FAV）、esc、api、toast、读配方簿（load）、配方名和参考图的小工具、确认框和小表单（askConfirm、askForm）、拖放区（bindDrop）
+// ArtLoom 前端 · 公共：全局状态（LIB、view、modal、ui、FAV）、esc、api、toast、读 ArtLoom（load）、配方名和参考图的小工具、确认框和小表单（askConfirm、askForm）、拖放区（bindDrop）
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -53,7 +53,7 @@ async function api(method, url, body) {
 }
 
 let FAV = new Set(); // 收藏的图：data 里的相对路径
-let libText = ''; // 上次读到的配方簿原文，切回窗口时比一下变没变
+let libText = ''; // 上次读到的 ArtLoom 原文，切回窗口时比一下变没变
 async function libraryText() {
   const r = await fetch('/api/library');
   const t = await r.text();
@@ -127,7 +127,7 @@ function newRefs(x) {
   return allRefs(x).filter(f => !done.includes(f.file));
 }
 function analyzeAsk(kind, x) {
-  return `用配方簿，按新参考图更新${kind === 'characters' ? '角色' : '风格'}「${x.name}」（${x._dir}）`;
+  return `用 ArtLoom，按新参考图更新${kind === 'characters' ? '角色' : '风格'}「${x.name}」（${x._dir}）`;
 }
 // 卡片上的全部参考图：先是上传的，再是关联文件夹里的
 // 角色参考图的「图类」下拉（上传时、写说明时都用）：整理文件名按它起名，导出训练集按它写标注

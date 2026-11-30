@@ -8,7 +8,7 @@
 //
 // 步骤类型写在 STEP_TYPES（像 operations.mjs 的 OPERATIONS），以后加新类型只加一项。
 // 这里放 server.mjs 和 tools/draw.mjs --convert 共用的东西：理参数、登记原图、跑本机步骤、把结果记进配方。
-// AI 改图那一步（要出图模型、即梦要报价）只在 tools/draw.mjs 里跑：配方簿页面上转换带 AI 步骤的配方时，也是在后台跑它。
+// AI 改图那一步（要出图模型、即梦要报价）只在 tools/draw.mjs 里跑：ArtLoom 页面上转换带 AI 步骤的配方时，也是在后台跑它。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

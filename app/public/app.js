@@ -1,4 +1,4 @@
-// 画风配方簿前端：无框架，按地址栏 # 后面的路径切页面。
+// ArtLoom 前端：无框架，按地址栏 # 后面的路径切页面。
 // 这里只剩入口：全局点击、按地址画页面（render）、切回窗口重读、启动。别的按页面和功能分在几个普通脚本里（不是模块），
 // 共用全局变量和函数，index.html 按顺序加载：
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm）· images.js 放大看图、壁纸、收藏、右键菜单、角标
@@ -79,4 +79,4 @@ window.addEventListener('focus', async () => {
   scrollTo(0, y);
 });
 
-load().then(() => { render(); paintToolsStrip(); }).catch(e => { view.innerHTML = `<p>读不到配方簿：${esc(e.message)}</p>`; });
+load().then(() => { render(); paintToolsStrip(); }).catch(e => { view.innerHTML = `<p>读不到 ArtLoom：${esc(e.message)}</p>`; });

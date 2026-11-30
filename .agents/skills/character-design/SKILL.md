@@ -1,11 +1,11 @@
 ---
 name: character-design
-description: 画风配方簿的角色设定：设计新造型（新衣服）、从零设计新角色（出方案、概念图、定稿进角色卡），给已有图写造型描述，出三视图、头部三视图、素体、表情差分的提示词。用户说「设计一套衣服」「新角色」「新造型」「三视图」「头部三视图」「素体」「表情差分」「设定图」时用。配方改版、打分用 recipes；随手出图用 quick-draw。
+description: ArtLoom 的角色设定：设计新造型（新衣服）、从零设计新角色（出方案、概念图、定稿进角色卡），给已有图写造型描述，出三视图、头部三视图、素体、表情差分的提示词。用户说「设计一套衣服」「新角色」「新造型」「三视图」「头部三视图」「素体」「表情差分」「设定图」时用。配方改版、打分用 recipes；随手出图用 quick-draw。
 ---
 
-# 角色设定（画风配方簿）
+# 角色设定（ArtLoom）
 
-角色卡分「共用 + 造型（`looks`）」：脸、发、身形这些换衣服也不变的写在角色顶层，每套衣服是一个造型，素体（`kind: "base"`）单列，只用来看脸和身材比例。设定图（三视图、素体、表情差分）是角色自己的，不挂在配方上。路径都相对配方簿的数据文件夹（默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir` 就在那里；「问 AI」面板里当前目录就是它）；数据格式见同级 recipes skill 的 `references/schema.md`（`character.json` 和「造型」一节）。
+角色卡分「共用 + 造型（`looks`）」：脸、发、身形这些换衣服也不变的写在角色顶层，每套衣服是一个造型，素体（`kind: "base"`）单列，只用来看脸和身材比例。设定图（三视图、素体、表情差分）是角色自己的，不挂在配方上。路径都相对 ArtLoom 的数据文件夹（默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir` 就在那里；「问 AI」面板里当前目录就是它）；数据格式见同级 recipes skill 的 `references/schema.md`（`character.json` 和「造型」一节）。
 
 ## 做法
 
@@ -28,6 +28,6 @@ description: 画风配方簿的角色设定：设计新造型（新衣服）、�
 
 ## 来源与维护
 
-- 来源：在配方簿里用即梦、Qwen-Image 出图验证过的造型、三视图、素体做法。
+- 来源：在 ArtLoom 里用即梦、Qwen-Image 出图验证过的造型、三视图、素体做法。
 - 源头：本项目 `.claude/skills/character-design/`；`.agents/skills/character-design/` 是一模一样的副本（测试会比）。
 - 怎么改：两份一起改；`references/operations.md` 里修手、修脸的提示词和 `app/operations.mjs` 一起改。

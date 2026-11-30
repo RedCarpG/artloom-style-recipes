@@ -93,7 +93,7 @@ const genSettings = s => ({ steps: s?.['步数'], cfg: s?.['CFG'] ?? s?.['cfg'],
 // ComfyUI 闲着自动释放：开着不出图，模型一直留在内存和显卡里（Qwen-Image 闲着要占十几 GB 内存、两 GB 显存）。
 // 每分钟看一眼：队列里有活，或者最近一单是没多久前出完的，就不动；闲够 settings.local.json 的 comfyIdleFreeMinutes
 // （默认 20，写 0 不自动）就让它卸掉模型，和「释放显存」按钮一样，不关程序，下次出图重新读，第一张慢一些。
-// 配方簿、出图命令、ComfyUI 自己网页上出的图都算（看的是 ComfyUI 的队列和历史）
+// ArtLoom、出图命令、ComfyUI 自己网页上出的图都算（看的是 ComfyUI 的队列和历史）
 // 第二档：闲够 comfyIdleStopMinutes（默认 60，写 0 不自动关）就整个关掉（释放了模型，进程闲着还占约 4 GB 内存）。
 // 关之前再看一次队列和 comfyBusy。关了以后配方页、设定图、修手修脸、出图命令要用时都会自己再启动。
 const COMFY_IDLE_DEFAULT = 20, COMFY_STOP_DEFAULT = 60;
@@ -117,7 +117,7 @@ export async function comfyIdleCheck(now = Date.now()) {
   const since = Math.max(comfyIdle.busyAt, lastJob || comfyIdle.upSince);
   const idle = now - since, res = { ...none, idleSince: since };
   comfyIdle.idleSince = since;
-  // 闲够了关的时间：直接关（不用先释放）；关之前再确认一次队列空、配方簿这边没在出
+  // 闲够了关的时间：直接关（不用先释放）；关之前再确认一次队列空、ArtLoom 这边没在出
   if (stopMin && idle >= stopMin * 60e3 && comfyIdle.stoppedAt < since) {
     try { if (comfyBusy || comfyStarting || queueBusy(await get('/queue'))) { comfyIdle.busyAt = now; return none; } } catch { return none; }
     comfyIdle.stoppedAt = now;
@@ -172,7 +172,7 @@ export function workflowDetail(wid) {
   return { ...meta, fields: WF_FIELDS, candidates: mappingCandidates(graph), nodes: Object.fromEntries(Object.entries(graph).map(([k, n]) => [k, n.class_type])), usedBy: workflowUsers()[wid] || [] };
 }
 // 改模型档案：slot 是 generate 就改 comfy.workflow，是操作就改 operations.<操作>.workflow。
-// 去掉操作的工作流 = 这个操作改回手动做（配方簿给裁块和提示词，用户自己去别处出图）
+// 去掉操作的工作流 = 这个操作改回手动做（ArtLoom 给裁块和提示词，用户自己去别处出图）
 export function setModelWorkflow(modelId, slot, wf, remove = false) {
   const src = layeredPath(DATA, 'models', modelId + '.json');
   const p = inside(path.join(DATA, 'models'), modelId + '.json');

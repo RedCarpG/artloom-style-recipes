@@ -38,8 +38,8 @@ export function startDrawJob(args) {
   j.done = new Promise(ok => { settle = ok; }); // 结束时（出好、报价、出错）兑现成 j：批量重转一张张等它
   drawJobs.set(id, j);
   if (drawJobs.size > 30) drawJobs.delete(drawJobs.keys().next().value);
-  // RECIPE_DATA：转换配方（--convert）要把结果记进配方簿正在用的数据文件夹
-  const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', '配方簿'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA } });
+  // RECIPE_DATA：转换配方（--convert）要把结果记进 ArtLoom 正在用的数据文件夹
+  const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', 'ArtLoom'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA } });
   let out = '';
   child.stdout.on('data', d => out += d);
   // 按整行收（一块数据可能断在半行）；「@progress {…}」行是进度（tools/draw.mjs 的 progress()），不进日志

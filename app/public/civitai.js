@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 「Civitai」页（#/civitai，从「模型」页进）：搜 Civitai 上的底模、LoRA、工作流，挑一个文件下载装进本机 ComfyUI。
+// ArtLoom 前端 · 「Civitai」页（#/civitai，从「模型」页进）：搜 Civitai 上的底模、LoRA、工作流，挑一个文件下载装进本机 ComfyUI。
 // 普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。后台在 app/civitai.mjs（/api/civitai/…）。
 'use strict';
 
@@ -162,7 +162,7 @@ async function pollCvJobs() {
   if (location.hash.split('/')[1] !== 'civitai') return;
   try { cv.jobs = await api('GET', '/api/civitai/jobs'); } catch { return; }
   paintCvJobs();
-  // 刚下完的：重读配方簿、清掉前端记着的「模型文件」扫描，回「模型」页就能看到，不用刷新页面
+  // 刚下完的：重读 ArtLoom、清掉前端记着的「模型文件」扫描，回「模型」页就能看到，不用刷新页面
   const fresh = cv.jobs.filter(j => j.state === 'done' && !cv.refreshed.has(j.id));
   if (fresh.length) {
     fresh.forEach(j => cv.refreshed.add(j.id));

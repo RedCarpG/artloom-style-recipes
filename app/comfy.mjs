@@ -15,7 +15,7 @@ export const DEFAULT_URL = 'http://127.0.0.1:8188';
 
 // 本机 ComfyUI 便携版装在哪：本机设置 comfyHome 和模型档案 comfy.home 都没写时，到常见位置找一遍
 // （各盘根目录、用户文件夹、桌面、下载里的 ComfyUI、ComfyUI_windows_portable），认里面有 python_embeded\python.exe 和 ComfyUI\main.py 的。
-// 找不到返回 ''。RECIPE_COMFY_DETECT=0 不找（测试用）。结果在进程里记住，装了新的重启配方簿
+// 找不到返回 ''。RECIPE_COMFY_DETECT=0 不找（测试用）。结果在进程里记住，装了新的重启 ArtLoom
 export const isComfyHome = dir => !!dir && fs.existsSync(path.join(dir, 'python_embeded', 'python.exe')) && fs.existsSync(path.join(dir, 'ComfyUI', 'main.py'));
 let detected;
 export function detectComfyHome({ env = process.env } = {}) {

@@ -1,7 +1,7 @@
 // 用本机 ComfyUI 的 Qwen-Image-2.1 Turbo 出一张：上传参考图、按官方模板的节点和参数拼 API 工作流、等结果、存到 out 目录
 // 用法：先开 ComfyUI（双击便携版里的 run_nvidia_gpu.bat），再 node tools/comfy-qwen-run.mjs <job.json>
 // job = { refs: [参考图路径，按配方 uploads 的顺序], prompt（用 <image1>… 指代参考图）, width, height, seed, resolution, out（存图的文件夹）, prefix }
-// 出的 PNG 里带着整个工作流，放进配方的 outputs 文件夹，配方簿会自动认出模型和参数
+// 出的 PNG 里带着整个工作流，放进配方的 outputs 文件夹，ArtLoom 会自动认出模型和参数
 import fs from 'node:fs';
 import path from 'node:path';
 

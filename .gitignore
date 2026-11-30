@@ -22,12 +22,12 @@ tmp/
 # 本机的桌面壁纸文件夹设置
 app/settings.local.json
 
-# 配方簿在后台运行时的输出和出错信息
+# ArtLoom 在后台运行时的输出和出错信息
 app/*.log
 
 app/comfyui.log
 
-# 页面格子里的小图（配方簿自己做的，删了会重做）
+# 页面格子里的小图（ArtLoom 自己做的，删了会重做）
 data/.cache/
 
 # 用户数据：默认在项目的 data/（app/settings.local.json 的 dataDir 可以指到别处），不进这个仓库

@@ -1,7 +1,7 @@
 // 出图工具：模型分两大类——本地模型（本机显卡出，如 ComfyUI）和在线模型（网站、订阅或积分，如即梦、Midjourney）。
 // 每个工具一份 <id>.json：默认的在 app/defaults/tools，数据文件夹的 tools/ 里同名的盖过它、多出来的是自己加的（和 models/ 一样）。
 //   { name, kind: "local" | "online", aliases: [模型档案 tool 里可能写的名字], cost: 怎么收费, site?, draw: 出图命令接的引擎（"jimeng" | "comfyui" | null）, balance?: 查余额的引擎（现在只有 "jimeng"，见 server.mjs 的 BALANCE_ENGINES；没写的页面上说「去网站看」）, note }
-// 模型档案的 tool 写工具名（或别名）；档案自己写了 kind 就按档案的。换在线工具不用改代码：加一份工具、给它的模型建档案就能在配方簿里记、比、打分；
+// 模型档案的 tool 写工具名（或别名）；档案自己写了 kind 就按档案的。换在线工具不用改代码：加一份工具、给它的模型建档案就能在 ArtLoom 里记、比、打分；
 // 只有「出图命令直接出图」要在 tools/draw.mjs 里接一个引擎（现在接了 jimeng 和 comfyui）。
 import fs from 'node:fs';
 import path from 'node:path';

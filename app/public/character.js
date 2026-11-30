@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 角色页、风格页：参考图、造型、目录、概况、卡片上的交互（bindCard）
+// ArtLoom 前端 · 角色页、风格页：参考图、造型、目录、概况、卡片上的交互（bindCard）
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -247,7 +247,7 @@ document.addEventListener('click', e => {
 
 // 内置风格（app/defaults/styles，随代码装的，只读）标「内置」；从内置复制到数据文件夹的那份标「改自内置」
 function builtinChip(x) {
-  if (x._builtin) return '<span class="state-chip" title="随配方簿一起装的风格，只有文字描述、没有参考图。只读：要改就先复制一份到你的数据文件夹">内置</span>';
+  if (x._builtin) return '<span class="state-chip" title="随 ArtLoom 一起装的风格，只有文字描述、没有参考图。只读：要改就先复制一份到你的数据文件夹">内置</span>';
   if (x._builtinCopy) return '<span class="state-chip" title="从内置风格复制来的，改的是你数据文件夹里这份。删掉数据文件夹里这个风格的文件夹，就回到内置的">改自内置</span>';
   return '';
 }
@@ -352,7 +352,7 @@ function bindCard(kind, x) {
     const v = await askForm('关联参考图文件夹', `<label>文件夹路径
         <span class="row-input"><input name="dir" value="${esc(x.refFolder || '')}" placeholder="比如 D:\\画画\\${esc(x.name)}\\参考图">
         <button type="button" class="btn" id="browse">浏览…</button></span></label>
-      <p class="muted small">文件夹里的图直接拿来用，不会复制进配方簿，也不会被改动。只看这一层，不看子文件夹。</p>`, form => {
+      <p class="muted small">文件夹里的图直接拿来用，不会复制进 ArtLoom，也不会被改动。只看这一层，不看子文件夹。</p>`, form => {
       form.querySelector('#browse').onclick = async () => {
         toast('选文件夹的窗口打开了，没看到的话在浏览器后面');
         try {

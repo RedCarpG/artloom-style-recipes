@@ -125,7 +125,7 @@ export function saveConvertVersion(id, b) {
 
 // ---- 批量重转：选几张原图（或全部）用某一版再转一遍 ----
 // 只有本机步骤的直接一张张跑；ComfyUI 图生图排队一张张跑（有进度）；即梦先给每张报价、合计，用户确认合计积分才出（每张按它自己报的价出，
-// 不会超）。能沿用 AI 结果的（别的版本出过、AI 那一步一样）沿用，不花钱。任务在内存里（和出图任务一样），重启配方簿就没了
+// 不会超）。能沿用 AI 结果的（别的版本出过、AI 那一步一样）沿用，不花钱。任务在内存里（和出图任务一样），重启 ArtLoom 就没了
 export const convertBatches = new Map();
 export const batchView = (id, b) => ({ id, recipe: b.rid, version: b.version, engine: b.engine, state: b.state, error: b.error || null, quote: b.quote || null,
   items: b.items.map(({ key, state, run, error, credits, reuse }) => ({ key, state, ...(run ? { run: run.id } : {}), ...(error ? { error } : {}), ...(credits != null ? { credits } : {}), ...(reuse ? { reuse: true } : {}) })),
@@ -216,7 +216,7 @@ function finishBatch(b) {
 }
 export function batchOf(bid) {
   const b = convertBatches.get(bid);
-  if (!b) throw Object.assign(new Error('找不到这一批（配方簿重启过的话就没了）'), { code: 404 });
+  if (!b) throw Object.assign(new Error('找不到这一批（ArtLoom 重启过的话就没了）'), { code: 404 });
   return b;
 }
 

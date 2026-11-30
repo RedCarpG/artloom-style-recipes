@@ -1,4 +1,4 @@
-﻿# 配方簿的桌面壁纸小工具（只在 Windows 上用，由 server.mjs 调用）
+﻿# ArtLoom 的桌面壁纸小工具（只在 Windows 上用，由 server.mjs 调用）
 #   wallpaper.ps1 info          → 输出 JSON：当前壁纸、是不是幻灯片放映、幻灯片放映用的文件夹
 #   wallpaper.ps1 set <图片路径>  → 把这张图设成所有显示器的桌面背景
 # 用的是 Windows 自带的 IDesktopWallpaper 接口（和「设置 → 个性化 → 背景」是同一套）

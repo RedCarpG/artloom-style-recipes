@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 出一张（临时）图：别的工具或 AI 要图时调这个，不用开配方簿。图存进 tmp/quick/<日期>/，旁边一份同名 .json 记着提示词和参数。
+// 出一张（临时）图：别的工具或 AI 要图时调这个，不用开 ArtLoom。图存进 tmp/quick/<日期>/，旁边一份同名 .json 记着提示词和参数。
 //
 //   node tools/draw.mjs "提示词" --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --prompt-file 提示词.txt --model <模型> --ratio <比例> [选项]
@@ -34,7 +34,7 @@
 //   --ref-start 0                 参考图从第几成步数起接（0～1，默认 0.15）：参考图比例和要出的图一样时写 0，连构图一起带
 //   --lora pixel-art-xl-1.5=0.5   这次临时改出图方案里 LoRA 的强度（模型文件 id 或文件名=强度，-2～2；可写多个；0 = 这次不挂；
 //                                 方案里没有的就加上）。方案不改，实际用的强度记进出图记录
-// 转换配方（配方簿里 kind: "convert" 的配方，做法固定、每次换一张图；结果记进那个转换配方，tmp/quick 里不留）：
+// 转换配方（ArtLoom 里 kind: "convert" 的配方，做法固定、每次换一张图；结果记进那个转换配方，tmp/quick 里不留）：
 //   --convert <id> --input <图>   按这个转换配方最新一版的做法转 <图>（原图复制进配方，同一张图不存两份）
 //   --version v2                  用哪一版（默认最新的）
 //   --ref <图片>                  这次另换的风格参考图（不写就用做法里的，一般是风格卡的参考图）
@@ -144,7 +144,7 @@ function listModels() {
   const off = usable.filter(m => !isChosen(m.id));
   if (off.length) log('没选的（要用先运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
   const manual = all.filter(m => !m.engine);
-  if (manual.length) log('没接出图命令的在线工具（在它的网站出，图拖回配方簿）：' + manual.map(m => m.text).join('、'));
+  if (manual.length) log('没接出图命令的在线工具（在它的网站出，图拖回 ArtLoom）：' + manual.map(m => m.text).join('、'));
 }
 
 // ---------- 即梦 ----------
@@ -167,11 +167,11 @@ const jimengError = res => {
 };
 const findKey = (o, k) => { if (!o || typeof o !== 'object') return undefined; if (o[k] !== undefined) return o[k]; for (const v of Object.values(o)) { const x = findKey(v, k); if (x !== undefined) return x; } };
 
-// 临时图都放进同一张画布「配方簿·临时图」，id 记在 tmp/quick/jimeng-canvas.json；不改你当前绑定的画布
+// 临时图都放进同一张画布「ArtLoom·临时图」，id 记在 tmp/quick/jimeng-canvas.json；不改你当前绑定的画布
 function jimengCanvas() {
   const f = path.join(QUICK, 'jimeng-canvas.json');
   try { const c = readJson(f); if (c.projectId) return c; } catch {}
-  const r = jimeng(['canvas', 'create', '配方簿·临时图']);
+  const r = jimeng(['canvas', 'create', 'ArtLoom·临时图']);
   const p = r.json?.data?.project;
   if (!r.json?.ok || !p?.projectId) fail('建即梦画布失败：' + jimengError(r));
   const c = { projectId: p.projectId, webUrl: p.webUrl };
@@ -353,7 +353,7 @@ async function drawJimeng(o, job) {
   return files;
 }
 
-// 出图进度：--json 时往 stderr 写一行「@progress {…}」，配方簿拿去画进度条（不进日志）。
+// 出图进度：--json 时往 stderr 写一行「@progress {…}」，ArtLoom 拿去画进度条（不进日志）。
 // 即梦只给状态（pending 排队、running 生成中），没有百分比：按这台电脑以前出同一个模型用了多少秒来估
 const STARTED = Date.now();
 function progress(p) { if (asJson) console.error('@progress ' + JSON.stringify({ startedAt: STARTED, ...p })); }
@@ -427,7 +427,7 @@ async function drawComfy(o, job, prof) {
       `本机出图，不花钱${running ? '' : '；ComfyUI 没开，要先在后台启动（第一次要多等一会儿）'}，出图时占显存。`;
     done('quote', msg, { quote: { engine: 'comfyui', model: prof.id, width, height, count, credits: 0, comfyRunning: running } });
   }
-  // 和配方簿一样：本机设置 → 这个档案 → 第一个写了 comfy.home 的档案（如 NoobAI 只写了工作流）→ 到常见位置找
+  // 和 ArtLoom 一样：本机设置 → 这个档案 → 第一个写了 comfy.home 的档案（如 NoobAI 只写了工作流）→ 到常见位置找
   await startComfy(url, settings.comfyHome || comfy.home || comfyModels().find(m => m.comfy?.home)?.comfy.home || detectComfyHome());
   const wf = loadWf(wfId);
   if (!wf) fail(`找不到工作流 ${wfId}（数据文件夹的 workflows/ 和 app/defaults/workflows 里都没有）`);
@@ -501,9 +501,9 @@ if (o.history) {
 }
 if (o['prompt-file']) o.prompt = fs.readFileSync(o['prompt-file'], 'utf8').trim();
 
-// 谁要的图：--from 写明；没写就看从哪个目录调的（在配方簿里调就是「配方簿」）
+// 谁要的图：--from 写明；没写就看从哪个目录调的（在 ArtLoom 里调就是「ArtLoom」）
 const cwd = process.cwd();
-const from = o.from || (path.relative(ROOT, cwd).startsWith('..') || path.isAbsolute(path.relative(ROOT, cwd)) ? path.basename(cwd) : '配方簿');
+const from = o.from || (path.relative(ROOT, cwd).startsWith('..') || path.isAbsolute(path.relative(ROOT, cwd)) ? path.basename(cwd) : 'ArtLoom');
 const { day, time } = stamp();
 const job = {};
 let prof = null;
@@ -522,7 +522,7 @@ if (o.resume) {
   if (!/^\d+:\d+$/.test(o.ratio)) fail('比例写成 16:9 这样');
   const pick = catalog().find(m => m.id === o.model);
   if (!pick) { listModels(); fail(`没有「${o.model}」这个模型（本地模型要有 ComfyUI 工作流）`); }
-  if (!pick.engine) fail(`${pick.name} 还没接出图命令：在它的网站里出图，下载后拖回配方簿`);
+  if (!pick.engine) fail(`${pick.name} 还没接出图命令：在它的网站里出图，下载后拖回 ArtLoom`);
   prof = pick.prof || null;
   job.engine = pick.engine;
   if (o.lora && pick.engine !== 'comfyui') fail('--lora 只能给本机 ComfyUI 的出图方案用（改方案里 LoRA 的强度）');
@@ -567,7 +567,7 @@ else {
 // 准备：登记原图、按这一版的做法定下 AI 那一步怎么出（job、o 填好，交给上面的即梦 / ComfyUI 出图）。
 // 返回 true = 不用出图模型（只有本机步骤，或 --reuse 找到了能沿用的 AI 结果），直接 finishConvert
 async function setupConvert(o, job, { from, cwd, day, time }) {
-  if (!DATA) fail('找不到配方簿的数据文件夹（RECIPE_DATA 或 app/settings.local.json 的 dataDir）');
+  if (!DATA) fail('找不到 ArtLoom 的数据文件夹（RECIPE_DATA 或 app/settings.local.json 的 dataDir）');
   if (!o.input) fail('要用 --input 指定要转的图');
   const input = path.resolve(o.input);
   if (!fs.existsSync(input) || !fs.statSync(input).isFile()) fail('找不到要转的图：' + o.input);
@@ -660,7 +660,7 @@ async function finishConvert(o, job, aiFile) {
     delivered = [path.join(dir, `${cv.id.replace(/^convert__/, '')}_${path.basename(file)}`)];
     fs.copyFileSync(file, delivered[0]);
   }
-  const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」没成功：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在配方簿里点「重试」（只重跑本机步骤，不再花钱）`
+  const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」没成功：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
     : `转好了，记成 ${cv.id} 的 ${run.id}（${cv.version}）：${delivered[0]}`;
   record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? parseInt(o['max-credits'], 10) : null) : undefined, jimeng: job.jimeng });
   if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));

@@ -32,7 +32,7 @@ export function parseJimengModels(json) {
       maxRefs: mode.references?.max ?? 0,
     });
   }
-  // Seedream 5.5 排第一（配方簿里验证最多的），别的照 CLI 的顺序
+  // Seedream 5.5 排第一（ArtLoom 里验证最多的），别的照 CLI 的顺序
   return out.sort((a, b) => (b.jimengModel === 'seedream_5.5') - (a.jimengModel === 'seedream_5.5'));
 }
 

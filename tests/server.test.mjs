@@ -1,4 +1,4 @@
-// 配方簿后端的冒烟测试：npm test
+// ArtLoom 后端的冒烟测试：npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -170,8 +170,8 @@ test('本机才有的功能在缺环境时报清楚的错，不崩', async () =>
   assert.equal((await srv.api('GET', '/api/library')).status, 200);
 });
 
-// 读配方簿时只整理动过的配方文件夹（打一个分不用全部再看一遍）：打完分再往出图文件夹里放图，照样记成新出图
-test('打完分往出图文件夹放图：读配方簿时照样记成这一版的新出图', async () => {
+// 读 ArtLoom 时只整理动过的配方文件夹（打一个分不用全部再看一遍）：打完分再往出图文件夹里放图，照样记成新出图
+test('打完分往出图文件夹放图：读 ArtLoom 时照样记成这一版的新出图', async () => {
   const r0 = readRecipe(), x = r0.runs[0], ver = r0.versions.at(-1).id;
   assert.equal((await srv.api('PATCH', `/api/recipes/${RECIPE}/runs/${x.id}`, { score: 7 })).status, 200);
   await srv.api('GET', '/api/library');

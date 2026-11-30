@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 配方页：pageRecipe、右栏页签、画面要求、经验、出图卡和评价小窗、让 AI 打分的话（SCORE_RULES）、下一步、bindRecipe
+// ArtLoom 前端 · 配方页：pageRecipe、右栏页签、画面要求、经验、出图卡和评价小窗、让 AI 打分的话（SCORE_RULES）、下一步、bindRecipe
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -352,7 +352,7 @@ function runGroupHtml(r, g, best) {
 // 「让 AI 打分」发给右边对话框的话。打分是单独的一件事：按钮带 data-askfresh，开一段新对话（不带前面的聊天，省用量）
 // 要打分的出图由按钮的 data-askimages 直接附在话里发过去，AI 不用再一张张 Read。
 // 盲评（data-askblind）：AI 不打开 recipe.json——里面有用户自己打的分和评价，看了会跟着用户打（评审时算过：AI 分和用户分的相关只有 0.61，AI 从没给过 10 分）。
-// 所以这一版的提示词、画面要求直接写在话里；AI 把分写进单独的 ai-scores.json，说完后配方簿自己并进 recipe.json（chat.mjs 的 applyScoreFiles）
+// 所以这一版的提示词、画面要求直接写在话里；AI 把分写进单独的 ai-scores.json，说完后 ArtLoom 自己并进 recipe.json（chat.mjs 的 applyScoreFiles）
 function scorePromptOf(r, x) {
   const v = byId(r.versions || [], x.version);
   if (!v) return null;
@@ -385,12 +385,12 @@ ${intents.length ? `\n这一版的画面要求：\n${intents.join('\n——\n')}
 characters/${r.character}/character.json（看当前造型${r.look ? ` ${r.look}` : ''}）
 styles/${r.style}/style.json
 角色和风格对照卡片里的文字就行，不用打开它们的参考图。
-**不要打开 ${r._dir}/recipe.json**：里面有用户自己打的分和评价，这次是盲评，看了会受影响（配方簿也不让读）。上面已经把要对照的提示词和画面要求都写出来了。
+**不要打开 ${r._dir}/recipe.json**：里面有用户自己打的分和评价，这次是盲评，看了会受影响（ArtLoom 也不让读）。上面已经把要对照的提示词和画面要求都写出来了。
 对照提示词、画面要求、角色卡和风格卡，按下面的细则打 0～10 分、只打整数。
 ${SCORE_RULES}${sheetRules(r, ver, todo)}
 打完用 Write 新建一个文件 ${r._dir}/ai-scores.json（只写这一个文件），内容是：
 {"runs": [{"id": "${todo[0]?.id || 'r1'}", "aiScore": 7, "aiNotes": "好：……\\n不好：……"}]}
-这几张出图每张一条。aiNotes 按「好：……」「不好：……」分两行写主要的好和不好，「不好：」里结构问题写在最前面（哪只手、什么问题）。这句说完后配方簿会把分数并进出图记录（这几张已有的 AI 分和 AI 评价会换成新的），用户自己打的分和评价不会动。
+这几张出图每张一条。aiNotes 按「好：……」「不好：……」分两行写主要的好和不好，「不好：」里结构问题写在最前面（哪只手、什么问题）。这句说完后 ArtLoom 会把分数并进出图记录（这几张已有的 AI 分和 AI 评价会换成新的），用户自己打的分和评价不会动。
 写完列一张表：图、结构、分数、理由（理由开头写每只手数出来几根手指，如「手1 5 指，手2 6 指」）。「结构」一栏只写「没问题」「小瑕疵」「崩了」三个词之一，具体哪里有问题写进「理由」。`;
 }
 // 设定图另加的细则；不是设定图就是空的，发过去的话和以前一字不差

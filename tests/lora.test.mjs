@@ -92,7 +92,7 @@ test('导出的护栏：不能导进数据文件夹，不能夹带别的文件�
   const items = json.items.map(x => ({ src: x.src, caption: x.caption }));
   const inData = await srv.api('POST', '/api/characters/Cirra/lora/export', { look: 'daily', dest: srv.data, items });
   assert.equal(inData.status, 400);
-  assert.match(inData.json.error, /配方簿自己的文件夹/);
+  assert.match(inData.json.error, /ArtLoom 自己的文件夹/);
   const rel = await srv.api('POST', '/api/characters/Cirra/lora/export', { look: 'daily', dest: 'relative/dir', items });
   assert.equal(rel.status, 400);
   const sneaky = await srv.api('POST', '/api/characters/Cirra/lora/export', { look: 'daily', dest: out, items: [{ src: 'favorites.json', caption: 'x' }, { src: '../package.json', caption: 'x' }] });

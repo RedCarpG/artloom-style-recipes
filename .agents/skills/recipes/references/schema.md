@@ -1,4 +1,4 @@
-# 画风配方簿数据格式
+# ArtLoom 数据格式
 
 所有路径都相对数据文件夹（单独的数据文件夹，最好是私有 git 仓库；模型档案和工作流例外，默认的在代码的 `app/defaults/`，见「模型档案」）。新建时 id 用小写英文和连字符；配方 id 写成 `<角色>__<风格>__<工具>`。
 
@@ -54,7 +54,7 @@
 
 `aspects` 的栏目见 `style-analysis.md`。
 
-**内置风格：** 代码的 `app/defaults/styles/<id>/style.json` 随配方簿一起装了几种常用画风（严格像素画、日系赛璐璐、水彩绘本、厚涂、扁平矢量、Q 版贴纸），只有文字、`refs` 是空的；数据文件夹的 `styles/` 里有同 id 的就用那份（和模型档案一样）。配方的 `style` 照常写 id。内置的只读：要改就先复制一份到数据文件夹（页面上「复制一份来改」，或者自己把 `style.json` 原样复制到 `styles/<同一个 id>/`、建空的 `refs/`），只改复制出来的那份。内置风格多一个 `prompt`：`{ zh, en, negative }`，现成的风格描述（`zh` 给即梦这类中文模型放进「风格」一段，`en`、`negative` 给 ComfyUI 的 SD 系）；用户自己的风格卡也可以写。没有参考图的风格出图只靠文字，写配方时风格只能靠 `prompt` 和 `aspects`，不要编参考图。
+**内置风格：** 代码的 `app/defaults/styles/<id>/style.json` 随 ArtLoom 一起装了几种常用画风（严格像素画、日系赛璐璐、水彩绘本、厚涂、扁平矢量、Q 版贴纸），只有文字、`refs` 是空的；数据文件夹的 `styles/` 里有同 id 的就用那份（和模型档案一样）。配方的 `style` 照常写 id。内置的只读：要改就先复制一份到数据文件夹（页面上「复制一份来改」，或者自己把 `style.json` 原样复制到 `styles/<同一个 id>/`、建空的 `refs/`），只改复制出来的那份。内置风格多一个 `prompt`：`{ zh, en, negative }`，现成的风格描述（`zh` 给即梦这类中文模型放进「风格」一段，`en`、`negative` 给 ComfyUI 的 SD 系）；用户自己的风格卡也可以写。没有参考图的风格出图只靠文字，写配方时风格只能靠 `prompt` 和 `aspects`，不要编参考图。
 
 **像素画风格 `pixel`（可选）：** `{ "size": [64, 64], "colors": 16, "outline": "dark", "cutBg": true }`。`cutBg`（可选）：转像素时把纯色背景变透明，提示词里会要一种纯色、和角色拉开的中间色背景。`size` 是画布多少格（宽×高，8～512），`colors` 是全图最多几种颜色（2～64），`outline` 是描边：`dark`（1 格、比填色暗一档）、`black`、`none`。写了就是像素画风格：风格页显示「像素画」一块，带按它生成的提示词（读库时现算的 `_pixelPrompt`：`zh`、`en`、`negative`，不存进文件）；新建转换配方时选了这张风格卡，「转像素」那一步的颜色数、去不去背景按它填。用户在风格页「设成像素画」「改」里改，也可以直接写。
 
@@ -150,7 +150,7 @@
 
 ## models/<id>.json（模型档案：默认的在 app/defaults/models/，数据文件夹的 models/ 同名的优先）
 
-一个模型一个文件，按官方文档整理。`tool` 写出图工具的名字（`app/defaults/tools/` 里的 `name` 或 `aliases`，如 `即梦`、`ComfyUI`、`Midjourney`），配方簿按工具分成本地模型、在线模型两大类；工具清单里没有的，在数据文件夹的 `tools/<id>.json` 加一份（`{ name, kind: "online" | "local", aliases, cost, site, draw: null, note }`），或在档案里直接写 `kind`。配方页拿它检查这一版：提示词超字数、参考图超张数、分辨率没有这一档、模型即将下线；页面上也会显示「模型档案」。`settings.模型` 按 `name`、`aliases` 或文件名对上档案。
+一个模型一个文件，按官方文档整理。`tool` 写出图工具的名字（`app/defaults/tools/` 里的 `name` 或 `aliases`，如 `即梦`、`ComfyUI`、`Midjourney`），ArtLoom 按工具分成本地模型、在线模型两大类；工具清单里没有的，在数据文件夹的 `tools/<id>.json` 加一份（`{ name, kind: "online" | "local", aliases, cost, site, draw: null, note }`），或在档案里直接写 `kind`。配方页拿它检查这一版：提示词超字数、参考图超张数、分辨率没有这一档、模型即将下线；页面上也会显示「模型档案」。`settings.模型` 按 `name`、`aliases` 或文件名对上档案。
 
 ```json
 { "name": "Seedream 5.5", "aliases": ["即梦 5.5", "doubao-seedream-5-5-261028"], "tool": "即梦", "family": "多图参考",

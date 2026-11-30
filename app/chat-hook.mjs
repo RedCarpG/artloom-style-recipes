@@ -1,5 +1,5 @@
 // 「问 AI」的 PreToolUse 钩子（Read / Glob / Grep 都过这里）：
-// - 只让读规定的地方：--root 给的文件夹（数据文件夹、卡片 refFolder 指向的参考图文件夹、配方簿 skill、默认模型档案）和缩略图文件夹。
+// - 只让读规定的地方：--root 给的文件夹（数据文件夹、卡片 refFolder 指向的参考图文件夹、ArtLoom skill、默认模型档案）和缩略图文件夹。
 //   别的路径拒绝，回一句 AI 看得懂的原因。路径先规范化（大小写、..、正反斜杠、::full、~、符号链接和盘符别名都解开）再比。
 // - AI 要看图时，换成长边 1024 的缩略图，省 token。原图动辄 2000 像素、十几 MB，一张大约 2800 token；缩略图大约 800。
 //   路径末尾写 ::full 就看原图（系统提示词里告诉了 AI）。缩略图做不出来就照常看原图。
@@ -56,11 +56,11 @@ export async function decide(ev, { roots = [], thumbsDir, blind = false } = {}) 
   const allowed = [...roots, ...(thumbsDir ? [thumbsDir] : [])];
   for (const t of targets(tool, input)) {
     if (t === '') return { deny: '没给要读的文件路径。' };
-    if (typeof t === 'object') return { deny: `${tool === 'Glob' ? 'Glob 的 pattern' : 'Grep 的 glob'}（${t.pattern}）只能写相对的通配符，不能带 ..、盘符或绝对路径；要换文件夹就用 path 参数（只能是数据文件夹、卡片的参考图文件夹、配方簿 skill 和默认模型档案）。` };
+    if (typeof t === 'object') return { deny: `${tool === 'Glob' ? 'Glob 的 pattern' : 'Grep 的 glob'}（${t.pattern}）只能写相对的通配符，不能带 ..、盘符或绝对路径；要换文件夹就用 path 参数（只能是数据文件夹、卡片的参考图文件夹、ArtLoom skill 和默认模型档案）。` };
     const p = expandHome(t);
     const abs = WIN && ODD_WIN.test(p) ? null : path.resolve(cwd, p);
     if (!abs || !allowed.length || !inside(abs, allowed))
-      return { deny: `不能读 ${abs || t}：「问 AI」只能读配方簿的数据文件夹（当前目录）、卡片里 refFolder 指向的参考图文件夹、配方簿 skill 和默认模型档案，别的地方都不让读。要的东西不在这些地方，就请用户把它放进数据文件夹或卡片关联的文件夹。` };
+      return { deny: `不能读 ${abs || t}：「问 AI」只能读 ArtLoom 的数据文件夹（当前目录）、卡片里 refFolder 指向的参考图文件夹、ArtLoom skill 和默认模型档案，别的地方都不让读。要的东西不在这些地方，就请用户把它放进数据文件夹或卡片关联的文件夹。` };
   }
   if (tool !== 'Read') return null;
 

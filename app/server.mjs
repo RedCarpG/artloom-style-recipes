@@ -1,4 +1,4 @@
-// 配方簿本机小应用：零依赖 Node 服务器。
+// ArtLoom 本机小应用：零依赖 Node 服务器。
 // 读 data/ 下的角色、风格、配方 JSON，提供网页界面和少量写接口（存出图、改打分、改名、管参考图）。
 //
 // 代码按功能拆在几个模块里（都是从原来一个大文件拆出来的，每个文件开头一行说明管什么）：
@@ -51,7 +51,7 @@ export const server = http.createServer(async (req, res) => {
     // 解码放在 try 里：地址里有坏的百分号编码（比如 /data/%E0%A4%A）时回 400，不能让整个进程退出
     const url = new URL(req.url, 'http://x');
     const pathname = decodeURIComponent(url.pathname);
-    if (!trusted(req)) return send(res, 403, { error: '只接受从配方簿页面发来的请求' });
+    if (!trusted(req)) return send(res, 403, { error: '只接受从 ArtLoom 页面发来的请求' });
     // 对话是一边说一边往回传，单独处理
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       const b = await body(req);
@@ -88,7 +88,7 @@ server.listen(PORT, '127.0.0.1', () => {
   // 选了即梦的话，开着就先在后台问一遍有哪些模型（要 5 秒左右），点「生成…」时就不用等
   const jimengOn = !Array.isArray(readSettings().models) || readSettings().models.includes('jimeng');
   if (!process.env.RECIPE_JIMENG_MODELS && jimengOn) jimengModels(path.join(APP_DIR, '..'));
-  console.log(`配方簿已打开：http://localhost:${PORT}`);
+  console.log(`ArtLoom 已打开：http://localhost:${PORT}`);
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);
   // 先在后台查一遍 Claude、Codex 装了没有、登录了没有（要一两秒），第一次打开设置就不用等；选了即梦就顺便查还剩多少积分。
   // 测试里关掉（RECIPE_WARM=0），免得每个测试都去跑真的 claude 和即梦 CLI

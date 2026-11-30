@@ -1,4 +1,4 @@
-// 画风配方簿前端 · 配方页出图：换参考图、动作分组、打分按钮、模型标签和提示词、ComfyUI 出图框、即梦出图框、进度条（drawProgressHtml）
+// ArtLoom 前端 · 配方页出图：换参考图、动作分组、打分按钮、模型标签和提示词、ComfyUI 出图框、即梦出图框、进度条（drawProgressHtml）
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
@@ -425,12 +425,12 @@ function jimengInner(ctx) {
   const n = (ctx.v.uploads || []).length, what = ctx.variant ? `「${ctx.variant}」拼好的提示词` : '这份提示词';
   if (mine && jm.phase === 'quote') return `${quoteHtml(jm.quote, `<span class="muted small">${jm.quote?.count ?? jm.count} 张 ${esc(jm.quote?.resolution || jm.resolution || '')}</span> `)}
     <button class="btn primary" data-jmgo title="按这个价出图，出好的图记进 ${esc(ctx.vid)}${ctx.variant ? ' · ' + esc(ctx.variant) : ''} 的出图记录">出图（最多 ${jm.quote?.credits ?? '?'} 积分）</button><button class="btn" data-jmcancel>取消</button>`;
-  // 没登录（配方簿这边的即梦 CLI 看到的）：给「登录即梦」按钮；正在等浏览器里确认时给链接（浏览器没自己打开就点它）
+  // 没登录（ArtLoom 这边的即梦 CLI 看到的）：给「登录即梦」按钮；正在等浏览器里确认时给链接（浏览器没自己打开就点它）
   const needLogin = mine && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /没登录|authentication/i.test(jm.msg || '')));
   if (needLogin) return `<button class="btn primary" data-jmlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>
-    <span class="state-chip" data-state="bad" title="配方簿这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span>`;
+    <span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span>`;
   // 这台电脑没选即梦：告诉去哪选（选完重启后台才生效），并给可复制的命令
-  if (mine && jm.phase === 'failed' && jm.noJimeng) return `<span class="state-chip" data-state="bad" title="${esc(jm.msg)}。后台只列安装作图环境时选了的模型，选完要重启配方簿（设置里的「重启后台」）才生效">没选即梦</span>
+  if (mine && jm.phase === 'failed' && jm.noJimeng) return `<span class="state-chip" data-state="bad" title="${esc(jm.msg)}。后台只列安装作图环境时选了的模型，选完要重启 ArtLoom（设置里的「重启后台」）才生效">没选即梦</span>
     <span class="jm-status small">在项目文件夹运行 <code>${esc(JM_SETUP_CMD)}</code>，选上即梦，再到设置里点「重启后台」。</span>
     <button class="btn" data-jmcopy title="复制这条命令，到 PowerShell 里运行">复制命令</button><button class="btn" data-jmcancel>知道了</button>`;
   if (mine && jm.phase === 'loggingin') return `<span class="jm-status small">已在浏览器打开即梦的授权页，确认后这里会自动接着走（最多等 5 分钟）。
@@ -480,7 +480,7 @@ function jimengAuthPrefetch(fresh = false) {
   jmAuthAsking = api('GET', '/api/jimeng/auth' + (fresh ? '?fresh=1' : '')).then(a => (jmAuth = { ...a, at: Date.now() }), () => null).finally(() => { jmAuthAsking = null; });
   return jmAuthAsking;
 }
-// 登录即梦：配方簿后台跑 auth login（默认浏览器打开授权页）+ auth wait；这里每 2 秒问一次，登上了就提示接着报价
+// 登录即梦：ArtLoom 后台跑 auth login（默认浏览器打开授权页）+ auth wait；这里每 2 秒问一次，登上了就提示接着报价
 async function jimengLoginFlow(ctx) {
   // 先同步开一个新标签页（还在点击里，不会被拦），等后台拿到授权链接再跳过去：CLI 要几秒，不让人干等
   const tab = window.open('', '_blank');
@@ -533,7 +533,7 @@ async function jimengQuote(ctx, count, picked) {
   jimengPaint();
   try {
     if (!ratio) throw new Error('这一版的设置里没写比例（比如 16:9）');
-    // 先看配方簿这边的即梦登没登录：没登录直接给「登录即梦」，不去传参考图（传 3 次都会失败）
+    // 先看 ArtLoom 这边的即梦登没登录：没登录直接给「登录即梦」，不去传参考图（传 3 次都会失败）
     const auth = await jimengAuthPrefetch(); // 页面打开时多半已经问过了，这里直接拿结果
     if (auth && !auth.loggedIn && !auth.error) { jm.phase = 'needlogin'; return jimengPaint(); }
     const m = await jimengModelFor(name);

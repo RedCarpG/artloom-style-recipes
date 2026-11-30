@@ -1,0 +1,3 @@
+#!/bin/sh
+# git push 前自动跑：语法检查 + 公开仓库扫描（几秒）。装：npm run hooks。完整测试交给 CI。
+exec node tools/pre-push.mjs

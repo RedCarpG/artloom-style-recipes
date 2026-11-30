@@ -20,6 +20,7 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 ## 快速检查
 - `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
 - `npm test`（Node 18 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
+- push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`，约 3 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
 - `npm run dev`：在 4568 端口起配方簿，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
 - 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
@@ -31,7 +32,7 @@ Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求�
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
 - 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
 - 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
-- 本机先跑 `npm test`；PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 20）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
+- 完整的 `npm test` 本机可以不跑，交给 CI（改了 ComfyUI、即梦、数据文件夹相关的除外，见下面「只有本机能验证的」）；push 前检查必须过。PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 20）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
 - 测试里等「后台做完某件事」用轮询到条件成立、按时间算的期限（不是固定次数 × 固定间隔）：全套并行跑、机器忙时起一个 node 子进程要好几秒，按次数算的期限会偶尔不够。
 
 ## 作图环境（每台电脑自己装，不进 git）

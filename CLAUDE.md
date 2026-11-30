@@ -31,7 +31,7 @@ Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
 - 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启配方簿（页面设置里的「重启后台」，或双击 `重启配方簿.cmd`；`启动配方簿.cmd` 和快捷方式不会重启）才生效，PR 里写明。
 - 加界面、改界面照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
-- 测试在本机跑 `npm test`，不依赖 CI。
+- 仓库是公开的，PR 和推到 `main` 都会跑 GitHub Actions（`.github/workflows/test.yml`：`npm run check` + `npm test`，Node 20、22，Linux）。推之前仍先在本机跑 `npm test`；CI 红了先修，别合。CI 上没有 Windows、ComfyUI、即梦，这些见下面「只有本机能验证的」。
 
 ## 作图环境（每台电脑自己装，不进 git）
 - `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。

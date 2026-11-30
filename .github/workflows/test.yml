@@ -1,0 +1,27 @@
+# 每个 PR 和推到 main 都跑一遍：语法检查 + 全部测试（Linux，测试用假的 ComfyUI、假的即梦 CLI、假的 Civitai，不连外网）。
+# 只有本机能验证的（真 ComfyUI、真即梦、桌面壁纸……）不在这里，见 CLAUDE.md「只有本机能验证的」。
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run check
+      - run: npm test

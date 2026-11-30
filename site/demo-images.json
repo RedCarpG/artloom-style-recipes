@@ -1,0 +1,5 @@
+{
+  "_说明": "演示网站用的真图（见 site/README.md）。images：数据里的相对路径 → 图的网址；screenshots：介绍页的截图位置 → 图的网址。没写的用构建时生成的占位图。",
+  "images": {},
+  "screenshots": {}
+}

@@ -1,0 +1,22 @@
+{
+  "id": "watercolor-storybook",
+  "name": "水彩绘本",
+  "summary": "儿童绘本插画：透明水彩叠色，纸纹明显，暖色调，大片留白。",
+  "refs": [
+    { "file": "refs/01-forest-cottage.png", "note": "森林小屋，看叠色和留白" },
+    { "file": "refs/02-rainy-street.png", "note": "下雨的街道，看雨和倒影怎么画" }
+  ],
+  "aspects": [
+    { "name": "整体", "text": "透明水彩绘本插画，像手绘后扫描的原画，能看到水彩纸的纹理" },
+    { "name": "线条", "text": "几乎没有描边，只在眼睛、手指这些小地方用很细的彩铅线" },
+    { "name": "配色", "text": "暖黄、浅橙、苔绿为主，阴影用透明的蓝紫叠上去，不用黑色" },
+    { "name": "构图", "text": "人物不大，占画面三分之一左右，四周留大片晕开的白" },
+    { "name": "光影", "text": "柔和的午后侧光，暗部是一层透明的冷色，没有硬阴影" }
+  ],
+  "avoid": [
+    "厚涂、CG 光效、锐利高光",
+    "粗黑描边、赛璐璐分色阴影",
+    "参考图里原有的人物、房子和文字"
+  ],
+  "analyzedRefs": ["refs/01-forest-cottage.png", "refs/02-rainy-street.png"]
+}

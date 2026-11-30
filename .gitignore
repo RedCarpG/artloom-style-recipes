@@ -36,3 +36,4 @@ data/.cache/
 
 # 每台电脑自己的 Claude Code 说明（比如用 @ 引用数据文件夹的 dev/NOTES.md），不进 git
 CLAUDE.local.md
+_site/

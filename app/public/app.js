@@ -1,7 +1,7 @@
 // ArtLoom 前端：无框架，按地址栏 # 后面的路径切页面。
 // 这里只剩入口：全局点击、按地址画页面（render）、切回窗口重读、启动。别的按页面和功能分在几个普通脚本里（不是模块），
 // 共用全局变量和函数，index.html 按顺序加载：
-//   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm）· images.js 放大看图、壁纸、收藏、右键菜单、角标
+//   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
 //   character.js 角色页、风格页 · sheets.js 修图、设定图「生成…」、导出训练集
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页

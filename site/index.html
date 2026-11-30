@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArtLoom：把自己的角色画成想要的画风</title>
+  <meta name="description" content="在本机运行的小应用：角色卡、风格卡、提示词配方、出图记录和打分都存下来，按记录一版版改。">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root { --bg: #f4f4f2; --panel: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de; --accent: #2f5bd3; --accent-ink: #fff; --accent-soft: #e8eefc; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #141416; --panel: #1e1e21; --ink: #ececee; --muted: #9a9aa2; --line: #2e2e33; --accent: #7c9cff; --accent-ink: #0d0d10; --accent-soft: #23293d; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.7 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); }
+    main { max-width: 960px; margin: 0 auto; padding: 0 24px 64px; }
+    a { color: var(--accent); }
+    header.hero { padding: 72px 0 40px; display: grid; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--muted); }
+    .brand img { width: 40px; height: 40px; }
+    h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.25; margin: 0; letter-spacing: -.01em; }
+    .lead { font-size: 18px; color: var(--muted); margin: 0; max-width: 40em; }
+    .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .btn { display: inline-block; padding: 10px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; font-weight: 600; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .btn:hover { filter: brightness(1.05); }
+    h2 { font-size: 24px; margin: 56px 0 16px; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+    .card b { display: block; margin-bottom: 4px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15px; }
+    figure { margin: 0 0 24px; }
+    figure img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+    figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+    ol { padding-left: 1.4em; } li { margin: 6px 0; }
+    code { font: 14px/1.5 ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; }
+    .note { background: var(--accent-soft); border-radius: 12px; padding: 16px 20px; }
+    .note ul { margin: 8px 0 0; padding-left: 1.2em; }
+    footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 56px; padding-top: 20px; }
+  </style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="brand"><img src="icon.svg" alt=""><span>ArtLoom · 画风配方簿</span></div>
+    <h1>把自己的角色，画成想要的画风</h1>
+    <p class="lead">一个在本机运行的小应用：角色卡、风格卡、提示词配方，和每次出图、打分都存下来。用即梦这类在线模型或本机 ComfyUI 出图，按出图记录一版版改；出过好图的配方，下次复制提示词就能用。</p>
+    <div class="acts">
+      <a class="btn primary" href="app/">打开演示版</a>
+      <a class="btn" href="https://github.com/RedCarpG/artloom-style-recipes">GitHub</a>
+      <a class="btn" href="https://github.com/RedCarpG/artloom-style-recipes/archive/refs/heads/main.zip">下载 ZIP</a>
+    </div>
+  </header>
+
+  <h2>能做什么</h2>
+  <div class="grid">
+    <div class="card"><b>角色卡、风格卡</b><p>参考图、外貌特征、容易画错的地方、可以直接拼进提示词的一段话，都记在卡片上。</p></div>
+    <div class="card"><b>配方 = 角色 × 风格 × 出图工具</b><p>每一版提示词、参考图怎么放、设置、改了什么，版本和分支排好，随时对比。</p></div>
+    <div class="card"><b>出图记录和打分</b><p>每张图打 1～10 分、写好在哪差在哪，也能让 AI 打分；平均分只算参数没改过的图。</p></div>
+    <div class="card"><b>在线模型或本机 ComfyUI</b><p>即梦等在线工具直接出图；本机 ComfyUI 换底模、挂 LoRA、导入自己的工作流，还能从 Civitai 找模型。</p></div>
+  </div>
+
+  <h2>截图</h2>
+  <figure><img src="{{shot:recipe}}" alt="配方页截图" loading="lazy"><figcaption>配方页：左边是出图记录和打分，右边是这一版的设置和提示词。</figcaption></figure>
+  <figure><img src="{{shot:character}}" alt="角色页截图" loading="lazy"><figcaption>角色页：参考图按造型分好，特征和容易画错的地方写在旁边。</figcaption></figure>
+  <figure><img src="{{shot:models}}" alt="模型页截图" loading="lazy"><figcaption>模型页：出图方案（底模 + LoRA + 工作流）和 ComfyUI 里的模型文件。</figcaption></figure>
+
+  <h2>安装（Windows）</h2>
+  <ol>
+    <li>装 <a href="https://nodejs.org">Node.js</a> 18 以上（LTS 版就行）。ArtLoom 本身不用装任何 npm 包。</li>
+    <li>下载代码：<code>git clone https://github.com/RedCarpG/artloom-style-recipes.git</code>，或上面的「下载 ZIP」解压。</li>
+    <li>双击 <code>安装作图环境.cmd</code>：建数据文件夹、选要用的出图模型、查缺什么（缺的都是可选的）。</li>
+    <li>双击 <code>启动 ArtLoom.cmd</code> 打开；要桌面图标就双击 <code>建快捷方式.cmd</code>。</li>
+  </ol>
+  <p>可选：Python（AI 打分时裁手和脸）、即梦 CLI（在线出图）、ComfyUI 便携版 + N 卡（本机出图）、Claude Code 或 Codex（右下角「问 AI」）。详细说明见 <a href="https://github.com/RedCarpG/artloom-style-recipes#readme">README</a>。</p>
+
+  <h2>关于演示版</h2>
+  <div class="note">
+    演示版是同一套页面，只是没有后台，数据和图都是示例（图是占位的色块）。
+    <ul>
+      <li>能看：配方、角色、风格、模型、出图记录、打分、收藏。</li>
+      <li>不能用：保存和修改、出图、ComfyUI、即梦、Civitai、问 AI。点了会提示「演示版不能用，下载到本机运行」。</li>
+    </ul>
+    <p style="margin:12px 0 0"><a class="btn primary" href="app/">打开演示版</a></p>
+  </div>
+
+  <footer>ArtLoom 是开源的个人项目（MIT 许可）。数据都在你自己的电脑上；风格参考图多半是别人的作品，备份数据请用私有仓库。</footer>
+</main>
+</body>
+</html>

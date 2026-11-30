@@ -1106,3 +1106,7 @@ button.card.cv-card { display: block; width: 100%; padding: 0; text-align: left;
 .cv-more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .cv-more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cv-folder-row { display: block; margin: 8px 0; }
+
+/* 演示版（GitHub Pages）顶栏下的说明条：只在 <html data-demo> 时由 core.js 加上 */
+.demo-bar { padding: 6px 24px; font-size: 13px; color: var(--ink); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.demo-bar a { color: var(--accent); }

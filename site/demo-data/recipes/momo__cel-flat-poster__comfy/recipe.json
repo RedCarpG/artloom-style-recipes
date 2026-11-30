@@ -1,0 +1,29 @@
+{
+  "id": "momo__cel-flat-poster__comfy",
+  "name": "Momo × 赛璐璐平涂海报",
+  "character": "Momo",
+  "style": "cel-flat-poster",
+  "target": "ComfyUI",
+  "purpose": "头像（1:1），本机出图",
+  "status": "试验中",
+  "versions": [
+    {
+      "id": "v1",
+      "date": "2026-11-26",
+      "basedOn": null,
+      "summary": "本机 Qwen-Image 多图参考：1 张人设 + 1 张风格图",
+      "uploads": [
+        { "slot": "图1", "file": "characters/Momo/refs/momo_portrait-front.png", "use": "角色：五官和发型" },
+        { "slot": "图2", "file": "styles/cel-flat-poster/refs/01-city-night.png", "use": "只学画风" }
+      ],
+      "settings": { "模型": "Qwen-Image-2.1 Turbo（ComfyUI）", "比例": "1:1", "步数": "8" },
+      "prompt": "画图1中的女孩的头像，按图2的赛璐璐动画海报风格：齐下巴的蜜桃棕色短波波头，齐刘海，右侧黄色星星发夹；圆圆的浅绿色眼睛；背景是品红和青色的霓虹虚化光斑。粗细变化的黑色描边，两层上色。",
+      "changes": [],
+      "extras": []
+    }
+  ],
+  "runs": [
+    { "id": "r1", "version": "v1", "date": "2026-11-26", "file": "outputs/v1/v1-1.png", "score": 6, "notes": "风格到位，脸偏成熟了一点；发夹变成了花" }
+  ],
+  "lessons": []
+}

@@ -6,6 +6,8 @@
 
 出过好图的配方，下次直接复制提示词就能用。
 
+**不用安装先看看：[介绍和演示版](https://redcarpg.github.io/artloom-style-recipes/)**（同一套页面，示例数据和占位图，只能浏览；保存、出图、问 AI 要下载到本机运行）。
+
 ![配方页：画面要求、设置、提示词，出图记录按版本和分支排好，每张都能打分](https://raw.githubusercontent.com/RedCarpG/assets/main/artloom-style-recipes/02-recipe.png)
 
 *配方页：一个配方 = 角色 × 风格 × 出图工具。左边是出图记录和打分，右边是这一版的设置和提示词，按出图记录让 AI 改下一版。*
@@ -176,6 +178,7 @@ tmp/                                          临时文件（即梦任务记录 
 .local/                                       每台电脑自己装的：即梦 CLI（bin/）、检测模型（models/），不进 git
 examples/data/                                新建数据文件夹时拷进去的示例（一张 Cirra 角色卡，没有图）
 tools/setup.ps1                               安装作图环境（双击 安装作图环境.cmd）
+site/                                         介绍页和演示数据：tools/build-site.mjs 生成 GitHub Pages 上的网站（见 site/README.md）
 app/                                          小应用（Node，无依赖；chat.mjs 是「问 AI」；crops.py 是打分时裁手和脸，要 Python；datadir.mjs 找数据文件夹）
 ```
 

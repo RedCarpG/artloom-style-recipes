@@ -53,7 +53,7 @@ async function addSources(s) {
   return keys;
 }
 const waitBatch = (s, id, until = st => !['running', 'quoting'].includes(st)) =>
-  waitFor(async () => { const b = (await s.api('GET', '/api/convert-batches/' + id)).json; return until(b.state) && b; }, { what: '这一批转完', detail: s.log });
+  waitFor(async () => (await s.api('GET', '/api/convert-batches/' + id)).json, { until: b => until(b.state), what: '这一批转完', detail: s.log });
 const JIMENG = [{ type: 'ai', model: 'jimeng', prompt: '把图1改成像素风小人', refs: [] }, { type: 'pixel', cell: 8, colors: 4, cutBg: true }];
 
 test('批量重转（只有本机步骤）：一张张直接转，转不了的记「没成功」、别的照转；同一个配方不能同时开两批', async () => {

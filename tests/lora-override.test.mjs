@@ -132,7 +132,7 @@ test('配方页出图框：带 loras 的这一批按临时强度出、记进出�
     const run = async loras => {
       const j = await s.api('POST', `/api/recipes/${RECIPE}/comfy`, { version: v.id, model: PX, count: 1, ...(loras ? { loras } : {}) });
       assert.equal(j.status, 200, j.text);
-      const x = await waitFor(async () => { const y = (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id); return y?.state !== 'running' && y; }, { what: '出图', detail: s.log });
+      const x = await waitFor(async () => (await s.api('GET', '/api/comfy/jobs')).json.find(y => y.id === j.json.id), { until: y => y && y.state !== 'running', what: '出图', detail: s.log });
       assert.equal(x.state, 'done', JSON.stringify(x));
       return x;
     };

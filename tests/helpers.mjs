@@ -49,16 +49,19 @@ export function snapshot(dir) {
   return out.sort();
 }
 
-// 等后台做完某件事：每隔 every 毫秒调一次 fn，返回值为真就返回它；到期限还不成就报错（带上最后一次的值和 detail()）。
+// 等后台做完某件事：每隔 every 毫秒调一次 fn，until(值) 为真（没给 until 就看值本身）就返回这个值；
+// 到期限还不成就报错（带上最后一次的值和 detail()）。
 // 期限按时间算，不按次数：全套并行跑、机器忙时起一个 node 子进程就要好几秒，「100 次 × 100 毫秒」这种
-// 写法会把这几秒也算进去，偶尔不够（以前的偶发失败就是这么来的）。成了马上返回，期限只在真坏了时才等满。
-export const WAIT_MS = 30000;
-export async function waitFor(fn, { timeout = WAIT_MS, every = 50, what = '条件', detail } = {}) {
+// 写法会把这几秒也算进去，偶尔不够（以前的偶发失败就是这么来的）。成了马上返回，期限只在真坏了时才等满，
+// 所以要比最慢的正常情况宽得多：机器忙时批量转换（即梦 + Python）一次等就要 30 秒左右。
+// CI 上每条测试另有 3 分钟的上限（--test-timeout），这里要比它短，好报出是等哪一步
+export const WAIT_MS = 120000;
+export async function waitFor(fn, { until = Boolean, timeout = WAIT_MS, every = 50, what = '条件', detail } = {}) {
   const end = Date.now() + timeout;
   let last;
   for (;;) {
     last = await fn();
-    if (last) return last;
+    if (until(last)) return last;
     if (Date.now() > end) {
       throw new Error(`等了 ${timeout / 1000} 秒，${what}还没成：${JSON.stringify(last)}${detail ? '\n' + detail() : ''}`);
     }

@@ -165,7 +165,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-const waitJob = id => waitFor(async () => { const j = (await srv.api('GET', '/api/draw/jobs/' + id)).json; return j.state !== 'running' && j; }, { what: '出图任务', detail: srv.log });
+const waitJob = id => waitFor(async () => (await srv.api('GET', '/api/draw/jobs/' + id)).json, { until: j => j.state !== 'running', what: '出图任务', detail: srv.log });
 
 test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 同意的积分出图 → 存进角色（记好造型、图类，不标「新」）', async () => {
   const plan = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=expression&expression=闭眼&model=jimeng');

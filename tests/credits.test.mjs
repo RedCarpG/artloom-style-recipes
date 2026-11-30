@@ -71,7 +71,7 @@ test('记着上次的：再问不跑 CLI；出图、报价结束后先给旧的�
   assert.equal(stale.available, 418);
   assert.equal(stale.refreshing, true, '先给旧的，不等重查完');
   // 等后台重查完（测试一起跑时机器忙，假 CLI 可能要好几秒）
-  const done = await waitFor(async () => { const now = byId(await credits('?tool=jimeng'), 'jimeng'); return !now.refreshing && now; }, { every: 100, what: '后台重查积分' });
+  const done = await waitFor(async () => byId(await credits('?tool=jimeng'), 'jimeng'), { until: now => !now.refreshing, every: 100, what: '后台重查积分' });
   assert.ok(done.checkedAt > stale.checkedAt, '是新查的');
   assert.equal(accountCalls(), n + 1, '后台只重查了一次');
 });

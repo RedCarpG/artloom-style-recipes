@@ -50,7 +50,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); mock?.close(); fs.rmSync(home, { recursive: true, force: true }); });
 
-const waitJob = id => waitFor(async () => { const j = (await srv.api('GET', '/api/civitai/jobs')).json.find(x => x.id === id); return j && j.state !== 'running' && j; }, { what: '下载', detail: srv.log });
+const waitJob = id => waitFor(async () => (await srv.api('GET', '/api/civitai/jobs')).json.find(x => x.id === id), { until: j => j && j.state !== 'running', what: '下载', detail: srv.log });
 
 test('小工具：文件名清理、架构认法', () => {
   assert.equal(safeName('../../evil/..\\x:y.safetensors'), 'x_y.safetensors');

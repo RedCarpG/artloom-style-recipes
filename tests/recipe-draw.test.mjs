@@ -48,7 +48,7 @@ before(async () => {
 });
 after(async () => { await srv?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-const waitJob = id => waitFor(async () => { const j = (await srv.api('GET', '/api/draw/jobs/' + id)).json; return j.state !== 'running' && j; }, { what: '出图任务', detail: srv.log });
+const waitJob = id => waitFor(async () => (await srv.api('GET', '/api/draw/jobs/' + id)).json, { until: j => j.state !== 'running', what: '出图任务', detail: srv.log });
 const recipe = () => JSON.parse(fs.readFileSync(path.join(srv.data, 'recipes', RID, 'recipe.json'), 'utf8'));
 
 test('配方页用即梦出图：配方的参考图按顺序传、比例和分辨率照设置；报价后按同意的积分出；出好的图记进这一版', async () => {

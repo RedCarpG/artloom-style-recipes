@@ -190,14 +190,14 @@ test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/
     assert.equal(post.status, 200, post.text);
     const id = post.json.id;
     const job = async () => (await srv.api('GET', '/api/comfy/jobs')).json.find(j => j.id === id);
-    let j = await waitFor(async () => { const x = await job(); return x?.progress?.value === 3 && x; }, { every: 20, what: '试跑走到第 3 步', detail: srv.log });
+    let j = await waitFor(job, { until: x => x?.progress?.value === 3, every: 20, what: '试跑走到第 3 步', detail: srv.log });
     assert.equal(j.state, 'running', JSON.stringify(j));
     assert.deepEqual([j.progress.stage, j.progress.value, j.progress.max], ['steps', 3, 8]);
     assert.equal(j.progress.label, '试跑');
     assert.equal(typeof j.progress.elapsed, 'number');
     assert.equal(j.progress.estimate, 60, '还没出过：一张按 60 秒估');
     release();
-    j = await waitFor(async () => { const x = await job(); return x.state !== 'running' && x; }, { every: 20, what: '试跑出完', detail: srv.log });
+    j = await waitFor(job, { until: x => x.state !== 'running', every: 20, what: '试跑出完', detail: srv.log });
     assert.equal(j.state, 'done', JSON.stringify(j));
     assert.equal(j.progress, null, '出完就没有进度了');
     assert.equal(j.files.length, 1);

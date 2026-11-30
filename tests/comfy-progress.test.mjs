@@ -9,6 +9,8 @@ import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { startServer, FIXTURE, ROOT } from './helpers.mjs';
 import { comfyRun, parseComfyMessage } from '../app/comfy.mjs';
+// 实时步数靠全局 WebSocket（Node 22 才默认有；Node 20 没有时配方簿退回成按以前耗时估算）：没有就跳过这几个
+const NO_WS = typeof WebSocket !== 'function' && 'Node 没有全局 WebSocket（要 Node 22 以上）';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comfy-progress-test-'));
 const PNG = fs.readFileSync(path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png'));
@@ -94,7 +96,7 @@ test('解析 ComfyUI 的 websocket 消息：步数、跑完、出错；别的 pr
   assert.equal(parseComfyMessage(new ArrayBuffer(4), 'a'), null, '预览图这种二进制帧不管');
 });
 
-test('comfyRun：从 websocket 拿到真实步数，每次用不同的 clientId，出完关掉 websocket', async () => {
+test('comfyRun：从 websocket 拿到真实步数，每次用不同的 clientId，出完关掉 websocket', { skip: NO_WS }, async () => {
   const c = await fakeComfy();
   try {
     const seen = [];
@@ -136,7 +138,7 @@ function comfyData(url, name) {
   return data;
 }
 
-test('出图命令：ComfyUI 先报「读模型、准备中」（按以前一张多少秒估），再按真实步数报，第几张也带上', async () => {
+test('出图命令：ComfyUI 先报「读模型、准备中」（按以前一张多少秒估），再按真实步数报，第几张也带上', { skip: NO_WS }, async () => {
   const c = await fakeComfy({ steps: 4 });
   try {
     const data = comfyData(c.url, 'draw-data'), quick = path.join(tmp, 'quick-comfy'), settings = path.join(tmp, 'comfy-settings.json');
@@ -165,7 +167,7 @@ test('出图命令：ComfyUI 先报「读模型、准备中」（按以前一张
   } finally { c.close(); }
 });
 
-test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/jobs 的 progress，加上已经多少秒）', async () => {
+test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/jobs 的 progress，加上已经多少秒）', { skip: NO_WS }, async () => {
   let release;
   const c = await fakeComfy({ hold: new Promise(r => { release = r; }) });
   const settings = path.join(tmp, 'try-settings.json');

@@ -1,0 +1,556 @@
+// 「问 AI」对话，加上 ComfyUI、模型文件、转换配方、设定图等其余接口（接在 routes 后面）（从 server.mjs 拆出来的）。
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import { createChat, PROVIDERS } from './chat.mjs';
+import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
+import { listModelFiles, schemeParts, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom } from './schemes.mjs';
+import { parseOverrides, editedFields, FIELD_NAMES } from './comfy-overrides.mjs';
+import { refOf, opDetail, faceRefOf } from './operations.mjs';
+import { retryConvertRun } from './convert.mjs';
+import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
+import { layeredPath } from './datadir.mjs';
+import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
+import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
+import { APP_DIR, BOOT, DATA, IMAGE_EXT, SETTINGS, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
+import { body, imageDims } from './http.mjs';
+import { recipePath } from './recipes.mjs';
+import { drawJobs, drawModels, quickPath, startDrawJob } from './draw-jobs.mjs';
+import { credits } from './jimeng.mjs';
+import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
+import { routes } from './routes.mjs';
+import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
+import { addSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
+import { server } from './server.mjs';
+
+export const chat = createChat({
+  DATA,
+  readCards: () => ({ characters: listKind('characters', 'character.json'), styles: listStyles() }),
+  resolveImage: rel => { const p = typeof rel === 'string' && resolveData(rel); return p && IMAGE_EXT.has(path.extname(p).toLowerCase()) ? p : null; },
+});
+setOnJsonWrite(chat.noteWrite);
+Object.assign(routes, {
+  'GET /api/chat': (req, p, url) => chat.thread(url.searchParams.get('ctx') || 'home', PROVIDERS.includes(url.searchParams.get('provider')) ? url.searchParams.get('provider') : 'claude'),
+  // 设置里显示：每家 AI 能不能用；Codex 没登录时可以点「登录 Codex」
+  'GET /api/ai/status': async () => Object.fromEntries(await Promise.all(PROVIDERS.map(async p => [p, await chat.status(p)]))),
+  'POST /api/codex/login': () => chat.codexLogin(),
+  'POST /api/claude/login': () => chat.claudeLogin(),
+  'POST /api/claude/login/code': async req => chat.claudeLoginCode((await body(req)).code),
+  'POST /api/chat/stop': () => ({ stopped: chat.stop() }),
+  'POST /api/chat/undo': async req => { const b = await body(req); return chat.undo(b.ctx, b.turn); },
+  'POST /api/chat/reset': async req => { const b = await body(req); return chat.reset(b.ctx); },
+  // 设置里的「清理缓存」：AI 看图用的缩略图、打分裁的手和脸
+  'GET /api/cache': () => chat.cacheInfo(),
+  // ComfyUI 开着没有（模型档案里写了 comfy.url 就用那个，默认本机 8188）
+  // local：这台电脑选了带 ComfyUI 工作流的模型（顶栏的小圆点只在这时显示）；idleSince：从什么时候开始闲着（后台每分钟看一次时记的）
+  // 本机 ComfyUI 装在哪（不去问 ComfyUI）：setting 是本机设置里写的，auto 是自动找到的
+  'GET /api/comfy/home': () => ({ home: comfyConfig().home || '', setting: readSettings().comfyHome || '' }),
+  // 「模型」页选 ComfyUI 的文件夹：{ home }，传空就是改回自动找。要选便携版那一层（里面有 ComfyUI 和 python_embeded）
+  'POST /api/comfy/home': async req => {
+    const dir = String((await body(req)).home || '').trim().replace(/^"(.*)"$/, '$1');
+    const s = readSettings();
+    if (!dir) delete s.comfyHome;
+    else {
+      const abs = path.resolve(dir);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
+      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
+      s.comfyHome = abs;
+    }
+    writeJsonAtomic(SETTINGS, s);
+    return { home: comfyConfig().home || '', setting: s.comfyHome || '' };
+  },
+  'GET /api/comfy/status': async () => {
+    const c = comfyConfig(), status = await comfyStatus(c.url), queue = status ? await comfyQueueLen(c.url) : null;
+    return { status, url: c.url, home: c.home, starting: !!comfyStarting, busy: !!comfyBusy, queue, local: listModels().some(m => m.comfy?.workflow && (!Array.isArray(readSettings().models) || readSettings().models.includes(m.id))),
+      idleFreeMinutes: comfyIdleMinutes(), autoFreedAt: comfyIdle.freedAt || null, idleStopMinutes: comfyStopMinutes(), autoStoppedAt: comfyIdle.stoppedAt || null,
+      idleSince: status && !comfyBusy && !queue && comfyIdle.upSince ? comfyIdle.idleSince || null : null };
+  },
+  // 测试用：马上按「现在」或给的时间（now）检查一次闲置释放
+  'POST /api/comfy/idle-check': async req => { const b = await body(req); return comfyIdleCheck(b.now ? Number(b.now) : undefined); },
+  'POST /api/comfy/start': async () => { const c = comfyConfig(); await ensureComfy(c.url, c.home); return { status: await comfyStatus(c.url) }; },
+  // 释放显存：让 ComfyUI 把模型从显卡和内存里卸掉（不关程序，下次出图重新读，第一张会慢）
+  'POST /api/comfy/free': async () => {
+    const c = comfyConfig();
+    if (comfyBusy || await comfyQueueLen(c.url)) throw new Error('正在出图，等出完再释放');
+    if (!(await comfyStatus(c.url))) return { freed: false };
+    const r = await fetch(c.url + '/free', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
+    if (!r.ok) throw new Error('ComfyUI 没释放：' + r.status);
+    return { freed: true };
+  },
+  'POST /api/comfy/stop': async () => {
+    const { url } = comfyConfig();
+    if (comfyBusy || await comfyQueueLen(url)) throw new Error('正在出图，等出完再关');
+    return stopComfy(url);
+  },
+  'GET /api/comfy/jobs': () => comfyJobs.slice(-10).map(comfyJobView),
+  // 正在出的图（只读）：重启配方簿.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
+  'GET /api/busy': () => {
+    const draw = [...drawJobs.values()].filter(j => j.state === 'running').length;
+    const comfy = comfyJobs.filter(j => j.state === 'running').length;
+    // 批量重转：正在转（不算停在报价等确认的；出图命令那部分已经算在 draw 里，这里只多算本机步骤那种）
+    const batch = [...convertBatches.values()].filter(b => b.state === 'running' && !b.job).length;
+    const download = civitaiJobs.filter(j => j.state === 'running').length;
+    return { draw, comfy, batch, download, running: draw + comfy + batch };
+  },
+  // 代码有没有更新：后台启动时记下的版本（BOOT）比现在磁盘上的。?page=页面打开时拿到的 public（页面代码的修改时间）
+  // restart：后台代码变了，要重启后台；reload：只有页面变了，刷新就行。pid 给「正在重启…」认新后台用（?quick 只回 pid，不查 git）
+  'GET /api/version': async (req, p, url) => {
+    if (url.searchParams.has('quick')) return { pid: process.pid, startedAt: STARTED_AT }; // 「正在重启…」每半秒问一次，只要 pid
+    const boot = await BOOT, now = await codeVersion(APP_DIR);
+    const changedFiles = boot.head && now.head && boot.head !== now.head ? await backendFilesChanged(path.join(APP_DIR, '..'), boot.head, now.head) : undefined;
+    return { pid: process.pid, startedAt: STARTED_AT, running: boot, now, ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
+  },
+  // 在页面里重启后台：页面先问过 /api/busy、用户点了确定才发。后台自己退出就没人拉起了，
+  // 所以另开一个 tools/start.ps1 -Restart -NoWindow -NoPrompt（不弹「有图在出」的框，不再开窗口），由它关掉这个进程、起新的。
+  // 只有 POST，GET 不会触发；和别的写接口一样要本应用的 Origin（trusted()）
+  'POST /api/restart': () => {
+    const script = path.join(APP_DIR, '..', 'tools', 'start.ps1');
+    // 不能用 spawn 的 detached：没有控制台的 PowerShell 5.1 一句不跑就退出（退出码 0）。
+    // 所以先开一个短命的 PowerShell，让它用 Start-Process 另起一个隐藏窗口的 PowerShell 跑 start.ps1，那个和这个进程没有关系，关掉这里它照样跑
+    const q = s => "'" + s.replace(/'/g, "''") + "'";
+    const inner = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Restart', '-NoWindow', '-NoPrompt'];
+    const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `Start-Process powershell.exe -WindowStyle Hidden -ArgumentList ${inner.map(q).join(',')}`];
+    if (process.env.RECIPE_RESTART_DRYRUN) return { ok: true, dry: true, args }; // 测试用：不真重启
+    if (process.platform !== 'win32') throw new Error('只有 Windows 上能在页面里重启，别的系统请在终端里重开 node app/server.mjs');
+    // 等回复发出去再开，免得页面收不到
+    setTimeout(() => spawn('powershell.exe', args, { stdio: 'ignore', windowsHide: true, cwd: path.join(APP_DIR, '..') }).on('error', e => console.error('重启没开起来：', e.message)), 100);
+    return { ok: true, pid: process.pid };
+  },
+
+  // ---- 角色页「设定图」的「生成…」：按 character-design 的模板挑参考图、写提示词（app/sheets.mjs），出图交给 tools/draw.mjs ----
+  // 方案：?character&op&look&variant&expression&model → { refs, prompt, ratio, target, note, missing, expressions }
+  'GET /api/sheets/plan': (req, p, url) => {
+    const q = Object.fromEntries(url.searchParams);
+    const c = listKind('characters', 'character.json').find(x => x.id === q.character);
+    if (!c) throw Object.assign(new Error('找不到这个角色'), { code: 404 });
+    const plan = sheetPlan(c, { ...q, dims: rel => { const f = resolveData(rel); try { return f ? imageDims(f, fs.statSync(f)) : null; } catch { return null; } } });
+    if (plan.error) throw new Error(plan.error);
+    const prof = listModels().find(m => m.id === q.model);
+    return { ...plan, prompt: toRefSyntax(plan.prompt, prof?.refSyntax), expressions: EXPRESSIONS.map(e => e[0]) };
+  },
+  // 能出图的模型，只列这台电脑选了的（tools/setup.ps1 记在 settings.local.json 的 models）：
+  // 即梦按 CLI 的模型列表一项一项列（id 写成 jimeng:<即梦里的模型名>，带比例、分辨率、张数、参考图上限），再加有 ComfyUI 工作流的模型档案
+  'GET /api/draw/models': () => drawModels().models,
+  // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）
+  'GET /api/draw/models-status': () => { const d = drawModels(); return { pending: d.pending, jimengError: d.jimengError }; },
+  // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true } 或 { resume, maxCredits }
+  // 即梦先 quote 报价（不扣分），页面上用户点了「出图」才带 maxCredits 续跑。返回任务 id，GET /api/draw/jobs/:id 看进度
+  'POST /api/draw': async req => {
+    const b = await body(req);
+    let args;
+    const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
+    if (!b.resume && !m) throw new Error('这台电脑没有这个出图模型：' + b.model);
+    if (b.resume) {
+      const n = parseInt(b.maxCredits, 10);
+      if (!(n >= 0)) throw new Error('要写同意花的积分上限');
+      args = ['--resume', String(b.resume), '--max-credits', String(n)];
+    } else {
+      if (!b.prompt || !b.model || !/^\d+:\d+$/.test(b.ratio || '')) throw new Error('要有提示词、模型和比例');
+      const refs = (b.refs || []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f)) throw new Error('找不到参考图：' + r); return f; });
+      if (m.maxRefs != null && refs.length > m.maxRefs) throw new Error(`${m.name} 最多传 ${m.maxRefs} 张参考图`);
+      args = [String(b.prompt), '--model', m.engine === 'jimeng' ? 'jimeng' : m.id, '--ratio', b.ratio, ...refs.flatMap(f => ['--ref', f]),
+        '--name', String(b.name || 'sheet').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40)];
+      if (m.engine === 'jimeng') {
+        if (m.ratios && !m.ratios.includes(b.ratio)) throw new Error(`${m.name} 没有 ${b.ratio} 这个比例`);
+        const res = m.resolutions.includes(b.resolution) ? b.resolution : m.defaultResolution;
+        const count = Math.min(m.countMax, Math.max(m.countMin, parseInt(b.count, 10) || m.countMin));
+        args.push('--jimeng-model', m.jimengModel, '--resolution', res, '--count', String(count));
+      }
+      if (b.quote) args.push('--quote');
+      else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
+    }
+    return startDrawJob(args);
+  },
+  'GET /api/draw/jobs/:id': (req, { id }) => {
+    const j = drawJobs.get(id);
+    if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
+    return { id, state: j.state, result: j.result, error: j.error, log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
+  },
+  // 出好的图（tmp/quick 里）存进角色：{ file（/quick/ 后面的路径）, look, view, note }
+  'POST /api/characters/:id/refs/from-quick': async (req, { id }) => {
+    const b = await body(req);
+    const f = quickPath(b.file);
+    if (!f || !fs.existsSync(f)) throw new Error('找不到这张图：' + b.file);
+    return addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: b.note, look: b.look || '', view: b.view || '', analyzed: true });
+  },
+  // ---- 导入的 ComfyUI 工作流（「模型」页）----
+  'GET /api/workflows': () => { const users = workflowUsers(); return { workflows: allWorkflows().map(w => ({ ...w, usedBy: users[w.id] || [] })), fields: WF_FIELDS, slots: workflowSlots() }; },
+  'GET /api/workflows/:wid': (req, { wid }) => workflowDetail(wid),
+  // 导入：{ text（文件内容）, filename, id?（存成什么名字）, overwrite?, model?, slot?（出图 generate 或操作 id）}
+  'POST /api/workflows/import': async req => {
+    const b = await body(req);
+    const graph = parseWorkflowText(b.text);
+    const id = workflowId(b.id || b.filename || 'workflow');
+    if (!id) throw new Error('给工作流起个名字');
+    if (loadWorkflow(id) && !b.overwrite) throw Object.assign(new Error(`已经有叫「${id}」的工作流了：换个名字，或者勾上「覆盖同名的」`), { code: 409 });
+    // 工作流里自带 LoRA、又是从某个方案页导入的：默认「交给方案管」——从图里拿掉，LoRA 和强度写进这个方案的组成
+    // （没登记的 LoRA 文件顺手登记成模型文件，架构照方案的底模）。loras: 'workflow' = 留在工作流里
+    let g = graph, handed = [];
+    const found = detectMapping(graph).loras;
+    if (found.length && b.model && b.slot && b.loras !== 'workflow') {
+      const prof = listModels().find(x => x.id === b.model);
+      if (!prof) throw new Error('没有这个出图方案：' + b.model);
+      let files = listModelFiles(DATA);
+      const ckpt = Object.values(graph).map(n => n.inputs?.ckpt_name ?? n.inputs?.unet_name).find(v => typeof v === 'string');
+      const base = fileByRef(prof.comfy?.checkpoint, files) || fileByRef(ckpt, files);
+      for (const l of found) {
+        let f = fileByRef(l.name, files);
+        if (!f) {
+          if (!base?.arch) throw new Error(`工作流里的 LoRA ${l.name} 还没登记，也认不出底模的架构：先在「模型」页登记它，或者选「留在工作流里」`);
+          const fid = fileIdFor(l.name, new Set(files.map(x => x.id)));
+          const entry = { name: l.name.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), type: 'lora', arch: base.arch, file: l.name, folder: 'loras', strength: l.strength, note: `导入工作流「${id}」时登记的`, checked: localDay() };
+          const fp = inside(path.join(DATA, 'model-files'), fid + '.json');
+          fs.mkdirSync(path.dirname(fp), { recursive: true });
+          writeJsonAtomic(fp, entry);
+          files = listModelFiles(DATA);
+          f = fileByRef(fid, files);
+        }
+        handed.push({ file: f.id, strength: l.strength, ...(l.clip != null && l.clip !== l.strength ? { clip: l.clip } : {}) });
+      }
+      g = stripLoras(graph);
+    }
+    saveWorkflow(WF_DIR, id, g, { name: String(b.name || id), source: String(b.filename || ''), imported: localDay(), ...detectMapping(g) });
+    if (b.model && b.slot) setModelWorkflow(b.model, b.slot, id);
+    if (handed.length) {
+      const prof = readJson(layeredPath(DATA, 'models', b.model + '.json'));
+      const have = prof.comfy?.loras || [];
+      setComposition(b.model, { loras: [...have, ...handed.filter(h => !have.some(x => x.file === h.file))] });
+    }
+    return { ...workflowDetail(id), handed };
+  },
+  // 改映射：{ mapping: { prompt: [节点, 输入], images: [[节点, 输入], …], … } }，没写的项 = 不传
+  'PUT /api/workflows/:wid/mapping': async (req, { wid }) => {
+    const b = await body(req);
+    const w = mustWorkflow(wid);
+    const mapping = {};
+    const ok = t => Array.isArray(t) && t.length === 2 && w.graph[t[0]] && (t[1] in w.graph[t[0]].inputs);
+    for (const f of WF_FIELDS) {
+      const t = b.mapping?.[f.key];
+      if (t == null || (Array.isArray(t) && !t.length)) continue;
+      if (f.kind === 'image') {
+        if (!Array.isArray(t) || !t.every(ok)) throw new Error('参考图的节点不对：' + JSON.stringify(t));
+        mapping.images = t;
+      } else if (ok(t)) mapping[f.key] = t;
+      else throw new Error(`「${f.label}」选的节点或输入在工作流里没有：${JSON.stringify(t)}`);
+    }
+    const { graph, id, ...meta } = w;
+    saveWorkflowMeta(wid, { ...meta, mapping, unsure: [], confirmed: localDay() });
+    return workflowDetail(wid);
+  },
+  'POST /api/workflows/:wid/redetect': (req, { wid }) => {
+    const { graph, id, confirmed, ...meta } = mustWorkflow(wid);
+    saveWorkflowMeta(wid, { ...meta, ...detectMapping(graph) });
+    return workflowDetail(wid);
+  },
+  // 本机跑不跑得了：ComfyUI 开着就问 /object_info（节点、模型文件、选项都查）；没开只按 models 文件夹查模型文件
+  'GET /api/workflows/:wid/check': async (req, { wid }) => {
+    const w = mustWorkflow(wid);
+    const c = comfyConfig();
+    const info = await objectInfo(c.url);
+    return { ...checkWorkflow(w.graph, w.mapping, info, c.home), home: c.home, url: c.url };
+  },
+  // 试跑一张：{ prompt, negative?, images: [{ filename, dataBase64 }], width?, height?, steps?, cfg?, sampler? }。
+  // 出的图放在 data/.chat/workflow-tests，不记进任何配方的出图记录。缺节点或模型文件就不跑
+  'POST /api/workflows/:wid/try': async (req, { wid }) => {
+    const b = await body(req);
+    if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
+    const w = mustWorkflow(wid);
+    const imgs = Array.isArray(b.images) ? b.images : [];
+    const { url, home } = comfyConfig();
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    const job = { id: Date.now().toString(36), try: wid, model: w.name || wid, count: 1, done: 0, state: 'running', runs: [], files: [], startedAt: Date.now(), step: '准备' };
+    comfyJobs.push(job);
+    setComfyBusy(job);
+    (async () => {
+      try {
+        await ensureComfy(url, home, comfyStartStep(job));
+        comfyStep(job, '检查节点和模型文件');
+        const info = await objectInfo(url);
+        const c = checkWorkflow(w.graph, w.mapping, info, home);
+        if (!c.ok) throw new Error('没有试跑：' + problemText(c));
+        comfyStep(job, '上传参考图');
+        const names = [];
+        for (const [i, im] of imgs.entries()) names.push(await comfyUpload(url, Buffer.from(String(im.dataBase64 || ''), 'base64'), `try_${i + 1}_${safeName(im.filename || 'image.png')}`));
+        const seed = Math.floor(Math.random() * 2 ** 48), t0 = Date.now();
+        job.step = '出图';
+        const onProgress = comfyTrack(job, '试跑');
+        const graph = buildGraph(w.graph, w.mapping, { images: names, prompt: b.prompt, negative: b.negative, seed, width: b.width, height: b.height, steps: b.steps, cfg: b.cfg, sampler: b.sampler }, { samplers: samplerChoices(info) });
+        const outs = await comfyRun(url, graph, { onProgress, onTick: () => { job.elapsed = Math.round((Date.now() - t0) / 1000); } });
+        const dir = path.join(DATA, '.chat', 'workflow-tests');
+        fs.mkdirSync(dir, { recursive: true });
+        for (const [k, o] of outs.entries()) {
+          const f = path.join(dir, `${wid}-${seed}${k ? '-' + (k + 1) : ''}.png`);
+          fs.writeFileSync(f, o.buf);
+          job.files.push(relData(f));
+        }
+        job.seed = seed; job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
+        job.state = 'done';
+      } catch (e) { job.state = 'error'; job.error = e.message; }
+      finally { job.step = ''; setComfyBusy(null); }
+    })();
+    return job;
+  },
+  // 模型档案里「出图 / 某个操作用哪个工作流」：{ slot: 'generate' 或操作 id, workflow: 名字（null = 不用工作流，操作改回手动做）, remove?: 不做这个操作 }
+  'POST /api/models/:id/workflow': async (req, { id }) => {
+    const b = await body(req);
+    return setModelWorkflow(id, b.slot, b.workflow || null, !!b.remove);
+  },
+  // 出图方案的组成：{ checkpoint?, loras: [{ file, strength }] }，存进数据文件夹
+  'PUT /api/models/:id/composition': async (req, { id }) => setComposition(id, await body(req)),
+  // 另存为新方案：{ name, id? } → { id, … }
+  'POST /api/models/:id/save-as': async (req, { id }) => saveSchemeAs(id, await body(req)),
+  // 「模型文件」：登记过的在不在本机、本机有但没登记的。{ home, found, at, state: { 档案 id: { found, folder, rel, bytes } }, extra: [扫到的没登记文件] }
+  // ---- Civitai ----
+  'GET /api/civitai/config': () => {
+    let home = '', modelsDir = '';
+    try { ({ modelsDir } = civitaiDirs()); home = comfyConfig().home; } catch { /* 页面显示没找到 */ }
+    return { keySet: !!civitaiKey(), keyFrom: readSettings().civitaiKey ? 'settings' : process.env.CIVITAI_API_KEY ? 'env' : '', home, modelsDir, types: Object.entries(CIVITAI_TYPES).map(([id, t]) => ({ id, name: t.name, folder: t.folder })), folders: Object.keys(FOLDER_TYPE) };
+  },
+  // 存或清掉 Civitai 的 API Key：{ key }。只存在本机 app/settings.local.json，不会回传给页面
+  'POST /api/civitai/key': async req => {
+    const key = String((await body(req)).key || '').trim();
+    if (/\s/.test(key)) throw new Error('Key 里不能有空格');
+    const s = readSettings();
+    if (key) s.civitaiKey = key; else delete s.civitaiKey;
+    writeJsonAtomic(SETTINGS, s);
+    return { keySet: !!civitaiKey() };
+  },
+  // 搜：?q=&types=LORA,Checkpoint&base=SDXL 1.0,Pony&sort=downloads|new|liked|rating&period=&nsfw=1&page=&cursor=
+  'GET /api/civitai/search': async (req, p, url) => {
+    const g = k => url.searchParams.get(k) || '';
+    return civitaiSearch({ q: g('q'), types: g('types'), base: g('base'), sort: g('sort'), period: g('period'), nsfw: g('nsfw') === '1', page: g('page'), cursor: g('cursor') }, { key: civitaiKey() });
+  },
+  'GET /api/civitai/models/:id': async (req, { id }, url) => civitaiModel(id, { key: civitaiKey(), nsfw: url.searchParams.get('nsfw') === '1' }),
+  // 下载安装：{ versionId, fileId, folder?, allowPickle?, name?, license? } → 任务
+  'POST /api/civitai/install': async req => startCivitaiInstall(await body(req)),
+  'GET /api/civitai/jobs': () => civitaiJobs.map(civitaiJobView),
+  'POST /api/civitai/jobs/:id/cancel': (req, { id }) => { const j = civitaiJobs.find(x => x.id === id); if (!j) throw new Error('没有这个任务'); if (j.state === 'running') j.ctl.abort(); return civitaiJobView(j); },
+  'GET /api/model-files/scan': async (req, p, url) => {
+    const sc = await scanModelFiles(url.searchParams.get('fresh') === '1');
+    const { state, extra } = installState(listModelFiles(DATA), sc);
+    return { home: sc.home || '', found: sc.found, at: sc.at, state, extra };
+  },
+  // 算哈希：{ folder, rel }（扫到的文件）→ { sha256 }。只在用户点了才算（几 GB 的底模要十几秒）
+  'POST /api/model-files/hash': async req => {
+    const { sc, item } = await scannedItem(await body(req));
+    const abs = path.join(sc.dir, item.folder, ...item.rel.split('/'));
+    const key = abs + '|' + item.bytes + '|' + item.mtime;
+    if (!hashCache.has(key)) hashCache.set(key, await hashFile(abs));
+    return { sha256: hashCache.get(key) };
+  },
+  // 登记本机的文件：{ folder, rel, type, name, short?, arch, trigger?, strength?, license?, source?, note? } → 写进数据文件夹的 model-files/<id>.json
+  'POST /api/model-files': async req => {
+    const b = await body(req);
+    const { item } = await scannedItem(b);
+    const files = listModelFiles(DATA);
+    if (files.some(f => f.file && String(f.file).split(/[\/]/).pop().toLowerCase() === item.name.toLowerCase())) throw new Error('这个文件已经登记过了');
+    const entry = fileEntryFrom(b, item);
+    const id = fileIdFor(item.name, new Set(files.map(f => f.id)));
+    const p = inside(path.join(DATA, 'model-files'), id + '.json');
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    writeJsonAtomic(p, entry);
+    return { id, ...entry };
+  },
+  // 触发词一键加到提示词开头：{ version, model?（给别的模型写的那份 renders[].model；不写 = 主提示词）, text }
+  'POST /api/recipes/:id/prompt-prefix': async (req, { id }) => {
+    const b = await body(req);
+    const p = recipePath(id);
+    const r = readJson(p);
+    const v = (r.versions || []).find(x => x.id === b.version);
+    if (!v) throw new Error('没有这个版本：' + b.version);
+    const text = String(b.text || '').trim().replace(/[,，s]+$/, '');
+    if (!text) throw new Error('没有要加的词');
+    const target = b.model ? (v.renders || []).find(x => normModel(x.model) === normModel(b.model)) : v;
+    if (!target) throw new Error('这一版没有给「' + b.model + '」的提示词');
+    target.prompt = text + ', ' + String(target.prompt || '').replace(/^[,，s]+/, '');
+    writeJsonAtomic(p, r);
+    return { prompt: target.prompt };
+  },
+  // 「模型」页：这个方案装好了没有。按方案的组成（底模、LoRA、工作流里读的文件，对上模型文件档案）到本机 ComfyUI 的 models 里看在不在；
+  // 旧格式的档案（还有 files 文字、没登记模型文件）照旧从文字里找文件名（xxx.safetensors）
+  'GET /api/models/:id/check': (req, { id }) => {
+    const m = listModels().find(x => x.id === id);
+    if (!m) throw new Error('没有这个模型档案：' + id);
+    const home = m.comfy?.home || m.tool === 'ComfyUI' ? comfyHomeFor(m) : '';
+    const workflow = !!loadWorkflow(m.comfy?.workflow);
+    if (!home) return { home: '', workflow, files: [] };
+    const modelsDir = path.join(home, 'ComfyUI', 'models');
+    if (!m.files) {
+      const mf = listModelFiles(DATA), parts = schemeParts(m, mf, loadWorkflow);
+      const look = (label, text, file, folder) => {
+        const hit = [folder, ...(fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : [])].filter(Boolean)
+          .map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
+        return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, folder || '…', file), bytes: hit ? fs.statSync(hit).size : null };
+      };
+      const files = !parts ? [] : [
+        ...[parts.base, ...parts.others].filter(Boolean).map(f => ({ ...look(FILE_TYPES[f.type]?.name || f.type, `${f.name}：${f.file}`, f.file, f.folder), ...(parts.optional.includes(f.id) ? { optional: true } : {}) })),
+        ...parts.loras.map(l => look('LoRA', `${l.file.name}：${l.file.file}，强度 ${l.strength}${l.from === 'workflow' ? '（工作流自带）' : ''}`, l.file.file, l.file.folder)),
+        ...parts.unknown.map(f => ({ ...look('没登记的文件', f, f, ''), ...(parts.optional.includes(f) ? { optional: true } : {}) })),
+      ];
+      return { home, installed: fs.existsSync(modelsDir), workflow, files, ...(parts?.error ? { error: parts.error } : {}) };
+    }
+    const files = Object.entries(m.files || {}).map(([label, text]) => {
+      const file = String(text).match(/[\w.\-]+\.(?:safetensors|ckpt|gguf|pt|pth|bin)\b/i)?.[0];
+      if (!file) return { label, text, file: '', found: null }; // 没写文件名，查不了
+      const dir = String(text).match(/→\s*ComfyUI[\\/]models[\\/]([\w\-]+)/)?.[1];
+      // 写了放哪个文件夹就看那里；没写就在 models 下每个文件夹里找
+      const dirs = dir ? [dir] : (fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : []);
+      const hit = dirs.map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
+      return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, dir || '…', file), bytes: hit ? fs.statSync(hit).size : null };
+    });
+    return { home, installed: fs.existsSync(modelsDir), workflow, files };
+  },
+  // 出图框预填的值：这一版的提示词、步数、CFG（设置里没写照工作流）、有参考图时参考图强度和起始 → { prompt, negative, steps, cfg, refWeight?, refStart?, withRef }
+  'GET /api/recipes/:id/comfy-params': (req, { id }, url) => {
+    const p = comfyPlan(id, { version: url.searchParams.get('version'), model: url.searchParams.get('model') });
+    return { ...p.defaults, withRef: p.withRef };
+  },
+  // 用 ComfyUI 出图：{ version, model, count, loras?, prompt?, negative?, seed?, steps?, cfg?, refWeight?, refStart? }。
+  // 用这一版给这个模型的那份提示词和这一版的参考图；出图框里改了的几项只管这一批，实际用的值记进每张图的 gen
+  'POST /api/recipes/:id/comfy': async (req, { id }) => {
+    const b = await body(req);
+    if (comfyBusy) throw new Error('上一批还在出，等它出完');
+    const { v, prof, wf, stack, rd, withRef, defaults } = comfyPlan(id, b);
+    const over = parseOverrides(b, { withRef });
+    const url = prof.comfy.url || COMFY_URL;
+    const home = comfyHomeFor(prof);
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    const refs = (v.uploads || []).map(u => resolveData(u.file));
+    if (refs.some(p => !p || !fs.existsSync(p))) throw new Error('有参考图找不到，先在配方页看看是哪张');
+    if (prof.maxRefs && refs.length > prof.maxRefs) throw new Error(`参考图 ${refs.length} 张，这个模型最多 ${prof.maxRefs} 张`);
+    const size = String(rd.settings['尺寸'] || '').match(/(d{3,4})s*[×xX*]s*(d{3,4})/);
+    const resolution = parseInt(rd.settings['参考图分辨率'], 10) || 1024;
+    const count = Math.min(4, Math.max(1, parseInt(b.count, 10) || 1));
+    // 出图框里临时改的 LoRA 强度（loras: { 模型文件 id: 强度 }，0 = 这次不挂）：只这一批用，记进出图记录，方案不改
+    const used = b.loras && Object.keys(b.loras).length ? stackFor(prof, 'generate', wf, b.loras) : stack;
+    const job = { id: Date.now().toString(36), recipe: id, version: v.id, model: b.model, count, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备' };
+    const edited = editedFields(over, defaults);
+    if (edited.length) job.edited = edited.map(k => FIELD_NAMES[k]);
+    comfyJobs.push(job);
+    setComfyBusy(job);
+    runComfyJob(job, { url, home, wf, stack: used, record: { ...comfyRecord(prof, wf, used), batch: job.id, ...(job.edited ? { edited: job.edited } : {}) }, refs,
+      prompt: over.prompt ?? rd.prompt, negative: over.negative ?? rd.negative, settings: rd.settings, width: size ? +size[1] : undefined, height: size ? +size[2] : undefined, resolution, main: rd.main,
+      seed: over.seed, gen: { ...defaults, ...over, withRef } });
+    return job;
+  },
+  // 出图框里改过提示词的那一批存成版本：{ version, model, batch, summary?, dry? }。
+  // 这一版的出图都是这一批的（没有照原来的提示词出过）就直接改这一版，不然另存成新的一版（basedOn 这一版，changes 写改了哪些词）。
+  // dry: true 只回要写的说明和改法，页面先给用户改说明
+  'POST /api/recipes/:id/comfy-save': async (req, { id }) => saveComfyBatch(id, await body(req)),
+  'POST /api/cache/clear': () => chat.clearCaches(),
+
+  // ---- 操作：修手、修脸（裁出来、修好、贴回去）----
+  // 找手或脸、裁好、给提示词：{ op, model } → { regions: [{ kind, conf, unsure, box, cropBox, size, file, thumb }], prompt, refs, workflow }
+  'POST /api/recipes/:id/runs/:run/regions': async (req, { id, run }) => {
+    const b = await body(req);
+    const { r, src } = findRun(id, run);
+    const { op, prof } = opFor(b.op, b.model);
+    const all = await chat.findCrops([src]);
+    const found = all[src] ?? all;
+    if (!Array.isArray(found)) throw new Error('找手和脸没成功：' + (found?.error || '没说原因'));
+    const regions = [];
+    for (const [n, c] of found.filter(c => c.kind === op.region).entries()) {
+      // 文件名带上出图编号和第几只手，用户在文件夹里一眼认得出；后面一截按原图和框算，原图变了就重裁
+      const key = crypto.createHash('sha1').update(`${src}|${fs.statSync(src).mtimeMs}|${c.box}`).digest('hex').slice(0, 8);
+      const out = path.join(PATCH_DIR, `${safeName(id).slice(0, 40)}-${run}-${c.kind}${n + 1}-${key}.png`);
+      let res;
+      if (fs.existsSync(out) && fs.existsSync(out + '.json')) res = readJson(out + '.json');
+      else { res = await runPy(PATCH_PY, ['crop', src, c.box.join(','), out, op.region]); fs.writeFileSync(out + '.json', JSON.stringify(res)); }
+      regions.push({ kind: c.kind, conf: c.conf, unsure: !!c.unsure, box: c.box, cropBox: res.box, size: res.size, file: relData(out), thumb: relData(c.file) });
+    }
+    const character = readCharacter(r.character);
+    const face = op.faceRef ? faceRefOf(character) : null;
+    const prompt = op.prompt({ ref: refOf(prof), detail: opDetail(b.op, character), hasFace: !!face });
+    return { regions, prompt, refs: face ? [`characters/${r.character}/${face}`] : [], workflow: prof.operations[b.op]?.workflow || null };
+  },
+  // 转换配方（app/convert.mjs）：新建 { name, slug?, template, style? }
+  'POST /api/converts': async req => createConvert(await body(req)),
+  // 登记一张原图：{ dataBase64, filename } 或 { path: 数据文件夹里的相对路径 } → { key, existed, source }
+  'POST /api/recipes/:id/sources': async (req, { id }) => addSource(id, await body(req)),
+  // 转一次：{ source: 原图的键, version? } → 新的出图记录。只有本机步骤，几秒就回
+  'POST /api/recipes/:id/convert': async (req, { id }) => convertRun(id, await body(req)),
+  // 改做法：{ basedOn, steps, summary?, changes? } → 这一版没出图就改它，有出图就另存一版 → { version, created }
+  'POST /api/recipes/:id/versions': async (req, { id }) => saveConvertVersion(id, await body(req)),
+  // 批量重转：{ version?, sources: [原图键…], reuse?（能沿用 AI 结果的沿用，默认是） } → 这一批的情况（GET 接着看）
+  'POST /api/recipes/:id/batch': async (req, { id }) => startBatch(id, await body(req)),
+  // 这个配方最近的一批（页面重新打开时接着看）；没有回 null
+  'GET /api/recipes/:id/batch': (req, { id }) => { const e = [...convertBatches.entries()].filter(([, b]) => b.rid === id).pop(); return e ? batchView(...e) : null; },
+  'GET /api/convert-batches/:bid': (req, { bid }) => batchView(bid, batchOf(bid)),
+  // 即梦报完价：{ total } 和合计一样才出（用户看到多少就同意多少）
+  'POST /api/convert-batches/:bid/confirm': async (req, { bid }) => {
+    const b = batchOf(bid), t = Number((await body(req)).total);
+    if (b.state !== 'quote') throw new Error('这一批没在等确认');
+    if (t !== b.quote.total) throw new Error(`合计是 ${b.quote.total} 积分，同意的数要一样`);
+    b.approve(true);
+    return batchView(bid, b);
+  },
+  // 停下：正在转的那张转完就停，后面的不转；在等确认的就是「不出了」（报过的价不扣分）
+  'POST /api/convert-batches/:bid/stop': (req, { bid }) => {
+    const b = batchOf(bid);
+    b.stop = true;
+    if (b.state === 'quote') { b.declined = true; b.approve(false); }
+    return batchView(bid, b);
+  },
+  // AI 那一步出好了、后面的本机步骤出错的：只重跑本机步骤（不再花钱）
+  'POST /api/recipes/:id/runs/:run/retry': async (req, { id, run }) => retryConvertRun(DATA, id, run, PATCH_DIR, localOpts()),
+  // 修好的图拖回来：{ op, model, cropBox, filename, dataBase64 } → 贴回原图，记成原图的后续
+  'POST /api/recipes/:id/runs/:run/patch': async (req, { id, run }) => {
+    const b = await body(req);
+    opFor(b.op, b.model);
+    const ext = path.extname(b.filename || '').toLowerCase();
+    if (!IMAGE_EXT.has(ext)) throw new Error('只能用 png、jpg、webp 图片');
+    fs.mkdirSync(PATCH_DIR, { recursive: true });
+    const tmp = path.join(PATCH_DIR, `fixed-${Date.now().toString(36)}${ext}`);
+    fs.writeFileSync(tmp, Buffer.from(String(b.dataBase64 || ''), 'base64'));
+    try { return await addPatchedRun(id, run, { op: b.op, model: b.model, cropBox: b.cropBox, fixed: tmp }); }
+    finally { fs.rmSync(tmp, { force: true }); }
+  },
+  // 用 ComfyUI 跑修手、修脸：{ op, model, cropBox, crop（裁块在 data 里的路径）, prompt, refs? } → 后台任务（和出图一样在 /api/comfy/jobs 看进度）
+  'POST /api/recipes/:id/runs/:run/op-comfy': async (req, { id, run }) => {
+    const b = await body(req);
+    if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
+    const { op, prof } = opFor(b.op, b.model);
+    const wfId = prof.operations[b.op]?.workflow;
+    const wf = loadWorkflow(wfId);
+    if (!wf) throw new Error(`「${prof.name}」的「${op.name}」没有 ComfyUI 工作流（模型档案 operations.${b.op}.workflow）`);
+    const stack = stackFor(prof, b.op, wf);
+    const { x } = findRun(id, run);
+    const crop = resolveData(String(b.crop || ''));
+    if (!crop || !fs.existsSync(crop)) throw new Error('裁块找不到了，重新点一次「' + op.name + '」');
+    const refs = [crop, ...(Array.isArray(b.refs) ? b.refs : []).map(f => resolveData(String(f)))];
+    if (refs.some(f => !f || !fs.existsSync(f))) throw new Error('参考图找不到');
+    if (!String(b.prompt || '').trim()) throw new Error('提示词是空的');
+    const url = prof.comfy?.url || comfyConfig().url, home = comfyHomeFor(prof);
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    const job = { id: Date.now().toString(36), recipe: id, version: x.version, model: prof.name, op: op.name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备' };
+    comfyJobs.push(job);
+    setComfyBusy(job);
+    (async () => {
+      try {
+        await ensureComfy(url, home, comfyStartStep(job));
+        comfyStep(job, '检查节点和模型文件');
+        const info = await preflight(url, wf, stack);
+        comfyStep(job, '上传裁块');
+        const names = [];
+        for (const [i, f] of refs.entries()) names.push(await comfyUpload(url, fs.readFileSync(f), `op_${i + 1}_${safeName(path.basename(f))}`));
+        job.step = op.name;
+        const onProgress = comfyTrack(job, op.name);
+        const t0 = Date.now(), seed = Math.floor(Math.random() * 2 ** 48);
+        const outs = await comfyRun(url, buildGraph(wf.graph, wf.mapping, { ...stack, images: names, prompt: String(b.prompt), seed, resolution: 1024 }, { samplers: samplerChoices(info) }), { onProgress, onTick: () => { job.elapsed = Math.round((Date.now() - t0) / 1000); } });
+        const tmp = path.join(PATCH_DIR, `comfy-${seed}.png`);
+        fs.writeFileSync(tmp, outs[0].buf);
+        try {
+          const child = await addPatchedRun(id, run, { op: b.op, model: prof.name, cropBox: b.cropBox, fixed: tmp, gen: outs[0].buf });
+          job.runs.push(child.id);
+        } finally { fs.rmSync(tmp, { force: true }); }
+        job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
+        job.state = 'done';
+      } catch (e) { job.state = 'error'; job.error = e.message; }
+      finally { job.step = ''; setComfyBusy(null); }
+    })();
+    return job;
+  },
+});

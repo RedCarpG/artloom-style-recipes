@@ -1,6 +1,6 @@
 # 项目档案：画风配方簿
 
-Node 小应用，无 npm 依赖。后端 `app/server.mjs`，前端 `app/public/`（无框架）。用法见 `README.md`。
+Node 小应用，无 npm 依赖。后端入口 `app/server.mjs`（只管请求入口和启动，按功能拆成 `app/` 下的 paths、cards、recipes、comfy-jobs、routes 等模块，对照表在 `server.mjs` 开头；加接口写进 `routes.mjs` / `routes-ai.mjs`），前端 `app/public/`（无框架）。用法见 `README.md`。
 
 **先读数据文件夹的 `dev/NOTES.md`（有的话）**：数据文件夹默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir`（或环境变量 `RECIPE_DATA`）就在那里。那份文件是这台电脑和用户自己的约定（仓库地址、本机路径、分支流程、个人习惯），这份 `CLAUDE.md` 只写通用的；两边冲突时以 `dev/NOTES.md` 为准。
 - 页面脚本按页面和功能分成几个普通 `<script>`（不是模块，共用全局，`index.html` 按顺序加载）：哪个文件管什么写在 `app/public/app.js` 开头。加新文件要加进 `index.html`（测试会查）；加载时就跑的语句只能用排在前面的文件里的东西。

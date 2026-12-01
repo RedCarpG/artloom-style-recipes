@@ -46,6 +46,6 @@ description: ArtLoom 的配方工作流：建角色卡、风格卡，写配方�
 
 ## 来源与维护
 
-- 来源：在 ArtLoom 里出图验证过的做法（即梦、本地 ComfyUI）。
+- 来源：在 ArtLoom 里出图验证过的做法（即梦、本地 ComfyUI）。`references/prompt-rules.md` 里标「借鉴」的几条参考了 sanye37/ye-skills 的 ye-prompt（CC BY-NC 4.0），用自己的话改写，没照抄。
 - 源头：本项目 `.claude/skills/recipes/`；`.agents/skills/recipes/` 是给 Codex 的一模一样的副本（测试会比）。
 - 怎么改：两份一起改；数据格式改了要同时改小应用和 `references/schema.md`。小应用 `app/chat.mjs` 把本文正文放进「问 AI」的系统提示词，改了要重启 ArtLoom 才生效。

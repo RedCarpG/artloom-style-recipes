@@ -419,7 +419,6 @@ function jimengResChoices(ctx) {
 }
 // 即梦报价：价钱醒目，余额跟在后面；「还没扣分」进悬停（按钮上已经写了「最多 N 积分」）
 const quoteHtml = (q, what = '') => `<span class="quote" title="还没扣分，点「出图」才扣">${what}<b class="quote-num">${q?.credits ?? '?'} 积分</b> <span class="${q?.balance == null ? 'credit-bad' : 'muted'}">余额 ${q?.balance ?? '查不到'}</span></span>`;
-const JM_SETUP_CMD = 'powershell -ExecutionPolicy Bypass -File tools\\setup.ps1 -ChooseModels';
 function jimengInner(ctx) {
   const mine = jm && jm.key === ctx.key, busy = jm && /^(quoting|drawing|saving)$/.test(jm.phase);
   const n = (ctx.v.uploads || []).length, what = ctx.variant ? `「${ctx.variant}」拼好的提示词` : '这份提示词';
@@ -429,10 +428,9 @@ function jimengInner(ctx) {
   const needLogin = mine && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /没登录|authentication/i.test(jm.msg || '')));
   if (needLogin) return `<button class="btn primary" data-jmlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>
     <span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span>`;
-  // 这台电脑没选即梦：告诉去哪选（选完重启后台才生效），并给可复制的命令
-  if (mine && jm.phase === 'failed' && jm.noJimeng) return `<span class="state-chip" data-state="bad" title="${esc(jm.msg)}。后台只列安装作图环境时选了的模型，选完要重启 ArtLoom（设置里的「重启后台」）才生效">没选即梦</span>
-    <span class="jm-status small">在项目文件夹运行 <code>${esc(JM_SETUP_CMD)}</code>，选上即梦，再到设置里点「重启后台」。</span>
-    <button class="btn" data-jmcopy title="复制这条命令，到 PowerShell 里运行">复制命令</button><button class="btn" data-jmcancel>知道了</button>`;
+  // 这台电脑没选即梦：指到设置里的「出图模型」，勾上马上就能用（不用重启）
+  if (mine && jm.phase === 'failed' && jm.noJimeng) return `<span class="state-chip" data-state="bad" title="${esc(jm.msg)}。勾上马上就能用，不用重启（命令行也能选：tools\\setup.ps1 -ChooseModels）">没选即梦</span>
+    <button class="btn primary" data-jmsettings title="打开设置的「出图模型」，勾上即梦">去勾选</button><button class="btn" data-jmcancel>知道了</button>`;
   if (mine && jm.phase === 'loggingin') return `<span class="jm-status small">已在浏览器打开即梦的授权页，确认后这里会自动接着走（最多等 5 分钟）。
     ${jm.login?.url ? `浏览器没打开的话<a href="${esc(jm.login.url)}" target="_blank" rel="noopener">点这里</a>${jm.login.userCode ? `，验证码 <b>${esc(jm.login.userCode)}</b>` : ''}。` : ''}</span><button class="btn" data-jmcancel>不登了</button>`;
   const idle = `用${what}和 ${n} 张参考图让即梦出图；先报价，不扣分`;
@@ -461,8 +459,8 @@ function jimengBind() {
     if (q) q.onclick = () => jimengQuote(ctx, +box.querySelector('[data-jmcount]').value || 1, box.querySelector('[data-jmres]')?.value);
     if (go) go.onclick = () => jimengDraw(ctx);
     if (no) no.onclick = () => { jm = null; jimengPaint(); };
-    const cp = box.querySelector('[data-jmcopy]');
-    if (cp) cp.onclick = () => navigator.clipboard.writeText(JM_SETUP_CMD).then(() => toast('命令复制好了'), () => toast('复制不了，照着打一下'));
+    const gs = box.querySelector('[data-jmsettings]');
+    if (gs) gs.onclick = () => { jm = null; jimengPaint(); openModelSettings(); };
     const li = box.querySelector('[data-jmlogin]');
     if (li) li.onclick = () => jimengLoginFlow(ctx);
   });
@@ -509,7 +507,7 @@ async function jimengModelFor(name) {
   const raw = await api('GET', '/api/draw/models');
   const norm = s => String(s || '').toLowerCase().replace(/[\s_\-·]/g, '');
   const ms = (Array.isArray(raw) ? raw : raw?.models || []).filter(m => m.engine === 'jimeng');
-  if (!ms.length) throw Object.assign(new Error('这台电脑没选即梦（安装作图环境时选的出图模型里没有它）'), { noJimeng: true });
+  if (!ms.length) throw Object.assign(new Error('这台电脑没选即梦（设置 → 出图模型里没勾它）'), { noJimeng: true });
   return ms.find(m => norm(m.jimengModel) === norm(name)) || ms.find(m => norm(m.name).includes(norm(name)))
     || (() => { throw new Error(`即梦里找不到「${name}」这个模型：先在设置里把模型写成即梦有的名字`); })();
 }

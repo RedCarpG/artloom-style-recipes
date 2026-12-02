@@ -412,6 +412,12 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .form label.provider:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .form label.provider.off { cursor: default; opacity: .6; }
 .provider input { margin-top: 4px; }
+.model-pick-group { margin: 10px 0 2px; font-size: 12px; color: var(--muted); }
+.model-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; }
+.form .model-pick label { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; min-width: 0; }
+.model-pick-name { overflow-wrap: anywhere; }
+.model-pick .state-chip { white-space: nowrap; }
+.model-pick-act { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .login-box { display: grid; gap: 6px; margin: -4px 0 8px; padding: 8px 12px 10px 34px; font-size: 13px; line-height: 1.6; }
 .login-box a { word-break: break-all; }
 .login-code { font-size: 16px; font-weight: 700; letter-spacing: .08em; padding: 1px 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); }

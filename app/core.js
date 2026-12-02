@@ -27,6 +27,10 @@ const DEMO_STUBS = {
   '/api/drafts': { groups: [], sources: {}, oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
   '/api/credits': { tools: [] },
   '/api/ai/status': {},
+  // 设置的「出图模型」：演示版没有这台电脑的设置，给一份示例（勾选会报「演示版不能用」）
+  '/api/draw/choices': { chosen: null, kinds: { local: { name: '本地模型', hint: '在这台电脑上用显卡出图，不花钱' }, online: { name: '在线模型', hint: '在网站或接口上出图，花积分或订阅' } },
+    choices: [{ id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', kind: 'local', engine: 'comfyui', chosen: true, status: { state: 'bad', text: '没找到 ComfyUI', why: '演示版没有本机 ComfyUI' } },
+      { id: 'jimeng', name: '即梦', kind: 'online', engine: 'jimeng', chosen: true }] },
   '/api/chat': { messages: [], ready: false, hint: DEMO_MSG, models: [], busy: false },
 };
 // 演示版的一次请求 → { status, json }。GET 先看上面的现成回答，再看构建时存了哪些（demo/api/index.json 列着），

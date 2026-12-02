@@ -135,6 +135,12 @@
     - `model: "jimeng"`：即梦多图参考，原图是**图1**，`refs` 的参考图接在后面（`"style"` = 风格卡的参考图，默认）；提示词照即梦的写法点名「图1」「图2」。花积分：小应用先报价，用户同意了才出。
     - 本地模型：模型档案要写 `img2img: { "workflow": "<图生图工作流>" }`（默认的 `noobai-xl-1.1`、`noobai-xl-1.1-pixel-lora` 都写了通用的 `sdxl-i2i`，像素 LoRA 由方案的 `comfy.loras` 接进去）。只用原图和提示词（风格参考图要 IP-Adapter，还没做，`refs` 对它不起作用）；`denoise` 是改多少（0.05～1，默认 0.55；0.3～0.5 保留轮廓、只改画风，0.6 以上会改形），提示词照档案的 `promptStyle` 写（NoobAI 写英文标签）。
   - `pixel` 转像素（本机，不花钱）：`colors` 2～64（默认 16）；`cell` 不写 = 自动找格子（AI 画的「像素风」图），写了 = 按原图几像素一格直接缩（NoobAI 这类 SDXL 出的图写 8）；`cutBg: true` 去掉纯色背景。
+  - 下面四步也是本机、不花钱（`app/imgops.py`，要 Python + Pillow + NumPy，不要 look.py），能放在任何位置、按需要排顺序：
+    - `cut-bg` 去背景：`tol` 色差 5～120（默认 30）。从四边起，和边上颜色接近、连成一片的变透明；四边大多不像背景色（场景图）就不去，结果记 `skipped: "busy"`。
+    - `trim` 裁边：`margin` 裁完四周留几像素（默认 0）；`tol` 图没有透明时认空白的色差（默认 10）。
+    - `pad` 补边：`px` 每边加几像素、`ratio` 补成的比例（`"1:1"`，图放中间），至少写一个；`color` `"#rrggbb"`，不写 = 透明。
+    - `resize` 缩放：`long` 长边几像素或 `scale` 倍数（只写一个）；`nearest: true` 最近邻（像素画，格子不糊）。
+    - 这几步在 `runs[].steps` 里记 `image`：`{ size: [宽, 高], … }`（去背景还记 `removed` 去掉几个像素、`color` 背景色）。
 - **做法变了就是新的一版**：已经转过图的版本不改，另写一版（`basedOn`、`summary`、`changes`）；还没转过图的可以直接改。小应用的「改做法」也按这个规矩。
 - `sources`：原图登记，键是内容的 sha1 前 8 位，文件复制在 `inputs/`；同一张图放第二次还是那个键，所以同一张原图能拿新旧版本比。`from` 只是来历（`{ recipe, run }` 或 `{ path }`，拖进来的不写）。小应用写，不要改。
 - `runs[].source` 是原图的键；`runs[].steps` 是这次每一步的结果（`pixel` 那一步的 `pixel` 和下面「转像素」后续的写法一样；`ai` 那一步记 `model`、`file`（中间图）、即梦的 `jimeng` 或 ComfyUI 的 `workflow`）。结果在 `outputs/<版本>/<原图键>-N.png`，AI 那一步的中间图在 `outputs/<版本>/_steps/<原图键>-N-ai.png`（`_` 开头的子文件夹不是动作，读库不记成出图）。手放进 `outputs/<版本>/` 的图也会记成出图，只是没有 `source`。

@@ -33,6 +33,24 @@ test('做法：认得的步骤理成固定写法，写坏的报清楚', () => {
   assert.equal(nextVersionId({ versions: [{ id: 'v1' }, { id: 'v3' }] }), 'v4');
 });
 
+test('做法：去背景、裁边、补边、缩放的参数理成固定写法，写坏的报清楚', () => {
+  assert.deepEqual(normSteps([{ type: 'cut-bg' }, { type: 'trim' }]), [{ type: 'cut-bg', tol: 30 }, { type: 'trim', margin: 0, tol: 10 }]);
+  assert.deepEqual(normSteps([{ type: 'pad', px: '8', ratio: '3：4', color: '#FFFFFF' }]), [{ type: 'pad', px: 8, ratio: '3:4', color: '#ffffff' }]);
+  assert.deepEqual(normSteps([{ type: 'pad', px: 0, ratio: '1:1', color: '' }]), [{ type: 'pad', ratio: '1:1' }], 'px 0 不写，颜色空 = 透明');
+  assert.deepEqual(normSteps([{ type: 'resize', long: '512', nearest: 1 }]), [{ type: 'resize', long: 512, nearest: true }]);
+  assert.deepEqual(normSteps([{ type: 'resize', scale: 0.333 }]), [{ type: 'resize', scale: 0.33 }]);
+  assert.deepEqual(normSteps([{ type: 'pixel', colors: 8 }, { type: 'resize', scale: 2, nearest: true }]).map(s => s.type), ['pixel', 'resize'], '本机步骤顺序随便排');
+  assert.throws(() => normSteps([{ type: 'pad' }]), /px.*ratio/);
+  assert.throws(() => normSteps([{ type: 'pad', ratio: '16/9' }]), /比例/);
+  assert.throws(() => normSteps([{ type: 'pad', px: 4, color: 'red' }]), /#rrggbb/);
+  assert.throws(() => normSteps([{ type: 'resize' }]), /只写一个/);
+  assert.throws(() => normSteps([{ type: 'resize', long: 512, scale: 2 }]), /只写一个/);
+  assert.throws(() => normSteps([{ type: 'resize', scale: 40 }]), /0\.05～16/);
+  assert.throws(() => normSteps([{ type: 'cut-bg', tol: 'x' }]), /5～120/);
+  assert.ok(allLocal(normSteps([{ type: 'cut-bg' }, { type: 'trim' }, { type: 'pad', ratio: '1:1' }, { type: 'resize', long: 64 }])));
+  assert.throws(() => normSteps([{ type: 'trim' }, { type: 'ai', model: 'jimeng', prompt: 'x' }]), /只能是第一步/);
+});
+
 test('原图的键：内容一样就是同一个键，撞了别的图就加长', () => {
   const a = Buffer.from('a'), h = sha1(a);
   assert.equal(sourceKey(a), h.slice(0, 8));
@@ -46,6 +64,7 @@ test('模板：两个转像素模板是本机步骤，「AI 改成像素风」�
   for (const t of tpls) assert.ok(t.name && normSteps(t.steps).length, t.id);
   assert.ok(allLocal(normSteps(tpls.find(t => t.id === 'pixel-auto').steps)));
   assert.ok(allLocal(normSteps(tpls.find(t => t.id === 'pixel-cell8').steps)));
+  assert.deepEqual(normSteps(tpls.find(t => t.id === 'sprite-clean').steps).map(s => s.type), ['cut-bg', 'trim', 'pad']);
   assert.ok(allLocal(normSteps(tpls[0].steps)), '不花钱的排前面，新建时默认选它');
   const ai = normSteps(tpls.find(t => t.id === 'pixel-ai-noobai').steps);
   assert.deepEqual(ai.map(s => s.type), ['ai', 'pixel']);
@@ -226,6 +245,44 @@ test('转换：按这一版的做法转，结果存进 outputs/<版本>/<原图�
     assert.equal((await s.api('DELETE', `/api/recipes/${CONVERT}/runs/${c.json.id}`)).status, 200);
     assert.ok(!fs.existsSync(path.join(dir, c.json.file)));
     assert.ok(fs.existsSync(path.join(dir, 'inputs', `${key}.png`)), '删结果不删原图');
+  } finally { await s.stop(); }
+});
+
+test('转换：去背景 → 裁边 → 补成方图 → 缩放，不要 look.py；每一步的结果记下来', { skip: !pyOk && '没有 Python + Pillow + NumPy' }, async () => {
+  const s = await startServer(NO_LOOK);
+  try {
+    const dir = path.join(s.data, 'recipes', CONVERT);
+    const tmp = path.join(s.data, 'sprite.png');
+    await py('-c', MAKE, tmp); // 128×160，绿底，人物在中间 64×112
+    const key = (await s.api('POST', `/api/recipes/${CONVERT}/sources`, { filename: 'sprite.png', dataBase64: fs.readFileSync(tmp).toString('base64') })).json.key;
+    const steps = [{ type: 'cut-bg' }, { type: 'trim', margin: 2 }, { type: 'pad', ratio: '1:1' }, { type: 'resize', long: 64, nearest: true }];
+    assert.equal((await s.api('POST', `/api/recipes/${CONVERT}/versions`, { basedOn: 'v1', steps })).status, 200);
+    const a = await s.api('POST', `/api/recipes/${CONVERT}/convert`, { source: key });
+    assert.equal(a.status, 200, a.text);
+    assert.deepEqual(a.json.steps.map(x => x.type), ['cut-bg', 'trim', 'pad', 'resize']);
+    const [cut, trim, pad, rs] = a.json.steps.map(x => x.image);
+    assert.ok(cut.removed > 128 * 160 / 2, '绿底去掉了：' + JSON.stringify(cut));
+    assert.deepEqual(trim.size, [68, 116], '裁到人物 64×112，四周各留 2');
+    assert.deepEqual(pad.size, [116, 116]);
+    assert.deepEqual(rs.size, [64, 64]);
+    const info = JSON.parse(await py('-c', 'import sys,json;from PIL import Image;im=Image.open(sys.argv[1]);print(json.dumps([im.size,im.mode,im.getpixel((0,0))]))', path.join(dir, a.json.file)));
+    assert.deepEqual(info[0], [64, 64]);
+    assert.equal(info[1], 'RGBA');
+    assert.equal(info[2][3], 0, '角上是透明的');
+  } finally { await s.stop(); }
+});
+
+test('转换：场景图（四边大多不像背景色）不去背景，照样往下走', { skip: !pyOk && '没有 Python + Pillow + NumPy' }, async () => {
+  const s = await startServer(NO_LOOK);
+  try {
+    const tmp = path.join(s.data, 'noise.png');
+    await py('-c', 'import sys,numpy as np;from PIL import Image;Image.fromarray(np.random.default_rng(2).integers(0,255,(40,50,3)).astype(np.uint8)).save(sys.argv[1])', tmp);
+    const key = (await s.api('POST', `/api/recipes/${CONVERT}/sources`, { filename: 'noise.png', dataBase64: fs.readFileSync(tmp).toString('base64') })).json.key;
+    await s.api('POST', `/api/recipes/${CONVERT}/versions`, { basedOn: 'v1', steps: [{ type: 'cut-bg' }, { type: 'resize', scale: 2 }] });
+    const a = await s.api('POST', `/api/recipes/${CONVERT}/convert`, { source: key });
+    assert.equal(a.status, 200, a.text);
+    assert.equal(a.json.steps[0].image.skipped, 'busy');
+    assert.deepEqual(a.json.steps[1].image.size, [100, 80]);
   } finally { await s.stop(); }
 });
 

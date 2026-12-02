@@ -69,6 +69,73 @@ export const STEP_TYPES = {
       return out;
     },
   },
+  // 下面几步跑 app/imgops.py（Python + Pillow + NumPy，不要 look.py），参数原样传过去
+  'cut-bg': {
+    name: '去背景', local: true, py: true,
+    hint: '从四边起，和边上颜色接近、连成一片的变透明（纯色背景用；四边大多不像背景色时不去，免得在画面里挖洞）',
+    // { tol: 色差 5～120（默认 30，RGB 距离；背景有渐变、阴影就调大） }
+    norm(p) {
+      const tol = p.tol == null || p.tol === '' ? 30 : int(p.tol, 5, 120);
+      if (!tol) throw new Error('色差（tol）要写 5～120');
+      return { type: 'cut-bg', tol };
+    },
+  },
+  trim: {
+    name: '裁边', local: true, py: true,
+    hint: '裁掉四周的空白：透明的，或和边上颜色接近的；裁完四周留几像素',
+    // { margin: 裁完四周留几像素 0～512（默认 0）, tol: 认空白的色差 1～120（默认 10，图没有透明时才用） }
+    norm(p) {
+      const margin = p.margin == null || p.margin === '' ? 0 : int(p.margin, 0, 512);
+      const tol = p.tol == null || p.tol === '' ? 10 : int(p.tol, 1, 120);
+      if (margin == null || !tol) throw new Error('留边写 0～512，色差写 1～120');
+      return { type: 'trim', margin, tol };
+    },
+  },
+  pad: {
+    name: '补边', local: true, py: true,
+    hint: '四周补边：每边加几像素，或补成某个比例（图放中间）；不写颜色就补透明',
+    // { px?: 每边加几像素 0～2048, ratio?: "1:1" 这样的比例, color?: "#rrggbb"（不写 = 透明） }，px、ratio 至少写一个
+    norm(p) {
+      const out = { type: 'pad' };
+      if (p.px != null && p.px !== '' && Number(p.px) !== 0) {
+        const px = int(p.px, 1, 2048);
+        if (!px) throw new Error('每边加几像素要写 1～2048');
+        out.px = px;
+      }
+      if (str(p.ratio)) {
+        const m = str(p.ratio).match(/^(\d{1,3})\s*[:：]\s*(\d{1,3})$/);
+        if (!m || !+m[1] || !+m[2]) throw new Error('比例写成 1:1、3:4 这样');
+        out.ratio = `${+m[1]}:${+m[2]}`;
+      }
+      if (!out.px && !out.ratio) throw new Error('补边要写每边加几像素（px）或补成什么比例（ratio）');
+      if (str(p.color)) {
+        if (!/^#[0-9a-f]{6}$/i.test(str(p.color))) throw new Error('颜色写成 #rrggbb，不写就是透明');
+        out.color = str(p.color).toLowerCase();
+      }
+      return out;
+    },
+  },
+  resize: {
+    name: '缩放', local: true, py: true,
+    hint: '长边缩放到几像素，或按倍数；像素画选「最近邻」，格子不会糊',
+    // { long?: 长边几像素 8～8192 | scale?: 倍数 0.05～16（只写一个）, nearest?: 最近邻（像素画） }
+    norm(p) {
+      const hasLong = p.long != null && p.long !== '', hasScale = p.scale != null && p.scale !== '';
+      if (hasLong === hasScale) throw new Error('缩放写长边几像素（long）或倍数（scale），只写一个');
+      const out = { type: 'resize' };
+      if (hasLong) {
+        const long = int(p.long, 8, 8192);
+        if (!long) throw new Error('长边要写 8～8192 像素');
+        out.long = long;
+      } else {
+        const sc = Number(p.scale);
+        if (!(sc >= 0.05 && sc <= 16)) throw new Error('倍数要写 0.05～16');
+        out.scale = Math.round(sc * 100) / 100;
+      }
+      if (p.nearest) out.nearest = true;
+      return out;
+    },
+  },
 };
 
 // 一版的做法理一遍：认得的类型、参数在范围里；写坏的报清楚。AI 改图最多一步、只能是第一步（报价、接着出都按这个来）
@@ -222,6 +289,14 @@ export function runPython(script, args, { python = process.env.RECIPE_PYTHON || 
   }));
 }
 const PIXEL_PY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pixel.py');
+const IMGOPS_PY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'imgops.py');
+// 去背景、裁边、补边、缩放（STEP_TYPES 里 py: true 的）：参数去掉 type 原样传给 imgops.py，返回 { size, ... } 记进出图记录
+export async function imgStep(src, out, s, { python } = {}) {
+  const { type, ...params } = s;
+  if (params.ratio) params.ratio = params.ratio.split(':').map(Number);
+  try { return await runPython(IMGOPS_PY, [type, src, out, JSON.stringify(params)], { python }); }
+  catch (e) { throw /ENOENT/.test(e.message) ? new Error(`找不到 Python（${STEP_TYPES[type].name}要用 Python + Pillow + NumPy，和打分一样）`) : new Error(`${STEP_TYPES[type].name}没成功：${e.message}`); }
+}
 // 转像素一步：src 转好写到 out，返回记进出图记录的 pixel：{ size, scale, colors, uncertain?, cell?, nogrid?, bg? }
 // lookPy：findLookPy() 的结果（{ path } 或 { path: null }），missing：找不到时的说明；cutTol：去背景的色差
 export async function pixelStep(src, out, s, { lookPy, missing, cutTol, python }) {
@@ -244,6 +319,7 @@ export async function runLocalSteps(steps, input, tmpDir, opts) {
     tmps.push(out);
     try {
       if (s.type === 'pixel') done.push({ type: 'pixel', pixel: await pixelStep(cur, out, s, opts) });
+      else if (STEP_TYPES[s.type]?.py) done.push({ type: s.type, image: await imgStep(cur, out, s, opts) });
       else throw new Error('本机跑不了这一步：' + s.type);
     } catch (e) { return { file: cur, done, tmps, error: { step: i, message: e.message } }; }
     cur = out;

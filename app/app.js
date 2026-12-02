@@ -16,7 +16,12 @@
 // ---------- 全局点击 ----------
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-copy],[data-copyimg],[data-reveal],[data-zoom]');
-  if (!t || modal.contains(t)) return;
+  if (!t) return;
+  // 对话框里的按钮各自绑了事件；只有对话框里的图（[data-zoom]，大图本身除外）在这里管：大图叠在对话框上面开（images.js 的 viewerLayer）
+  if (modal.contains(t) || viewerLayer.contains(t)) {
+    if (t.dataset.zoom && !t.closest('.viewer')) { e.preventDefault(); const z = zoomItem(t); showImage(z.src, z.caption, z.ctx, zoomList(t)); }
+    return;
+  }
   if (t.dataset.copy != null) copyText(t.dataset.copy);
   else if (t.dataset.copyimg) copyImage(t.dataset.copyimg);
   else if (t.dataset.reveal) reveal(t.dataset.reveal);

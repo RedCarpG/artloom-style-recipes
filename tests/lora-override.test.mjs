@@ -98,7 +98,7 @@ test('出图命令 --lora：这次的强度接进工作流、记进出图记录�
     let r = await draw([...base, '--lora', 'pixel-art-xl-1.5=0.4'], env);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(loraNodes(c.graphs.at(-1)), [[PX_FILE, 0.4, 0.4]]);
-    const log = fs.readFileSync(path.join(quick, 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.status === 'done').at(-1);
+    const log = fs.readFileSync(path.join(data, 'drafts', 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).filter(x => x.status === 'done').at(-1);
     assert.deepEqual(log.comfy.loras, [{ file: 'pixel-art-xl-1.5', name: PX_FILE, strength: 0.4 }], '出图记录里是这次实际的强度');
     r = await draw([...base, '--lora', 'pixel-art-xl-1.5=0'], env);
     assert.equal(r.status, 0, r.stdout + r.stderr);

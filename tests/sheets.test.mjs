@@ -144,7 +144,7 @@ const settings = path.join(tmp, 'settings.json');
 fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
 const quick = path.join(tmp, 'quick');
 const fakeDraw = path.join(tmp, 'fake-draw.mjs');
-// 假的出图命令：--quote 报 6 积分；--resume 出一张图到 RECIPE_QUICK；参数原样记下来给测试看
+// 假的出图命令：--quote 报 6 积分；--resume 出一张图到数据文件夹的草稿（和真的一样）；参数原样记下来给测试看
 fs.writeFileSync(fakeDraw, `
 import fs from 'node:fs'; import path from 'node:path';
 const a = process.argv.slice(2), q = process.env.RECIPE_QUICK;
@@ -152,7 +152,7 @@ fs.mkdirSync(q, { recursive: true });
 fs.appendFileSync(path.join(q, 'args.jsonl'), JSON.stringify(a) + '\\n');
 if (a.includes('--quote')) { console.log(JSON.stringify({ ok: true, message: '报价', needsApproval: true, quote: { engine: 'jimeng', credits: 6, balance: 100 }, resume: 'sub-1' })); process.exit(0); }
 if (a.includes('--resume')) {
-  const dir = path.join(q, '2026-11-28'); fs.mkdirSync(dir, { recursive: true });
+  const dir = path.join(process.env.RECIPE_DATA, 'drafts', 'ArtLoom', '2026-11-28'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'sheet_1.png');
   fs.copyFileSync(process.env.FAKE_PNG, f);
   console.log(JSON.stringify({ ok: true, files: [f], kept: [f] })); process.exit(0);
@@ -200,14 +200,14 @@ test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 
 
   const d = await waitJob((await srv.api('POST', '/api/draw', { resume: q.result.resume, maxCredits: q.result.quote.credits })).json.job);
   assert.equal(d.state, 'done', JSON.stringify(d));
-  assert.deepEqual(d.result.files, ['2026-11-28/sheet_1.png']);
+  assert.deepEqual(d.result.files, ['drafts/ArtLoom/2026-11-28/sheet_1.png']);
   assert.deepEqual(fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l))[1].slice(0, 4), ['--resume', 'sub-1', '--max-credits', '6']);
-  assert.equal((await fetch(srv.base + '/quick/2026-11-28/sheet_1.png')).status, 200, '出好的图能在页面上看');
-  assert.equal((await fetch(srv.base + '/quick/args.jsonl')).status, 404, '/quick/ 只给图片');
+  assert.equal((await fetch(srv.base + '/data/drafts/ArtLoom/2026-11-28/sheet_1.png')).status, 200, '出好的图能在页面上看');
+  assert.equal((await fetch(srv.base + '/quick/2026-11-28/sheet_1.png')).status, 404, '不再从 tmp/quick 给图');
 
   // 和夹具里的正脸内容一样会被去重，改几个字节再存
-  fs.appendFileSync(path.join(quick, '2026-11-28', 'sheet_1.png'), Buffer.from('x'));
-  const saved = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file: '2026-11-28/sheet_1.png', look: '', view: 'expressions', note: '表情差分：闭眼' });
+  fs.appendFileSync(path.join(srv.data, 'drafts', 'ArtLoom', '2026-11-28', 'sheet_1.png'), Buffer.from('x'));
+  const saved = await srv.api('POST', '/api/characters/Cirra/refs/from-drafts', { file: 'drafts/ArtLoom/2026-11-28/sheet_1.png', look: '', view: 'expressions', note: '表情差分：闭眼' });
   assert.equal(saved.status, 200, saved.text);
   assert.equal(saved.json.view, 'expressions');
   const c = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
@@ -216,14 +216,13 @@ test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 
   assert.ok(c.analyzedRefs.includes(ref.file), '自己出的设定图不标「新」');
 });
 
-test('接口：存进角色只认 tmp/quick 里的图片，跑出去的路径、不存在的造型都拒绝', async () => {
-  for (const file of ['../fake-draw.mjs', '../../x.png', 'args.jsonl']) {
-    const r = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file, look: '', view: '' });
+test('接口：存进角色只认草稿里的图片，跑出去的路径、不存在的造型都拒绝', async () => {
+  for (const file of ['../fake-draw.mjs', '../../x.png', 'drafts/../favorites.json', 'drafts/ArtLoom/2026-11-28/nope.png', 'recipes/x.png']) {
+    const r = await srv.api('POST', '/api/characters/Cirra/refs/from-drafts', { file, look: '', view: '' });
     assert.equal(r.status, 400, file);
   }
-  const r = await srv.api('POST', '/api/characters/Cirra/refs/from-quick', { file: '2026-11-28/sheet_1.png', look: 'no-such-look', view: '' });
+  const r = await srv.api('POST', '/api/characters/Cirra/refs/from-drafts', { file: 'drafts/ArtLoom/2026-11-28/sheet_1.png', look: 'no-such-look', view: '' });
   assert.equal(r.status, 400);
-  assert.equal((await fetch(srv.base + '/quick/..%2Ffake-draw.mjs')).status, 404);
 });
 
 test('接口：比例、张数、参考图张数按所选的即梦模型检查', async () => {

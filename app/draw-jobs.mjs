@@ -3,21 +3,18 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { jimengModels, parseJimengModels } from './jimeng-models.mjs';
-import { APP_DIR, DATA, IMAGE_EXT, inside, readJson, readSettings } from './paths.mjs';
+import { APP_DIR, DATA, readJson, readSettings } from './paths.mjs';
 import { listModels } from './cards.mjs';
 import { creditsStale } from './jimeng.mjs';
 
 
 // ---- 出图任务：在后台跑 tools/draw.mjs --json（测试用 RECIPE_DRAW 换成假脚本）----
-const QUICK_DIR = path.resolve(process.env.RECIPE_QUICK || path.join(APP_DIR, '..', 'tmp', 'quick')); // 测试换成临时文件夹
+// tmp/quick：出图命令干活用的文件夹；以前出的图也在这里（「草稿」页提示搬进草稿，app/drafts.mjs 的 migrateQuick）
+export const QUICK_DIR = path.resolve(process.env.RECIPE_QUICK || path.join(APP_DIR, '..', 'tmp', 'quick')); // 测试换成临时文件夹
 const DRAW_SCRIPT = process.env.RECIPE_DRAW || path.join(APP_DIR, '..', 'tools', 'draw.mjs');
 export const drawJobs = new Map();
-// /quick/ 后面的路径 → tmp/quick 里的图片；跑出去或不是图片的返回 null
-export function quickPath(rel) {
-  const f = inside(QUICK_DIR, String(rel || ''));
-  return f && IMAGE_EXT.has(path.extname(f).toLowerCase()) ? f : null;
-}
-const toQuickRel = f => path.relative(QUICK_DIR, f).split(path.sep).join('/');
+// 出好的图（草稿 drafts/…，或转换配方记进的配方文件夹）→ 相对数据文件夹的路径，页面用 /data/… 显示、收进配方时传回来
+const toDataRel = f => path.relative(DATA, f).split(path.sep).join('/');
 // 出图模型列表（见 GET /api/draw/models）。测试用 RECIPE_JIMENG_MODELS 指向一份 CLI 的 JSON，不去调即梦
 // 不等即梦 CLI：用存着的那份（app/jimeng-models.mjs），没有就先给 Seedream 5.5、后台去问。返回 { models, pending, jimengError }
 export function drawModels() {
@@ -60,8 +57,8 @@ export function startDrawJob(args) {
     let r = null;
     try { r = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch { /* 没有 JSON */ }
     if (r?.quote || r?.needsApproval) { j.state = 'quote'; j.result = { quote: r.quote, resume: r.resume || null, message: r.message || r.error }; }
-    else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toQuickRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
-    else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toQuickRel) }; }
+    else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toDataRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
+    else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toDataRel) }; }
     else { j.state = 'failed'; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
     settle(j);
   });

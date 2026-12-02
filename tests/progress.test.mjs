@@ -19,13 +19,15 @@ test('出图命令：即梦接着出报过价的单，每次问状态都报进�
   const settings = path.join(tmp, 'draw-settings.json');
   fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
   // 以前出过三单：50、60、70 秒，估 60 秒；别的模型的不算
-  fs.writeFileSync(path.join(quick, 'log.jsonl'), [50, 60, 70].map(s => JSON.stringify({ status: 'done', model: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', seconds: s }))
+  fs.mkdirSync(path.join(data, 'drafts'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'drafts', 'log.jsonl'), [50, 60, 70].map(s => JSON.stringify({ status: 'done', model: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', seconds: s }))
     .concat(JSON.stringify({ status: 'done', model: 'qwen-image-2.1-turbo', seconds: 5 })).join('\n') + '\n');
   // 报价在以前某天、隔天才点出图：那天的文件夹还没有（报价不建文件夹），出图命令要自己建好再下载。
-  // 用固定的过去日期，别用「今天」：过了零点时这条测试才会暴露这个问题
-  const out = path.join(quick, '2020-01-01');
+  // 用固定的过去日期，别用「今天」：过了零点时这条测试才会暴露这个问题。
+  // 报价单里记的还是以前的 tmp/quick/<日期>：出好的图照样放进草稿 drafts/<来源>/<报价那天>/
+  const out = path.join(data, 'drafts', 'ArtLoom', '2020-01-01');
   fs.writeFileSync(path.join(quick, 'pending', 'sub-1.json'), JSON.stringify({ projectId: 'p1', nodeId: 'n1', submitId: 'sub-1', need: 6,
-    job: { model: 'jimeng', engine: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', ratio: '1:1', prompt: '测试', refs: [], count: 1, out, base: 't' },
+    job: { model: 'jimeng', engine: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', ratio: '1:1', prompt: '测试', refs: [], count: 1, out: path.join(quick, '2020-01-01'), base: 't' },
     record: { id: 't', model: 'jimeng', prompt: '测试', ratio: '1:1' } }));
   // 假的即梦 CLI：问状态第 1 次排队、第 2 次生成中、第 3 次出好；调过的命令记下来
   const calls = path.join(tmp, 'calls.jsonl'), cli = path.join(tmp, 'fake-jimeng.mjs');

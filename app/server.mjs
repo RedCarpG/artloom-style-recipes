@@ -4,7 +4,7 @@
 // 代码按功能拆在几个模块里（都是从原来一个大文件拆出来的，每个文件开头一行说明管什么）：
 //   paths 路径、数据文件夹、设置、读写 JSON（最底层，不依赖别的）· http 发响应和文件、读请求体、撤销记录
 //   cards 收藏、角色卡、风格卡 · charfiles 参考图按造型分文件夹、自动命名 · recipes 配方、出图整理、读整个库（library）
-//   draw-jobs 出图任务 · jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件
+//   draw-jobs 出图任务 · drafts 草稿（出图命令出的图，按来源分组；draw.mjs 也用）· jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件
 //   ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
 //   routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）
 // 这个文件只剩路由匹配、请求入口和启动。加接口：写进 routes.mjs 或 routes-ai.mjs 的路由表。
@@ -18,7 +18,6 @@ import { APP_DIR, DATA, PORT, PUBLIC, inside, readSettings } from './paths.mjs';
 import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
 import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
-import { quickPath } from './draw-jobs.mjs';
 import { credits } from './jimeng.mjs';
 import { routes } from './routes.mjs';
 import { comfyIdleCheck } from './comfy-jobs.mjs';
@@ -74,8 +73,6 @@ export const server = http.createServer(async (req, res) => {
     const r = match(req.method, url.pathname);
     if (r) return send(res, 200, await r.fn(req, r.params, url));
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/data/')) return sendFile(res, resolveData(pathname.slice(6)), req);
-    // 出图命令出的图（tmp/quick），「设定图」生成后先在这里看，点了「存进」才复制进数据文件夹
-    if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/quick/')) return sendFile(res, quickPath(pathname.slice(7)), req);
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/thumb/')) return await sendThumb(res, req, pathname.slice(7));
     if (req.method === 'GET') return sendFile(res, inside(PUBLIC, pathname === '/' ? 'index.html' : pathname.slice(1)), req);
     send(res, 404, { error: '没有这个接口' });

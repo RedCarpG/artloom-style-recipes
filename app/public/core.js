@@ -24,6 +24,7 @@ const DEMO_STUBS = {
   '/api/comfy/jobs': [], '/api/civitai/jobs': [],
   '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, running: 0 },
   '/api/site-windows': { open: [] },
+  '/api/drafts': { groups: [], sources: {}, oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
   '/api/credits': { tools: [] },
   '/api/ai/status': {},
   '/api/chat': { messages: [], ready: false, hint: DEMO_MSG, models: [], busy: false },

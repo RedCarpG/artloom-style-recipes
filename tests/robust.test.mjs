@@ -77,7 +77,8 @@ test('发文件时文件被追加：只发 Content-Length 那么多，多的字�
   const s = await startServer({ RECIPE_QUICK: quick, RECIPE_JIMENG_MODELS: path.join(quick, 'none.json') });
   try {
     // 大一点的文件：客户端先不读，服务端就卡在半路，这时追加的字节一定会被读到（修之前会多发出去）
-    const f = path.join(quick, 'big.png');
+    const f = path.join(s.data, 'drafts', 'big.png');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, Buffer.alloc(32 * 1024 * 1024, 1));
     const sock = net.connect(s.port, '127.0.0.1');
     const chunks = [];
@@ -90,7 +91,7 @@ test('发文件时文件被追加：只发 Content-Length 那么多，多的字�
         setTimeout(() => { sock.on('data', d => chunks.push(d)); sock.resume(); }, 300);
       });
       sock.on('end', resolve);
-      sock.write(`GET /quick/big.png HTTP/1.1\r\nHost: 127.0.0.1:${s.port}\r\nConnection: close\r\n\r\n`);
+      sock.write(`GET /data/drafts/big.png HTTP/1.1\r\nHost: 127.0.0.1:${s.port}\r\nConnection: close\r\n\r\n`);
     });
     const all = Buffer.concat(chunks);
     const head = all.indexOf('\r\n\r\n');

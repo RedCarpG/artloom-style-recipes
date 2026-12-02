@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// 出一张（临时）图：别的工具或 AI 要图时调这个，不用开 ArtLoom。图存进 tmp/quick/<日期>/，旁边一份同名 .json 记着提示词和参数。
+// 出一张（临时）图：别的工具或 AI 要图时调这个，不用开 ArtLoom。图存进数据文件夹的草稿 drafts/<来源>/<日期>/（不进 git），
+// 旁边一份同名 .json 记着提示词和参数；ArtLoom 的「草稿」页按来源分组看，满意的收进配方（app/drafts.mjs）。
 //
 //   node tools/draw.mjs "提示词" --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --prompt-file 提示词.txt --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --list        能用哪些模型
 //   node tools/draw.mjs --credits     即梦账户还剩多少积分
-//   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（别的项目要的图也在这里）
+//   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
+//   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs --convert <转换配方 id> --input <图> [选项]   按转换配方的做法转一张图（见下面「转换配方」）
 //
 // 必填（没有默认值，调用方要想清楚、和用户确认过再写）：
@@ -17,9 +19,9 @@
 //   --count 2             出几张（即梦一次最多 8，ComfyUI 一张一张跑，默认 1）
 //   --quote               只报价、不出图：即梦给出要花多少积分和账户余额（建好节点但不扣分，之后 --resume 接着出），
 //                         ComfyUI 给出尺寸和大概要多久
-//   --out <文件夹>        另外复制一份到这里（项目的 tmp/quick/<日期>/ 里总会留一份）
+//   --out <文件夹>        另外复制一份到这里（草稿里总会留一份）
 //   --name <名字>         文件名开头（默认按时间起）
-//   --from <名字>         谁要的图（别的项目、工具名），记进出图记录；不写就用当前目录名
+//   --from <名字>         谁要的图（别的项目、工具名）：草稿按它分文件夹（drafts/<来源>/），也记进出图记录；不写就用当前目录名
 //   --json                最后一行输出 JSON 结果，给程序读
 // 即梦：
 //   --jimeng-model seedream_5.5   即梦里的模型（默认 seedream_5.5）
@@ -55,19 +57,22 @@ import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
+import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）只用来找自己加的模型档案和工作流；
-// 没设也能出图，用 app/defaults 里默认的
-const DATA = (() => { try { return resolveDataDir(); } catch { return null; } })();
+// 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）：自己加的模型档案和工作流、出好的图（草稿 drafts/）、出图记录。
+// 列模型、查积分不用它；出图时还没有默认的 data/ 就建好（和 ArtLoom 第一次启动一样），写了 dataDir 却找不到就报错
+let DATA_ERR = null;
+let DATA = (() => { try { return resolveDataDir(); } catch (e) { DATA_ERR = e.message; return null; } })();
+// tmp/quick：出图命令干活用的（即梦报价单 pending/、参考图缓存、画布记录、转换配方的中间图），图不放这里了
 const QUICK = path.resolve(process.env.RECIPE_QUICK || path.join(ROOT, 'tmp', 'quick')); // 测试换成临时文件夹（和 server.mjs 一样）
 const SETTINGS = process.env.RECIPE_SETTINGS || path.join(ROOT, 'app', 'settings.local.json'); // 测试换成临时文件
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''));
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -84,13 +89,14 @@ function parseArgs(argv) {
 let asJson = false;
 function log(...m) { (asJson ? console.error : console.log)(...m); }
 
-// 出图记录：每一单（报价、出好、出错）一行记进 tmp/quick/log.jsonl，别的项目要的图也在这里查（--history）
-const LOG = path.join(QUICK, 'log.jsonl');
+// 出图记录：每一单（报价、出好、出错）一行记进数据文件夹的 drafts/log.jsonl，别的项目要的图也在这里查（--history）。
+// 每台电脑自己的、改得勤，跟草稿图一样不进 git（drafts/.gitignore）
+let LOG = DATA ? draftsLog(DATA) : null;
 let current = null; // 这一单：{ id, from, cwd, model, prompt, ratio, count, refs, ... }
 let T0 = null; // 开始出图（或报价）的时间：报价、出错也记用了多少秒
 function record(status, extra = {}) {
-  if (!current) return;
-  fs.mkdirSync(QUICK, { recursive: true });
+  if (!current || !LOG) return;
+  ensureDrafts(DATA);
   const seconds = T0 != null && extra.seconds == null ? { seconds: Math.round((Date.now() - T0) / 1000) } : {};
   fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), status, ...current, ...seconds, ...extra }) + '\n');
   current = null;
@@ -272,6 +278,8 @@ async function drawJimeng(o, job) {
     try { pend = readJson(pendingFile(o.resume)); } catch { fail('没找到这一单：' + o.resume); }
     if (quoteOnly) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
     Object.assign(job, pend.job);
+    // 报价单里记的文件夹可能是以前的 tmp/quick/<日期>：普通出图一律放草稿（报价那天的日期、报价时的来源），转换配方的照旧
+    if (!job.convert) { const d = path.basename(job.out || ''); job.out = path.join(draftsDir(DATA), sourceFolder(job.from || pend.record?.from || from), /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : stamp().day); ensureDrafts(DATA); }
     current = { ...(pend.record || current), credits: pend.need };
     log(`接着出报过价的那一单（要 ${pend.need ?? '?'} 积分，同意的上限 ${ceiling}）`);
     const c = jimeng(['node', 'confirm', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--credit-ceiling', String(ceiling)]);
@@ -360,7 +368,7 @@ function progress(p) { if (asJson) console.error('@progress ' + JSON.stringify({
 // status：按哪种记录估（done 出图、quote 报价）；perImage：按每张多少秒（ComfyUI 一张一张跑）；没有记录就用 fallback
 function typicalSeconds(job, { status = 'done', perImage = false, fallback = status === 'quote' ? 20 : 90 } = {}) {
   let rows = [];
-  try { rows = fs.readFileSync(LOG, 'utf8').trim().split(/\r?\n/).map(l => { try { return JSON.parse(l); } catch { return null; } }); } catch {}
+  try { rows = fs.readFileSync(LOG || '', 'utf8').trim().split(/\r?\n/).map(l => { try { return JSON.parse(l); } catch { return null; } }); } catch {}
   const done = rows.filter(e => e?.status === status && e.model === job.model && e.seconds > 0);
   const same = done.filter(e => e.jimengModel === job.jimengModel && e.resolution === job.resolution);
   const secs = e => perImage ? e.seconds / Math.max(1, (e.kept?.length || e.count || 1)) : e.seconds;
@@ -482,9 +490,19 @@ if (o.credits) {
   for (const d of b.details) log(`  ${d.available} 积分，${String(d.expiresAt).slice(0, 10)} 过期`);
   process.exit(0);
 }
+if (o['migrate-quick']) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  const n = quickLeft(QUICK);
+  let r;
+  try { r = migrateQuick(QUICK, DATA); } catch (e) { fail(e.message); }
+  if (asJson) { console.log(JSON.stringify({ ok: true, ...r })); process.exit(0); }
+  if (!n && !r.log) log('tmp/quick 里没有要搬的图了');
+  else log(`搬进了草稿 ${r.moved} 张：${Object.entries(r.groups).map(([k, v]) => `${k} ${v} 张`).join('，') || '无'}${r.log ? `；出图记录 ${r.log} 条并进了 drafts/log.jsonl` : ''}\n草稿在：${draftsDir(DATA)}`);
+  process.exit(0);
+}
 if (o.history) {
   let lines = [];
-  try { lines = fs.readFileSync(LOG, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)); } catch {}
+  try { lines = fs.readFileSync(LOG || '', 'utf8').trim().split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)); } catch {}
   const n = parseInt(o.last || '20', 10);
   lines = lines.filter(e => !o.from || e.from === o.from).slice(-n);
   if (asJson) { console.log(JSON.stringify({ ok: true, entries: lines })); process.exit(0); }
@@ -506,11 +524,16 @@ const cwd = process.cwd();
 const from = o.from || (path.relative(ROOT, cwd).startsWith('..') || path.isAbsolute(path.relative(ROOT, cwd)) ? path.basename(cwd) : 'ArtLoom');
 const { day, time } = stamp();
 const job = {};
+// 出的图放草稿 drafts/<来源>/<日期>/（转换配方的结果记进配方，不放草稿）
+if (!o.convert && !DATA) {
+  try { DATA = resolveDataDir({ create: true }); LOG = draftsLog(DATA); } catch (e) { fail('出好的图要存进数据文件夹的草稿，可是' + e.message); }
+}
+const draftOut = () => { ensureDrafts(DATA); return path.join(draftsDir(DATA), sourceFolder(from), day); };
 let prof = null;
 if (o.resume) {
   // 接着出报过价的即梦单：模型、比例、提示词都按报价时的（转换配方的单子，job.convert 也在报价单里）
   current = { id: o.resume, from, cwd };
-  job.out = path.join(QUICK, day);
+  job.out = draftOut();
 } else if (o.convert) {
   const local = await setupConvert(o, job, { from, cwd, day, time });
   if (local) await finishConvert(o, job, null); // 只有本机步骤，或者沿用了以前的 AI 结果：不用出图模型
@@ -531,7 +554,7 @@ if (o.resume) {
   for (const f of o.ref) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
   if (prof?.maxRefs && o.ref.length > prof.maxRefs) fail(`参考图 ${o.ref.length} 张，这个模型最多 ${prof.maxRefs} 张`);
   Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
-    out: path.join(QUICK, day), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
+    out: draftOut(), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
   current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: parseInt(o.count || '1', 10) || 1, refs: job.refs };
 }
 
@@ -546,7 +569,7 @@ fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报
 const meta = { createdAt: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), ...job, files };
 delete meta.out; delete meta.base;
 for (const f of files) fs.writeFileSync(f.file.replace(/\.[^.]+$/, '.json'), JSON.stringify(meta, null, 2));
-// 调用方要的位置（--out）另外复制一份；项目里 tmp/quick 的那份留着，出图记录里查得到
+// 调用方要的位置（--out）另外复制一份；草稿里的那份留着，ArtLoom 的「草稿」页和出图记录里查得到
 const kept = files.map(f => f.file);
 let delivered = kept;
 if (o.out) {
@@ -559,7 +582,7 @@ record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.s
 if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
 else {
   log(`出好了（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);
-  if (o.out) log('项目里也留了一份：' + path.dirname(kept[0]));
+  log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「草稿」页能看到，满意的收进配方');
   if (job.jimeng?.webUrl) log('即梦画布：' + job.jimeng.webUrl);
 }
 

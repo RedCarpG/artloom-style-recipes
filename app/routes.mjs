@@ -11,7 +11,8 @@ import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, mo
 import { addRecipeRun, clampScore, library, moveInto, recipePath, runFolder } from './recipes.mjs';
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
-import { quickPath } from './draw-jobs.mjs';
+import { QUICK_DIR } from './draw-jobs.mjs';
+import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { appBrowser, siteWins } from './app-window.mjs';
 import { loraFiles, loraFor, splitPlan, splitRecipe } from './lora-split.mjs';
@@ -24,14 +25,36 @@ export const routes = {
     const b = await body(req);
     return addRecipeRun(id, { ...b, data: Buffer.from(b.dataBase64 || '', 'base64') });
   },
-  // 出图命令出好的图（tmp/quick 里）记进这一版的出图记录：{ files: [/quick/ 后面的路径], version, variant?, model? }
-  // 配方页「用即梦出图」出完调这个；一张一张记，内容一样的跳过
-  'POST /api/recipes/:id/runs/from-quick': async (req, { id }) => {
+  // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径 drafts/…], version, variant?, model? }
+  // 配方页「用即梦出图」出完、「草稿」页的「收进配方」都调这个；复制一份进配方（草稿留着），一张一张记，内容一样的跳过
+  'POST /api/recipes/:id/runs/from-drafts': async (req, { id }) => {
     const b = await body(req);
-    const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = quickPath(x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张图：' + x); return f; });
+    const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
     if (!files.length) throw new Error('没有要记的图');
-    return files.map(f => addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, filename: path.basename(f), data: fs.readFileSync(f) }));
+    return files.map(f => {
+      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, filename: path.basename(f), data: fs.readFileSync(f) });
+      noteSaved(f, `recipes/${id}/${(r.run || r).id}`);
+      return r;
+    });
   },
+
+  // ---- 草稿页 ----
+  // 所有草稿按来源分组；oldQuick：tmp/quick 里还有几张以前的图没搬进草稿
+  'GET /api/drafts': () => ({ ...listDrafts(DATA), oldQuick: quickLeft(QUICK_DIR) }),
+  // 改来源：{ folder, name?（显示名，空 = 用文件夹名）, into?（并进哪个来源，空 = 拆出来）}；写进 drafts/sources.json（进 git）
+  'POST /api/drafts/source': async req => { const b = await body(req); return setSource(DATA, b.folder, { name: b.name, into: b.into }); },
+  // 拆开一组：{ group }，并进来的来源各自回到自己一组
+  'POST /api/drafts/split': async req => { const b = await body(req); return splitGroup(DATA, String(b.group || '')); },
+  // 删草稿：{ files: [drafts/…] }，挪进那个来源的 _deleted，能撤销
+  'POST /api/drafts/delete': async req => {
+    const b = await body(req);
+    const files = Array.isArray(b.files) ? b.files.map(String) : [];
+    if (!files.length) throw new Error('没有要删的草稿');
+    const moved = deleteDrafts(DATA, files);
+    return { ok: true, undo: rememberUndo({ type: 'drafts', moved }) };
+  },
+  // 把以前 tmp/quick 里的图搬进草稿（一次性，反复点也不会搬两份）
+  'POST /api/drafts/migrate': () => migrateQuick(QUICK_DIR, DATA),
   // 即梦登没登录（ArtLoom 这边的 CLI 看到的）；正在等浏览器里确认时带上授权链接
   'GET /api/jimeng/auth': (req, p, url) => jimengAuth(url.searchParams.has('fresh')),
   // 在线工具还剩多少积分：?tool=jimeng 只问一个，?fresh=1 等这次查完（不然先给上次的）
@@ -88,6 +111,12 @@ export const routes = {
     const { token } = await body(req);
     const u = undoLog.get(String(token || ''));
     if (!u) throw new Error('太久了，撤销不了（或者 ArtLoom 重启过）。图片还在 _deleted 文件夹里，可以手动挪回去');
+    if (u.type === 'drafts') { // 草稿：只挪回文件，没有 JSON 记录要改
+      if (u.moved.some(m => fs.existsSync(m.from))) throw new Error('原来的位置已经有同名的图了，撤销不了');
+      for (const m of u.moved) fs.renameSync(m.to, m.from);
+      undoLog.delete(String(token));
+      return { ok: true };
+    }
     if (u.moved && fs.existsSync(u.moved.from)) throw new Error('原来的位置已经有同名的图了，撤销不了');
     const c = readJson(u.p);
     if (u.type === 'run') {

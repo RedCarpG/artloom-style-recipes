@@ -1,0 +1,239 @@
+// 草稿（app/drafts.mjs、「草稿」页的接口、tools/draw.mjs 存进草稿、旧 tmp/quick 迁移）。
+// 出图用假的即梦 CLI（tests/fixtures/fake-dreamina.mjs），数据文件夹都是临时拷贝，不碰 fixture、不碰真数据。
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ROOT, FIXTURE, RECIPE, startServer, pageJs } from './helpers.mjs';
+import { sourceFolder, migrateQuick, ensureDrafts, listDrafts, quickLeft, UNGROUPED } from '../app/drafts.mjs';
+
+const PNG = path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
+let tmp;
+before(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'drafts-test-')); });
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+const copyData = name => { const d = path.join(tmp, name); fs.cpSync(FIXTURE, d, { recursive: true }); return d; };
+const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+// 放一张草稿：drafts/<来源>/<日期>/<名字>.png + .json
+function putDraft(data, folder, day, name, meta = {}, extra = '') {
+  const dir = path.join(data, 'drafts', folder, day);
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, name + '.png');
+  fs.writeFileSync(f, Buffer.concat([fs.readFileSync(PNG), Buffer.from(extra || name)]));
+  fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify({ createdAt: `${day}T10:00:00.000Z`, prompt: '提示词 ' + name, model: 'jimeng', ratio: '1:1', from: folder, ...meta }));
+  return `drafts/${folder}/${day}/${name}.png`;
+}
+
+test('来源名做成安全的文件夹名', () => {
+  assert.equal(sourceFolder('my game'), 'my_game');
+  assert.equal(sourceFolder('a/b\\c:d*?"<>|e'), 'a_b_c_d_e');
+  assert.equal(sourceFolder('..'), UNGROUPED);
+  assert.equal(sourceFolder(''), UNGROUPED);
+  assert.equal(sourceFolder(undefined), UNGROUPED);
+  assert.equal(sourceFolder('_deleted'), 'deleted', '不撞回收站');
+  assert.equal(sourceFolder('.hidden'), 'hidden');
+  assert.equal(sourceFolder('CON'), 'CON_', 'Windows 保留名');
+  assert.equal(sourceFolder('游戏项目'), '游戏项目');
+  assert.equal([...sourceFolder('长'.repeat(100))].length, 60);
+});
+
+test('出图命令：图存进数据文件夹的 drafts/<来源>/<日期>/，--json 的 kept 是草稿路径，--out 另外复制，出图记录在 drafts/log.jsonl', () => {
+  const data = copyData('draw-data'), quick = path.join(tmp, 'draw-quick'), out = path.join(tmp, 'deliver'), state = path.join(tmp, 'jm.jsonl');
+  const settings = path.join(tmp, 'draw-settings.json');
+  fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
+  const env = { ...process.env, RECIPE_DATA: data, RECIPE_QUICK: quick, RECIPE_SETTINGS: settings, RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'),
+    FAKE_JIMENG_STATE: state, FAKE_JIMENG_IMAGE: PNG };
+  const draw = (args, cwd = ROOT) => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), ...args, '--json'], { encoding: 'utf8', env, cwd });
+  const last = r => JSON.parse(r.stdout.trim().split('\n').pop());
+
+  const q = draw(['一只猫', '--model', 'jimeng', '--ratio', '1:1', '--from', 'My Game: v2']);
+  assert.equal(q.status, 10, q.stdout + q.stderr);
+  const d = draw(['--resume', last(q).resume, '--max-credits', '6', '--out', out]);
+  assert.equal(d.status, 0, d.stdout + d.stderr);
+  const res = last(d);
+  const dir = path.join(data, 'drafts', 'My_Game_v2', today());
+  assert.equal(res.kept.length, 1);
+  assert.equal(path.dirname(res.kept[0]), dir, '来源 = --from，做成安全的文件夹名');
+  assert.ok(fs.existsSync(res.kept[0]));
+  assert.equal(JSON.parse(fs.readFileSync(res.kept[0].replace(/\.png$/, '.json'), 'utf8')).prompt, '一只猫', '旁边的 .json 记着提示词');
+  assert.deepEqual(res.files, [path.join(out, path.basename(res.kept[0]))], '--out 另外复制给调用方');
+  assert.ok(fs.existsSync(res.files[0]));
+  assert.ok(fs.existsSync(path.join(data, 'drafts', '.gitignore')), '草稿的 .gitignore 写好了');
+  assert.ok(!fs.existsSync(path.join(quick, 'log.jsonl')), '出图记录不再写 tmp/quick');
+  const log = fs.readFileSync(path.join(data, 'drafts', 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(log.map(e => e.status), ['quote', 'done']);
+  assert.equal(log[1].from, 'My Game: v2');
+  assert.deepEqual(log[1].kept, res.kept);
+  const hist = draw(['--history', '--from', 'My Game: v2']);
+  assert.equal(last(hist).entries.length, 2, '--history 读草稿里的出图记录');
+
+  // 不写 --from：用调用方当前目录名
+  const caller = path.join(tmp, '别的项目');
+  fs.mkdirSync(caller, { recursive: true });
+  const q2 = draw(['一只狗', '--model', 'jimeng', '--ratio', '1:1'], caller);
+  const d2 = draw(['--resume', last(q2).resume, '--max-credits', '6'], caller);
+  assert.equal(d2.status, 0, d2.stdout + d2.stderr);
+  assert.equal(path.dirname(last(d2).kept[0]), path.join(data, 'drafts', '别的项目', today()));
+  assert.ok(!fs.existsSync(path.join(FIXTURE, 'drafts')), 'fixture 没被写');
+});
+
+test('草稿不进 git：drafts/.gitignore 挡住图和出图记录，只放过 sources.json', { skip: spawnSync('git', ['--version']).status !== 0 && '没装 git' }, () => {
+  const data = path.join(tmp, 'git-data');
+  fs.mkdirSync(data, { recursive: true });
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: data }).status, 0);
+  ensureDrafts(data);
+  putDraft(data, 'game', '2026-12-01', 'a');
+  fs.writeFileSync(path.join(data, 'drafts', 'log.jsonl'), '{}\n');
+  fs.writeFileSync(path.join(data, 'drafts', 'sources.json'), '{"sources":{}}\n');
+  const ignored = rel => spawnSync('git', ['check-ignore', '-q', rel], { cwd: data }).status === 0;
+  assert.ok(ignored('drafts/game/2026-12-01/a.png'));
+  assert.ok(ignored('drafts/game/2026-12-01/a.json'));
+  assert.ok(ignored('drafts/log.jsonl'));
+  assert.ok(!ignored('drafts/sources.json'), '来源设置进 git');
+  assert.ok(!ignored('drafts/.gitignore'));
+  // 用户改过的 .gitignore 不覆盖
+  fs.writeFileSync(path.join(data, 'drafts', '.gitignore'), '# 我自己的\n*\n');
+  ensureDrafts(data);
+  assert.equal(fs.readFileSync(path.join(data, 'drafts', '.gitignore'), 'utf8'), '# 我自己的\n*\n');
+});
+
+test('迁移旧的 tmp/quick：按 .json 或出图记录的来源分好，对不上的放未分组；先复制再删原图；再跑不会搬两份', () => {
+  const data = path.join(tmp, 'mig-data'), quick = path.join(tmp, 'mig-quick');
+  fs.mkdirSync(data, { recursive: true });
+  const day = path.join(quick, '2026-11-20');
+  fs.mkdirSync(day, { recursive: true });
+  fs.mkdirSync(path.join(quick, 'pending'), { recursive: true });
+  fs.writeFileSync(path.join(quick, 'pending', 'sub-1.json'), '{}');
+  const img = (n, extra = n) => fs.writeFileSync(path.join(day, n), Buffer.concat([fs.readFileSync(PNG), Buffer.from(extra)]));
+  img('a.png'); fs.writeFileSync(path.join(day, 'a.json'), JSON.stringify({ from: 'game', prompt: 'A' })); // .json 里有来源
+  img('b.png'); // 只有出图记录里有来源（记录里是 Windows 路径）
+  img('c.png'); // 哪都对不上
+  fs.writeFileSync(path.join(quick, 'log.jsonl'), [
+    { at: '2026-11-20T01:00:00.000Z', status: 'done', from: 'site', kept: ['X:\\code\\tmp\\quick\\2026-11-20\\b.png'] },
+    { at: '2026-11-20T00:30:00.000Z', status: 'quote', from: 'site' },
+  ].map(e => JSON.stringify(e)).join('\n') + '\n');
+  // 新版出图命令已经在草稿里记过一条更晚的
+  fs.mkdirSync(path.join(data, 'drafts'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'drafts', 'log.jsonl'), JSON.stringify({ at: '2026-12-01T00:00:00.000Z', status: 'done', from: 'new' }) + '\n');
+  // 上次迁移断在半路：a.png 已经复制过去了（一样大），原图还在
+  fs.mkdirSync(path.join(data, 'drafts', 'game', '2026-11-20'), { recursive: true });
+  fs.copyFileSync(path.join(day, 'a.png'), path.join(data, 'drafts', 'game', '2026-11-20', 'a.png'));
+
+  assert.equal(quickLeft(quick), 3);
+  const r = migrateQuick(quick, data);
+  assert.equal(r.moved, 3);
+  assert.deepEqual(r.groups, { game: 1, site: 1, [UNGROUPED]: 1 });
+  assert.equal(r.log, 2);
+  const at = (...p) => path.join(data, 'drafts', ...p);
+  assert.ok(fs.existsSync(at('game', '2026-11-20', 'a.png')) && fs.existsSync(at('game', '2026-11-20', 'a.json')));
+  assert.ok(!fs.existsSync(at('game', '2026-11-20', 'a-2.png')), '断在半路的不复制第二份');
+  assert.ok(fs.existsSync(at('site', '2026-11-20', 'b.png')));
+  assert.ok(fs.existsSync(at(UNGROUPED, '2026-11-20', 'c.png')));
+  assert.ok(!fs.existsSync(day), '原图删掉了（空的日期文件夹也删）');
+  assert.ok(fs.existsSync(path.join(quick, 'pending', 'sub-1.json')), '出图命令干活用的不动');
+  assert.ok(fs.existsSync(path.join(quick, 'log.migrated.jsonl')) && !fs.existsSync(path.join(quick, 'log.jsonl')));
+  const log = fs.readFileSync(at('log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(log.map(e => e.status + ':' + e.from), ['quote:site', 'done:site', 'done:new'], '并进去、按时间排');
+  assert.deepEqual(log[1].kept, [at('site', '2026-11-20', 'b.png')], '记录里的路径改成草稿里的');
+  assert.equal(ensureDrafts(data) && fs.existsSync(at('.gitignore')), true);
+
+  // 再跑一遍：什么都不搬、记录不重复
+  const again = migrateQuick(quick, data);
+  assert.deepEqual(again, { moved: 0, groups: {}, log: 0 });
+  assert.equal(fs.readFileSync(at('log.jsonl'), 'utf8').trim().split('\n').length, 3);
+  // 同名但内容不一样的旧图：换个名字搬，不盖掉
+  fs.mkdirSync(day, { recursive: true });
+  img('c.png', 'different content');
+  assert.equal(migrateQuick(quick, data).moved, 1);
+  assert.ok(fs.existsSync(at(UNGROUPED, '2026-11-20', 'c-2.png')));
+  assert.equal(listDrafts(data).groups.reduce((n, g) => n + g.count, 0), 4);
+});
+
+test('迁移命令：node tools/draw.mjs --migrate-quick', () => {
+  const data = copyData('cmd-data'), quick = path.join(tmp, 'cmd-quick');
+  fs.mkdirSync(path.join(quick, '2026-11-21'), { recursive: true });
+  fs.copyFileSync(PNG, path.join(quick, '2026-11-21', 'x.png'));
+  const run = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), '--migrate-quick'], { encoding: 'utf8', env: { ...process.env, RECIPE_DATA: data, RECIPE_QUICK: quick } });
+  const r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /搬进了草稿 1 张/);
+  assert.ok(fs.existsSync(path.join(data, 'drafts', UNGROUPED, '2026-11-21', 'x.png')));
+  assert.match(run().stdout, /没有要搬的图了/);
+});
+
+test('接口：草稿按来源分组、时间倒序；改名、合并、拆开；删除能撤销；收进配方；旧图迁移', async () => {
+  const quick = path.join(tmp, 'srv-quick');
+  fs.mkdirSync(path.join(quick, '2026-11-01'), { recursive: true });
+  fs.copyFileSync(PNG, path.join(quick, '2026-11-01', 'old.png'));
+  const srv = await startServer({ RECIPE_QUICK: quick, RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json') });
+  try {
+    const a1 = putDraft(srv.data, 'game', '2026-12-01', 'a1'), a2 = putDraft(srv.data, 'game', '2026-12-03', 'a2');
+    const b1 = putDraft(srv.data, 'site', '2026-12-02', 'b1');
+    const get = async () => (await srv.api('GET', '/api/drafts')).json;
+    let d = await get();
+    assert.deepEqual(d.groups.map(g => [g.id, g.name, g.count]), [['game', 'game', 2], ['site', 'site', 1]], '组按最近一张的时间倒序');
+    assert.deepEqual(d.groups[0].items.map(x => x.file), [a2, a1], '组里按时间倒序');
+    assert.equal(d.groups[0].items[0].prompt, '提示词 a2');
+    assert.equal(d.oldQuick, 1, 'tmp/quick 里还有一张旧图');
+    assert.equal((await fetch(srv.base + '/data/' + a1)).status, 200, '草稿图能在页面上看');
+    assert.equal((await fetch(srv.base + '/thumb/' + a1)).status, 200, '有小图');
+
+    // 改名：只改显示名，写进 drafts/sources.json
+    assert.equal((await srv.api('POST', '/api/drafts/source', { folder: 'game', name: '小游戏' })).status, 200);
+    d = await get();
+    assert.equal(d.groups[0].name, '小游戏');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(srv.data, 'drafts', 'sources.json'), 'utf8')), { sources: { game: { name: '小游戏' } } });
+    // 合并：site 并进 game
+    assert.equal((await srv.api('POST', '/api/drafts/source', { folder: 'site', into: 'game' })).status, 200);
+    d = await get();
+    assert.deepEqual(d.groups.map(g => [g.id, g.name, g.count, g.folders]), [['game', '小游戏', 3, ['game', 'site']]]);
+    assert.deepEqual(d.groups[0].items.map(x => x.file), [a2, b1, a1]);
+    assert.equal((await srv.api('POST', '/api/drafts/source', { folder: 'game', into: 'site' })).status, 400, '不能绕成圈');
+    assert.equal((await srv.api('POST', '/api/drafts/source', { folder: '../x', name: 'x' })).status, 400);
+    // 拆开
+    assert.equal((await srv.api('POST', '/api/drafts/split', { group: 'game' })).status, 200);
+    assert.equal((await get()).groups.length, 2);
+
+    // 删除：挪进 _deleted，不再列出；撤销挪回来
+    const del = await srv.api('POST', '/api/drafts/delete', { files: [a1] });
+    assert.equal(del.status, 200, del.text);
+    assert.ok(!fs.existsSync(path.join(srv.data, a1)));
+    assert.ok(fs.existsSync(path.join(srv.data, 'drafts', 'game', '_deleted', 'a1.png')) && fs.existsSync(path.join(srv.data, 'drafts', 'game', '_deleted', 'a1.json')));
+    assert.deepEqual((await get()).groups.find(g => g.id === 'game').items.map(x => x.file), [a2]);
+    assert.equal((await srv.api('POST', '/api/undo', { token: del.json.undo })).status, 200);
+    assert.ok(fs.existsSync(path.join(srv.data, a1)) && fs.existsSync(path.join(srv.data, a1.replace(/png$/, 'json'))));
+    assert.equal((await srv.api('POST', '/api/drafts/delete', { files: ['drafts/../favorites.json'] })).status, 400);
+    assert.equal((await srv.api('POST', '/api/drafts/delete', { files: ['recipes/x.png'] })).status, 400);
+
+    // 收进配方：复制进这一版的出图记录，草稿留着、标上收到哪了
+    const recipe = () => JSON.parse(fs.readFileSync(path.join(srv.data, 'recipes', RECIPE, 'recipe.json'), 'utf8'));
+    const r0 = recipe(), v = r0.versions.at(-1).id;
+    const keep = await srv.api('POST', `/api/recipes/${RECIPE}/runs/from-drafts`, { files: [a2], version: v });
+    assert.equal(keep.status, 200, keep.text);
+    const run = recipe().runs.find(x => x.id === keep.json[0].id);
+    assert.equal(run.version, v);
+    assert.ok(fs.existsSync(path.join(srv.data, 'recipes', RECIPE, run.file)));
+    assert.ok(fs.existsSync(path.join(srv.data, a2)), '草稿留着');
+    assert.deepEqual((await get()).groups.flatMap(g => g.items).find(x => x.file === a2).savedTo, [`recipes/${RECIPE}/${run.id}`]);
+
+    // 旧图迁移
+    const mig = await srv.api('POST', '/api/drafts/migrate');
+    assert.equal(mig.status, 200, mig.text);
+    assert.equal(mig.json.moved, 1);
+    d = await get();
+    assert.equal(d.oldQuick, 0);
+    assert.ok(d.groups.some(g => g.id === UNGROUPED && g.count === 1));
+    assert.ok(fs.existsSync(path.join(srv.data, 'drafts', '.gitignore')));
+  } finally { await srv.stop(); }
+});
+
+test('页面：顶栏有「草稿」，drafts.js 加进了 index.html，演示版给 /api/drafts 一个空的回答', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'app', 'public', 'index.html'), 'utf8');
+  assert.match(html, /href="#\/drafts"/);
+  assert.match(html, /<script src="drafts.js"><\/script>/);
+  const js = pageJs();
+  assert.match(js, /'\/api\/drafts': \{ groups: \[\]/, 'DEMO_STUBS 里有草稿');
+  assert.match(js, /kind === 'drafts'\) pageDrafts\(\)/);
+  assert.ok(!/\/quick\//.test(js.replace(/\?quick=1/g, '')), '页面不再从 /quick/ 读图');
+});

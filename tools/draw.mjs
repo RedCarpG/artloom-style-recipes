@@ -125,7 +125,7 @@ function comfyModels() {
 const WF_DIRS = [...(DATA ? [path.join(DATA, 'workflows')] : []), path.join(DEFAULTS, 'workflows')];
 const loadWf = id => { try { return findWorkflow(WF_DIRS, id); } catch { return null; } }; // 改过名的旧名字也认（map.json 的 aliases）
 const partsLabel = m => { try { return schemeParts(m, listModelFiles(DATA), loadWf)?.label || ''; } catch { return ''; } };
-// 这台电脑选了哪些模型（tools/setup.ps1 记在 app/settings.local.json 的 models）；没选过 = null，全都能用
+// 这台电脑选了哪些模型（ArtLoom 设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 app/settings.local.json 的 models）；没选过 = null，全都能用
 const chosen = Array.isArray(settings.models) ? settings.models : null;
 const isChosen = id => !chosen || chosen.includes(id);
 // 出图命令能出的：本地模型按有 ComfyUI 工作流的模型档案；在线模型按工具（接了引擎的，现在是即梦，具体模型用 --jimeng-model 选）。
@@ -142,13 +142,13 @@ function catalog() {
 }
 function listModels() {
   const all = catalog(), usable = all.filter(m => m.engine);
-  log(chosen ? '这台电脑选了的模型：' : '能用的模型（这台电脑还没选过，选一下：tools\\setup.ps1）：');
+  log(chosen ? '这台电脑选了的模型：' : '能用的模型（这台电脑还没选过，在 ArtLoom 设置 → 出图模型里勾选，或运行 tools\\setup.ps1）：');
   for (const kind of ['local', 'online']) {
     const list = usable.filter(m => m.kind === kind && isChosen(m.id));
     if (list.length) { log(`  【${MODEL_KINDS[kind].name}】${MODEL_KINDS[kind].hint}`); for (const m of list) log(`  ${m.id.padEnd(22)}${m.text}`); }
   }
   const off = usable.filter(m => !isChosen(m.id));
-  if (off.length) log('没选的（要用先运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
+  if (off.length) log('没选的（要用先在 ArtLoom 设置 → 出图模型里勾上，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
   const manual = all.filter(m => !m.engine);
   if (manual.length) log('没接出图命令的在线工具（在它的网站出，图拖回 ArtLoom）：' + manual.map(m => m.text).join('、'));
 }
@@ -550,7 +550,7 @@ if (o.resume) {
   job.engine = pick.engine;
   if (o.lora && pick.engine !== 'comfyui') fail('--lora 只能给本机 ComfyUI 的出图方案用（改方案里 LoRA 的强度）');
   try { parseLoraOverrides(o.lora); } catch (e) { fail(e.message); } // 写错了先说，不等 ComfyUI 启动
-  if (!isChosen(o.model)) { listModels(); fail(`这台电脑没选「${o.model}」：要用的话先运行 tools\\setup.ps1 -ChooseModels（会装好它要的东西）`); }
+  if (!isChosen(o.model)) { listModels(); fail(`这台电脑没选「${o.model}」：要用的话先在 ArtLoom 设置 → 出图模型里勾上，或运行 tools\\setup.ps1 -ChooseModels（会装好它要的东西）`); }
   for (const f of o.ref) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
   if (prof?.maxRefs && o.ref.length > prof.maxRefs) fail(`参考图 ${o.ref.length} 张，这个模型最多 ${prof.maxRefs} 张`);
   Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
@@ -626,7 +626,7 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   const refs = override.length ? override : aiRefs(DATA, r, ai).map(x => x.abs);
   const pick = catalog().find(m => m.id === ai.model);
   if (!pick?.engine) fail(`转换配方用的模型「${ai.model}」这台电脑出不了（--list 看能用哪些）`);
-  if (!isChosen(ai.model)) fail(`这台电脑没选「${ai.model}」：要用的话先运行 tools\\setup.ps1 -ChooseModels`);
+  if (!isChosen(ai.model)) fail(`这台电脑没选「${ai.model}」：要用的话先在 ArtLoom 设置 → 出图模型里勾上，或运行 tools\\setup.ps1 -ChooseModels`);
   const dims = imageSize(job.convert.input);
   Object.assign(job, { engine: pick.engine, model: ai.model, prompt: ai.prompt, ratio: dims ? nearRatio(dims) : '1:1' });
   o.count = '1';

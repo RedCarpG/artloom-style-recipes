@@ -241,7 +241,8 @@ async function loadDrawModels() {
 async function sheetDialog(c, op, lookId) {
   let models, pending;
   try { ({ models, pending } = await loadDrawModels()); } catch (e) { return toast(e.message); }
-  if (!models.length) return toast('这台电脑还没选出图模型：运行 tools\\setup.ps1 -ChooseModels');
+  // 一个都没选：直接打开设置的「出图模型」
+  if (!models.length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
   const st = { op, look: lookId, variant: '', expression: '闭眼', model: models[0].id, resolution: models[0].defaultResolution || '2K', count: models[0].countMin || 1, plan: null, refs: [], prompt: '', ratio: '16:9', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [] };
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v || '其他';
   const refLabel = f => `${f.look ? lookName(c, f.look) : '共用'} · ${viewName(f._view)}${f.note ? ' · ' + f.note.slice(0, 24) : ''}`;
@@ -296,6 +297,7 @@ async function sheetDialog(c, op, lookId) {
       <textarea data-prompt rows="7">${esc(st.prompt)}</textarea>
       <div class="sheet-run">
         <label class="small">模型 <select data-model>${['local', 'online'].map(k => { const g = models.filter(x => (x.kind || (x.engine === 'comfyui' ? 'local' : 'online')) === k); return g.length ? `<optgroup label="${esc(kindName(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === st.model ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
+        ${models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`}
         <label class="small">比例 <select data-ratio>${(m.ratios || ALL_RATIOS).map(r => `<option ${r === st.ratio ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
         ${m.engine === 'jimeng' ? `<label class="small">分辨率 <select data-res>${m.resolutions.map(r => `<option ${r === st.resolution ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
         ${m.engine === 'jimeng' && m.countMax > 1 ? `<label class="small">张数 <select data-count>${Array.from({ length: m.countMax - m.countMin + 1 }, (_, i) => m.countMin + i).map(n => `<option ${n === st.count ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
@@ -323,6 +325,8 @@ async function sheetDialog(c, op, lookId) {
     $$('[data-expr]').forEach(b => b.onclick = () => { st.expression = b.dataset.expr; replan(); });
     const cu = $('[data-exprcustom]');
     if (cu) cu.onchange = () => { if (cu.value.trim()) { st.expression = cu.value.trim(); replan(); } };
+    const om = $('[data-openmodels]');
+    if (om) om.onclick = () => openModelSettings();
     $('[data-prompt]').oninput = e => { st.prompt = e.target.value; st.edited = true; st.quote = null; };
     $('[data-prompt]').onchange = () => paint();
     $$('[data-swap]').forEach(s => s.onchange = () => { st.refs[+s.dataset.swap] = { file: s.value, role: '换上的图' }; st.quote = null; paint(); });

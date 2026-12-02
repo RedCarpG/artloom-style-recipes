@@ -39,7 +39,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。
 - 临时文件放项目的 `tmp/`（即梦出图下载到 `tmp/jimeng-out`），不往 C 盘放。
 - 从 Claude 桌面版里跑即梦 CLI，shell 没带上 `DREAMINA_CANVAS_STATE_DIR` 时先手动设好，否则写 `%APPDATA%` 会报 `local_state_io_failed`（MSIX 虚拟化）。
-- 用哪些出图模型由用户在 `setup.ps1` 里选（`-ChooseModels`），记在 `app/settings.local.json` 的 `models`，`draw.mjs` 只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
+- 用哪些出图模型由用户自己选：ArtLoom 设置里的「出图模型」（勾上马上生效，`app/draw-choices.mjs`、`POST /api/draw/choices`），或 `setup.ps1 -ChooseModels`（顺便装好要的东西）；两边写的都是 `app/settings.local.json` 的 `models`（没写过 = 全都能用，空数组 = 一个都不用），`draw.mjs` 和出图对话框只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
 - 这台电脑的 ComfyUI 位置写在 `app/settings.local.json` 的 `comfyHome`（`setup.ps1 -ComfyHome`），优先于模型档案的 `comfy.home`；都没写就到各盘根目录、用户文件夹找 `ComfyUI`、`ComfyUI_windows_portable`（`app/comfy.mjs` 的 `detectComfyHome`）。默认档案里不写本机路径（测试会查）。
 
 ## 出图命令

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN" data-demo>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArtLoom 演示版</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon.png" sizes="256x256" type="image/png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/" aria-label="ArtLoom（回首页）">ArtLoom</a>
+    <nav>
+      <a href="#/" data-nav="recipes">配方</a>
+      <a href="#/characters" data-nav="characters">角色</a>
+      <a href="#/styles" data-nav="styles">风格</a>
+      <a href="#/models" data-nav="models">模型</a>
+      <a href="#/drafts" data-nav="drafts" title="出图命令出的图（不进 git），按来源分组；满意的收进配方">草稿</a>
+    </nav>
+    <span class="top-right">
+      <span id="update-hint" class="update-hint" hidden></span>
+      <span id="tools-strip" class="tools-strip" role="group" aria-label="出图工具"></span>
+      <button class="btn tools-btn" id="draw-tools" popovertarget="draw-tools-menu" data-nav="comfy" aria-haspopup="menu" aria-expanded="false" title="出图工具：看 ComfyUI、即梦的状态，打开出图网页">出图工具</button>
+      <a class="btn fav-link" href="#/favorites" data-nav="favorites" title="收藏的图：看图时点 ♡ 或按 F 收藏">♥ 收藏</a>
+      <button class="btn" id="wallpaper" title="打开桌面壁纸文件夹、换文件夹">桌面壁纸</button>
+      <button class="btn icon-btn" id="reload-page" title="刷新页面（F5）" aria-label="刷新页面"></button>
+      <button class="btn icon-btn" id="settings" title="设置、关于" aria-label="设置"></button>
+    </span>
+  </header>
+  <main id="view"><p class="muted">加载中…</p></main>
+  <div id="comfy-pane"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="draw-tools-menu" class="imgmenu-pop tools-menu" popover role="menu" aria-label="出图工具"></div>
+  <dialog id="modal"></dialog>
+  <script src="score-rules.js"></script>
+  <script src="lessons.js"></script>
+  <script src="variant-prompt.js"></script>
+  <script src="core.js"></script>
+  <script src="images.js"></script>
+  <script src="comfy-tab.js"></script>
+  <script src="settings.js"></script>
+  <script src="topbar.js"></script>
+  <script src="lists.js"></script>
+  <script src="drafts.js"></script>
+  <script src="character.js"></script>
+  <script src="sheets.js"></script>
+  <script src="palette.js"></script>
+  <script src="recipe-diff.js"></script>
+  <script src="recipe-draw.js"></script>
+  <script src="recipe.js"></script>
+  <script src="convert.js"></script>
+  <script src="models.js"></script>
+  <script src="model-files.js"></script>
+  <script src="civitai.js"></script>
+  <script src="app.js"></script>
+  <script src="chat.js"></script>
+</body>
+</html>

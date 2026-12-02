@@ -1,0 +1,45 @@
+# ArtLoom 路线图
+
+做到哪了、以后做什么、平时要维护什么。会话开工前先看这里；新功能定下来、做完了都回来改这份。设计文档、调研和开发截图放在私有的开发素材仓库（位置见数据文件夹的 `dev/NOTES.md`），不进这个公开仓库；这里只写一句话和状态。
+
+更新：2026-12-02
+
+## 已经做完的
+
+| 功能 | 说明 | 代码 |
+|---|---|---|
+| 角色卡、风格卡、配方 | 角色 × 风格 × 出图工具，按出图记录和打分改版；AI 盲评打分、裁手脸 | `cards.mjs`、`recipes.mjs`、`crops.py` |
+| 配方页「操作」 | 修手、修脸（裁出来修、贴回原图，记成原图的后续）、三视图、素体、表情差分 | `operations.mjs`、`ops.mjs`、`patch.py` |
+| 转换配方 | 做法固定、每次换一张图（转像素、AI 改图再转像素）；出图命令 `--convert` | `convert.mjs`、`pixel.py` |
+| 出图方案 | 底模和 LoRA 分开管：模型文件登记、方案页改组成、出图时临时改 LoRA 强度 | `schemes.mjs`、`comfy.mjs` |
+| 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
+| 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方 | `drafts.mjs`、`public/drafts.js` |
+| Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
+| 网站 | 介绍页 + 演示版（GitHub Pages），每个 PR 有预览 | `tools/build-site.mjs`、`site/` |
+
+## 以后做（还没排期）
+
+按用户 2026-11 定的方向列，顺序不代表先后；开工前和用户确认要哪个，定了写进「正在做」。
+
+1. **自己圈范围的局部重绘**：在大图上圈一块，只重画那块。ComfyUI 先跑通社区的局部重绘工作流再接进来；在线模型走「裁出来修、贴回」那套。
+2. **换造型、换姿势**：一张出图 + 另一套造型的参考图（或一张姿势图、骨架图）。
+3. **转换配方多几种本机步骤**：去背景（从 `pixel.py` 拆出来）、缩放、裁边、补边。
+4. **设定图到立绘的一条线**：脸部设定 → 服装三视图 → 素体 → 立绘做成一串配方；拆图层（给 Live2D）；角色页加色板。
+5. **角色 LoRA**：训练集导出已经有了（`lora.mjs`）；训练要更大的显存，先不做。
+
+不做：让 AI 现场搭新的 ComfyUI 工作流（只用测过能跑的模板）；用在线工具的「拆图层」做 Live2D。
+
+## 正在做
+
+（无）
+
+## 维护
+
+| 什么时候 | 做什么 |
+|---|---|
+| 每个 PR | `npm run check`、push 前检查；CI 三项（Windows Node 24、Linux Node 24、Linux Node 22）都绿才合。改了 CI 的作业名，仓库规则集里的必需检查要跟着改 |
+| 改了后台代码 | PR 里写明要重启 ArtLoom；真出图、真数据迁移这类只有本机能验证的列出来让用户看 |
+| Node 版本 | 测试矩阵跟着 Node 的 LTS 走：最老一档停止维护就换掉（2026-12 去掉了 Node 20），同时改 README、`tools/setup.ps1` 的最低版本 |
+| GitHub Actions | 出现「Node.js xx is deprecated」警告时，把 `actions/checkout`、`actions/setup-node` 等升到新的大版本 |
+| 在线模型、ComfyUI 升级 | 即梦 CLI（`setup.ps1 -UpgradeJimeng`）、ComfyUI 和社区节点升级后，本机各出一张图试一下；模型档案的参数以官方为准 |
+| 项目 skill | `.claude/skills` 和 `.agents/skills` 两份一起改；做法变了同步改 skill |

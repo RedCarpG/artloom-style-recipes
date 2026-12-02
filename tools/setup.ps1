@@ -200,10 +200,10 @@ function Step-Choose($catalog) {
 
 # ---------- Node.js（ArtLoom 本身） ----------
 function Step-Node {
-    Say '2. Node.js（ArtLoom 要 18 以上）'
+    Say '2. Node.js（ArtLoom 要 22 以上）'
     if (-not (Has node)) { Warn 'Node.js 没装：到 https://nodejs.org 装 LTS 版，装好重新运行'; return }
     $v = (& node --version).TrimStart('v')
-    if ([int]($v.Split('.')[0]) -ge 18) { Ok "Node.js $v" } else { Warn "Node.js $v 太旧，要 18 以上" }
+    if ([int]($v.Split('.')[0]) -ge 22) { Ok "Node.js $v" } else { Warn "Node.js $v 太旧，要 22 以上" }
 }
 
 # ---------- Python + 打分裁手脸 ----------

@@ -1,4 +1,4 @@
-// 配方页「用即梦出图」：报价 → 同意的积分出图 → 出好的图记进这一版的出图记录（POST /api/recipes/:id/runs/from-quick）
+// 配方页「用即梦出图」：报价 → 同意的积分出图 → 出好的图记进这一版的出图记录（POST /api/recipes/:id/runs/from-drafts）
 // 真出图花积分、要登录，这里用假的出图脚本（RECIPE_DRAW）代替 tools/draw.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

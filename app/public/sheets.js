@@ -224,7 +224,7 @@ function bindAiOps(c) {
 }
 
 // ---------- 设定图「生成…」：挑好参考图、填好提示词（后台 app/sheets.mjs 按 character-design 的模板算），报价、出图、存进格子 ----------
-// 出图交给 tools/draw.mjs（/api/draw）：即梦先报价不扣分，点「出图」才按报的价出；出好的图先放 tmp/quick，点「存进」才复制进角色
+// 出图交给 tools/draw.mjs（/api/draw）：即梦先报价不扣分，点「出图」才按报的价出；出好的图先放草稿（数据文件夹的 drafts/，不进 git），点「存进」才复制进角色
 const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分' };
 let drawModelsCache = null;
 // 出图模型列表：后台还在问即梦 CLI 时（第一次要 5 秒左右）先拿到的只有 Seedream 5.5，这时不记进缓存，下次再取
@@ -302,9 +302,9 @@ async function sheetDialog(c, op, lookId) {
         </span></div>
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1))}</div>` : ''}
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
-      ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在 tmp/quick（出图记录：node tools/draw.mjs --history）。</p>' : ''}
+      ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
       ${st.files.length ? `<div class="label">出好了 <span class="muted small">满意就存进去，不满意改提示词再出一张</span></div>
-        <div class="sheet-results">${st.files.map(f => `<figure><a href="/quick/${f.split('/').map(encodeURIComponent).join('/')}" target="_blank" title="新标签页里看原图"><img src="/quick/${f.split('/').map(encodeURIComponent).join('/')}" alt=""></a>
+        <div class="sheet-results">${st.files.map(f => `<figure><a href="${dataUrl(f)}" target="_blank" title="新标签页里看原图"><img src="${dataUrl(f)}" alt=""></a>
           <figcaption>${st.saved.has(f) ? '<span class="tag ok">存好了</span>' : `<button type="button" class="btn primary" data-save="${esc(f)}">存进「${esc(lookTitle())}」的${esc(viewName(p.target?.view))}</button>`}</figcaption></figure>`).join('')}</div>` : ''}
     </div>`;
     if (!modal.open) modal.showModal();
@@ -341,7 +341,7 @@ async function sheetDialog(c, op, lookId) {
     $$('[data-save]').forEach(b => b.onclick = async () => {
       const t = st.plan.target || {};
       try {
-        const r = await api('POST', `/api/characters/${encodeURIComponent(c.id)}/refs/from-quick`, { file: b.dataset.save, look: t.look || '', view: t.view || '', note: st.plan.note || '' });
+        const r = await api('POST', `/api/characters/${encodeURIComponent(c.id)}/refs/from-drafts`, { file: b.dataset.save, look: t.look || '', view: t.view || '', note: st.plan.note || '' });
         if (r.duplicate) return toast(`这张图已经有了（${r.file.split('/').pop()}），没再存`);
         st.saved.add(b.dataset.save);
         toast(`存进「${lookTitle()}」了`);
@@ -374,7 +374,7 @@ async function sheetDialog(c, op, lookId) {
     } catch (e) { toast(e.message); st.log.push('出错：' + e.message); }
     st.busy = false;
     if (modal.open && modal.querySelector('.sheet-dlg')) paint();
-    else if (st.files.length) toast('设定图出好了，图在 tmp/quick：拖进对应的格子就能存');
+    else if (st.files.length) toast('设定图出好了，在「草稿」页：拖进对应的格子就能存');
   }
 
   modal.onclose = null;

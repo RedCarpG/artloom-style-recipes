@@ -17,7 +17,8 @@ import { APP_DIR, BOOT, DATA, IMAGE_EXT, SETTINGS, STARTED_AT, inside, setOnJson
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
-import { drawJobs, drawModels, quickPath, startDrawJob } from './draw-jobs.mjs';
+import { drawJobs, drawModels, startDrawJob } from './draw-jobs.mjs';
+import { draftFile, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { routes } from './routes.mjs';
@@ -169,12 +170,14 @@ Object.assign(routes, {
     if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
     return { id, state: j.state, result: j.result, error: j.error, log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
   },
-  // 出好的图（tmp/quick 里）存进角色：{ file（/quick/ 后面的路径）, look, view, note }
-  'POST /api/characters/:id/refs/from-quick': async (req, { id }) => {
+  // 设定图出好的草稿（drafts/…）存进角色：{ file（相对数据文件夹的路径）, look, view, note }；复制一份，草稿留着
+  'POST /api/characters/:id/refs/from-drafts': async (req, { id }) => {
     const b = await body(req);
-    const f = quickPath(b.file);
-    if (!f || !fs.existsSync(f)) throw new Error('找不到这张图：' + b.file);
-    return addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: b.note, look: b.look || '', view: b.view || '', analyzed: true });
+    const f = draftFile(DATA, b.file);
+    if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + b.file);
+    const r = addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: b.note, look: b.look || '', view: b.view || '', analyzed: true });
+    if (!r.duplicate) noteSaved(f, `characters/${id}/${r.file}`);
+    return r;
   },
   // ---- 导入的 ComfyUI 工作流（「模型」页）----
   'GET /api/workflows': () => { const users = workflowUsers(); return { workflows: allWorkflows().map(w => ({ ...w, usedBy: users[w.id] || [] })), fields: WF_FIELDS, slots: workflowSlots() }; },

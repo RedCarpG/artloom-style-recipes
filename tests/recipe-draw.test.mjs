@@ -24,7 +24,7 @@ fs.mkdirSync(q, { recursive: true });
 fs.appendFileSync(path.join(q, 'args.jsonl'), JSON.stringify(a) + '\\n');
 if (a.includes('--quote')) { console.log(JSON.stringify({ ok: true, needsApproval: true, quote: { engine: 'jimeng', credits: 8, balance: 100 }, resume: 'sub-9' })); process.exit(0); }
 if (a.includes('--resume')) {
-  const dir = path.join(q, 'day'); fs.mkdirSync(dir, { recursive: true });
+  const dir = path.join(process.env.RECIPE_DATA, 'drafts', 'ArtLoom', 'day'); fs.mkdirSync(dir, { recursive: true }); // 出好的图放草稿（和真的出图命令一样）
   const fs2 = [1, 2].map(k => { const f = path.join(dir, 'recipe_' + k + '.png'); fs.writeFileSync(f, Buffer.concat([fs.readFileSync(process.env.FAKE_PNG), Buffer.from('extra-' + k)])); return f; });
   console.log(JSON.stringify({ ok: true, files: fs2, kept: fs2 })); process.exit(0);
 }
@@ -65,9 +65,9 @@ test('配方页用即梦出图：配方的参考图按顺序传、比例和分�
 
   const d = await waitJob((await srv.api('POST', '/api/draw', { resume: q.result.resume, maxCredits: q.result.quote.credits })).json.job);
   assert.equal(d.state, 'done', JSON.stringify(d));
-  assert.deepEqual(d.result.files, ['day/recipe_1.png', 'day/recipe_2.png']);
+  assert.deepEqual(d.result.files, ['drafts/ArtLoom/day/recipe_1.png', 'drafts/ArtLoom/day/recipe_2.png'], '相对数据文件夹的草稿路径');
 
-  const saved = await srv.api('POST', `/api/recipes/${RID}/runs/from-quick`, { files: d.result.files, version: v.id, model: '' });
+  const saved = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: d.result.files, version: v.id, model: '' });
   assert.equal(saved.status, 200, saved.text);
   assert.equal(saved.json.length, 2);
   const r1 = recipe();
@@ -80,18 +80,18 @@ test('配方页用即梦出图：配方的参考图按顺序传、比例和分�
   }
 
   // 同一批再记一次：内容一样，跳过
-  const again = await srv.api('POST', `/api/recipes/${RID}/runs/from-quick`, { files: d.result.files, version: v.id });
+  const again = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: d.result.files, version: v.id });
   assert.ok(again.json.every(x => x.duplicate));
   assert.equal(recipe().runs.length, r0.runs.length + 2);
 });
 
-test('记出图只认 tmp/quick 里的图片和配方里有的版本', async () => {
-  for (const file of ['../fake-draw.mjs', '../../x.png', 'args.jsonl', 'day/nope.png']) {
-    const r = await srv.api('POST', `/api/recipes/${RID}/runs/from-quick`, { files: [file], version: 'v1-A' });
+test('记出图只认草稿里的图片和配方里有的版本', async () => {
+  for (const file of ['../fake-draw.mjs', '../../x.png', 'drafts/../recipes/x.png', 'drafts/ArtLoom/day/nope.png', 'drafts/log.jsonl', 'characters/Cirra/refs/cirra_shared_portrait-front.png', 'drafts/ArtLoom/_deleted/recipe_1.png']) {
+    const r = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: [file], version: 'v1-A' });
     assert.equal(r.status, 400, file);
   }
-  assert.equal((await srv.api('POST', `/api/recipes/${RID}/runs/from-quick`, { files: [], version: 'v1-A' })).status, 400);
-  assert.equal((await srv.api('POST', `/api/recipes/${RID}/runs/from-quick`, { files: ['day/recipe_1.png'], version: 'v99' })).status, 400);
+  assert.equal((await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: [], version: 'v1-A' })).status, 400);
+  assert.equal((await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: ['drafts/ArtLoom/day/recipe_1.png'], version: 'v99' })).status, 400);
 });
 
 test('上传出图（改成共用函数以后）照旧能存', async () => {

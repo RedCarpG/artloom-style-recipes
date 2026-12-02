@@ -1124,3 +1124,15 @@ html[data-demo] .filter { top: calc(53px + var(--vbar, 0px) + var(--demo-h, 0px)
 html[data-demo] .split .col-text { top: calc(64px + var(--vbar, 0px) + var(--demo-h, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px) - var(--demo-h, 0px)); }
 html[data-demo] .split .panel, html[data-demo] .split .section-title { scroll-margin-top: calc(60px + var(--vbar, 0px) + var(--demo-h, 0px)); }
 html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
+
+/* 草稿页（drafts.js） */
+.draft-group { margin-top: 22px; }
+.draft-group .refs figcaption > .state-chip { margin-left: 6px; }
+.draft-old { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.draft-info { max-width: min(760px, 92vw); }
+.draft-info .draft-big { display: block; max-width: 100%; max-height: 50vh; margin: 8px auto 12px; border-radius: 8px; }
+.draft-info .set-row { padding: 3px 0; }
+.draft-info .set-row > .muted { min-width: 4em; }
+.draft-prompt { white-space: pre-wrap; word-break: break-word; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); max-height: 30vh; overflow: auto; }
+.draft-info .refs { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.draft-info > .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

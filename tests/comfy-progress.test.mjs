@@ -152,9 +152,9 @@ test('出图命令：ComfyUI 先报「读模型、准备中」（按以前一张
   try {
     const data = comfyData(c.url, 'draw-data'), quick = path.join(tmp, 'quick-comfy'), settings = path.join(tmp, 'comfy-settings.json');
     fs.writeFileSync(settings, JSON.stringify({ models: [WF] }));
-    fs.mkdirSync(quick, { recursive: true });
-    // 以前：一单 2 张 100 秒（一张 50）、一单 1 张 40 秒、一单 1 张 60 秒 → 一张 50 秒
-    fs.writeFileSync(path.join(quick, 'log.jsonl'), [[100, 2], [40, 1], [60, 1]].map(([s, n]) => JSON.stringify({ status: 'done', model: WF, seconds: s, count: n })).join('\n') + '\n');
+    fs.mkdirSync(path.join(data, 'drafts'), { recursive: true });
+    // 以前：一单 2 张 100 秒（一张 50）、一单 1 张 40 秒、一单 1 张 60 秒 → 一张 50 秒（出图记录在数据文件夹的 drafts/log.jsonl）
+    fs.writeFileSync(path.join(data, 'drafts', 'log.jsonl'), [[100, 2], [40, 1], [60, 1]].map(([s, n]) => JSON.stringify({ status: 'done', model: WF, seconds: s, count: n })).join('\n') + '\n');
     const r = await new Promise(resolve => {
       const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), '一只猫', '--model', WF, '--ratio', '1:1', '--count', '2', '--json'],
         { env: { ...process.env, RECIPE_QUICK: quick, RECIPE_DATA: data, RECIPE_SETTINGS: settings } });
@@ -206,15 +206,17 @@ test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/
 
 test('出图命令：即梦报价也报进度（画布 → 上传参考图第几张 → 问积分 → 查余额），按以前报价用了多少秒估', () => {
   const quick = path.join(tmp, 'quick-quote'), state = path.join(tmp, 'jm-state.jsonl'), settings = path.join(tmp, 'quote-settings.json');
-  fs.mkdirSync(quick, { recursive: true });
+  const data = path.join(tmp, 'quote-data'); // 出图记录写进数据文件夹的 drafts/：用一份拷贝，不碰 fixture
+  fs.cpSync(FIXTURE, data, { recursive: true });
+  fs.mkdirSync(path.join(data, 'drafts'), { recursive: true });
   fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
   // 以前报价：8、10、12 秒（同模型同分辨率）→ 估 10 秒；出图的记录不算
-  fs.writeFileSync(path.join(quick, 'log.jsonl'), [8, 10, 12].map(s => JSON.stringify({ status: 'quote', model: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', seconds: s }))
+  fs.writeFileSync(path.join(data, 'drafts', 'log.jsonl'), [8, 10, 12].map(s => JSON.stringify({ status: 'quote', model: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', seconds: s }))
     .concat(JSON.stringify({ status: 'done', model: 'jimeng', jimengModel: 'seedream_5.5', resolution: '2K', seconds: 70 })).join('\n') + '\n');
   const refA = path.join(tmp, 'a.png'), refB = path.join(tmp, 'b.png');
   fs.writeFileSync(refA, PNG); fs.writeFileSync(refB, Buffer.concat([PNG, Buffer.from([0])]));
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), '一只猫', '--model', 'jimeng', '--ratio', '1:1', '--quote', '--json', '--ref', refA, '--ref', refB], {
-    encoding: 'utf8', env: { ...process.env, RECIPE_QUICK: quick, RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'), FAKE_JIMENG_STATE: state, RECIPE_SETTINGS: settings, RECIPE_DATA: FIXTURE } });
+    encoding: 'utf8', env: { ...process.env, RECIPE_QUICK: quick, RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'), FAKE_JIMENG_STATE: state, RECIPE_SETTINGS: settings, RECIPE_DATA: data } });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(JSON.parse(r.stdout.trim().split('\n').pop()).quote.credits, 6);
   const prog = r.stderr.split(/\r?\n/).filter(l => l.startsWith('@progress ')).map(l => JSON.parse(l.slice(10)));

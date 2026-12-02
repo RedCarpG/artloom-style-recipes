@@ -551,7 +551,7 @@ async function jimengDraw(ctx) {
     const j = await jimengJob({ resume: jm.resume, maxCredits: jm.quote?.credits });
     jm.phase = 'saving'; jimengPaint();
     // 主提示词用的就是这一版设置里的模型，不另记；给别的模型写的那份记上模型名（和 ComfyUI 出的一样）。替换段记成那个分支
-    const runs = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/from-quick`, { files: j.result.files, version: vid, variant, model: cur.main ? '' : cur.model });
+    const runs = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/from-drafts`, { files: j.result.files, version: vid, variant, model: cur.main ? '' : cur.model });
     const added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `出好 ${j.result.files.length} 张，${added.length ? `记进了 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '都和已有的出图一样，没再记'}`;
     toast(jm.msg);

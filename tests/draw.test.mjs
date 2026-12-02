@@ -60,7 +60,9 @@ test('出图命令：即梦报价时同一张参考图不重传、余额在后�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-jimeng-'));
   try {
     const state = path.join(dir, 'state.json');
-    const env = { ...process.env, RECIPE_DATA: FIXTURE, RECIPE_SETTINGS: ALL, RECIPE_QUICK: path.join(dir, 'quick'),
+    const data = path.join(dir, 'data'); // 出图记录写进数据文件夹的 drafts/：用一份拷贝，不碰 fixture
+    fs.cpSync(FIXTURE, data, { recursive: true });
+    const env = { ...process.env, RECIPE_DATA: data, RECIPE_SETTINGS: ALL, RECIPE_QUICK: path.join(dir, 'quick'),
       RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'), FAKE_JIMENG_STATE: state };
     const refA = path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
     const refB = path.join(FIXTURE, 'characters', 'Cirra', 'refs', '01-daily', 'cirra_daily_halfbody.png');
@@ -92,7 +94,7 @@ test('出图命令：即梦报价时同一张参考图不重传、余额在后�
     assert.equal(uploads(), 4);
     assert.match(gone.stderr, /重新上传再试一次/);
 
-    const log = fs.readFileSync(path.join(dir, 'quick', 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    const log = fs.readFileSync(path.join(data, 'drafts', 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
     assert.equal(log.length, 3);
     for (const e of log) { assert.equal(e.status, 'quote'); assert.equal(typeof e.seconds, 'number'); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

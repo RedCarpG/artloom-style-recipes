@@ -176,12 +176,14 @@ function pageCharacter(id) {
     <p class="section-title" id="sec-recipes">用到这个角色的配方</p>${usedBy('character', c.id)}</div><div class="col-text">
     ${charOverview(c)}
     ${aiOpsPanel(c)}
+    ${palettePanel(c)}
     ${lookPanels(c)}
     ${aiSpecPanel(c)}
     </div></div>`;
-  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-recipes', '用到的配方']]);
+  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-recipes', '用到的配方']]);
   bindCard('characters', c);
   bindAiOps(c);
+  bindPalette(c);
   bindCharMenu(c);
   // 概况卡上的格子：点了和顶上目录一样跳过去（右栏自己滚的时候也对）
   view.querySelectorAll('[data-jumpto]').forEach(b => b.onclick = () => {
@@ -207,6 +209,8 @@ function charOverview(c) {
       ${item(hasBase, '素体', hasBase ? '有' : '还没有', 'sec-ops')}
       ${item(any('head'), '头部三视图', any('head') ? '有' : '还没有', 'sec-ops')}
       ${item(any('expr'), '表情差分', any('expr') ? '有' : '还没有', 'sec-ops')}
+      ${item(any('live2d'), 'Live2D 立绘', any('live2d') ? '有' : '还没有', 'sec-ops')}
+      ${item(paletteOf(c).length > 0, '色板', paletteOf(c).length ? `${paletteOf(c).length} 个` : '还没有', 'sec-palette')}
       ${item(null, '造型', `${outfits.length} 套`, 'sec-looks')}
       ${item(null, '配方', `${recipes} 个`, 'sec-recipes')}
     </div></div>`;

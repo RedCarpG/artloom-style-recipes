@@ -39,6 +39,11 @@ test('看用途认出是不是设定图', () => {
   assert.equal(k('三视图', '16:9 壁纸'), 'turnaround', '这一版的用途不是设定图时还看配方的用途');
   assert.equal(k('16:9 桌面壁纸', '', [{ op: 'fix-hand' }]), null, '修手不算');
   assert.equal(k('', '', [{ op: 'expression' }]), 'expression', '「表情差分」操作出的图算');
+  assert.equal(k('Live2D 立绘'), 'live2d');
+  assert.equal(k('', '日常装立绘，给 Live2D 拆图层'), 'live2d', '只写「立绘」也认');
+  assert.equal(k('live2d 正面'), 'live2d');
+  assert.equal(k('', '', [{ op: 'live2d' }]), 'live2d');
+  assert.ok(SheetRules.KINDS.some(x => x.id === 'live2d' && x.name === 'Live2D 立绘'));
 });
 
 test('从角色卡里找出左右不对称的特征', () => {
@@ -84,6 +89,18 @@ test('设定图细则：三视图、素体、表情差分各有自己的要点',
   assert.match(h, /表情不一样 → 总分最多 7/);
   assert.match(h, /衣服只看领口/);
   assert.ok(!/头身比/.test(h), '头部不数头身比');
+
+  const l2 = SheetRules.rulesText('live2d', cirra, look);
+  assert.match(l2, /这一版是Live2D 立绘/);
+  assert.match(l2, /拆图层对照/);
+  assert.match(l2, /A 字站姿/);
+  assert.match(l2, /头发没飘到身体前面/);
+  assert.match(l2, /纯白，没有投影/);
+  assert.match(l2, /不是 A 字站姿.*总分最多 5/);
+  assert.match(l2, /有遮挡.*总分最多 6；两处以上 → 最多 4/);
+  assert.match(l2, /泪痣/, '左右核对照样列');
+  assert.match(l2, /「拆图层」「左右」两栏/);
+  assert.ok(!/视图对照|头身比/.test(l2), '只有一个视图，不比几个视图');
 
   assert.match(SheetRules.rulesText('turnaround', { traits: [] }, null), /角色卡里没写左右不对称的特征/);
   assert.equal(SheetRules.rulesText(null, cirra, look), '');

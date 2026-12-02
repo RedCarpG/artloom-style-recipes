@@ -134,7 +134,7 @@ function opsDialog(r, x, opId = null) {
   else bodyEl.innerHTML = '<p class="muted">要修哪里？点上面的「修手」或「修脸」。</p>';
 }
 
-// 角色页的「设定图」：三视图、素体、表情差分是角色自己的设定图。
+// 角色页的「设定图」：三视图、素体、表情差分、Live2D 立绘是角色自己的设定图。
 // 按造型列出已经有的（参考图的图类 _view，后台按 view / 文件名 / 说明认的），缺的格子可以直接拖图进去（自动记好造型和图类）；
 // 要挑参考图、按角色写提示词的，在右边对话框里填一句话交给 AI
 const SHEET_SLOTS = [
@@ -142,6 +142,7 @@ const SHEET_SLOTS = [
   { key: 'base', view: 'body-turnaround', title: '素体', op: 'base-body', where: 'base', tip: '人还是她，换成浅灰色合身训练服，看身材比例。照定好的三视图换衣服' },
   { key: 'head', view: 'head-turnaround', title: '头部三视图', op: 'head-turnaround', where: 'shared', dropTo: 'look', tip: '正面、四分之三侧、侧面、背面的头和肩，四个头一样大。发型、发饰照这个造型' },
   { key: 'expr', view: 'expressions', title: '表情差分', op: 'expression', where: 'shared', tip: '定稿头像上一次只改一个表情（闭眼、张嘴……），做 Live2D 用' },
+  { key: 'live2d', view: 'live2d-front', title: 'Live2D 立绘', op: 'live2d', where: 'look', tip: '给 Live2D 拆图层用的正面全身：A 字站姿、手离开身体、头发不挡身体，白底无投影' },
 ];
 // 三视图要先有的全身图
 const TURN_NEEDS = [['fullbody-front', '正面'], ['fullbody-side', '侧面'], ['fullbody-back', '背面']];
@@ -174,6 +175,7 @@ function sheetBody(c, l) {
     const needTag = (ok, zh, tip) => `<span class="tag ${ok ? 'ok' : 'miss'}" title="${ok ? '有' : '还没有'}${tip}">${ok ? '✓' : '✗'} ${zh}</span>`;
     const needs = items.length ? ''
       : slot.key === 'turnaround' ? `<div class="sheet-needs">${TURN_NEEDS.map(([v, zh]) => needTag(have.has(v), `${zh}全身`, `这个造型的${zh}全身图`)).join('')}</div>`
+      : slot.key === 'live2d' ? `<div class="sheet-needs">${needTag(have.has('fullbody-front') || have.has('body-turnaround'), '正面全身', '这个造型的正面全身或全身三视图')}${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}</div>`
       : slot.key === 'head' ? `<div class="sheet-needs">${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}${needTag(have.has('body-turnaround'), '全身三视图', '这个造型的全身三视图（看后脑的头发）')}</div>`
       : '';
     const opBtn = slot.op && SHEET_OPS[slot.op] && (slot.where !== 'base' || baseLook) ? `<button class="btn ${items.length ? '' : 'primary'}" data-gensheet="${esc(slot.op)}" data-genlook="${esc(l.id)}" title="挑好参考图、填好提示词，报价后出图，出好了存进这一格">${items.length ? '再生成一张…' : '生成…'}</button>` : '';
@@ -199,11 +201,13 @@ function aiOpsPanel(c) {
   return `<div class="panel" id="sec-ops"><h2 title="三视图、素体、表情差分是角色自己的设定图，以后换衣服、做 Live2D、3D 都照它们。点「生成…」会挑好参考图、填好提示词，先报价，同意了再出，出好了存进这一格；别处出的图直接拖进对应的格子，造型和图类自动记好。">设定图</h2>
     <div class="ops-ai">
       ${looks.length > 1 ? `<label class="small">造型 <select data-aioplook>${looks.map(l => `<option value="${esc(l.id)}" ${l.id === sheetLook[c.id] ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<span class="small">造型：${esc(looks[0].name)}</span>`}
-      ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${models.map(m => `<option ${m.name === def ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}</div>
+      ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${models.map(m => `<option ${m.name === def ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
+      <button class="btn" data-composesheet title="把这个造型已有的头部三视图、全身三视图、素体、Live2D 立绘、表情差分和色板拼成一张设定表 PNG，不用 AI、不花钱">拼设定表</button></div>
     ${looks.map(l => sheetBody(c, l)).join('')}</div>`;
 }
 function bindAiOps(c) {
   view.querySelectorAll('[data-gensheet]').forEach(b => b.onclick = () => sheetDialog(c, b.dataset.gensheet, b.dataset.genlook));
+  view.querySelectorAll('[data-composesheet]').forEach(b => b.onclick = () => composeSheetDialog(c, sheetLook[c.id]));
   const sel = view.querySelector('[data-aioplook]');
   if (sel) sel.onchange = () => {
     sheetLook[c.id] = sel.value;
@@ -225,7 +229,7 @@ function bindAiOps(c) {
 
 // ---------- 设定图「生成…」：挑好参考图、填好提示词（后台 app/sheets.mjs 按 character-design 的模板算），报价、出图、存进格子 ----------
 // 出图交给 tools/draw.mjs（/api/draw）：即梦先报价不扣分，点「出图」才按报的价出；出好的图先放草稿（数据文件夹的 drafts/，不进 git），点「存进」才复制进角色
-const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分' };
+const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘' };
 let drawModelsCache = null;
 // 出图模型列表：后台还在问即梦 CLI 时（第一次要 5 秒左右）先拿到的只有 Seedream 5.5，这时不记进缓存，下次再取
 async function loadDrawModels() {
@@ -260,6 +264,8 @@ async function sheetDialog(c, op, lookId) {
     catch (e) { st.plan = { error: e.message, refs: [], prompt: '', missing: [] }; }
     st.refs = (st.plan.refs || []).map(r => ({ ...r }));
     st.prompt = st.plan.prompt || ''; st.ratio = st.plan.ratio || st.ratio; st.edited = false; fitModel();
+    // 方案要高分辨率（Live2D 立绘要拆图层）：选这个模型最高的一档
+    if (st.plan.hiRes && curModel().resolutions?.length) st.resolution = curModel().resolutions.at(-1);
     st.quote = null; st.files = []; st.job = null;
     paint();
   }

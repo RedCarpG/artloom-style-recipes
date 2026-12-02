@@ -1136,3 +1136,29 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draft-prompt { white-space: pre-wrap; word-break: break-word; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); max-height: 30vh; overflow: auto; }
 .draft-info .refs { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .draft-info > .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* 角色页「色板」：一行一个颜色（色块 · 名字 · 色号 · 改 · 删）；「拼设定表」对话框 */
+#sec-palette .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.pal-group { margin: 12px 0 4px; }
+.pal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 12px; }
+.pal-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 0; }
+.pal-sw { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; cursor: copy; }
+.pal-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-hex { font-size: 13px; color: var(--muted); cursor: copy; }
+.pal-hexin { display: flex; gap: 6px; align-items: center; }
+.pal-hexin input[type=color] { width: 40px; height: 32px; padding: 2px; flex: none; }
+.pal-hexin input[name=hex] { flex: 1; min-width: 0; }
+.compose-dlg { width: min(1000px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.compose-pick { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; }
+.compose-group { display: flex; flex-direction: column; gap: 4px; }
+.compose-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.compose-thumb { width: 72px; height: 72px; padding: 0; border: 2px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; overflow: hidden; opacity: .45; transition: opacity .15s, border-color .15s; }
+.compose-thumb.on { border-color: var(--accent); opacity: 1; }
+.compose-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.compose-pal { display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.compose-pal input { width: auto; margin: 0; }
+.compose-preview { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 8px; }
+.compose-preview canvas { display: block; width: 100%; height: auto; }
+.compose-dlg > .acts { display: flex; gap: 8px; justify-content: flex-end; }
+.pal-row .icon-btn { line-height: 1; padding: 3px 7px; font-size: 13px; }
+.compose-pal { flex-direction: row; }

@@ -95,6 +95,36 @@ test('表情差分：图1 定稿正脸，预设表情和自己写的都行，存
   assert.match(sheetPlan(card, { op: 'expression', expression: '无奈地叹气' }).prompt, /表情改成：无奈地叹气/);
 });
 
+test('Live2D 立绘：图1 造型正面全身、图2 正脸，2:3 高分辨率，存进这个造型；提示词要 A 字、手和头发不挡、白底无投影', () => {
+  const c = { ...card, traits: [{ part: '标志', text: '泪痣在左眼下方（正面看在画面右侧）' }, { part: '手', text: '左手戴戒指' }] };
+  const p = sheetPlan(c, { op: 'live2d', look: 'daily' });
+  assert.deepEqual(files(p), ['front.png', 'face.png']);
+  assert.deepEqual(p.missing, []);
+  assert.equal(p.ratio, '2:3');
+  assert.equal(p.hiRes, true);
+  assert.deepEqual(p.target, { look: 'daily', view: 'live2d-front' });
+  assert.match(p.prompt, /^画图1同一个角色的 Live2D 拆图层用立绘，脸照图2。正面全身/);
+  for (const re of [/A 字站姿/, /离开身体约 30 度/, /手不挡脸和身体/, /不飘到身体前面挡住手臂/, /双脚平行/, /纯白背景，没有投影/, /服装同图1：黑色立领短上衣，黑色工装裤/, /泪痣在左眼下方（正面看在画面右侧）/]) assert.match(p.prompt, re);
+  assert.doesNotMatch(p.prompt, /戒指/, '手上的特征不放进来');
+  assert.doesNotMatch(p.prompt, /#[0-9a-f]{6}/i, '色号不写进提示词');
+  assert.match(p.note, /^Live2D 立绘（日常装）/);
+});
+
+test('Live2D 立绘：没有正面全身用三视图（服装照最左边的正面）；都没有、没正脸时说缺哪张', () => {
+  const noFront = { ...card, refs: card.refs.filter(r => !/front\.png/.test(r.file)) };
+  const p = sheetPlan(noFront, { op: 'live2d', look: 'daily' });
+  assert.deepEqual(files(p), ['turn.png', 'face.png']);
+  assert.match(p.refs[0].role, /三视图.*正面/);
+  assert.match(p.prompt, /服装同图1的正面/);
+  assert.deepEqual(p.missing, []);
+  const none = sheetPlan({ ...card, refs: card.refs.filter(r => !/front|turn|face/.test(r.file)) }, { op: 'live2d', look: 'daily' });
+  assert.deepEqual(files(none), []);
+  assert.ok(none.missing.some(m => /「日常装」的正面全身或全身三视图/.test(m)), none.missing.join());
+  assert.ok(none.missing.some(m => /正脸/.test(m)));
+  assert.doesNotMatch(none.prompt, /图\d/, '没有参考图就不写图几');
+  assert.match(sheetPlan({ ...card, looks: card.looks.slice(1) }, { op: 'live2d' }).error, /服装造型/);
+});
+
 test('图几的写法跟模型走；比例取最接近的常用比例', () => {
   assert.equal(toRefSyntax('照图1，脸照图2', '<image1>'), '照<image1>，脸照<image2>');
   assert.equal(toRefSyntax('照图1', ''), '照图1');
@@ -178,6 +208,12 @@ test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 
   assert.equal(head.status, 200, head.text);
   assert.deepEqual(head.json.target, { look: 'daily', view: 'head-turnaround' });
   assert.ok(head.json.refs[0]?.file.endsWith('portrait-front.png'), '图1 是正脸');
+  const l2 = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=live2d&look=daily&model=jimeng');
+  assert.equal(l2.status, 200, l2.text);
+  assert.deepEqual(l2.json.target, { look: 'daily', view: 'live2d-front' });
+  assert.equal(l2.json.ratio, '2:3');
+  assert.ok(l2.json.missing.some(m => /正面全身或全身三视图/.test(m)), '夹具里日常装没有正面全身、三视图：要说出来');
+  assert.deepEqual(l2.json.refs.map(r => r.file), ['characters/Cirra/refs/cirra_shared_portrait-front.png']);
 
   const models = await srv.api('GET', '/api/draw/models');
   assert.deepEqual((await srv.api('GET', '/api/draw/models-status')).json, { pending: false, jimengError: null });

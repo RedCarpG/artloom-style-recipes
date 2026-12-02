@@ -36,6 +36,7 @@ export function applyRefMap(kind, id, c, map) {
   for (const r of c.refs || []) if (map[r.file]) r.file = map[r.file];
   if (c.analyzedRefs) c.analyzedRefs = c.analyzedRefs.map(f => map[f] || f);
   if (c.cover && map[c.cover]) c.cover = map[c.cover];
+  for (const e of c.palette || []) if (e && map[e.from]) e.from = map[e.from]; // 色板记的取色图跟着改
   rewriteRecipeRefs(kind, id, map);
   return true;
 }
@@ -120,8 +121,8 @@ const byNumber = (a, b) => stemOf(a).localeCompare(stemOf(b)) || numOf(a) - numO
 export const VIEWS = [
   ['portrait-front', '头像正面'], ['portrait-45', '头像斜侧 45°'], ['portrait-side', '头像侧面'], ['head-turnaround', '头部转面 / 三视图'],
   ['halfbody', '半身'], ['fullbody-front', '全身正面'], ['fullbody-45', '全身斜侧'], ['fullbody-side', '全身侧面'], ['fullbody-back', '全身背面'],
-  ['body-turnaround', '全身三视图'], ['sheet', '设定表'], ['expressions', '表情表'], ['closeup', '局部特写'], ['outfit-flats', '衣服平铺'],
-  ['scene', '场景图'], ['other', '其他'],
+  ['body-turnaround', '全身三视图'], ['live2d-front', 'Live2D 立绘'], ['sheet', '设定表'], ['character-sheet', '拼好的设定表'], ['expressions', '表情表'],
+  ['closeup', '局部特写'], ['outfit-flats', '衣服平铺'], ['scene', '场景图'], ['other', '其他'],
 ];
 export const VIEW_IDS = new Set(VIEWS.map(v => v[0]));
 // 从现有文件名里认图类（用户自己的命名大多已经写了）
@@ -129,6 +130,7 @@ export function inferView(name) {
   const n = name.toLowerCase();
   const rules = [
     [/head-turnaround|portrait-3view|3view/, 'head-turnaround'], [/body-turnaround/, 'body-turnaround'],
+    [/live2d/, 'live2d-front'], [/character-sheet/, 'character-sheet'],
     [/portrait-45|45degreeview/, 'portrait-45'], [/portrait-side|profile/, 'portrait-side'], [/portrait-front|portrait(?!-)|face/, 'portrait-front'],
     [/fullbody-back|back(?![a-z])/, 'fullbody-back'], [/fullbody-45|45degree/, 'fullbody-45'], [/fullbody-(left|right|side)/, 'fullbody-side'],
     [/fullbody-front|fullbody/, 'fullbody-front'], [/halfbody|half-body|bust/, 'halfbody'], [/expressions?/, 'expressions'],

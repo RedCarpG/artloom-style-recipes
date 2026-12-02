@@ -22,7 +22,7 @@ function aiModelName(s) {
 // 一步做法的短标签：「转像素 · 8 像素一格 · 16 色 · 去背景」「AI 改图 · NoobAI-XL 1.1 + 像素 LoRA · 强度 0.5」
 function stepLabel(s) {
   if (s.type === 'pixel') return ['转像素', s.cell ? `${s.cell} 像素一格` : '自动找格子', `${s.colors} 色`, s.cutBg ? '去背景' : ''].filter(Boolean).join(' · ');
-  if (s.type === 'cut-bg') return `去背景 · 色差 ${s.tol}${s.edge ? ` · 收边 ${s.edge} 圈` : ''}`;
+  if (s.type === 'cut-bg') return `去背景 · 色差 ${s.tol}${s.edge ? ` · 收边 ${s.edge} 圈` : ''}${s.holes ? ` · 去被围住的（≥ ${s.holes} 像素）` : ''}`;
   if (s.type === 'trim') return ['裁边', s.margin ? `留 ${s.margin} 像素` : ''].filter(Boolean).join(' · ');
   if (s.type === 'pad') return ['补边', s.px ? `每边 ${s.px} 像素` : '', s.ratio ? `补成 ${s.ratio}` : '', s.color || '透明'].filter(Boolean).join(' · ');
   if (s.type === 'resize') return ['缩放', s.long ? `长边 ${s.long}` : `×${s.scale}`, s.nearest ? '最近邻' : ''].filter(Boolean).join(' · ');
@@ -376,7 +376,8 @@ async function editStepsDialog(r, vid) {
     }
     const del = `<label class="check"><input type="checkbox" name="del${i}"> 删掉这一步</label>`;
     if (s.type === 'cut-bg') return head + `<label title="和边上颜色差多少以内算背景（RGB 距离）。背景有渐变、阴影就调大；把人物身上的颜色也挖掉了就调小">色差（5～120）<input type="number" name="tol${i}" min="5" max="120" value="${esc(s.tol)}"></label>
-      <label title="去完背景，人物边上常剩一圈背景色和描边混出来的颜色（绿底剩一圈深绿）。这里写几圈，就把透明处旁边几圈里这种颜色去掉，或换成里面挨着的颜色；人物本来的描边不动。0 = 不收">收边几圈（0～4）<input type="number" name="edge${i}" min="0" max="4" value="${esc(s.edge || 0)}"></label>${del}`;
+      <label title="去完背景，人物边上常剩一圈背景色和描边混出来的颜色（绿底剩一圈深绿）。这里写几圈，就把透明处旁边几圈里这种颜色去掉，或换成里面挨着的颜色；人物本来的描边不动；再把背景色映在头发、描边上的那层颜色（绿底的灰绿、暗青）去掉。0 = 不收">收边几圈（0～4）<input type="number" name="edge${i}" min="0" max="4" value="${esc(s.edge || 0)}"></label>
+      <label title="去背景只从四边往里去，被人物围住的背景（两腿、胳膊和身子中间的空隙）去不掉。这里写面积：和背景色接近、连成一片、至少这么多像素的也去掉；比这小的（眼睛高光这类零星的点）留着。0 = 不去">去被围住的背景（面积 ≥ 几像素，0 = 不去）<input type="number" name="holes${i}" min="0" max="1000000" value="${esc(s.holes || 0)}"></label>${del}`;
     if (s.type === 'trim') return head + `<label>裁完四周留几像素（0～512）<input type="number" name="margin${i}" min="0" max="512" value="${esc(s.margin)}"></label>
       <label title="图没有透明的时候，和边上颜色差多少以内算空白">色差（1～120）<input type="number" name="tol${i}" min="1" max="120" value="${esc(s.tol)}"></label>${del}`;
     if (s.type === 'pad') return head + `<label>每边加几像素（0 = 不加）<input type="number" name="px${i}" min="0" max="2048" value="${esc(s.px || 0)}"></label>
@@ -411,13 +412,13 @@ async function editStepsDialog(r, vid) {
   const fromForm = (s, i) => {
     if (s.type === 'ai') return aiFrom(s, i);
     if (s.type === 'pixel') return { type: 'pixel', colors: Number(f.get('colors' + i)), ...(f.get('cell' + i) ? { cell: Number(f.get('cell' + i)) } : {}), ...(f.get('cutBg' + i) ? { cutBg: true } : {}) };
-    if (s.type === 'cut-bg') return { type: 'cut-bg', tol: num('tol', i), edge: num('edge', i) };
+    if (s.type === 'cut-bg') return { type: 'cut-bg', tol: num('tol', i), edge: num('edge', i), holes: num('holes', i) };
     if (s.type === 'trim') return { type: 'trim', margin: num('margin', i), tol: num('tol', i) };
     if (s.type === 'pad') return { type: 'pad', px: num('px', i), ratio: String(f.get('ratio' + i) || ''), color: String(f.get('color' + i) || '') };
     if (s.type === 'resize') return { type: 'resize', long: num('long', i), ...(num('long', i) ? {} : { scale: num('scale', i) }), ...(f.get('nearest' + i) ? { nearest: true } : {}) };
     return s;
   };
-  const NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
+  const NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2, holes: 64 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
   const add = String(f.get('add') || '');
   const steps = [...(v.steps || []).map((s, i) => f.get('del' + i) ? null : fromForm(s, i)).filter(Boolean), ...(add ? [NEW_STEP[add] || { type: add }] : [])];
   if (!steps.length) return toast('做法至少要留一步');

@@ -1,4 +1,4 @@
-// 转换配方的本机小步骤 app/imgops.py：去背景的「收边」（背景色和描边混出来的那圈过渡像素）。
+// 转换配方的本机小步骤 app/imgops.py：去背景的「收边」（背景色和描边混出来的那圈过渡像素、去溢色）、去被围住的背景。
 // 直接跑脚本，不起 server；图是现场生成的小图。没有 Python + Pillow + NumPy 就跳过（CI 上没有）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,11 +54,11 @@ for params in json.loads(sys.argv[3]):
 print(json.dumps(res))
 `;
 
-// 每组参数各回一个 { info, look }
-async function run(paramsList, make = MAKE) {
+// 每组参数各回一个 { info, look }；make = 生成图的脚本，look = 量的脚本
+async function run(paramsList, make = MAKE, look = LOOK) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imgops-'));
   try {
-    return JSON.parse(await py('-c', make + LOOK, path.join(dir, 'in.png'), path.join(ROOT, 'app'), JSON.stringify(paramsList)));
+    return JSON.parse(await py('-c', make + look, path.join(dir, 'in.png'), path.join(ROOT, 'app'), JSON.stringify(paramsList)));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -68,6 +68,13 @@ test('做法：去背景的收边 0～4 圈，0 不写进做法', () => {
   assert.deepEqual(normSteps([{ type: 'cut-bg', edge: '' }]), [{ type: 'cut-bg', tol: 30 }]);
   assert.deepEqual(normSteps([{ type: 'cut-bg', edge: 9 }]), [{ type: 'cut-bg', tol: 30, edge: 4 }], '夹到 4');
   assert.throws(() => normSteps([{ type: 'cut-bg', edge: 'x' }]), /0～4/);
+});
+
+test('做法：被围住的背景写面积，0 / 不写 = 不去（以前的做法不变）', () => {
+  assert.deepEqual(normSteps([{ type: 'cut-bg', tol: 30, edge: 2 }]), [{ type: 'cut-bg', tol: 30, edge: 2 }], '以前的做法原样');
+  assert.deepEqual(normSteps([{ type: 'cut-bg', holes: '64' }]), [{ type: 'cut-bg', tol: 30, holes: 64 }]);
+  assert.deepEqual(normSteps([{ type: 'cut-bg', holes: 0 }]), [{ type: 'cut-bg', tol: 30 }]);
+  assert.throws(() => normSteps([{ type: 'cut-bg', holes: 'x' }]), /面积/);
 });
 
 test('去背景不收边（默认）：过渡色那圈原样留着', SKIP, async () => {
@@ -105,4 +112,70 @@ test('收边：场景图（四边大多不像背景色）照样不去背景', SK
   const [{ info, look }] = await run([{ tol: 30, edge: 2 }], noise);
   assert.equal(info.skipped, 'busy');
   assert.deepEqual(look.alphas, [255]);
+});
+
+// 64×64 绿底：左边一块灰白「头发」，左边、上边有两像素黑描边，描边外面贴一圈背景、灰白、黑三色混出来的灰绿 / 暗青
+// （里面挨着的是黑描边，这种颜色不在「背景—黑」那条线上，光靠收边去不掉），
+// 头发里面一个 2×2 的背景色小点（眼睛高光这类，离边远），右边一块蓝色（贴着透明，不该动），
+// 下面一个黑框围住一块 12×14 的背景（两腿中间那种），框里贴着黑框的一行是背景 60% + 黑 40%。
+const MIX3 = `
+import sys, numpy as np
+from PIL import Image
+bg = np.array([23, 148, 98.]); gray = np.array([200, 200, 200.]); blk = np.zeros(3); blue = np.array([0, 100, 255.])
+a = np.zeros((64, 64, 3)); a[:] = bg
+a[8:36, 8:22] = gray
+a[8:36, 9:11] = blk; a[8:10, 9:22] = blk                     # 黑描边
+a[8:36, 8] = np.round(bg * .3 + gray * .45 + blk * .25)     # 三色混：灰绿
+a[7, 8:22] = np.round(bg * .25 + gray * .35 + blk * .4)      # 上边：暗青
+a[20:22, 14:16] = bg                                         # 头发里面的背景色小点
+a[8:36, 34:46] = blue
+a[38:60, 26:52] = blk                         # 黑框要够厚：收边从框里找「里面的颜色」
+a[43:55, 31:47] = bg                                         # 被黑框围住的背景
+a[43, 31:47] = np.round(bg * .6 + blk * .4)
+Image.fromarray(a.astype(np.uint8)).save(sys.argv[1])
+`;
+const LOOK3 = `
+import json
+sys.path.insert(0, sys.argv[2])
+import imgops
+res = []
+for params in json.loads(sys.argv[3]):
+    img, info = imgops.cut_bg(Image.open(sys.argv[1]), params)
+    a = np.array(imgops.rgba(img)).astype(int)
+    op = a[..., 3] == 255
+    greenish = lambda sl: int((op[sl] & (a[sl][..., 1] - np.maximum(a[sl][..., 0], a[sl][..., 2]) > 8)).sum())
+    res.append({'info': info, 'look': {
+      'alphas': sorted(set(a[..., 3].ravel().tolist())),
+      'hairEdge': greenish(np.s_[7:36, 8]) + greenish(np.s_[7, 9:22]),   # 头发外面一列 + 上边一行：偏绿的还剩几个
+      'dot': a[20:22, 14:16].reshape(-1, 4).tolist(),
+      'blue': int(((a[8:36, 34:46, :3] == [0, 100, 255]).all(-1) & op[8:36, 34:46]).sum()),
+      'hole': int(op[44:55, 31:47].sum()), 'holeEdge': int(op[43, 31:47].sum()),
+      'black': int(((a[..., :3] == 0).all(-1) & op).sum()),
+      'gray': int(((a[..., :3] == 200).all(-1) & op).sum()),
+    }})
+print(json.dumps(res))
+`;
+
+test('收边去溢色：背景、灰白、黑三色混出来的灰绿 / 暗青去掉，灰白、黑、蓝和里面的背景色小点不动', SKIP, async () => {
+  const [{ look: before }, { info, look }] = await run([{ tol: 30 }, { tol: 30, edge: 2 }], MIX3, LOOK3);
+  assert.equal(before.hairEdge, 29 + 13, '不收边：灰绿那列、暗青那行都在');
+  assert.equal(look.hairEdge, 0, '收边 2 圈：头发边上不剩偏绿的');
+  assert.ok(info.despill > 0);
+  assert.deepEqual(look.alphas, [0, 255], '不出半透明');
+  assert.equal(look.blue, before.blue, '蓝色一个不少、颜色不变');
+  assert.equal(look.gray, before.gray, '灰白一个不少');
+  assert.equal(look.black, before.black, '黑框一个不少');
+  assert.deepEqual(look.dot, Array(4).fill([23, 148, 98, 255]), '离边远的背景色小点不动');
+  assert.equal(look.hole, 11 * 16, '没开「被围住的」：围住的背景留着');
+});
+
+test('去被围住的背景：够大的一块去掉，加收边连贴着的过渡色也去掉；小点和不够大的留着', SKIP, async () => {
+  const [{ info, look }, { look: edged }, { look: big }] = await run([{ tol: 30, holes: 64 }, { tol: 30, holes: 64, edge: 2 }, { tol: 30, holes: 200 }], MIX3, LOOK3);
+  assert.equal(info.holes, 11 * 16, '围住的背景 11 × 16 去掉了');
+  assert.equal(look.hole, 0);
+  assert.equal(look.holeEdge, 16, '不收边：贴着黑框的过渡行留着');
+  assert.equal(edged.holeEdge, 0, '收边：过渡行也去掉了');
+  assert.deepEqual(look.dot.map(p => p[3]), [255, 255, 255, 255], '2×2 的小点不够 64：留着');
+  assert.equal(edged.black, look.black, '黑框一个不少');
+  assert.equal(big.hole, 11 * 16, '面积要 200：这块不够，留着');
 });

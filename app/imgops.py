@@ -1,7 +1,8 @@
 # 转换配方的本机小步骤（去背景、裁边、补边、缩放）：Pillow + NumPy，不要 look.py。
 #   python imgops.py <步骤> <原图> <输出 png> '<参数 JSON>'
 # 步骤和参数（app/convert.mjs 的 STEP_TYPES 理过，这里不再查范围）：
-#   cut-bg  { tol }                         从四边起，和边上主色差不到 tol 的、连成一片的像素变透明
+#   cut-bg  { tol, edge? }                  从四边起，和边上主色差不到 tol 的、连成一片的像素变透明；
+#                                           edge = 收边几圈（0 = 不收）：透明处旁边几圈里背景色和里面颜色混出来的过渡像素去掉或换色
 #   trim    { tol, margin }                 裁掉四周的空白：透明的，或和边上主色差不到 tol 的；裁完四周留 margin 像素
 #   pad     { px?, ratio?: [w, h], color? }  每边先加 px 像素，再补成 ratio 的比例（居中）；color 不写 = 透明
 #   resize  { long? | scale?, nearest? }     长边缩放到 long 像素，或按倍数 scale；nearest = 最近邻（像素画），不然 Lanczos
@@ -48,7 +49,62 @@ def cut_bg(img, p):
             ImageDraw.floodfill(m, (x, y), 128)
     gone = np.array(m) == 128
     a[gone, 3] = 0
-    return Image.fromarray(a), {'removed': int(gone.sum()), 'color': '#%02x%02x%02x' % tuple(int(c) for c in bg)}
+    info = {'removed': int(gone.sum()), 'color': '#%02x%02x%02x' % tuple(int(c) for c in bg)}
+    if p.get('edge'):
+        info.update(defringe(a, bg, p['edge'], p['tol']))
+    return Image.fromarray(a), info
+
+
+NB8 = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+
+
+def shift(x, dy, dx, fill):
+    """out[y, x] = x[y + dy, x + dx]，出界的填 fill"""
+    h, w = x.shape[:2]
+    pad = [(1, 1), (1, 1)] + [(0, 0)] * (x.ndim - 2)
+    return np.pad(x, pad, constant_values=fill)[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+
+
+def defringe(a, bg, n, tol):
+    """收边：透明处旁边 n 圈不透明像素，看成「背景色 × α + 里面颜色 × (1 − α)」混出来的，估 α。
+    里面颜色 F = 往里一圈的邻居里离背景色最远的那个（从第 n + 1 圈一圈圈往外传）。
+    α ≥ 0.5 → 变透明；0.15 ≤ α < 0.5 → 换成 F；像素离「背景色—F」这条线太远（不是混出来的颜色）或 F 本身就像背景色 → 不动。
+    只出全透明 / 全不透明，人物本来的描边（α ≈ 0）不动。a 原地改。"""
+    rgb = a[..., :3].astype(np.float32)
+    bg = np.asarray(bg, np.float32)
+    # 每个像素到透明处的圈数（8 邻接），只算到 n + 1
+    ring = np.where(a[..., 3] < 128, 0, n + 2).astype(np.int32)
+    for k in range(1, n + 2):
+        prev = ring == k - 1
+        near = np.zeros_like(prev)
+        for dy, dx in NB8:
+            near |= shift(prev, dy, dx, False)
+        ring[(ring > k) & near] = k
+    deep = ring >= n + 1
+    F = np.where(deep[..., None], rgb, 0)
+    has = deep.copy()
+    for k in range(n, 0, -1):
+        cur = ring == k
+        best = np.full(ring.shape, -1.0, np.float32)
+        for dy, dx in NB8:
+            ok = shift(has, dy, dx, False) & cur & (shift(ring, dy, dx, 0) > k)
+            c = shift(F, dy, dx, 0)
+            d = ((c - bg) ** 2).sum(-1)
+            take = ok & (d > best)
+            F[take] = c[take]
+            best[take] = d[take]
+        has |= cur & (best >= 0)
+    cand = (ring >= 1) & (ring <= n) & has
+    v = bg - F                                   # F → 背景色
+    L2 = (v ** 2).sum(-1)
+    alpha = ((rgb - F) * v).sum(-1) / np.maximum(L2, 1)
+    off = np.sqrt(((rgb - F - alpha[..., None] * v) ** 2).sum(-1))   # 离那条线多远
+    mix = cand & (L2 >= (2 * tol) ** 2) & (off <= np.maximum(tol, 0.25 * np.sqrt(L2)))
+    cut = mix & (alpha >= 0.5)
+    fix = mix & (alpha >= 0.15) & (alpha < 0.5)
+    a[cut, 3] = 0
+    a[fix, :3] = np.clip(np.round(F[fix]), 0, 255).astype(np.uint8)
+    return {'edgeCut': int(cut.sum()), 'edgeFixed': int(fix.sum())}
 
 
 def trim(img, p):

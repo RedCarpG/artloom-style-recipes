@@ -73,11 +73,14 @@ export const STEP_TYPES = {
   'cut-bg': {
     name: '去背景', local: true, py: true,
     hint: '从四边起，和边上颜色接近、连成一片的变透明（纯色背景用；四边大多不像背景色时不去，免得在画面里挖洞）',
-    // { tol: 色差 5～120（默认 30，RGB 距离；背景有渐变、阴影就调大） }
+    // { tol: 色差 5～120（默认 30，RGB 距离；背景有渐变、阴影就调大）,
+    //   edge?: 收边 0～4 圈（默认 0 = 不收；透明处旁边几圈里背景色混出来的过渡像素去掉或换成里面的颜色，0 不写进做法） }
     norm(p) {
       const tol = p.tol == null || p.tol === '' ? 30 : int(p.tol, 5, 120);
       if (!tol) throw new Error('色差（tol）要写 5～120');
-      return { type: 'cut-bg', tol };
+      const edge = p.edge == null || p.edge === '' ? 0 : int(p.edge, 0, 4);
+      if (edge == null) throw new Error('收边要写 0～4 圈');
+      return { type: 'cut-bg', tol, ...(edge ? { edge } : {}) };
     },
   },
   trim: {

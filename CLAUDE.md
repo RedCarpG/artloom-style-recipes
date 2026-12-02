@@ -4,7 +4,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 
 **先读数据文件夹的 `dev/NOTES.md`（有的话）**：数据文件夹默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir`（或环境变量 `RECIPE_DATA`）就在那里。那份文件是这台电脑和用户自己的约定（仓库地址、本机路径、分支流程、个人习惯），这份 `CLAUDE.md` 只写通用的；两边冲突时以 `dev/NOTES.md` 为准。
 - 页面脚本按页面和功能分成几个普通 `<script>`（不是模块，共用全局，`index.html` 按顺序加载）：哪个文件管什么写在 `app/public/app.js` 开头。加新文件要加进 `index.html`（测试会查）；加载时就跑的语句只能用排在前面的文件里的东西。
-- 启动：`启动 ArtLoom.cmd`（快捷方式也是它）→ `tools/start.ps1`：4567 上已经是 ArtLoom 就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启 ArtLoom.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
+- 启动：`启动 ArtLoom.cmd`（快捷方式也是它）→ `tools/start.ps1`：17567 上已经是 ArtLoom 就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启 ArtLoom.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
 
 ## 数据在单独的文件夹
 - 用户数据（角色、风格、配方、出图、收藏）在单独的数据文件夹（最好是用户自己的私有 git 仓库），不在代码仓库里。下面说的「数据文件夹」都指它。
@@ -21,7 +21,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
 - `npm test`（Node 22 以上，`node:test` + 内置 `fetch`，全部约 30 秒，4 核）。只跑一个文件：`npm test -- tests/xxx.test.mjs`。
 - push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`（含现场生成网站再扫），约 8 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
-- `npm run dev`：在 4568 端口起 ArtLoom，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 4567。
+- `npm run dev`：在 17568 端口起 ArtLoom，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 17567。
 - 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
 - 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
 - 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
@@ -60,7 +60,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 
 ## 只有本机能验证的
 要真软件、真硬件的，测试里跳过，写进 PR 在本机看：
-- 端口 4567 上用户自己在跑的 ArtLoom（测试用随机端口，别去连、别重启 4567）。
+- 端口 17567 上用户自己在跑的 ArtLoom（测试用随机端口，别去连、别重启 17567）。
 - ComfyUI：本机便携版、显卡出图。
 - 打分裁手脸：Python + `.local\models` 里的 onnx 模型（旧位置 `%LOCALAPPDATA%\style-recipes\models` 也认）。
 - 转像素：Python + Pillow + NumPy，加可选的 image-inspection skill 的 `look.py`（`app/pixel.mjs` 按 `RECIPE_LOOK_PY` → 设置 `lookPy` → `~/.claude/skills` → `~/.agents/skills` 找，找不到「转像素」变灰）。转换规则在那个 skill 里改，不抄进本项目。

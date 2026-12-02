@@ -432,6 +432,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .about dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0; }
 .about dt { color: var(--muted); white-space: nowrap; }
 .about dd { margin: 0; }
+.about-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .about code { background: var(--bg); padding: 0 5px; border-radius: 4px; font-size: 13px; }.wall-path { word-break: break-all; }
 
 /* 图片右上角的「⋯」和图片的右键菜单 */
@@ -954,6 +955,9 @@ body:not(.drag-files) .drop-hint { display: none; }
 .convert-pick-body { flex: 1; display: grid; gap: 8px; min-width: 0; }
 .convert-pick-body .drop { padding: 12px; }
 .convert-go { display: flex; align-items: center; gap: 8px; }
+.pick-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick-meta [data-unsource] { margin-left: auto; }
+.pair-src [data-unsource] { justify-self: start; }
 .convert-go .btn.primary { margin-left: auto; }
 .pair-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
 .panel-head + .pair-row { margin-top: 10px; border-top: 0; }

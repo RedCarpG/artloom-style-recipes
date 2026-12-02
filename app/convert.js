@@ -22,7 +22,7 @@ function aiModelName(s) {
 // 一步做法的短标签：「转像素 · 8 像素一格 · 16 色 · 去背景」「AI 改图 · NoobAI-XL 1.1 + 像素 LoRA · 强度 0.5」
 function stepLabel(s) {
   if (s.type === 'pixel') return ['转像素', s.cell ? `${s.cell} 像素一格` : '自动找格子', `${s.colors} 色`, s.cutBg ? '去背景' : ''].filter(Boolean).join(' · ');
-  if (s.type === 'cut-bg') return `去背景 · 色差 ${s.tol}`;
+  if (s.type === 'cut-bg') return `去背景 · 色差 ${s.tol}${s.edge ? ` · 收边 ${s.edge} 圈` : ''}`;
   if (s.type === 'trim') return ['裁边', s.margin ? `留 ${s.margin} 像素` : ''].filter(Boolean).join(' · ');
   if (s.type === 'pad') return ['补边', s.px ? `每边 ${s.px} 像素` : '', s.ratio ? `补成 ${s.ratio}` : '', s.color || '透明'].filter(Boolean).join(' · ');
   if (s.type === 'resize') return ['缩放', s.long ? `长边 ${s.long}` : `×${s.scale}`, s.nearest ? '最近邻' : ''].filter(Boolean).join(' · ');
@@ -32,6 +32,18 @@ function stepLabel(s) {
 const stepTitle = s => [LIB.convertSteps?.[s.type]?.hint, s.prompt && `提示词：${s.prompt}`, s.negative && `负向：${s.negative}`].filter(Boolean).join('\n');
 const stepsHtml = steps => (steps || []).map((s, i) => `<span class="step-chip" title="${esc(stepTitle(s))}">${CIRCLED[i] || i + 1} ${esc(stepLabel(s))}</span>`).join('<span class="muted">→</span>');
 const stepsLocal = steps => (steps || []).every(s => LIB.convertSteps?.[s.type]?.local);
+// 不用模型的步骤（转像素、去背景、裁边、补边、缩放）：看后台步骤定义的 local（app/convert.mjs 的 STEP_TYPES），页面里不另记名单
+const stepNoModel = type => !!LIB.convertSteps?.[type]?.local;
+const NO_MODEL_TIP = '本机 Python 脚本，不调 AI 模型';
+const noModelChip = (title = NO_MODEL_TIP) => `<span class="state-chip" data-state="on" title="${esc(title)}">不用模型 · 不花钱</span>`;
+// 做法那一行末尾的小标：全是本机步骤写一个；前面有 AI 改图（只能是第一步），写明后面哪几步不用模型
+function stepsNoModelHtml(steps) {
+  const idx = (steps || []).map((s, i) => stepNoModel(s.type) ? i : -1).filter(i => i >= 0);
+  if (!idx.length) return '';
+  if (idx.length === steps.length) return noModelChip();
+  const nums = idx.map(i => CIRCLED[i] || i + 1).join('');
+  return noModelChip(`${nums} 是${NO_MODEL_TIP}；AI 改图那一步要出图模型`).replace('不用模型', `${nums} 不用模型`);
+}
 // 整个配方（最新一版）都是本机步骤：送去转换时直接转，不用先看报价
 const convertLocal = r => stepsLocal((r.versions || []).at(-1)?.steps);
 // 这一版现在能不能转：要转像素但找不到 look.py，或者 AI 改图用的本地模型没有图生图工作流，返回原因
@@ -95,13 +107,13 @@ function pageConvert(r) {
       <button class="btn" id="editsteps" title="改颜色数、格子大小这些；${esc(vid || '')} 转过图就另存成新的一版，旧结果不动">改做法</button></div>
     <p class="muted vsum">${esc(v.summary || '')}${v.basedOn ? `（在 ${esc(v.basedOn)} 基础上改）` : ''}
       ${vid && prevVersionOf(r, vid) ? `<a class="btn-link" href="${diffHash(r.id, prevVersionOf(r, vid), vid)}" title="做法改了什么，同一张原图新旧结果并排">和 ${esc(prevVersionOf(r, vid))} 对比</a>` : ''}</p>
-    <div class="steps-row"><span class="muted small">做法</span>${stepsHtml(v.steps)}</div>
+    <div class="steps-row"><span class="muted small">做法</span>${stepsHtml(v.steps)}${stepsNoModelHtml(v.steps)}</div>
 
     <div class="panel convert-panel"><h2>这次转哪张</h2>
       <div class="convert-pick">
         ${pick ? `<img class="convert-src" src="${thumbUrl(sourceRel(r, pick))}" data-zoom="${dataUrl(sourceRel(r, pick))}" data-caption="原图 ${esc(pick)}" alt="">` : ''}
         <div class="convert-pick-body">
-          ${pick ? `<div class="small muted">${sourceFromHtml(r, pick)} · ${pickRuns ? `转过 ${pickRuns} 次` : '还没转过'}</div>` : ''}
+          ${pick ? `<div class="small muted pick-meta">${sourceFromHtml(r, pick)} · ${pickRuns ? `转过 ${pickRuns} 次` : '还没转过'}${removeSourceBtn(r, pick, pickRuns)}</div>` : ''}
           <label class="drop" id="drop">${pick ? '换一张：' : ''}拖一张图进来，或者点这里选，也可以 Ctrl+V 粘贴
             <input type="file" id="file" accept="image/*" multiple hidden></label>
           ${refsRowHtml(r, v)}
@@ -188,8 +200,13 @@ function bySourceHtml(r, runs, vid, best, filtered, blocked) {
     <div class="runs pair-runs">${rs.map(x => convertCard(r, x, best)).join('')}
       ${key && !rs.some(x => x.version === vid) && !filtered ? `<button class="btn" data-reconvert="${esc(key)}" ${blocked ? `disabled title="${esc(blocked)}"` : `title="用 ${esc(vid)} 的做法转这张${aiOf(byId(r.versions, vid)?.steps) ? '（放进上面「这次转哪张」，看过花不花钱再转）' : ''}"`}>用 ${esc(vid)} 转</button>` : ''}</div></div>`;
   return rows.map(g => row(`<div class="pair-src"><img src="${thumbUrl(sourceRel(r, g.k))}" ${LAZY} data-zoom="${dataUrl(sourceRel(r, g.k))}" data-caption="原图 ${esc(g.k)}" alt="">
-      <div class="small muted">${sourceFromHtml(r, g.k)}</div></div>`, g.rs, g.k)).join('')
+      <div class="small muted">${sourceFromHtml(r, g.k)}</div>${removeSourceBtn(r, g.k, (r.runs || []).filter(x => x.source === g.k).length)}</div>`, g.rs, g.k)).join('')
     + (orphan.length ? row('<div class="pair-src"><div class="pair-none muted small" title="手放进 outputs 文件夹的图，不知道是从哪张转的">没有原图</div></div>', orphan, '') : '');
+}
+// 「移除」：还没转出结果、没在转的原图才有。只从这个转换配方里拿掉，图片文件不删（后台 DELETE /api/recipes/:id/sources/:key 也会再查一遍）
+function removeSourceBtn(r, key, runs) {
+  if (runs || (cj && cj.rid === r.id && cj.key === key && cj.phase !== 'failed')) return '';
+  return `<button class="btn" data-unsource="${esc(key)}" title="不转这张了：只从这个转换配方里拿掉，图片文件不删">移除</button>`;
 }
 // 按版本：和普通配方一样一版一组（新版本在前），卡片上带一张小原图
 function byVersionHtml(r, runs, best) {
@@ -237,6 +254,14 @@ function bindConvert(r, vid, pick) {
   if (pr) pr.onclick = () => pickRefsDialog(r, aiOf(byId(r.versions, vid)?.steps));
   const rr = document.getElementById('resetrefs');
   if (rr) rr.onclick = () => { delete convertUi.refs[r.id]; render(); };
+  view.querySelectorAll('[data-unsource]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await api('DELETE', `/api/recipes/${encodeURIComponent(r.id)}/sources/${encodeURIComponent(b.dataset.unsource)}`);
+      if (convertUi.pick[r.id] === b.dataset.unsource) delete convertUi.pick[r.id];
+      await load(); render(); toast('移除了，图片文件还在');
+    } catch (e) { toast(e.message); if (b.isConnected) b.disabled = false; }
+  });
   view.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = '重试中…';
     try { const run = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(b.dataset.retry)}/retry`); await load(); render(); toast(`转好了${convertNote(run)}`); }
@@ -339,7 +364,7 @@ async function editStepsDialog(r, vid) {
   const used = (r.runs || []).some(x => x.version === vid);
   const cells = [...new Set([4, 6, 8, 10, 12, 16, ...(v.steps || []).map(s => s.cell).filter(Boolean)])].sort((a, b) => a - b);
   const fields = (v.steps || []).map((s, i) => {
-    const head = `<p class="section-title">${CIRCLED[i] || i + 1} ${esc(LIB.convertSteps?.[s.type]?.name || s.type)}</p>`;
+    const head = `<p class="section-title">${CIRCLED[i] || i + 1} ${esc(LIB.convertSteps?.[s.type]?.name || s.type)}${stepNoModel(s.type) ? ' ' + noModelChip() : ''}</p>`;
     if (s.type === 'ai') {
       const cur = modelVal(s), opts = [...models.map(m => [optVal(m), m.name]), ...(models.some(m => optVal(m) === cur) ? [] : [[cur, aiModelName(s)]])];
       return head + `<label>模型<select name="model${i}">${opts.map(([val, name]) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
@@ -350,7 +375,8 @@ async function editStepsDialog(r, vid) {
         <label title="即梦这类多图参考的接参考图：原图是图1，参考图接在后面">参考图<select name="refs${i}"><option value="style" ${s.refs === 'style' ? 'selected' : ''}>风格卡的参考图</option>${Array.isArray(s.refs) && s.refs.length ? `<option value="keep" selected>做法里的 ${s.refs.length} 张</option>` : ''}<option value="none" ${Array.isArray(s.refs) && !s.refs.length ? 'selected' : ''}>不用参考图</option></select></label>`;
     }
     const del = `<label class="check"><input type="checkbox" name="del${i}"> 删掉这一步</label>`;
-    if (s.type === 'cut-bg') return head + `<label title="和边上颜色差多少以内算背景（RGB 距离）。背景有渐变、阴影就调大；把人物身上的颜色也挖掉了就调小">色差（5～120）<input type="number" name="tol${i}" min="5" max="120" value="${esc(s.tol)}"></label>${del}`;
+    if (s.type === 'cut-bg') return head + `<label title="和边上颜色差多少以内算背景（RGB 距离）。背景有渐变、阴影就调大；把人物身上的颜色也挖掉了就调小">色差（5～120）<input type="number" name="tol${i}" min="5" max="120" value="${esc(s.tol)}"></label>
+      <label title="去完背景，人物边上常剩一圈背景色和描边混出来的颜色（绿底剩一圈深绿）。这里写几圈，就把透明处旁边几圈里这种颜色去掉，或换成里面挨着的颜色；人物本来的描边不动。0 = 不收">收边几圈（0～4）<input type="number" name="edge${i}" min="0" max="4" value="${esc(s.edge || 0)}"></label>${del}`;
     if (s.type === 'trim') return head + `<label>裁完四周留几像素（0～512）<input type="number" name="margin${i}" min="0" max="512" value="${esc(s.margin)}"></label>
       <label title="图没有透明的时候，和边上颜色差多少以内算空白">色差（1～120）<input type="number" name="tol${i}" min="1" max="120" value="${esc(s.tol)}"></label>${del}`;
     if (s.type === 'pad') return head + `<label>每边加几像素（0 = 不加）<input type="number" name="px${i}" min="0" max="2048" value="${esc(s.px || 0)}"></label>
@@ -365,9 +391,9 @@ async function editStepsDialog(r, vid) {
       <label class="check"><input type="checkbox" name="cutBg${i}" ${s.cutBg ? 'checked' : ''}> 去掉纯色背景（变透明）</label>${del}`;
   }).join('');
   // 加一步：接在最后，先用默认参数，存好后再点「改做法」调
-  const addable = Object.entries(LIB.convertSteps || {}).filter(([id, t]) => t.local);
+  const addable = Object.entries(LIB.convertSteps || {}).filter(([id]) => stepNoModel(id));
   const f = await askForm(`改做法 · ${vid}`, `${fields}
-    <label title="接在最后一步后面，先用默认参数，存好后再改">加一步<select name="add"><option value="">不加</option>${addable.map(([id, t]) => `<option value="${esc(id)}" title="${esc(t.hint || '')}">${esc(t.name)}</option>`).join('')}</select></label>
+    <label title="接在最后一步后面，先用默认参数，存好后再改"><span>加一步 ${noModelChip('能加的都是' + NO_MODEL_TIP)}</span><select name="add"><option value="">不加</option>${addable.map(([id, t]) => `<option value="${esc(id)}" title="${esc(t.hint || '')}">${esc(t.name)}</option>`).join('')}</select></label>
     <label>改了什么<input name="summary" placeholder="比如：颜色从 16 降到 12"></label>
     <p class="muted small">${used ? `${esc(vid)} 已经转过图：另存成新的一版，旧结果不动。` : `${esc(vid)} 还没转过图：直接改这一版。`}</p>`, null, used ? '另存新版' : '保存');
   if (!f) return;
@@ -385,13 +411,13 @@ async function editStepsDialog(r, vid) {
   const fromForm = (s, i) => {
     if (s.type === 'ai') return aiFrom(s, i);
     if (s.type === 'pixel') return { type: 'pixel', colors: Number(f.get('colors' + i)), ...(f.get('cell' + i) ? { cell: Number(f.get('cell' + i)) } : {}), ...(f.get('cutBg' + i) ? { cutBg: true } : {}) };
-    if (s.type === 'cut-bg') return { type: 'cut-bg', tol: num('tol', i) };
+    if (s.type === 'cut-bg') return { type: 'cut-bg', tol: num('tol', i), edge: num('edge', i) };
     if (s.type === 'trim') return { type: 'trim', margin: num('margin', i), tol: num('tol', i) };
     if (s.type === 'pad') return { type: 'pad', px: num('px', i), ratio: String(f.get('ratio' + i) || ''), color: String(f.get('color' + i) || '') };
     if (s.type === 'resize') return { type: 'resize', long: num('long', i), ...(num('long', i) ? {} : { scale: num('scale', i) }), ...(f.get('nearest' + i) ? { nearest: true } : {}) };
     return s;
   };
-  const NEW_STEP = { 'cut-bg': { type: 'cut-bg' }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
+  const NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
   const add = String(f.get('add') || '');
   const steps = [...(v.steps || []).map((s, i) => f.get('del' + i) ? null : fromForm(s, i)).filter(Boolean), ...(add ? [NEW_STEP[add] || { type: add }] : [])];
   if (!steps.length) return toast('做法至少要留一步');

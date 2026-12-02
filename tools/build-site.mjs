@@ -7,7 +7,7 @@
 //   4. 输出：<out>/index.html（介绍页，site/index.html）、<out>/app/（app/public 原样拷过去，<html> 加 data-demo，
 //      再加 demo/api/*.json 和 demo/data/ 里的图）、<out>/.nojekyll
 // 全部用相对地址，放在任何子路径下都能打开（主站 /仓库名/、PR 预览 /仓库名/pr-preview/pr-N/）。
-// 不读用户的数据文件夹，不碰 4567 上的 ArtLoom。
+// 不读用户的数据文件夹，不碰 17567 上的 ArtLoom。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';

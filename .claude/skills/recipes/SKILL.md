@@ -11,7 +11,7 @@ description: ArtLoom 的配方工作流：建角色卡、风格卡，写配方�
 - **风格卡**：风格参考图，加上按固定栏目写的要点和禁止项。
 - **配方**：角色 × 风格 × 出图工具。每一版都有上传顺序、设置、提示词、改了什么；还有出图记录（图、打分、问题）和验证过的经验。
 
-这份 skill 只负责写卡片和提示词。用户在小应用（双击 `启动 ArtLoom.cmd`，http://localhost:4567）里复制提示词、出图、打分；配方页也能一键用本机 ComfyUI 出图。下面的路径都相对 ArtLoom 的数据文件夹（默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir` 就在那里；「问 AI」面板里当前目录就是它），`references/` 是这份 skill 旁边的文件夹。
+这份 skill 只负责写卡片和提示词。用户在小应用（双击 `启动 ArtLoom.cmd`，http://localhost:17567）里复制提示词、出图、打分；配方页也能一键用本机 ComfyUI 出图。下面的路径都相对 ArtLoom 的数据文件夹（默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir` 就在那里；「问 AI」面板里当前目录就是它），`references/` 是这份 skill 旁边的文件夹。
 
 本 skill 也放在小应用「问 AI」面板的系统提示词里。那里只有 Read/Glob/Grep/Edit/Write，没有命令行，所以这里的做法不能依赖运行命令。
 

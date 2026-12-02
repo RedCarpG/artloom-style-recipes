@@ -15,6 +15,7 @@ import { makeZip } from './lora.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 import { createdDataDirs } from './datadir.mjs';
 import { APP_DIR, DATA, PORT, PUBLIC, inside, readSettings } from './paths.mjs';
+import { listenErrorMessage } from './listen-error.mjs';
 import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
 import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
@@ -81,6 +82,12 @@ export const server = http.createServer(async (req, res) => {
   }
 });
 
+// 端口起不来（被 Windows 预留、被别的程序占着）：说人话、退出码 1，不抛未处理的 error（start.ps1 会把这段弹窗）
+server.on('error', e => {
+  if (server.listening) { console.error('后台出错：', e); return; }
+  console.error(listenErrorMessage(e, PORT));
+  process.exit(1);
+});
 server.listen(PORT, '127.0.0.1', () => {
   // 选了即梦的话，开着就先在后台问一遍有哪些模型（要 5 秒左右），点「生成…」时就不用等
   const jimengOn = !Array.isArray(readSettings().models) || readSettings().models.includes('jimeng');

@@ -10,7 +10,7 @@ param([switch]$Restart, [switch]$NoWindow, [switch]$NoPrompt)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
-$Port = if ($env:PORT) { [int]$env:PORT } else { 4567 }  # 平时 4567；试验时设 PORT（和 RECIPE_DATA）另开一个，不碰正在用的
+$Port = if ($env:PORT) { [int]$env:PORT } else { 17567 }  # 平时 17567（和 app\listen-error.mjs 的 DEFAULT_PORT 一样）；试验时设 PORT（和 RECIPE_DATA）另开一个，不碰正在用的
 $Url = "http://localhost:$Port"
 
 function Find-AppBrowser {
@@ -35,30 +35,38 @@ function Show-Box([string]$Msg, [string]$Buttons = 'OK', [string]$Icon = 'Warnin
     return [Windows.MessageBox]::Show($Msg, 'ArtLoom', $Buttons, $Icon)
 }
 
-# 谁在占这个端口（只看本机 127.0.0.1 上监听的）：没有就返回 $null
-function Get-PortOwner {
-    $c = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
+# 谁在占这个端口（只看监听的）：没有就返回 $null
+function Get-PortOwner([int]$P = $Port) {
+    $c = Get-NetTCPConnection -State Listen -LocalPort $P -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $c) { return $null }
     return Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
 }
+function Test-Ours($proc) { return $proc.Name -eq 'node.exe' -and $proc.CommandLine -match 'app[\\/]server\.mjs' }
 
 $owner = Get-PortOwner
+$OwnerPort = $Port
+# 换端口的迁移：以前默认是 4567。没设 PORT、新端口上没开、旧端口上还开着旧版 ArtLoom，就当成重启：关掉旧的，在新端口开。
+# 旧页面连着 4567、跟不过来，所以这时总是开一个新窗口（-NoWindow 也开）。
+$Legacy = $false
+if (-not $owner -and -not $env:PORT) {
+    $old = Get-PortOwner 4567
+    if ($old -and (Test-Ours $old)) { $owner = $old; $OwnerPort = 4567; $Legacy = $true; $NoWindow = [switch]$false }
+}
 if ($owner) {
-    $ours = $owner.Name -eq 'node.exe' -and $owner.CommandLine -match 'app[\\/]server\.mjs'
-    if (-not $ours) {
-        [void](Show-Box "$Port 端口被别的程序占着：$($owner.Name)（进程号 $($owner.ProcessId)），ArtLoom 开不了。`n关掉那个程序再打开 ArtLoom。")
+    if (-not (Test-Ours $owner)) {
+        [void](Show-Box "$Port 端口被别的程序占着：$($owner.Name)（进程号 $($owner.ProcessId)），ArtLoom 开不了。`n关掉那个程序再打开 ArtLoom，或设环境变量 PORT 换个端口。")
         exit 1
     }
-    if (-not $Restart) { Open-Window; exit 0 }  # 已经开着：只开窗口，不重启（重启会丢掉正在出的图的进度）
+    if (-not $Restart -and -not $Legacy) { Open-Window; exit 0 }  # 已经开着：只开窗口，不重启（重启会丢掉正在出的图的进度）
     # 重启：先问后台有没有图在出（-NoPrompt：页面里已经问过了）
     $busy = $null
-    try { $busy = Invoke-RestMethod "http://127.0.0.1:$Port/api/busy" -TimeoutSec 3 } catch { }
+    try { $busy = Invoke-RestMethod "http://127.0.0.1:$OwnerPort/api/busy" -TimeoutSec 3 } catch { }
     if (-not $NoPrompt -and $busy -and $busy.running -gt 0) {
         $ans = Show-Box "还有 $($busy.running) 个图在出，重启会丢进度：图照样会存进 tmp\quick，但页面上看不到进度，配方页出的图也不会自动记进出图记录。`n`n确定重启吗？" 'YesNo' 'Warning'
         if ("$ans" -ne 'Yes') { exit 0 }
     }
     Stop-Process -Id $owner.ProcessId -Force
-    for ($i = 0; $i -lt 50 -and (Get-PortOwner); $i++) { Start-Sleep -Milliseconds 100 }
+    for ($i = 0; $i -lt 50 -and (Get-PortOwner $OwnerPort); $i++) { Start-Sleep -Milliseconds 100 }
 }
 
 $p = Start-Process node -ArgumentList 'app\server.mjs' -WindowStyle Hidden -PassThru -RedirectStandardOutput 'app\server.log' -RedirectStandardError 'app\server-error.log'
@@ -69,8 +77,9 @@ for ($i = 0; $i -lt 100; $i++) {
 }
 if ($p.HasExited) {
     $msg = (Get-Content 'app\server-error.log' -Raw -Encoding UTF8)
+    # 端口起不来时 server.mjs 只写人话（app\listen-error.mjs：被 Windows 预留、被别的程序占着、怎么办），原样弹出来
     if (-not $msg) { $msg = 'ArtLoom 没起来，app\server-error.log 里没有写原因。' }
-    [void](Show-Box $msg.Trim() 'OK' 'Error')
+    [void](Show-Box ($msg.Trim() + "`n`n（按 Ctrl+C 能复制这段话，也写在 app\server-error.log 里。）") 'OK' 'Error')
     exit 1
 }
 Open-Window  # 10 秒还没连上但还在跑：照常打开窗口，多半是慢

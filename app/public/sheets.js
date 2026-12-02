@@ -287,7 +287,7 @@ async function sheetDialog(c, op, lookId) {
       ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
       ${(p.missing || []).length ? `<p class="warn small">缺：${p.missing.map(esc).join('；')}。也能出，只是这部分靠模型猜，最好先补上图。</p>` : ''}
       <div class="label">参考图 <span class="muted small">按顺序是图1、图2……（提示词里的「图几」就是这个顺序）</span></div>
-      <div class="sheet-refs">${st.refs.map((r, i) => `<div class="sheet-ref"><a href="${dataUrl(r.file)}" target="_blank" title="新标签页里看原图"><img src="${thumbUrl(r.file)}" alt=""></a>
+      <div class="sheet-refs" data-zoomset>${st.refs.map((r, i) => `<div class="sheet-ref"><img src="${thumbUrl(r.file)}" data-zoom="${dataUrl(r.file)}" data-caption="图${i + 1}${r.role ? ' · ' + esc(r.role) : ''}" title="点开看大图" alt="">
           <div><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span>
             <select data-swap="${i}" title="换一张">${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
           <button type="button" class="btn icon-btn" data-dropref="${i}" title="不用这张">×</button></div>`).join('') || '<p class="muted small">还没有参考图。</p>'}
@@ -312,7 +312,7 @@ async function sheetDialog(c, op, lookId) {
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
       ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
       ${st.files.length ? `<div class="label">出好了 <span class="muted small">满意就存进去，不满意改提示词再出一张</span></div>
-        <div class="sheet-results">${st.files.map(f => `<figure><a href="${dataUrl(f)}" target="_blank" title="新标签页里看原图"><img src="${dataUrl(f)}" alt=""></a>
+        <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="出好的第 ${i + 1} 张" title="点开看大图" alt="">
           <figcaption>${st.saved.has(f) ? '<span class="tag ok">存好了</span>' : `<button type="button" class="btn primary" data-save="${esc(f)}">存进「${esc(lookTitle())}」的${esc(viewName(p.target?.view))}</button>`}</figcaption></figure>`).join('')}</div>` : ''}
     </div>`;
     if (!modal.open) modal.showModal();

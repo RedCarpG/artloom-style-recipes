@@ -22,13 +22,13 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 - 给挂了 LoRA 的方案写提示词：读方案的 `comfy.loras`，再读那几个模型文件的 `trigger`，触发词写在提示词开头。
 - **出图时临时改强度**（不改方案）：出图命令 `--lora <模型文件 id>=<强度>`（可多个，0 = 这次不挂，见 quick-draw skill）；配方页「用 ComfyUI 出图」旁边每个 LoRA 一个强度框（预填方案的，改了的框变黄）；转换配方「改做法」的 AI 改图那一步也能改（写进做法的 `loras`）。实际用的强度记进出图记录（`runs[].comfy.loras`、出图命令的 `comfy.loras`）。试出满意的强度，再到方案页「组成」里改成方案的默认。
 - **在页面上看、改：** ArtLoom「模型」页本地那边分「出图方案」（卡片名字下面一行是组成）和「模型文件」（按类型分组，每个文件一行：在不在本机、大小、触发词、许可、用在几个方案；本机 `models/` 里有、还没登记的排在每组最后，点「登记…」写进数据文件夹的 `model-files/`；哈希点了才算）。方案页最上面的「组成」能改 LoRA 强度、加减 LoRA、换底模、「另存为新方案」（写 `basedOn`，存进数据文件夹）。配方页某个方案挂了带触发词的 LoRA、提示词里没写时会提醒，用户能一键加到开头。改了组成的默认方案会整份复制进数据文件夹（以后代码里这个方案的更新它就看不到了，要的话让用户删掉数据文件夹那份再改）。
-- **加一个 LoRA 组合**（比如给某个角色训练的角色 LoRA）：不复制工作流。用户自己在页面上做最快（放文件 → 「模型文件」里登记 → 方案页「另存为新方案」→ 「＋ 加 LoRA」）；要 AI 来写就照下面。① LoRA 文件放进 `ComfyUI\models\loras`；② 在数据文件夹的 `model-files/` 登记一份（`type: "lora"`、`arch` 和底模一样、`file`、`trigger`、`strength`，角色 LoRA 写 `character`）；③ 在数据文件夹的 `models/` 加一个方案，`basedOn` 指向最像的现成方案，只写 `name`、`comfy`（`workflow`、`checkpoint`、`loras`）和 `img2img`。用户自己训的 LoRA、角色 LoRA **只放数据文件夹**（代码仓库是公开的）。写之前给用户看；用户在 `-ChooseModels` 里选上才能用出图命令。
+- **加一个 LoRA 组合**（比如给某个角色训练的角色 LoRA）：不复制工作流。用户自己在页面上做最快（放文件 → 「模型文件」里登记 → 方案页「另存为新方案」→ 「＋ 加 LoRA」）；要 AI 来写就照下面。① LoRA 文件放进 `ComfyUI\models\loras`；② 在数据文件夹的 `model-files/` 登记一份（`type: "lora"`、`arch` 和底模一样、`file`、`trigger`、`strength`，角色 LoRA 写 `character`）；③ 在数据文件夹的 `models/` 加一个方案，`basedOn` 指向最像的现成方案，只写 `name`、`comfy`（`workflow`、`checkpoint`、`loras`）和 `img2img`。用户自己训的 LoRA、角色 LoRA **只放数据文件夹**（代码仓库是公开的）。写之前给用户看；用户在 ArtLoom 设置的「出图模型」里勾上（或 `-ChooseModels` 选上）才能用出图命令。
 - 用户在 ComfyUI 里导出的工作流本来就带 LoRA：导入后 `map.json` 的 `loras` 列着它们，方案的 LoRA 接在它们后面；同一个文件不重复接。
 
 ## 这台电脑能用哪些
 
 - 选了哪些记在 `app/settings.local.json` 的 `models`（这台电脑自己的，不进 git）；`node tools/draw.mjs --list` 列出来。
-- 用户想加、换模型：让用户运行 `tools\setup.ps1 -ChooseModels`（或双击 `安装作图环境.cmd`），它会列出能选的、装好即梦、查 ComfyUI 和模型文件缺什么。**选哪些由用户定**，不要替用户写 `models`。
+- 用户想加、换模型：让用户在 ArtLoom 设置的「出图模型」里勾选（马上生效，每个旁边写着能不能用、缺什么）；要顺便装即梦、查 ComfyUI 和模型文件缺什么，就运行 `tools\setup.ps1 -ChooseModels`（或双击 `安装作图环境.cmd`）。两边写的是同一个 `models`。**选哪些由用户定**，不要替用户写 `models`。
 - 能选的：本地模型是档案里 `tool` 是 `ComfyUI` 的（没有 `comfy.workflow` 的出图命令用不了；NoobAI-XL 1.1 用只接文字的通用工作流 `sdxl-t2i`，底模已下到本机）；在线模型是接了出图命令的工具，现在只有 `jimeng`（即梦，花积分，具体模型在出图时选）。没接的在线工具 `--list` 也会列出来，但不能选。
 
 ## 写提示词前看档案的这几栏
@@ -63,13 +63,13 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
   - **要转成严格像素画的图**：Q 版全身用 3:4；背景用一种和角色头发、衣服、配饰颜色都远的中间色（纯色），「转像素」去背景才干净。转像素按 8 像素一格、16 色、去掉纯色背景（`--cell 8 --colors 16 --cut-bg 16`），脸和头发颜色被并到一起就加到 24 色。
   - **做不到的照实说**：1～2 像素的小细节（痣、小配饰）位置不可靠，让用户在 Aseprite 里手点。
   - 不管哪个模型出的，转成严格像素画都用转换配方（图上右键「送去转换…」）。两个 NoobAI 方案都写了图生图工作流（`img2img` 是 `sdxl-i2i`：原图 + 强度，LoRA 照方案接），转换配方的「AI 改图」能用它们把现成的图改成像素风（模板「AI 改成像素风再转像素」）；这条路试得还少，第一次用让用户看着。
-- **加一个新的本机模型：** 先查官方文档给它的文件写模型文件档案（`app/defaults/model-files`），再写一份出图方案（格式见 recipes skill 的 `references/schema.md`，参考已有的 `noobai-xl-1.1.json`、`qwen-image-2.1-turbo.json`）；同架构的 SDXL 底模直接用 `sdxl-t2i` / `sdxl-i2i`，`comfy.checkpoint` 换成新底模，不用另导工作流，用户装好文件、导入工作流，再让用户 `-ChooseModels` 选上。通用的档案（按官方文档写、谁用都一样）放 `app/defaults/models/` 跟代码走；只给这位用户的写进数据文件夹的 `models/`。写之前都给用户看。
+- **加一个新的本机模型：** 先查官方文档给它的文件写模型文件档案（`app/defaults/model-files`），再写一份出图方案（格式见 recipes skill 的 `references/schema.md`，参考已有的 `noobai-xl-1.1.json`、`qwen-image-2.1-turbo.json`）；同架构的 SDXL 底模直接用 `sdxl-t2i` / `sdxl-i2i`，`comfy.checkpoint` 换成新底模，不用另导工作流，用户装好文件、导入工作流，再让用户在设置的「出图模型」里勾上（或 `-ChooseModels` 选上）。通用的档案（按官方文档写、谁用都一样）放 `app/defaults/models/` 跟代码走；只给这位用户的写进数据文件夹的 `models/`。写之前都给用户看。
 
 ## 出错
 
 | 现象 | 怎么办 |
 |---|---|
-| 「这台电脑没选 X」 | 让用户 `tools\setup.ps1 -ChooseModels` |
+| 「这台电脑没选 X」 | 让用户在 ArtLoom 设置 →「出图模型」里勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
 | 找不到 ComfyUI 便携版 | `tools\setup.ps1 -ComfyHome <文件夹>`，或照 setup 的提示装 |
 | ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；节点缺了要在 ComfyUI 里装对应的自定义节点 |
 | 显存不够、很慢 | 先用小尺寸（档案 `defaults` 和 `vram`），关掉别的占显存的程序 |

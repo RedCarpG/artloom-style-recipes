@@ -72,6 +72,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 |---|---|
 | 没找到即梦 CLI / 没登录 | 让用户双击 ArtLoom 的 `安装作图环境.cmd` |
 | `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到 ArtLoom 的 `tmp\jimeng-state`，同上 |
+| 这台电脑没选「X」 | 让用户在 ArtLoom 设置 →「出图模型」里勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
 | 找不到 ComfyUI | `tools\setup.ps1 -ComfyHome <便携版文件夹>` |
 | 提交后超时 | 不重新提交；按输出里的 `operation wait` 命令接着等 |
 | 上传参考图超时 | 超过 2 MB 的参考图出图命令会先用 Python（Pillow）压成同尺寸 JPG 再传（存在 `tmp/quick/ref-cache`）；没装 Pillow 就照原图传，还超时就自己先压小 |

@@ -1,0 +1,98 @@
+// 设置里的「出图模型」：这台电脑用哪些出图模型（app/settings.local.json 的 models，tools/setup.ps1 -ChooseModels 也写这一项）。
+// 能选的 = 在线工具里接了出图命令的（现在是即梦）+ 有 ComfyUI 工作流的模型档案（本地模型），按 app/tools.mjs 分本地 / 在线。
+// models 没写过（null）= 全都能用；写了就只用写了的；空数组 = 一个都没选（出图对话框会指到设置）。
+// 本地模型的状态在这里查（ComfyUI 找没找到、工作流和模型文件齐不齐，和「模型」页的检查是同一个函数）；
+// 即梦登没登录、装没装 CLI 要问 CLI（几秒），页面另外问 /api/credits?tool=jimeng，不让这个接口等。
+import fs from 'node:fs';
+import path from 'node:path';
+import { listModelFiles, schemeParts, FILE_TYPES } from './schemes.mjs';
+import { APP_DIR, DATA, SETTINGS, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { listModels } from './cards.mjs';
+import { listTools, MODEL_KINDS } from './tools.mjs';
+import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
+import { jimengModels } from './jimeng-models.mjs';
+
+// 出图命令接了的在线引擎（tools/draw.mjs 的 ENGINES 里除了 comfyui 的）
+const ONLINE_ENGINES = new Set(['jimeng']);
+const drawable = m => !!(m.comfy?.workflow || m.img2img?.workflow);
+
+// 「模型」页：这个方案装好了没有（GET /api/models/:id/check 用的也是它）。按方案的组成（底模、LoRA、工作流里读的文件，对上模型文件档案）
+// 到本机 ComfyUI 的 models 里看在不在；旧格式的档案（还有 files 文字、没登记模型文件）照旧从文字里找文件名（xxx.safetensors）
+export function modelCheck(m, { comfy = false } = {}) {
+  const home = comfy || m.comfy?.home || m.tool === 'ComfyUI' ? comfyHomeFor(m) : ''; // comfy：设置里的本地模型都是 ComfyUI 出的
+  const workflow = !!loadWorkflow(m.comfy?.workflow);
+  if (!home) return { home: '', workflow, files: [] };
+  const modelsDir = path.join(home, 'ComfyUI', 'models');
+  if (!m.files) {
+    const mf = listModelFiles(DATA), parts = schemeParts(m, mf, loadWorkflow);
+    const look = (label, text, file, folder) => {
+      const hit = [folder, ...(fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : [])].filter(Boolean)
+        .map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
+      return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, folder || '…', file), bytes: hit ? fs.statSync(hit).size : null };
+    };
+    const files = !parts ? [] : [
+      ...[parts.base, ...parts.others].filter(Boolean).map(f => ({ ...look(FILE_TYPES[f.type]?.name || f.type, `${f.name}：${f.file}`, f.file, f.folder), ...(parts.optional.includes(f.id) ? { optional: true } : {}) })),
+      ...parts.loras.map(l => look('LoRA', `${l.file.name}：${l.file.file}，强度 ${l.strength}${l.from === 'workflow' ? '（工作流自带）' : ''}`, l.file.file, l.file.folder)),
+      ...parts.unknown.map(f => ({ ...look('没登记的文件', f, f, ''), ...(parts.optional.includes(f) ? { optional: true } : {}) })),
+    ];
+    return { home, installed: fs.existsSync(modelsDir), workflow, files, ...(parts?.error ? { error: parts.error } : {}) };
+  }
+  const files = Object.entries(m.files || {}).map(([label, text]) => {
+    const file = String(text).match(/[\w.\-]+\.(?:safetensors|ckpt|gguf|pt|pth|bin)\b/i)?.[0];
+    if (!file) return { label, text, file: '', found: null }; // 没写文件名，查不了
+    const dir = String(text).match(/→\s*ComfyUI[\\/]models[\\/]([\w\-]+)/)?.[1];
+    // 写了放哪个文件夹就看那里；没写就在 models 下每个文件夹里找
+    const dirs = dir ? [dir] : (fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : []);
+    const hit = dirs.map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
+    return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, dir || '…', file), bytes: hit ? fs.statSync(hit).size : null };
+  });
+  return { home, installed: fs.existsSync(modelsDir), workflow, files };
+}
+
+// 本地模型能不能用：{ state: on|bad, text（小标上的一两个词）, why（悬停：缺什么、怎么办） }
+export function localStatus(m) {
+  const c = modelCheck(m, { comfy: true });
+  // 只有图生图工作流的方案（转换配方的「AI 改图」用）：看图生图那份
+  if (m.comfy?.workflow ? !c.workflow : !loadWorkflow(m.img2img?.workflow)) return { state: 'bad', text: '缺工作流', why: `模型档案写的 ComfyUI 工作流「${m.comfy?.workflow || m.img2img?.workflow}」找不到：在「模型」页重新导入工作流` };
+  if (!c.home) return { state: 'bad', text: '没找到 ComfyUI', why: '不知道这台电脑的 ComfyUI 装在哪：在「模型」页选 ComfyUI 的文件夹（便携版那一层），或双击 安装作图环境.cmd' };
+  if (c.installed === false) return { state: 'bad', text: '没找到 ComfyUI', why: `${c.home} 下面没有 ComfyUI\\models 文件夹：在「模型」页重新选 ComfyUI 的文件夹` };
+  if (c.error) return { state: 'bad', text: '档案有问题', why: c.error };
+  const missing = c.files.filter(f => f.found === false && !f.optional);
+  if (missing.length) return { state: 'bad', text: `缺 ${missing.length} 个文件`, why: `ComfyUI 里还没有：${missing.map(f => f.file).join('、')}。在「模型」页看去哪下、放进哪个文件夹（也可以双击 安装作图环境.cmd 看清单）` };
+  return { state: 'on', text: '能用', why: `ComfyUI 在 ${c.home}，要的模型文件都在` };
+}
+
+// 能选的出图模型：[{ id, name, kind, engine, chosen, status? }]；chosen 是 settings 里的 models（没写过是 null）
+export function drawChoices({ status = true } = {}) {
+  const saved = readSettings().models;
+  const chosen = Array.isArray(saved) ? saved.map(String) : null;
+  const on = id => !chosen || chosen.includes(id);
+  const online = listTools(DATA).filter(t => t.kind === 'online' && ONLINE_ENGINES.has(t.draw))
+    .map(t => ({ id: t.id, name: t.name, kind: 'online', engine: t.draw, cost: t.cost || '', chosen: on(t.id) }));
+  const local = listModels().filter(m => !m._error && drawable(m))
+    .map(m => ({ id: m.id, name: String(m.name || m.id).replace(/[（(]ComfyUI[）)]\s*$/, '').trim(), kind: 'local', engine: 'comfyui', chosen: on(m.id),
+      ...(status ? { status: (() => { try { return localStatus(m); } catch (e) { return { state: 'bad', text: '查不了', why: e.message }; } })() } : {}) }));
+  return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online] };
+}
+
+// 存这台电脑用哪些模型：只改 settings.local.json 的 models，别的键原样保留（原子写入）。
+// 列表里没有的 id（比如数据文件夹里暂时删掉的模型档案）本来选着的继续留着，免得一存就丢
+export function saveDrawChoices(ids) {
+  if (!Array.isArray(ids) || ids.some(x => typeof x !== 'string')) throw new Error('models 要是模型 id 的列表');
+  let s = {};
+  if (fs.existsSync(SETTINGS)) {
+    try { s = readJson(SETTINGS); } catch (e) { throw new Error('读不出 app/settings.local.json，先修好它再存（没动它）：' + e.message); }
+    if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('app/settings.local.json 不是一个 JSON 对象，没动它');
+  }
+  const { choices } = drawChoices({ status: false });
+  const known = new Set(choices.map(c => c.id)), want = new Set(ids);
+  const bad = ids.filter(id => !known.has(id));
+  const kept = (Array.isArray(s.models) ? s.models : []).filter(id => !known.has(id));
+  if (bad.some(id => !kept.includes(id))) throw new Error('没有这个出图模型：' + bad.filter(id => !kept.includes(id)).join('、'));
+  s.models = [...choices.filter(c => want.has(c.id)).map(c => c.id), ...kept];
+  fs.mkdirSync(path.dirname(SETTINGS), { recursive: true });
+  writeJsonAtomic(SETTINGS, s);
+  // 选了即梦：马上在后台问一遍即梦有哪些模型（没问过的话），出图对话框不用等、不用重启（测试用 RECIPE_JIMENG_MODELS，不去问 CLI）
+  if (s.models.includes('jimeng') && !process.env.RECIPE_JIMENG_MODELS) jimengModels(path.join(APP_DIR, '..'));
+  return drawChoices();
+}

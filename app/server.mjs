@@ -4,7 +4,7 @@
 // 代码按功能拆在几个模块里（都是从原来一个大文件拆出来的，每个文件开头一行说明管什么）：
 //   paths 路径、数据文件夹、设置、读写 JSON（最底层，不依赖别的）· http 发响应和文件、读请求体、撤销记录
 //   cards 收藏、角色卡、风格卡 · charfiles 参考图按造型分文件夹、自动命名 · recipes 配方、出图整理、读整个库（library）
-//   draw-jobs 出图任务 · drafts 草稿（出图命令出的图，按来源分组；draw.mjs 也用）· jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件
+//   draw-jobs 出图任务 · draw-choices 设置里选出图模型 · drafts 草稿（出图命令出的图，按来源分组；draw.mjs 也用）· jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件
 //   ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
 //   routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）
 // 这个文件只剩路由匹配、请求入口和启动。加接口：写进 routes.mjs 或 routes-ai.mjs 的路由表。
@@ -14,7 +14,7 @@ import { PROVIDERS } from './chat.mjs';
 import { makeZip } from './lora.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 import { createdDataDirs } from './datadir.mjs';
-import { APP_DIR, DATA, PORT, PUBLIC, inside, readSettings } from './paths.mjs';
+import { APP_DIR, DATA, PORT, PUBLIC, inside } from './paths.mjs';
 import { listenErrorMessage } from './listen-error.mjs';
 import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
@@ -22,6 +22,7 @@ import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
 import { credits } from './jimeng.mjs';
 import { routes } from './routes.mjs';
 import { comfyIdleCheck } from './comfy-jobs.mjs';
+import { modelChosen } from './draw-jobs.mjs';
 import { chat } from './routes-ai.mjs';
 import { loraFiles } from './lora-split.mjs';
 export function match(method, url) {
@@ -89,8 +90,8 @@ server.on('error', e => {
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
-  // 选了即梦的话，开着就先在后台问一遍有哪些模型（要 5 秒左右），点「生成…」时就不用等
-  const jimengOn = !Array.isArray(readSettings().models) || readSettings().models.includes('jimeng');
+  // 选了即梦的话，开着就先在后台问一遍有哪些模型（要 5 秒左右），点「生成…」时就不用等。之后在设置里才勾上的，存的时候再问（app/draw-choices.mjs）
+  const jimengOn = modelChosen('jimeng');
   if (!process.env.RECIPE_JIMENG_MODELS && jimengOn) jimengModels(path.join(APP_DIR, '..'));
   console.log(`ArtLoom 已打开：http://localhost:${PORT}`);
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);

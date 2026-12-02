@@ -17,9 +17,14 @@ export const drawJobs = new Map();
 const toDataRel = f => path.relative(DATA, f).split(path.sep).join('/');
 // 出图模型列表（见 GET /api/draw/models）。测试用 RECIPE_JIMENG_MODELS 指向一份 CLI 的 JSON，不去调即梦
 // 不等即梦 CLI：用存着的那份（app/jimeng-models.mjs），没有就先给 Seedream 5.5、后台去问。返回 { models, pending, jimengError }
-export function drawModels() {
+// 这台电脑选没选这个模型（设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 settings.local.json 的 models；没写过 = 全都能用）。
+// 每次现读设置：在设置里改了马上生效，不用重启
+export function modelChosen(id) {
   const chosen = readSettings().models;
-  const ok = id => !Array.isArray(chosen) || chosen.includes(id);
+  return !Array.isArray(chosen) || chosen.includes(id);
+}
+export function drawModels() {
+  const ok = modelChosen;
   const j = !ok('jimeng') ? { list: [] } : process.env.RECIPE_JIMENG_MODELS
     ? { list: parseJimengModels(readJson(process.env.RECIPE_JIMENG_MODELS)) } : jimengModels(path.join(APP_DIR, '..'));
   const models = [...j.list.map(x => ({ ...x, id: 'jimeng:' + x.jimengModel, name: `即梦 · ${x.name.replace(/^即梦\s*/, '')}（花积分）`, engine: 'jimeng', kind: 'online' })),

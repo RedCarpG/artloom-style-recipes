@@ -18,6 +18,7 @@ import { addCardRef, listKind, listModels, listStyles, relData, resolveData, saf
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
 import { drawJobs, drawModels, startDrawJob } from './draw-jobs.mjs';
+import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
 import { draftFile, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
@@ -132,9 +133,13 @@ Object.assign(routes, {
     const prof = listModels().find(m => m.id === q.model);
     return { ...plan, prompt: toRefSyntax(plan.prompt, prof?.refSyntax), expressions: EXPRESSIONS.map(e => e[0]) };
   },
-  // 能出图的模型，只列这台电脑选了的（tools/setup.ps1 记在 settings.local.json 的 models）：
+  // 能出图的模型，只列这台电脑选了的（设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 settings.local.json 的 models）：
   // 即梦按 CLI 的模型列表一项一项列（id 写成 jimeng:<即梦里的模型名>，带比例、分辨率、张数、参考图上限），再加有 ComfyUI 工作流的模型档案
   'GET /api/draw/models': () => drawModels().models,
+  // 设置里的「出图模型」：能选哪些、选了哪些（chosen 没写过是 null = 全都能用），本地模型带状态（ComfyUI、工作流、模型文件）
+  'GET /api/draw/choices': () => drawChoices(),
+  // 存选了哪些：{ models: [id] }，只改 settings.local.json 的 models；马上生效，不用重启（GET /api/draw/models 每次现读设置）
+  'POST /api/draw/choices': async req => saveDrawChoices((await body(req)).models),
   // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）
   'GET /api/draw/models-status': () => { const d = drawModels(); return { pending: d.pending, jimengError: d.jimengError }; },
   // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true } 或 { resume, maxCredits }
@@ -377,34 +382,7 @@ Object.assign(routes, {
   'GET /api/models/:id/check': (req, { id }) => {
     const m = listModels().find(x => x.id === id);
     if (!m) throw new Error('没有这个模型档案：' + id);
-    const home = m.comfy?.home || m.tool === 'ComfyUI' ? comfyHomeFor(m) : '';
-    const workflow = !!loadWorkflow(m.comfy?.workflow);
-    if (!home) return { home: '', workflow, files: [] };
-    const modelsDir = path.join(home, 'ComfyUI', 'models');
-    if (!m.files) {
-      const mf = listModelFiles(DATA), parts = schemeParts(m, mf, loadWorkflow);
-      const look = (label, text, file, folder) => {
-        const hit = [folder, ...(fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : [])].filter(Boolean)
-          .map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
-        return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, folder || '…', file), bytes: hit ? fs.statSync(hit).size : null };
-      };
-      const files = !parts ? [] : [
-        ...[parts.base, ...parts.others].filter(Boolean).map(f => ({ ...look(FILE_TYPES[f.type]?.name || f.type, `${f.name}：${f.file}`, f.file, f.folder), ...(parts.optional.includes(f.id) ? { optional: true } : {}) })),
-        ...parts.loras.map(l => look('LoRA', `${l.file.name}：${l.file.file}，强度 ${l.strength}${l.from === 'workflow' ? '（工作流自带）' : ''}`, l.file.file, l.file.folder)),
-        ...parts.unknown.map(f => ({ ...look('没登记的文件', f, f, ''), ...(parts.optional.includes(f) ? { optional: true } : {}) })),
-      ];
-      return { home, installed: fs.existsSync(modelsDir), workflow, files, ...(parts?.error ? { error: parts.error } : {}) };
-    }
-    const files = Object.entries(m.files || {}).map(([label, text]) => {
-      const file = String(text).match(/[\w.\-]+\.(?:safetensors|ckpt|gguf|pt|pth|bin)\b/i)?.[0];
-      if (!file) return { label, text, file: '', found: null }; // 没写文件名，查不了
-      const dir = String(text).match(/→\s*ComfyUI[\\/]models[\\/]([\w\-]+)/)?.[1];
-      // 写了放哪个文件夹就看那里；没写就在 models 下每个文件夹里找
-      const dirs = dir ? [dir] : (fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : []);
-      const hit = dirs.map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
-      return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, dir || '…', file), bytes: hit ? fs.statSync(hit).size : null };
-    });
-    return { home, installed: fs.existsSync(modelsDir), workflow, files };
+    return modelCheck(m);
   },
   // 出图框预填的值：这一版的提示词、步数、CFG（设置里没写照工作流）、有参考图时参考图强度和起始 → { prompt, negative, steps, cfg, refWeight?, refStart?, withRef }
   'GET /api/recipes/:id/comfy-params': (req, { id }, url) => {

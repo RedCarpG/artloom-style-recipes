@@ -15,6 +15,7 @@
 | 色板、拼设定表 | 角色卡 `palette`（共用 + 按造型），角色页能改、复制色号，「让 AI 取色板」看图取色；「拼设定表」用浏览器把设定图和色板拼成一张 PNG，下载或存进造型 | `palette.mjs`、`public/palette.js` |
 | 出图方案 | 底模和 LoRA 分开管：模型文件登记、方案页改组成、出图时临时改 LoRA 强度 | `schemes.mjs`、`comfy.mjs` |
 | 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
+| 选出图模型 | 设置的「出图模型」：勾这台电脑用哪些（本地 / 在线），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/settings.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方 | `drafts.mjs`、`public/drafts.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 网站 | 介绍页 + 演示版（GitHub Pages），每个 PR 有预览 | `tools/build-site.mjs`、`site/` |

@@ -45,7 +45,7 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 1. **工作流**：在 ComfyUI 里搭好、跑通，用菜单「工作流 → 导出 (API)」存成 JSON（普通「保存」的格式不收）。拖进 ArtLoom「模型」页某个出图方案详情里的「ComfyUI 工作流」。ArtLoom 会自动认出哪个节点是正向、负向提示词、参考图、seed、尺寸、步数、CFG、采样器，认不准的标红，在下拉框里选好再保存。
 2. **模型文件**：自己下的底模、LoRA 照 ComfyUI 的规矩放进便携版的 `ComfyUI\models\<文件夹>\`（底模 `checkpoints`、LoRA `loras`……）。「模型」页的「模型文件」会列出 ComfyUI 里有、还没登记的文件，点「登记…」填上名字、触发词、建议强度、许可和下载页就行。
 3. **出图方案**：一个方案 = 一份工作流 + 底模 + 挂的 LoRA 和强度。打开一个现成的方案，在「组成」里换底模、「＋ 加 LoRA」、改强度，「另存为新方案」就是你自己的。出图时还能临时改 LoRA 强度。同架构的底模（比如各种 SDXL）共用一份工作流，不用每个都导一遍。
-4. 运行 `tools\setup.ps1 -ChooseModels` 勾上要用的方案，出图命令和配方页才会列出它们。
+4. 在 ArtLoom 的设置（右上角齿轮）→「出图模型」里勾上要用的方案（或运行 `tools\setup.ps1 -ChooseModels`），出图命令和配方页才会列出它们。
 
 **在线工具**：自带的是即梦（装好即梦 CLI、登录后，配方页和出图命令能直接出图，花积分，先报价再扣）。别的在线工具（Midjourney、GPT Image……）照 `app/defaults/tools/` 里的样子在数据文件夹的 `tools/` 加一份（没接出图命令的写 `"draw": null`），再给具体的模型建一份档案；在它的网站上出图，下好拖回 ArtLoom 记录。
 
@@ -77,7 +77,7 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 
 窗口用的是你平常的 Edge，所以和在标签页里开差不多占内存，不多开一套浏览器；登录页、聊天里的网页链接会开在平常的 Edge 里，登录状态都在。拖放图片、下载、「在文件夹中显示」和以前一样。
 
-**在新电脑或新的工作区里**：拉下仓库后双击 `安装作图环境.cmd`（就是 `tools\setup.ps1`）。它先找数据文件夹（见下面「数据在哪」）：默认是项目的 `data/`，写了 `dataDir` 就用那里（是 git 仓库就拉最新）；还没有的话，给了 `-DataRepo` 就克隆，没有就新建一个（`-NewData` 不拉仓库、直接新建）。第一次会分「本地模型」「在线模型」列出能用的出图模型（本机 ComfyUI 的模型档案；在线的现在接了即梦），你选用哪些（写编号），选的记在 `app/settings.local.json`，出图命令只用这些；以后要改就 `tools\setup.ps1 -ChooseModels`，或 `-Models jimeng,qwen-image-2.1-turbo` 直接指定。选了即梦才装即梦；选了本机模型会查 ComfyUI 在不在、工作流和模型文件缺哪些（缺的告诉你去哪下、放哪）。它把即梦 CLI 和即梦 Skill、打分用的手脸检测模型装进项目里（`.local/`、`.claude/skills`、`.agents/skills`，都不进 git），设好即梦任务记录的位置（`tmp/jimeng-state`），没登录即梦就打开授权网页；再检查 Node.js、Python 和要用的包、ComfyUI、Claude Code / Codex，缺什么列出来。ComfyUI 和它的大模型不自动下载；ComfyUI 便携版不在各盘根目录或用户文件夹（叫 `ComfyUI` 或 `ComfyUI_windows_portable`）里时，运行 `tools\setup.ps1 -ComfyHome <便携版文件夹>`。`-CheckOnly` 只查不装，`-UpgradeJimeng` 升级即梦 CLI。
+**在新电脑或新的工作区里**：拉下仓库后双击 `安装作图环境.cmd`（就是 `tools\setup.ps1`）。它先找数据文件夹（见下面「数据在哪」）：默认是项目的 `data/`，写了 `dataDir` 就用那里（是 git 仓库就拉最新）；还没有的话，给了 `-DataRepo` 就克隆，没有就新建一个（`-NewData` 不拉仓库、直接新建）。第一次会分「本地模型」「在线模型」列出能用的出图模型（本机 ComfyUI 的模型档案；在线的现在接了即梦），你选用哪些（写编号），选的记在 `app/settings.local.json`，出图命令只用这些；以后要改就在 ArtLoom 的设置 →「出图模型」里勾选（马上生效，每个模型旁边写着能不能用、缺什么），或 `tools\setup.ps1 -ChooseModels`，或 `-Models jimeng,qwen-image-2.1-turbo` 直接指定。选了即梦才装即梦；选了本机模型会查 ComfyUI 在不在、工作流和模型文件缺哪些（缺的告诉你去哪下、放哪）。它把即梦 CLI 和即梦 Skill、打分用的手脸检测模型装进项目里（`.local/`、`.claude/skills`、`.agents/skills`，都不进 git），设好即梦任务记录的位置（`tmp/jimeng-state`），没登录即梦就打开授权网页；再检查 Node.js、Python 和要用的包、ComfyUI、Claude Code / Codex，缺什么列出来。ComfyUI 和它的大模型不自动下载；ComfyUI 便携版不在各盘根目录或用户文件夹（叫 `ComfyUI` 或 `ComfyUI_windows_portable`）里时，运行 `tools\setup.ps1 -ComfyHome <便携版文件夹>`。`-CheckOnly` 只查不装，`-UpgradeJimeng` 升级即梦 CLI。
 
 ## 随手出一张图
 

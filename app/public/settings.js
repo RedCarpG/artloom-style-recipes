@@ -1,21 +1,23 @@
-// ArtLoom 前端 · 顶栏右上角的设置（齿轮）：「问 AI」用哪家、登录、缓存、重启后台、关于
+// ArtLoom 前端 · 顶栏右上角的设置（齿轮）：「问 AI」用哪家、登录、出图模型、缓存、重启后台、关于
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
 // ---------- 顶栏右上角的设置（齿轮）：「设置」和「关于」两页 ----------
-const APP_VERSION = '2026.11.28'; // 改了功能、提交时顺手改成当天日期
+const APP_VERSION = '2026.12.02'; // 改了功能、提交时顺手改成当天日期
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 document.getElementById('settings').innerHTML = GEAR_SVG;
 
 // 设置对话框马上打开：AI 登录、缓存这两块先显示上次看到的（第一次是「正在查…」），问到了再填上，别的区块不等它们
 let aiStatusLast = null; // 上次问到的 /api/ai/status
-async function settingsDialog(tab = 'settings') {
+// focus: 'models' 打开后滚到「出图模型」那块（出图对话框里「去勾选」用）
+async function settingsDialog(tab = 'settings', { focus } = {}) {
   const seq = settingsDialog.seq = (settingsDialog.seq || 0) + 1;
   const tabs = `<div class="tabs" role="tablist">${[['settings', '设置'], ['about', '关于']].map(([k, t]) =>
     `<button class="tab ${k === tab ? 'on' : ''}" role="tab" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('')}</div>`;
   const cur = chatProvider();
   const settings = `
     <section class="set-group" id="set-ai">${aiSectionHtml(aiStatusLast)}</section>
+    <section class="set-group" id="set-models">${modelsSectionHtml(drawChoicesLast)}</section>
     <section class="set-group" id="set-cache">${cacheSectionHtml(undefined)}</section>
     ${restartSection()}`;
   const about = `
@@ -40,6 +42,9 @@ async function settingsDialog(tab = 'settings') {
   if (tab !== 'settings') return;
   bindAiSection(aiStatusLast || {});
   const still = () => seq === settingsDialog.seq && modal.open;
+  bindModelsSection();
+  if (focus === 'models') document.getElementById('set-models')?.scrollIntoView({ block: 'start' });
+  refreshModelsSection(still);
   // 两个一起问，谁先回来先填谁
   api('GET', '/api/cache').catch(() => null).then(caches => {
     if (!still()) return;
@@ -115,6 +120,92 @@ function bindAiSection(st) {
     } catch { /* 下次再问 */ }
   }, 3000);
 }
+// ---------- 出图模型：这台电脑用哪些（app/settings.local.json 的 models，和 tools\setup.ps1 -ChooseModels 写的是同一项） ----------
+// 勾上、取消马上存（POST /api/draw/choices），出图对话框马上换，不用重启。本地模型的状态后台一起给；即梦的状态问 /api/credits（要几秒，先显示「查询中…」）
+let drawChoicesLast = null; // 上次问到的 /api/draw/choices
+async function refreshModelsSection(still = () => modal.open, fresh = false) {
+  const [d, cr] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null),
+    api('GET', '/api/credits?tool=jimeng' + (fresh ? '&fresh=1' : '')).catch(() => null)]);
+  if (cr?.tools) for (const c of cr.tools) creditsLast[c.id] = c; // 顶栏「出图工具」菜单也用这份
+  if (!still()) return;
+  const el = document.getElementById('set-models');
+  if (!d) { drawChoicesLast = null; return el?.remove(); } // 问不到（演示版、旧后台）就不显示这一块
+  drawChoicesLast = d;
+  paintModelsSection();
+}
+function paintModelsSection() {
+  const el = document.getElementById('set-models');
+  if (!el) return;
+  const focus = document.activeElement?.dataset?.pickmodel; // 焦点在勾选框上：重画后放回去
+  el.innerHTML = modelsSectionHtml(drawChoicesLast);
+  if (focus) el.querySelector(`[data-pickmodel="${CSS.escape(focus)}"]`)?.focus();
+  bindModelsSection();
+}
+const SETUP_CMD_TIP = '命令行也能选：tools\\setup.ps1 -ChooseModels（还会装好它要的东西）';
+// 即梦（在线模型）的状态：/api/credits 给的那一项（topbar.js 的 creditsLast）
+function jimengChoiceState() {
+  const c = creditsLast.jimeng;
+  if (jmLogin && !jmLogin.msg) return '<span class="state-chip" data-state="starting" title="已在浏览器打开即梦的授权页，确认后这里会变成「能用」（最多等 5 分钟）">等你确认…</span>';
+  if (DEMO) return '<span class="state-chip" title="演示版查不了即梦">演示版</span>';
+  if (!c || (c.refreshing && !c.state)) return '<span class="state-chip">查询中…</span>';
+  if (c.state === 'ok') return `<span class="state-chip" data-state="on" title="ArtLoom 这边的即梦登录着">能用</span><span class="muted small">剩 <b>${esc(c.available)}</b></span>`;
+  if (c.state === 'login') return `<span class="state-chip" data-state="bad" title="${esc((jmLogin?.msg ? jmLogin.msg + '。' : '') + 'ArtLoom 这边的即梦还没登录：点「登录」，在浏览器里确认一下。在 Claude 会话里登录的即梦 ArtLoom 看不到；也可以在普通 PowerShell 里登录')}">没登录</span>`;
+  if (c.state === 'nocli') return '<span class="state-chip" data-state="bad" title="这台电脑没装即梦 CLI：双击 安装作图环境.cmd，选上即梦；装好点 ↻ 重新查">没装 CLI</span>';
+  return `<span class="state-chip" data-state="bad" title="${esc(c.error || '查不到即梦的状态')}">查不到</span>`;
+}
+function modelsSectionHtml(d) {
+  const head = extra => `<div class="set-row"><h3 title="出图对话框（角色页「生成…」、配方页的出图）只列勾上的。勾上、取消马上生效，不用重启。不能用的也能勾，小标说缺什么。${esc(SETUP_CMD_TIP)}">出图模型</h3>${extra}</div>`;
+  if (!d) return head('<span class="muted small">正在查…</span>');
+  const n = d.choices.filter(c => c.chosen).length;
+  const note = d.chosen == null ? '<span class="muted small" title="还没在这里或 setup.ps1 里选过：全都列在出图对话框里。勾掉不用的就只列剩下的">还没选过，全都能用</span>'
+    : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」：至少勾一个">一个都没选</span>' : '';
+  const row = c => {
+    let chip, act = '';
+    if (c.engine === 'jimeng') {
+      chip = jimengChoiceState();
+      const st = creditsLast.jimeng?.state;
+      if (st === 'login' && !(jmLogin && !jmLogin.msg)) act = '<button type="button" class="btn small-btn" data-modellogin title="在浏览器里打开即梦的授权页，确认后 ArtLoom 就能用即梦出图">登录</button>';
+      else if (st && st !== 'ok') act = '<button type="button" class="icon-link" data-modelrecheck title="重新查">↻</button>';
+    } else if (c.status) {
+      chip = `<span class="state-chip" data-state="${c.status.state === 'on' ? 'on' : 'bad'}" title="${esc(c.status.why || '')}">${esc(c.status.text)}</span>`;
+      if (c.status.state !== 'on') act = '<a class="small" href="#/models" data-close title="在「模型」页看这个方案缺什么、去哪下">去模型页</a>';
+    } else chip = '';
+    return `<div class="model-pick"><label><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}>
+      <span class="model-pick-name">${esc(c.name)}</span></label>${chip}<span class="model-pick-act">${act}</span></div>`;
+  };
+  const groups = ['local', 'online'].map(k => {
+    const g = d.choices.filter(c => c.kind === k);
+    return g.length ? `<div class="model-pick-group" title="${esc(d.kinds?.[k]?.hint || '')}">${esc(d.kinds?.[k]?.name || kindName(k))}</div>${g.map(row).join('')}` : '';
+  }).join('');
+  return head(note) + (groups || '<p class="muted small">没有能选的出图模型。</p>');
+}
+function bindModelsSection() {
+  const box = document.getElementById('set-models');
+  if (!box) return;
+  box.querySelectorAll('[data-pickmodel]').forEach(x => x.onchange = async () => {
+    const ids = [...box.querySelectorAll('[data-pickmodel]:checked')].map(i => i.dataset.pickmodel);
+    box.querySelectorAll('[data-pickmodel]').forEach(i => i.disabled = true);
+    try {
+      const d = await api('POST', '/api/draw/choices', { models: ids });
+      drawChoicesLast = d;
+      drawModelsCache = null; // 出图对话框下次重新要列表（sheets.js）
+      const c = d.choices.find(y => y.id === x.dataset.pickmodel);
+      toast(`${x.checked ? '用' : '不用'}「${c?.name || x.dataset.pickmodel}」了${x.checked && c?.status?.state === 'bad' ? `（现在还不能出：${c.status.text}）` : ''}`);
+      if (x.checked && c?.engine === 'jimeng' && !creditsLast.jimeng) refreshModelsSection();
+    } catch (e) { toast(e.message); }
+    paintModelsSection();
+  });
+  const re = box.querySelector('[data-modelrecheck]');
+  if (re) re.onclick = () => { re.classList.add('spin'); refreshModelsSection(undefined, true); };
+  const li = box.querySelector('[data-modellogin]');
+  if (li) li.onclick = async () => {
+    const p = jimengMenuLogin(); // 顶栏「出图工具」菜单的登录（topbar.js）：开授权页、等确认、重查积分
+    paintModelsSection();
+    await p;
+    if (modal.open) paintModelsSection();
+  };
+}
+
 function bindCacheSection() {
   const clear = document.getElementById('cache-clear');
   if (clear) clear.onclick = async () => {
@@ -156,3 +247,5 @@ function codexLoginBox(l) {
     <button type="button" class="btn small-btn" id="codex-login" title="拿一个一次性代码，在网页上输入就登录好了。这是 ArtLoom 单独用的登录，你自己的 Codex 不受影响">登录 Codex</button></div>`;
 }
 document.getElementById('settings').onclick = () => settingsDialog();
+// 别处（出图对话框）指到设置里的「出图模型」
+const openModelSettings = () => settingsDialog('settings', { focus: 'models' });

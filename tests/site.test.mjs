@@ -42,7 +42,7 @@ function loadCore({ demo, files = {} }) {
 test('演示模式：写的、出图、问 AI 都不发请求，报「演示版不能用」', async () => {
   const { t, calls, toastEl, ctx } = loadCore({ demo: true });
   assert.equal(t.DEMO, true);
-  for (const [m, u] of [['POST', '/api/draw'], ['PATCH', '/api/recipes/x/runs/r1'], ['DELETE', '/api/recipes/x/runs/r1'], ['POST', '/api/favorites'], ['POST', '/api/civitai/install']]) {
+  for (const [m, u] of [['POST', '/api/draw'], ['PATCH', '/api/recipes/x/runs/r1'], ['DELETE', '/api/recipes/x/runs/r1'], ['POST', '/api/favorites'], ['POST', '/api/civitai/install'], ['DELETE', '/api/recipes/x/sources/k']]) {
     await assert.rejects(t.api(m, u, { a: 1 }), new RegExp(DEMO_MSG), `${m} ${u}`);
   }
   assert.equal(toastEl.textContent, DEMO_MSG, '写操作出提示');

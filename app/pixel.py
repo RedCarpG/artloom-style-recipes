@@ -12,14 +12,16 @@
 #   1. 拿 look.py 的 snapped.png（原尺寸，一格一像素）按整数倍最近邻放大到长边约 --long，存成输出：
 #      配方页、缩略图、放大看图都按普通图显示，不会被浏览器插值糊掉；除以倍数就是原尺寸。
 #   2. stdout 一行 JSON：{ "native": [宽, 高], "scale": 倍数, "colors": 颜色数, "uncertain": 格子不清楚, "cell": 原图每格多少像素,
-#      "nogrid": 没找到格子（只并了颜色）, "fixed": 用了 --cell, "bg": --cut-bg 的结果 { cells, color } 或 { skipped: busy / already } }
+#      "nogrid": 没找到格子（只并了颜色）, "fixed": 用了 --cell, "bg": --cut-bg 的结果 { cells, color } 或 { skipped: busy / already },
+#      "shrink": 图太大、先缩小了几倍再找格子（没缩就没有这一项） }
 # --cut-bg 20：并色前去掉纯色背景（见 cut_bg），输出带透明。
 # 原图不动。look.py 的报告（findings）是给 AI 自己看的，用户只看并排的图（pixel-art.md：用户看不出也不关心那些数字）。
-import argparse, contextlib, importlib.util, io, json, os, shutil, sys, tempfile
+import argparse, contextlib, importlib.util, io, json, math, os, shutil, sys, tempfile
 from PIL import Image
 
 
 CUT = {'tol': 0, 'result': None}  # --cut-bg：并色前去掉纯色背景（cut_bg），结果记在 result 里给 stdout 的 JSON
+MAX_PX = 2048 * 2048  # 自动找格子前，原图超过这么多像素先缩小（见 main）
 
 
 def load_look(path):
@@ -73,6 +75,30 @@ def cut_bg(look, native):
     return a
 
 
+COARSE_MAX = 4096  # prequantize 细并之前最多留几种颜色（NoobAI 小人按 8 像素一格缩完约 1700 种，不受影响）
+
+
+def coarse_colors(cols, inv, cnt):
+    """颜色按 RGB 每通道 2**bits 一档分桶（bits 从 2 往上加），每桶只留像素最多的那个原有颜色（不取平均），直到不超过 COARSE_MAX 种。
+    cols：不重复的颜色，inv：每个像素是第几种，cnt：每种多少像素。返回同样的三样"""
+    import numpy as np
+    for bits in (2, 3, 4, 5, 6):
+        q = (cols.astype(np.int64) >> bits)
+        bucket = (q[:, 0] << 16) | (q[:, 1] << 8) | q[:, 2]
+        order = np.lexsort((-cnt, bucket))  # 同一桶里像素多的排前面
+        first = np.ones(len(order), bool)
+        first[1:] = bucket[order][1:] != bucket[order][:-1]
+        heads = order[first]  # 每桶的代表色
+        if len(heads) > COARSE_MAX and bits < 6:
+            continue
+        b_id = np.cumsum(first) - 1  # order 里每个颜色属于第几个桶
+        to = np.empty(len(cols), int)
+        to[order] = b_id
+        ncnt = np.bincount(to, weights=cnt).astype(cnt.dtype)
+        return cols[heads], to[inv], ncnt
+    raise AssertionError('unreachable')
+
+
 def prequantize(look, native, n=150):
     """不透明像素的颜色减到 n 种以内，只用原有的颜色（不取平均，免得发灰）。
     按像素多少从多到少过一遍：离已留下的颜色都在 t（Lab ΔE）以外的留下，以内的并进最近的那个；t 从 2 往上加，直到留下的不超过 n 种。
@@ -87,6 +113,13 @@ def prequantize(look, native, n=150):
     cols, inv, cnt = np.unique(px.reshape(-1, 3), axis=0, return_inverse=True, return_counts=True)
     if len(cols) <= n:
         return a
+    if len(cols) > COARSE_MAX:
+        # 颜色太多（找不到格子的普通插画、照片：原尺寸几十万上百万种）：下面一种一种比的循环要跑好几分钟，转像素会超时。
+        # 先按 RGB 分桶，每桶换成桶里像素最多的那个原有颜色，减到 COARSE_MAX 种以内再细并。像素画缩完一般几千种以内，不走这一步，结果不变
+        cols, inv, cnt = coarse_colors(cols, inv.reshape(-1), cnt)
+        if len(cols) <= n:
+            a[..., :3][op] = cols[inv]
+            return a
     order = np.argsort(-cnt, kind='stable')
     cols, cnt = cols[order], cnt[order]
     inv = np.argsort(order)[inv.reshape(-1)]
@@ -126,9 +159,18 @@ def main():
         return fixed_cell(look, a)
     tmp = tempfile.mkdtemp(prefix='pixel-')
     try:
+        # 图很大（超过 MAX_PX）：先按整数倍最近邻缩小再找格子。最近邻只取原有像素、不造新颜色；像素画的格子跟着变小
+        # （8 像素一格缩 2 倍是 4 像素一格，不整除的 look.py 按小数格找），报的 cell 再乘回原图的。不缩的话 4096×4096 的杂乱图要三分钟，转像素超时
+        src, shrink = a.src, 1
+        with Image.open(a.src) as im0:
+            w0, h0 = im0.size
+            if w0 * h0 > MAX_PX:
+                shrink = math.ceil(math.sqrt(w0 * h0 / MAX_PX))
+                src = os.path.join(tmp, 'shrunk.png')
+                im0.convert('RGBA').resize((w0 // shrink, h0 // shrink), Image.NEAREST).save(src)
         log = io.StringIO()
         with contextlib.redirect_stdout(log):
-            look.main(['pixel', a.src, '--out', tmp, '--snap', '--colors', str(a.colors)])
+            look.main(['pixel', src, '--out', tmp, '--snap', '--colors', str(a.colors)])
         snapped = os.path.join(tmp, 'snapped.png')
         if not os.path.exists(snapped):
             raise SystemExit('look.py 没写出 snapped.png：' + (log.getvalue().strip().splitlines() or ['没说原因'])[-1])
@@ -144,10 +186,11 @@ def main():
         big.save(a.out, optimize=True)
         g = rep.get('grid', {})
         cell = g.get('fractional', [g.get('scale_x', 1)])[0]
+        # 一格一像素、没找到格子：只并了颜色，不是像素画（页面提示改用「按 8 像素一格」）
+        nogrid = cell == 1 and 'fractional' not in g
         print(json.dumps({'native': [w, h], 'scale': z, 'colors': rep.get('snap', {}).get('colors'),
-                          'uncertain': bool(g.get('uncertain')), 'cell': cell,
-                          # 一格一像素、没找到格子：只并了颜色，不是像素画（页面提示改用「按 8 像素一格」）
-                          'nogrid': cell == 1 and 'fractional' not in g, **cut_json()}))
+                          'uncertain': bool(g.get('uncertain')), 'cell': cell if nogrid else round(cell * shrink, 2),
+                          'nogrid': nogrid, **({'shrink': shrink} if shrink > 1 else {}), **cut_json()}))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

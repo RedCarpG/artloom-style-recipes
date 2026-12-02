@@ -25,7 +25,7 @@ import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInsta
 import { routes } from './routes.mjs';
 import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
-import { addSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
+import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { server } from './server.mjs';
 
 export const chat = createChat({
@@ -99,11 +99,13 @@ Object.assign(routes, {
   },
   // 代码有没有更新：后台启动时记下的版本（BOOT）比现在磁盘上的。?page=页面打开时拿到的 public（页面代码的修改时间）
   // restart：后台代码变了，要重启后台；reload：只有页面变了，刷新就行。pid 给「正在重启…」认新后台用（?quick 只回 pid，不查 git）
+  // port：后台实际在听的端口（设了 PORT 就是它），设置的「关于」显示本地链接用
   'GET /api/version': async (req, p, url) => {
-    if (url.searchParams.has('quick')) return { pid: process.pid, startedAt: STARTED_AT }; // 「正在重启…」每半秒问一次，只要 pid
+    const port = req.socket.localPort;
+    if (url.searchParams.has('quick')) return { pid: process.pid, startedAt: STARTED_AT, port }; // 「正在重启…」每半秒问一次，只要 pid
     const boot = await BOOT, now = await codeVersion(APP_DIR);
     const changedFiles = boot.head && now.head && boot.head !== now.head ? await backendFilesChanged(path.join(APP_DIR, '..'), boot.head, now.head) : undefined;
-    return { pid: process.pid, startedAt: STARTED_AT, running: boot, now, ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
+    return { pid: process.pid, startedAt: STARTED_AT, port, running: boot, now, ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
   },
   // 在页面里重启后台：页面先问过 /api/busy、用户点了确定才发。后台自己退出就没人拉起了，
   // 所以另开一个 tools/start.ps1 -Restart -NoWindow -NoPrompt（不弹「有图在出」的框，不再开窗口），由它关掉这个进程、起新的。
@@ -451,6 +453,8 @@ Object.assign(routes, {
   'POST /api/converts': async req => createConvert(await body(req)),
   // 登记一张原图：{ dataBase64, filename } 或 { path: 数据文件夹里的相对路径 } → { key, existed, source }
   'POST /api/recipes/:id/sources': async (req, { id }) => addSource(id, await body(req)),
+  // 移除一张原图（还没转出结果、没在转的）：只从 sources 里拿掉，不删文件 → { key, removed }
+  'DELETE /api/recipes/:id/sources/:key': (req, { id, key }) => removeSource(id, key),
   // 转一次：{ source: 原图的键, version? } → 新的出图记录。只有本机步骤，几秒就回
   'POST /api/recipes/:id/convert': async (req, { id }) => convertRun(id, await body(req)),
   // 改做法：{ basedOn, steps, summary?, changes? } → 这一版没出图就改它，有出图就另存一版 → { version, created }

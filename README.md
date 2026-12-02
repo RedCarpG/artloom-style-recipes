@@ -28,7 +28,7 @@
 
 | 装什么 | 用来做什么 | 怎么装 |
 | --- | --- | --- |
-| Python 3.10+、onnxruntime、Pillow、NumPy | 「让 AI 打分」时把手和脸裁出来放大；修手修脸 | 装 [Python](https://www.python.org)（勾选 Add to PATH），`安装作图环境.cmd` 会装包、下载检测模型 |
+| Python 3.10+、onnxruntime、Pillow、NumPy | 「让 AI 打分」时把手和脸裁出来放大；修手修脸；转换配方的去背景、裁边、补边、缩放 | 装 [Python](https://www.python.org)（勾选 Add to PATH），`安装作图环境.cmd` 会装包、下载检测模型 |
 | 在线出图工具（如即梦 CLI） | 用命令或配方页直接出图。**即梦只是在线工具之一**，Midjourney 这类没接命令的在它的网站出图，再把图拖回 ArtLoom | 在 `安装作图环境.cmd` 里选即梦就会装即梦 CLI，并打开登录网页（要即梦账号，出图花积分） |
 | ComfyUI Windows 便携版 + N 卡 | 本机出图，不花钱（Qwen-Image 等，看「模型」页） | 到 [ComfyUI 发布页](https://github.com/comfyanonymous/ComfyUI/releases) 下载便携版解压；放在某个盘的根目录或用户文件夹里叫 `ComfyUI` 会被自动找到，放别处就运行 `tools\setup.ps1 -ComfyHome <文件夹>`。大模型文件不自动下载，`安装作图环境.cmd` 会列出缺哪些、去哪下 |
 | Claude Code 或 Codex | 右下角「问 AI」：看图、写卡片和提示词、打分 | `npm install -g @anthropic-ai/claude-code`，再运行一次 `claude` 登录；Codex 在 ArtLoom 的设置里登录 |
@@ -151,7 +151,7 @@ node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹> 
 
 ## 转换配方
 
-做法固定、每次换一张图的事（现在是「转像素」：把 AI 画的「像素风」图转成严格像素画），建一个转换配方：图上右键「送去转换…」，或者在首页「新建转换配方」，选好做法（按 8 像素一格、并到几种颜色、去掉纯色背景……）。原图和结果成对排着，能打分、改做法、批量重转。也可以用命令跑：`node tools/draw.mjs --convert <转换配方 id> --input <图>`。
+做法固定、每次换一张图的事（「转像素」：把 AI 画的「像素风」图转成严格像素画；或者去背景、裁掉空白、补成方图、缩放这类给游戏素材的处理），建一个转换配方：图上右键「送去转换…」，或者在首页「新建转换配方」，选好做法（按 8 像素一格、并到几种颜色、去掉纯色背景……）。做法是一串步骤，「改做法」里能改参数、加一步、删一步。原图和结果成对排着，能打分、改做法、批量重转。也可以用命令跑：`node tools/draw.mjs --convert <转换配方 id> --input <图>`。
 
 ![转换配方：原图和转出来的严格像素画成对排着](https://raw.githubusercontent.com/RedCarpG/assets/main/artloom-style-recipes/05-convert.png)
 

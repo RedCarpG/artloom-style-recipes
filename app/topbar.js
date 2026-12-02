@@ -55,7 +55,7 @@ document.addEventListener('click', e => {
 
 // ---------- 顶栏「刷新」：ArtLoom 是没有地址栏的应用窗口，没有浏览器的刷新按钮（F5 也行）----------
 // 出图任务在后台，刷新不会停；但只在页面上的东西会丢：没保存的输入、「问 AI」正在回的那句（刷新会让它停下）、
-// 配方页、设定图正在出的图（/api/draw 的任务，照样出完存进 tmp\quick，但不会自动记进出图记录）。有这些就先问一句，没有就直接刷新
+// 配方页、设定图正在出的图（/api/draw 的任务，照样出完存进草稿，但不会自动记进出图记录）。有这些就先问一句，没有就直接刷新
 const RELOAD_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 // 改过的输入框：值和页面画出来时不一样（搜索框、勾选框不算）
 const editedInputs = () => [...document.querySelectorAll('textarea, input, select')].filter(el => {
@@ -70,7 +70,7 @@ async function reloadPage() {
   if (typeof chatUi !== 'undefined' && chatUi.busy) lose.push('「问 AI」正在回，刷新会让它停下。');
   let busy = null;
   try { busy = await api('GET', '/api/busy'); } catch { /* 问不到就当没有 */ }
-  if (busy?.draw) lose.push(`还有 ${busy.draw} 个出图任务在跑：图照样会出完、存进 tmp\\quick，但不会自动记进出图记录。`);
+  if (busy?.draw) lose.push(`还有 ${busy.draw} 个出图任务在跑：图照样会出完、存进草稿，但不会自动记进出图记录。`);
   if (lose.length && !await askConfirm('刷新页面？', lose.join('\n'), { ok: '刷新' })) return;
   location.reload();
 }
@@ -116,7 +116,7 @@ async function restartApp() {
   const n = busy?.running || 0, dl = busy?.download || 0;
   // 说法和 tools/start.ps1 -Restart 的弹窗一样
   const ok = await askConfirm('重启 ArtLoom 后台？', n
-    ? `还有 ${n} 个图在出，重启会丢进度：图照样会存进 tmp\quick，但页面上看不到进度，配方页出的图也不会自动记进出图记录。\n确定重启吗？`
+    ? `还有 ${n} 个图在出，重启会丢进度：图照样会存进草稿，但页面上看不到进度，配方页出的图也不会自动记进出图记录。\n确定重启吗？`
     : dl ? `还有 ${dl} 个 Civitai 文件在下，重启会中断，没下完的要重新下。\n确定重启吗？`
     : '重启要几秒，好了页面会自动刷新。\n页面上没保存的输入会丢掉。', { ok: '重启', danger: n > 0 || dl > 0 });
   if (!ok) return;

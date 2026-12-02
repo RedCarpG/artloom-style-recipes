@@ -4,7 +4,7 @@
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
 //   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
-//   character.js 角色页、风格页 · sheets.js 修图、设定图「生成…」、导出训练集
+//   character.js 角色页、风格页 · sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
 //   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页

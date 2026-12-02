@@ -22,7 +22,8 @@ description: ArtLoom 的配方工作流：建角色卡、风格卡，写配方�
 | 新角色 | 看人设图，按 `references/schema.md` 写 `characters/<id>/character.json`，图放进 `refs/`（用户说参考图在某个文件夹，就写 `refFolder`，不复制）。一定要写 `ownStyle`（人设图自己的画风）和 `pitfalls`（容易画错的地方） |
 | 新风格 | 按 `references/style-analysis.md` 的固定栏目分析，写 `style.json`，每张参考图的 `note` 写清它适合配什么样的角色 |
 | 「按新参考图更新角色/风格」 | 新图 = `refs` 和 `refFolder` 里不在 `analyzedRefs` 中的图（见 schema）。逐张**亲眼看**，对照卡片只补充、修正（新角度、服装、细节；画风差很大的改 `ownStyle`），和现有描述冲突的先问用户；用到的配方要不要改下一版也问一句。改完把这些图的路径加进 `analyzedRefs`。新建卡片时也把用过的图都写进去 |
-| 新造型 / 造型还空着、三视图、素体、表情差分 | 照 character-design skill（和本 skill 同级的 `character-design/SKILL.md`，模板在它的 `references/operations.md`） |
+| 「让 AI 取色板」 | 话里列了要看的图（定稿头像、当前造型的正面全身）。亲眼看图取 6～10 个主色（发色主色、挑染、发尾、瞳色、肤色、唇色、指甲、衣服主色……），避开高光和阴影取中间调，用 Edit 写进 `character.json` 的 `palette`（共用的不写 `look`，衣服写这个造型的 `look`；已有的只增改），写完列表给用户核对。见 `references/schema.md`「色板」 |
+| 新造型 / 造型还空着、三视图、素体、表情差分、Live2D 立绘 | 照 character-design skill（和本 skill 同级的 `character-design/SKILL.md`，模板在它的 `references/operations.md`） |
 | 角色 × 风格 → 配方 | **一个配方只画一套衣服**：先定造型（`look`，用户没说就问）。换衣服 = 新建配方（照原配方最高分那一版写，id 是原 id 加 `__<造型英文名>`），不在原配方里出新版；换动作、换构图 = 同一版里的分支（`extras` 写 `"variant": true`）；版本只用来把同一个画面改好。照 `references/prompt-rules.md` 写第一版，角色描述 = 角色 `promptBlock` + 造型 `promptBlock`。挑图见下一行；先写 `intent`（这一版想要什么，不分模型），再照它写提示词；上传顺序、设置、提示词都写进 `versions` |
 | 挑参考图 / 「建议换哪几张」 | 角色图只从共用、当前造型、素体里挑：一张看脸的（正脸或头部转面），一张当前造型的全身或半身看衣服；身材比例总画错再加素体。风格图挑 1～2 张主体和构图最接近的（人数、景别、动作）。参考出图记录：哪项总画错，就补能看清那一项的图。先列出建议和理由，用户同意再写成新的一版，`changes` 写「图N：旧 → 新，因为……」 |
 | 「按出图记录改下一版」 | 读 `runs` 里的打分和问题，**亲眼看**出图（Read 图片文件），对照风格卡和角色卡列出差距，写新版本：`basedOn` 写上一版，先改 `intent`（上一版没有就先补），再照它改提示词，`changes` 一条问题对应一条改法。用户只说了大概时，自己看图补全。有 `from` 的出图是修手、修脸修过的，不代表提示词直接出的效果：判断提示词好坏、算平均分看原图那条，修过的只说明那处问题能后期修掉 |

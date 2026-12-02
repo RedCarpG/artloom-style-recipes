@@ -77,10 +77,10 @@ export function loraCandidates({ character: c, recipes = [], styles = [], lookId
     const mine = look ? ref.look === look.id : true;
     const shared = !ref.look && look?.kind !== 'base';
     if (!mine && !shared) continue;
-    // 图类：说明里写的优先（人看过图写的），再看文件名
+    // 图类：说明里写的优先（人看过图写的），再看文件名。拼好的设定表是好几张图拼的，默认不勾（训练集要单张的图）
     const view = viewFromNote(ref.note) || viewOfFile(ref.file);
     const type = refType(ref.note, viewLabel(view) || '参考图');
-    items.push({ src: `${c._dir}/${ref.file}`, kind: 'ref', type, caption: cap(VIEW_TAGS[view] || '', !mine), checked: true, note: ref.note || '', shared: !mine });
+    items.push({ src: `${c._dir}/${ref.file}`, kind: 'ref', type, caption: cap(VIEW_TAGS[view] || '', !mine), checked: view !== 'character-sheet' && ref.view !== 'character-sheet', note: ref.note || '', shared: !mine });
   }
   if (look?.kind !== 'base') {
     for (const r of recipes) {

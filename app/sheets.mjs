@@ -3,7 +3,7 @@
 // 模板改了要和 operations.md 一起改。
 //
 // sheetPlan(card, { op, look, variant, expression, dims }) → {
-//   refs: [{ file（数据文件夹里的相对路径）, role（这张管什么）, view }], prompt（用「图N」写）, ratio,
+//   refs: [{ file（数据文件夹里的相对路径）, role（这张管什么）, view }], prompt（用「图N」写）, ratio, hiRes（要高分辨率：页面选模型最大的一档）,
 //   target: { look, view }（存进哪个造型、记成什么图类）, note（存进去时的说明）, missing: [缺的图] }
 // card 是 /api/library 里的角色（refs 带 _view，_dir 是 characters/<id>）。dims(rel) → [宽, 高] 或 null。
 
@@ -46,7 +46,9 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, dims = 
   const out = [], missing = [];
   const add = (f, role) => { if (f) out.push({ file: f.rel, role, view: f._view || null }); return f ? `图${out.length}` : null; };
   const ratioOf = f => { const d = f && dims(f.rel); return d ? nearRatio(d[0], d[1]) : null; };
-  let prompt = '', ratio = '16:9', target = null, note = '';
+  let prompt = '', ratio = '16:9', target = null, note = '', hiRes = false;
+  // 只在一边的特征（泪痣这类）：按角色卡自己的左右写进提示词；手上的不算（手的姿势各视图不一样）
+  const sidedTraits = (card.traits || []).filter(t => /[左右]/.test(String(t.text).replace(/左右/g, '')) && !/手/.test(t.part || '')).map(t => clean(t.text));
 
   if (op === 'turnaround') {
     if (!look) return { error: '这个角色还没有服装造型' };
@@ -76,7 +78,6 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, dims = 
     const rt = add(turn, turn?._view === 'body-turnaround' ? '全身三视图：发型、发饰、背面的头发照它' : '背面全身：背面的头发照它');
     const rs = add(side, '侧脸：侧面轮廓照它');
     const hair = sentences(look.promptBlock || look.outfit).find(x => /^发型/.test(x));
-    const sidedTraits = (card.traits || []).filter(t => /[左右]/.test(String(t.text).replace(/左右/g, '')) && !/手/.test(t.part || '')).map(t => clean(t.text));
     prompt = `画${rf || '参考图'}同一个角色的头部设定图，脸照${rf || '参考图'}，发型、发色、耳饰${rt ? `照${rt}` : '照参考图'}${hair ? `（${hair}）` : ''}。`
       + '纯白背景，从左到右四个头像：正面、四分之三侧面（脸朝画面左）、正侧面（脸朝画面左）、背面，都只画到肩膀和锁骨。'
       + '四个头一样大，头顶、眼睛、下巴在同一条水平线上；平视、正交视角，没有透视变形，侧面是整个头转过去、不是扭脖子。'
@@ -85,6 +86,25 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, dims = 
       + '不要身体、手、文字、道具。';
     target = { look: look.id, view: 'head-turnaround' };
     note = `头部三视图（${look.name}）：正面、四分之三侧、正侧面朝画面左、背面，只画头和肩，四个头一样大`;
+  } else if (op === 'live2d') {
+    // Live2D 立绘：给 Live2D 拆图层用的正面全身（见 operations.md「生成 Live2D 立绘」）。
+    // 要的是「拆得开」：A 字站姿、手离开身体、头发不挡身体，白底无投影；竖图 2:3（手臂张开要横向的地方，9:16 人会被挤小）
+    if (!look) return { error: '这个角色还没有服装造型' };
+    const front = of(look.id, 'fullbody-front'), turn = of(look.id, 'body-turnaround');
+    if (!front && !turn) missing.push(`「${look.name}」的正面全身或全身三视图`);
+    if (!face) missing.push('定稿的正脸头像');
+    const r1 = add(front || turn, front ? '正面全身：服装照它' : '全身三视图：服装照最左边的正面');
+    const rf = add(face, '正脸：脸照它');
+    prompt = `画${r1 || '参考图'}同一个角色的 Live2D 拆图层用立绘${rf ? `，脸照${rf}` : ''}。正面全身，平视、正交视角，人在画面正中，从头顶到脚底完整入画。`
+      + 'A 字站姿：双臂伸直、离开身体约 30 度，手指自然张开，手不挡脸和身体；双脚平行、和肩同宽。'
+      + '头发垂在身后和肩两侧，不飘到身体前面挡住手臂和衣服；配饰不挡住脸和身体。'
+      + `服装同${r1 || '参考图'}${r1 && !front ? '的正面' : ''}：${clean(look.promptBlock || look.outfit) || '照参考图'}。`
+      + '平静的表情，眼睛睁开，嘴闭上。'
+      + (sidedTraits.length ? `只在一边的按角色自己的左右：${sidedTraits.join('；')}。` : '')
+      + '纯白背景，没有投影，不要文字、道具、特效。';
+    ratio = '2:3'; hiRes = true;
+    target = { look: look.id, view: 'live2d-front' };
+    note = `Live2D 立绘（${look.name}）：正面全身，A 字站姿，手离开身体，头发不挡身体，白底无投影`;
   } else if (op === 'base-body' && variant === 'mannequin') {
     // 人台版：在训练服版素体上只换脖子以下，头不换（实测过，见 character-design skill 的 operations.md「人台版素体」）
     if (!base) return { error: '还没有素体造型：先新建素体造型，放进训练服版素体' };
@@ -123,5 +143,5 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, dims = 
     note = `表情差分：${preset ? preset[0] : clean(expression)}（照定稿头像只改表情）`;
   } else return { error: '没有这种设定图：' + op };
 
-  return { refs: out, prompt, ratio, target, note, missing };
+  return { refs: out, prompt, ratio, hiRes, target, note, missing };
 }

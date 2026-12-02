@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { normPixel } from './pixel.mjs';
+import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
@@ -268,6 +269,18 @@ export const routes = {
     return { ok: true };
   },
 
+  // 色板（只有角色有，app/palette.mjs）：GET 原样读；PUT { palette: [...] } 整份换掉，有一条不对就整份不存（报第几条哪里不对）
+  'GET /api/characters/:id/palette': (req, { id }) => ({ palette: readJson(cardPath('characters', id)).palette || [] }),
+  'PUT /api/characters/:id/palette': async (req, { id }) => {
+    const b = await body(req);
+    const p = cardPath('characters', id);
+    const c = readJson(p);
+    const palette = normPalette(b.palette, c.looks || []);
+    if (palette.length) c.palette = palette; else delete c.palette;
+    writeJsonAtomic(p, c);
+    return { palette };
+  },
+
   // 造型（只有角色有）：{ name, kind: 'outfit'|'base', folder? }
   'POST /api/characters/:id/looks': async (req, { id }) => {
     const b = await body(req);
@@ -342,6 +355,8 @@ export const routes = {
       delete r.look;
     }
     applyRefMap('characters', id, c, map);
+    // 色板里这个造型的颜色也跟着变成共用的（和图一样，不悄悄丢掉）
+    for (const e of c.palette || []) if (e?.look === look) delete e.look;
     const old = path.join(path.dirname(p), 'refs', gone.folder || '');
     if (gone.folder && fs.existsSync(old) && !fs.readdirSync(old).length) fs.rmdirSync(old);
     writeJsonAtomic(p, c);

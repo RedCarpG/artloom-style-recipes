@@ -1020,6 +1020,14 @@ span.mf-toggle { cursor: default; }
 .mf-more { padding: 2px 0 10px 20px; line-height: 1.8; }
 .mf-more code { font-size: 12px; word-break: break-all; }
 .mf-hash code { font-size: 11px; word-break: break-all; }
+/* ComfyUI 插件（comfy-plugins.js）：一行一个插件，名字 · 小标 · 仓库 · 按钮靠右 */
+#comfy-plugins { margin-top: 18px; }
+.plug-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.panel-head + .plug-row { margin-top: 10px; }
+.plug-row .set-acts { margin-left: auto; }
+.plug-name { cursor: default; }
+.plug-job { padding: 0 2px 6px; }
+.check-list .plug-job { padding: 2px 0 0; }
 .comp { display: grid; grid-template-columns: 56px 1fr; gap: 10px 12px; align-items: start; margin-top: 12px; font-size: 14px; }
 .comp .k { color: var(--muted); line-height: 28px; }
 .comp .v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; }

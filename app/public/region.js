@@ -192,7 +192,10 @@ async function regionDialog({ target, src, title }) {
     return st.crop;
   }
   const setBusy = (on, msg = '') => { st.busy = on; st.msg = msg; st.msgErr = false; if (on) { st.progress = null; st.log = []; } paintForm(); };
-  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); };
+  // 页面在后台时的提醒（notify.js）：在哪 = 配方名，或角色名
+  const tell = (ok, text) => notifyDone({ ok, text, where: target.recipe ? recipeWhere(target.recipe) : (byId(LIB.characters || [], target.character)?.name || ''),
+    recipe: target.recipe || '', href: target.character ? '#/character/' + encodeURIComponent(target.character) : '' });
+  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); tell(false, '局部重绘没出成：' + e.message); };
 
   // 本机 ComfyUI：交给后台跑，出好自动贴回；这里每 1.5 秒看一次进度
   async function runComfy() {
@@ -242,6 +245,7 @@ async function regionDialog({ target, src, title }) {
       st.busy = false; st.msg = '';
       if (alive()) paintForm();
       else if (st.files.length && !quote) toast('局部重绘出好了，在「草稿」页；再点一次「局部重绘…」不会自动贴回，要贴回请别关窗口');
+      if (!quote && st.files.length) tell(true, '局部重绘出好了，挑一张贴回');
     } catch (e) { fail(e); }
   }
   async function pasteBack(file, b) {
@@ -262,6 +266,7 @@ async function regionDialog({ target, src, title }) {
     await load(); render();
     if (alive()) paintForm();
     toast('局部重绘好了：' + st.done.label);
+    tell(true, '局部重绘好了');
   }
   function showDone() {
     const r = st.done?.r;

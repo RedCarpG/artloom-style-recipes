@@ -264,7 +264,7 @@ function bindConvert(r, vid, pick) {
   });
   view.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = '重试中…';
-    try { const run = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(b.dataset.retry)}/retry`); await load(); render(); toast(`转好了${convertNote(run)}`); }
+    try { const run = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(b.dataset.retry)}/retry`); await load(); render(); toast(`转好了${convertNote(run)}`); notifyDone({ ok: true, text: '转好了', where: recipeWhere(r.id, run?.version), recipe: r.id, version: run?.version }); }
     catch (e) { toast(e.message); if (b.isConnected) { b.disabled = false; b.textContent = '重试'; } }
   });
   view.querySelectorAll('[data-aistep]').forEach(b => b.onclick = () => {
@@ -318,7 +318,7 @@ async function startConvert(r, key, vid, extra, btn) {
   try {
     const res = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/convert`, body);
     convertUi.pick[r.id] = key;
-    if (!res.job) { cj = null; await load(); render(); return toast(`转好了，记成 ${res.id}${convertNote(res)}`); }
+    if (!res.job) { cj = null; await load(); render(); notifyDone({ ok: true, text: '转好了', where: recipeWhere(r.id, res.version || vid), recipe: r.id, version: res.version || vid }); return toast(`转好了，记成 ${res.id}${convertNote(res)}`); }
     cj = { rid: r.id, key, vid, phase: extra.quote ? 'quoting' : 'drawing', log: [], progress: null };
     paintGo();
     for (;;) {
@@ -335,11 +335,13 @@ async function startConvert(r, key, vid, extra, btn) {
       const run = j.result?.run;
       cj = null;
       await load(); render();
+      notifyDone({ ok: !run?.failed, text: run?.failed ? '没转完：' + run.failed.error : '转好了', where: recipeWhere(r.id, run?.version || vid), recipe: r.id, version: run?.version || vid });
       return toast(run?.failed ? `AI 那一步出好了，但后面没成功：${run.failed.error}。改好后点结果上的「重试」` : `转好了，记成 ${run?.id || ''}${run ? convertNote(run) : ''}`);
     }
   } catch (e) {
     if (cj && cj.rid === r.id) { cj.phase = 'failed'; cj.msg = e.message; paintGo(); }
     toast(e.message);
+    if (!extra.quote) notifyDone({ ok: false, text: '没转成：' + e.message, where: recipeWhere(r.id, vid), recipe: r.id, version: vid });
     if (btn?.isConnected) { btn.disabled = false; btn.textContent = was; }
   }
 }
@@ -492,6 +494,7 @@ async function sendToConvert(id, rel) {
     toast('转换中…');
     const run = await api('POST', `/api/recipes/${encodeURIComponent(id)}/convert`, { source: src.key });
     await load(); render();
+    notifyDone({ ok: true, text: '转好了', where: recipeName(r), recipe: id, version: run?.version });
     toastAct(`转好了，记在「${recipeName(r)}」${convertNote(run)}`, '去看', () => { location.hash = `#/recipe/${encodeURIComponent(id)}`; });
   } catch (e) { toast(e.message); }
 }
@@ -553,6 +556,7 @@ async function watchBatch(r, id) {
       if (!['running', 'quoting', 'quote'].includes(v.state)) {
         const ok = v.items.filter(x => x.state === 'done').length;
         toast(v.state === 'done' ? `批量重转完了：好了 ${ok} 张` : v.state === 'failed' ? '批量重转出错了：' + v.error : `停了：好了 ${ok} 张`);
+        if (v.state === 'done' || v.state === 'failed') notifyDone({ ok: v.state === 'done', text: v.state === 'done' ? `批量重转完了：好了 ${ok} 张` : '批量重转出错了：' + v.error, where: recipeWhere(r.id, v.version), recipe: r.id, version: v.version });
         break;
       }
       await new Promise(ok => setTimeout(ok, 1500));

@@ -170,5 +170,7 @@ test('各处出图完成的地方都接上了 notifyDone，设置里有「出图
   assert.ok(count('convert.js') >= 5, '转换、重试、送去转换、批量重转');
   assert.ok(count('models.js') >= 1, '工作流试跑');
   assert.ok(count('sheets.js') >= 2, '设定图「生成…」出好、没出成');
+  assert.match(pub('region.js'), /const tell = \(ok, text\) => notifyDone\(/, '局部重绘：出好、没出成都走 tell');
+  assert.ok((pub('region.js').match(/\btell\((true|false)/g) || []).length >= 3, '局部重绘：本机贴回好了、在线出好了、没出成');
   assert.match(pub('settings.js'), /出图完成时提醒/);
 });

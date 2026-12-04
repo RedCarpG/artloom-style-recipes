@@ -55,6 +55,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 - **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`）。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
 - **启动和显存：** 出图命令、ArtLoom 出图时没开会自动在后台启动（日志 `app/comfyui.log`）。出完它还开着、占显存，提醒用户在 ArtLoom「模型」页「释放显存」或「关闭 ComfyUI」，打游戏前尤其要说。
 - **工作流：** 不在代码里写，是从 ComfyUI「工作流 → 导出 (API)」存的 JSON，拖进 ArtLoom「模型」页这个模型的详情，存成数据文件夹的 `workflows/<名字>.json` 加 `<名字>.map.json`（自带的在 `app/defaults/workflows/`）（哪个节点是提示词、参考图、seed、宽高……）。出图命令和 ArtLoom 都按映射填值（`app/comfy.mjs` 的 `buildGraph`）。
+- **插件（自定义节点）：** 工作流用到 ComfyUI 本身没有的节点（如 IP-Adapter 的 `IPAdapterAdvanced`），要装插件。ArtLoom 只装**可信名单**里的：模型文件档案、出图方案、工作流 `map.json` 里写明的 `plugins: [{ name, repo, nodes: [节点类型…], dir? }]`（`repo` 只认 `https://`；数据文件夹同名档案优先，自带的 `noob-ipadapter` 写了 ComfyUI_IPAdapter_plus）。「模型」页的「ComfyUI 插件」和工作流「检查本机」缺节点旁有「安装」「更新」「卸载」，每次都先弹确认框：`git clone` 进 `ComfyUI\custom_nodes`，有 `requirements.txt` 就用便携版自带的 `python_embeded\python.exe -m pip install -r`（不是系统 Python，也别用 comfy-cli 装，它会用自己的 Python）；装完要**重启 ComfyUI** 才生效，ComfyUI 正在出图时不装。名单外的插件 ArtLoom 不装：让用户自己判断能不能信，要常用就给它写进档案的 `plugins`（写之前给用户看）。不要替用户点「安装」，也不要自己跑 git clone、pip 装插件。
 - **缺模型文件：** 方案用到哪些文件看模型文件档案（`file`、`folder`、`bytes`、`source` 下载页）；ArtLoom「模型」页「安装情况」和 `tools\setup.ps1` 会按组成查缺哪些（`node app/schemes.mjs --needs <方案 id>` 也能列出来）。大模型不自动下载，告诉用户去哪下、放哪。
 - **像素画：** 自带的示例方案「NoobAI-XL 1.1 + 像素 LoRA」（`noobai-xl-1.1-pixel-lora`：NoobAI 底模 + 模型文件 `pixel-art-xl-1.5`，强度 0.6；文件和下载页见 README「自带的示例方案」）。写提示词前先读方案的 `promptStyle`、`defaults`、`limits`。这个软件里通用的几条：
   - **LoRA 强度**在出图方案的「组成」里设（自带的是 0.6，作者建议 0.75），出图时能临时改；要固定成别的值就另存一个方案。
@@ -71,5 +72,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 |---|---|
 | 「这台电脑没选 X」 | 让用户在 ArtLoom 设置 →「出图模型」里勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
 | 找不到 ComfyUI 便携版 | `tools\setup.ps1 -ComfyHome <文件夹>`，或照 setup 的提示装 |
-| ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；节点缺了要在 ComfyUI 里装对应的自定义节点 |
+| ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；缺的节点旁写着插件的，让用户点「安装」（会先问），装完重启 ComfyUI；没写插件的先更新 ComfyUI，或由用户自己找插件装 |
+| 插件「安装」是灰的 | 悬停看原因：没找到 ComfyUI（先选文件夹）、不是便携版（没有 `python_embeded`，依赖要手动装）、没装 git（装好重启 ArtLoom）、正在装别的 |
+| 插件装依赖没成功 | 代码已经下好了；看报的 pip 错误，修好后点「更新」重试（会重装依赖） |
 | 显存不够、很慢 | 先用小尺寸（档案 `defaults` 和 `vram`），关掉别的占显存的程序 |

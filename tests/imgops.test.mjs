@@ -13,7 +13,8 @@ import { normSteps } from '../app/convert.mjs';
 const PY = process.env.RECIPE_PYTHON || 'python';
 const pyOk = (() => { try { execFileSync(PY, ['-c', 'import numpy, PIL'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const SKIP = { skip: !pyOk && '没有 Python + Pillow + NumPy' };
-const py = async (...args) => (await promisify(execFile)(PY, args, { encoding: 'utf8' })).stdout;
+// 脚本 import app/imgops.py：不让 Python 往代码目录写 app/__pycache__/*.pyc
+const py = async (...args) => (await promisify(execFile)(PY, args, { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })).stdout;
 
 // 48×48 绿底（#179462），中间 20×20 的块：外面 2 像素黑描边、里面红色。
 // 描边外面贴一圈过渡色：上边 = 背景 70% + 黑 30%（该去掉），下边 = 背景 35% + 黑 65%（该换成黑），

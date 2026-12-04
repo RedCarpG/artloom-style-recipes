@@ -27,6 +27,14 @@ import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFo
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { server } from './server.mjs';
+import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
+
+// ComfyUI 正在出图（ArtLoom 自己的任务，或者 ComfyUI 队列里有活）：返回说明，闲着返回 ''。装插件前问
+async function comfyBusyText() {
+  if (comfyBusy) return 'ComfyUI 正在出图，等出完再装插件';
+  const n = await comfyQueueLen(comfyConfig().url);
+  return n ? `ComfyUI 队列里还有 ${n} 单在出，等出完再装插件` : '';
+}
 
 export const chat = createChat({
   DATA,
@@ -95,7 +103,22 @@ Object.assign(routes, {
     // 批量重转：正在转（不算停在报价等确认的；出图命令那部分已经算在 draw 里，这里只多算本机步骤那种）
     const batch = [...convertBatches.values()].filter(b => b.state === 'running' && !b.job).length;
     const download = civitaiJobs.filter(j => j.state === 'running').length;
-    return { draw, comfy, batch, download, running: draw + comfy + batch };
+    const plugin = pluginBusy() ? 1 : 0; // 装插件到一半重启，custom_nodes 里会留下装了一半的
+    return { draw, comfy, batch, download, plugin, running: draw + comfy + batch + plugin };
+  },
+  // ---- ComfyUI 插件（app/comfy-plugins.mjs）：只装可信名单里的（模型档案、工作流里写明的 plugins）----
+  // { home, reason（不空 = 装、更新做不了，页面按钮变灰）, git, plugins: [{ name, repo, dir, nodes, from, installed, git }], bad, jobs }
+  'GET /api/comfy/plugins': async () => {
+    const home = comfyConfig().home || '';
+    const { plugins, bad } = trustedPlugins(DATA);
+    const env = await pluginEnv(home);
+    return { home, reason: env.reason, git: env.git, plugins: pluginStates(plugins, home), bad, jobs: pluginJobs.map(pluginJobView) };
+  },
+  'GET /api/comfy/plugins/jobs': () => pluginJobs.map(pluginJobView),
+  // 装、更新、卸载：{ dir }（可信名单里的插件文件夹名）→ 任务。页面先弹确认框才发
+  'POST /api/comfy/plugins/:action': async (req, { action }) => {
+    const b = await body(req);
+    return startPluginJob(action, b.dir, { data: DATA, home: comfyConfig().home || '', comfyBusy: comfyBusyText });
   },
   // 代码有没有更新：后台启动时记下的版本（BOOT）比现在磁盘上的。?page=页面打开时拿到的 public（页面代码的修改时间）
   // restart：后台代码变了，要重启后台；reload：只有页面变了，刷新就行。pid 给「正在重启…」认新后台用（?quick 只回 pid，不查 git）
@@ -260,7 +283,11 @@ Object.assign(routes, {
     const w = mustWorkflow(wid);
     const c = comfyConfig();
     const info = await objectInfo(c.url);
-    return { ...checkWorkflow(w.graph, w.mapping, info, c.home), home: c.home, url: c.url };
+    const r = checkWorkflow(w.graph, w.mapping, info, c.home);
+    // 缺的节点里有可信插件能补的：带上插件（名字、仓库、装没装），页面在旁边给「安装」；没有可信来源的进 unknownNodes，照旧只提示
+    const trusted = pluginStates(trustedPlugins(DATA).plugins, c.home);
+    const { plugins, unknown } = pluginsForNodes(r.missingNodes, trusted);
+    return { ...r, home: c.home, url: c.url, plugins: plugins.map(p => ({ ...p, installed: trusted.find(t => t.dir === p.dir)?.installed || false })), unknownNodes: unknown };
   },
   // 试跑一张：{ prompt, negative?, images: [{ filename, dataBase64 }], width?, height?, steps?, cfg?, sampler? }。
   // 出的图放在 data/.chat/workflow-tests，不记进任何配方的出图记录。缺节点或模型文件就不跑

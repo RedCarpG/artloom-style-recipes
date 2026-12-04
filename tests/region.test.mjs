@@ -253,3 +253,15 @@ test('本机 ComfyUI：裁块上传、强度和提示词填进工作流，出好
   assert.equal(nr.op, 'inpaint');
   assert.equal(diff(SRC, path.join(srv.data, 'characters', 'Cirra', nr.file), { box: [10, 10, 30, 30] }).outside, 0);
 });
+
+// 出图记录里的提示词从图片里存的工作流读：正向、负向都要穿过 InpaintModelConditioning（输出 0 正向、1 负向），
+// 按连的是第几个输出取，不能两边都读成正向
+test('局部重绘的出图读回提示词：负向不会读成正向', async () => {
+  const { parseComfy } = await import('../app/genmeta.mjs');
+  const g = structuredClone(JSON.parse(fs.readFileSync(path.join(ROOT, 'app/defaults/workflows/sdxl-inpaint.json'), 'utf8')));
+  g['6'].inputs.text = 'POS TEXT';
+  g['7'].inputs.text = 'NEG TEXT';
+  const out = parseComfy(g);
+  assert.equal(out.positive, 'POS TEXT');
+  assert.equal(out.negative, 'NEG TEXT');
+});

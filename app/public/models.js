@@ -346,6 +346,7 @@ function watchWorkflowTry(modelId) {
     if (j.state === 'running') { if (st) st.innerHTML = drawProgressHtml(j.progress, j.step || '出图中'); return; }
     clearInterval(wfTryTimer);
     toast(j.state === 'done' ? `试跑出好了（${j.secs?.[0]} 秒）` : '试跑没成：' + j.error);
+    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑出好了' : '试跑没成：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models' });
     paintWorkflowDetail(modelId);
   }, 3000);
 }

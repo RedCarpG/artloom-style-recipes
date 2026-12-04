@@ -377,11 +377,11 @@ async function sheetDialog(c, op, lookId) {
         }
         if (j.state === 'running') continue;
         if (j.state === 'quote') st.quote = j.result;
-        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; }
+        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; notifyDone({ ok: true, text: `${SHEET_OPS[op] || '设定图'}出好 ${j.result.files.length} 张`, where: c.name, href: `#/character/${encodeURIComponent(c.id)}` }); }
         else throw new Error(j.error || '出图失败');
         break;
       }
-    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); }
+    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); if (!extra.quote) notifyDone({ ok: false, text: '没出成：' + e.message, where: `${c.name} · ${SHEET_OPS[op] || '设定图'}`, href: `#/character/${encodeURIComponent(c.id)}` }); }
     st.busy = false;
     if (modal.open && modal.querySelector('.sheet-dlg')) paint();
     else if (st.files.length) toast('设定图出好了，在「草稿」页：拖进对应的格子就能存');

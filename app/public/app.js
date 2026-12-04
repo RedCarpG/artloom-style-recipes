@@ -2,6 +2,7 @@
 // 这里只剩入口：全局点击、按地址画页面（render）、切回窗口重读、启动。别的按页面和功能分在几个普通脚本里（不是模块），
 // 共用全局变量和函数，index.html 按顺序加载：
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
+//   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
 //   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
 //   character.js 角色页、风格页 · sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表

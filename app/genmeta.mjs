@@ -53,6 +53,8 @@ export function parseComfy(prompt) {
       const t = v[1] === 1 ? n.in.negative_prompt : n.in.prompt;
       return typeof t === 'string' ? t : textOf(t, seen);
     }
+    // 正向、负向一起穿过的节点（InpaintModelConditioning、ControlNetApplyAdvanced：输出 0 正向、1 负向）：也按第几个输出取
+    if (Array.isArray(v) && 'positive' in n.in && 'negative' in n.in) return textOf(v[1] === 1 ? n.in.negative : n.in.positive, seen);
     for (const k of ['text', 'text_g', 'prompt', 'string', 'value', 'conditioning', 'conditioning_1', 'positive', 'negative']) {
       if (k in n.in) { const t = textOf(n.in[k], seen); if (t) return t; }
     }

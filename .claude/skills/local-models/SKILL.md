@@ -40,7 +40,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 | `maxRefs`、`resolutions`、`defaults` | 最多几张参考图、尺寸怎么选、默认步数、CFG、采样器 |
 | `strengths`、`limits` | 擅长和常见毛病（比如参考图里的字会被抄进画面）；`limits` 里还写着**许可**，商用前提醒用户 |
 | `vram` | 实测的速度和显存（写明是哪块显卡） |
-| `operations` | 修手、修脸、三视图等哪些能用它做 |
+| `operations` | 修手、修脸、局部重绘（`inpaint`）、三视图等哪些能用它做 |
 
 配方里给某个模型写提示词（`renders`）、换模型比较的做法见 recipes skill。
 

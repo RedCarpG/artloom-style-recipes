@@ -129,7 +129,7 @@ test('方案的组成：label、底模、LoRA、别的文件；在线模型没�
   assert.equal(px.label, 'NoobAI-XL 1.1 + 像素 LoRA 0.6');
   assert.equal(px.base.id, 'noobai-xl-1.1');
   assert.deepEqual(px.loras.map(l => [l.file.id, l.strength, l.from]), [['pixel-art-xl-1.5', 0.6, 'scheme']]);
-  assert.deepEqual(px.workflows, { generate: 'sdxl-t2i', ref: 'sdxl-t2i-ref', img2img: 'sdxl-i2i' });
+  assert.deepEqual(px.workflows, { generate: 'sdxl-t2i', ref: 'sdxl-t2i-ref', img2img: 'sdxl-i2i', inpaint: 'sdxl-inpaint' });
   assert.deepEqual(px.optional, ['noob-ipadapter', 'clip-vit-h'], '带参考图的工作流多出的 IP-Adapter 文件是可选的');
   assert.equal(schemeParts(prof('noobai-xl-1.1'), FILES, loadWf).label, 'NoobAI-XL 1.1');
   const q = schemeParts(prof('qwen-image-2.1-turbo'), FILES, loadWf);

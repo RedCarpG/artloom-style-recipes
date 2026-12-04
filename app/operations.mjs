@@ -11,6 +11,7 @@
 // 操作的 input：
 // - 'region'：在出图里找手或脸（app/crops.py 的检测框），裁出来修，再贴回原图（app/patch.py）。结果记成原图的「后续」。
 // - 'ai'：要挑参考图、按角色写提示词的，交给 AI 照项目 skill character-design 的操作模板（.claude/skills/character-design/references/operations.md）写。
+// - 'mask'：范围是用户自己圈的（局部重绘），裁出来重画再只在圈的范围里贴回（app/patch.py 的 region、paste-mask）。结果也记成原图的「后续」。
 // - 'old'：以前有、现在搬走了的操作，只留名字给旧记录显示。转像素（op: 'pixel'）现在是转换配方的一步（app/convert.mjs），
 //   旧的「后续」照常显示（↳ 转像素 · 从 rN 改来），不能再新建。
 // 即梦的提示词模板也抄在那份操作模板里，改了这里记得一起改。
@@ -30,6 +31,16 @@ export const OPERATIONS = {
       + `${detail ? detail + '。' : ''}`
       + `脸的朝向和角度、光线、画风笔触照${ref(1)}。除了脸，头发、衣服、背景全部不变，构图和大小不变，不要加文字。`
       + `${hasFace ? `不要画${ref(2)}的背景和画风。` : ''}`,
+  },
+  // 局部重绘：范围是用户自己在图上圈的（框或涂），不是检测出来的；界面和接口在 public/region.js、app/region.mjs。
+  // 本地模型挂工作流（模型档案 operations.inpaint.workflow，自带的是 sdxl-inpaint）；在线模型不看档案，列设置里勾了的、能传参考图的
+  inpaint: {
+    name: '局部重绘', input: 'mask',
+    hint: '在图上自己圈一块，写这块改成什么，只重画这块，贴回原图',
+    // 在线模型的提示词：图1 是裁块，图2（marked）是同一块、要改的地方涂了红。text 是用户写的「这块改成什么」
+    prompt: ({ ref, text, marked }) => `只改${ref(1)}里${marked ? `${ref(2)}用红色涂出来的那块` : '中间的这一块'}：${String(text || '').trim().replace(/[。.]+$/, '')}。`
+      + `${marked ? `${ref(2)}只用来指范围，不要画出红色和红边。` : ''}`
+      + `那块外面的地方（背景、人物、衣服、画风笔触、颜色、光线）全部照${ref(1)}不变，构图和大小不变，不要加文字。`,
   },
   pixel: {
     name: '转像素', input: 'old',

@@ -1,0 +1,63 @@
+{
+  "name": "SDXL 局部重绘",
+  "source": "只用 ComfyUI 自带节点：LoadImage 读裁块（要重画的地方是透明的，第二个输出 MASK 就是遮罩，同官方 inpaint 示例）→ InpaintModelConditioning（noise_mask 开着：只在遮罩里加噪重画，普通底模和专门的 inpaint 底模都能用）→ KSampler；DifferentialDiffusion 让软边遮罩按深浅渐变重画，接缝更自然。ArtLoom 先把圈的范围连一圈上下文裁出来、缩到长边 1024 再送进来，不整图重绘，8GB 显卡跑得动",
+  "imported": "2026-12-04",
+  "mapping": {
+    "seed": [
+      "3",
+      "seed"
+    ],
+    "steps": [
+      "3",
+      "steps"
+    ],
+    "cfg": [
+      "3",
+      "cfg"
+    ],
+    "sampler": [
+      "3",
+      "sampler_name"
+    ],
+    "prompt": [
+      "6",
+      "text"
+    ],
+    "negative": [
+      "7",
+      "text"
+    ],
+    "denoise": [
+      "3",
+      "denoise"
+    ],
+    "images": [
+      [
+        "11",
+        "image"
+      ]
+    ],
+    "checkpoint": [
+      "4",
+      "ckpt_name"
+    ],
+    "loraAt": {
+      "model": [
+        "4",
+        0
+      ],
+      "clip": [
+        "4",
+        1
+      ]
+    }
+  },
+  "unsure": [],
+  "notes": [
+    "图1 是带透明度的裁块：透明的地方是要重画的范围（app/patch.py region 做的 -comfy.png），只有这一个读图槽",
+    "强度（denoise）默认 0.9：圈的范围里几乎整块重画；想保留原来的形状、只改细节调到 0.5～0.7",
+    "提示词写英文标签（NoobAI 这类 SDXL 只认英文），写「这块是什么」，不用写整张图",
+    "底模、LoRA 由出图方案填、接（同 sdxl-t2i）"
+  ],
+  "loras": []
+}

@@ -62,7 +62,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
-    <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false">
+    <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false"${run ? ` data-regionrecipe="${esc(rr.id)}" data-regionrun="${esc(run.id)}"` : ''}>
       ${prev ? '<button type="button" class="nav-zone prev" data-nav="-1" title="上一张（←）" aria-label="上一张"><span>‹</span></button>' : ''}
       ${next ? '<button type="button" class="nav-zone next" data-nav="1" title="下一张（→）" aria-label="下一张"><span>›</span></button>' : ''}</div>
     ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(run, favBtn)}</aside>` : ''}</div></div>`;
@@ -397,14 +397,15 @@ function openImgMenu(img, x, y) {
   imgMenu.innerHTML = extras.map((b, i) => item('extra' + i, esc(b.textContent.trim()))).join('') + (extras.length ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
-    + item('convert', '送去转换…', '转像素这类，每次换一张图');
+    + item('convert', '送去转换…', '转像素这类，每次换一张图')
+    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : ''); // region.js
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
     closeImgMenu();
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y) })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), inpaint: () => { const t = regionTargetOf(img); if (t) regionDialog(t); } })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;

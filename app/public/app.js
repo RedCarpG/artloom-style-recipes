@@ -9,6 +9,7 @@
 //   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页
 //   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
+//   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）
 //   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
 // 加载时就要跑的语句只能用到排在前面的文件里的东西；函数里互相调用不受顺序限制。
 'use strict';

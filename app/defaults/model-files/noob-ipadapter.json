@@ -10,7 +10,14 @@
     "https://huggingface.co/kataragi/Noob_ipadapter"
   ],
   "license": "creativeml-openrail-m（Hugging Face 页写的）",
-  "needs": "ComfyUI 插件 ComfyUI_IPAdapter_plus（https://github.com/cubiq/ComfyUI_IPAdapter_plus，放进 ComfyUI 的 custom_nodes 文件夹，装完重启 ComfyUI），和图像编码器 CLIP-ViT-H（clip-vit-h）",
+  "needs": "ComfyUI 插件 ComfyUI_IPAdapter_plus（见 plugins，「模型」页能一键装，装完重启 ComfyUI），和图像编码器 CLIP-ViT-H（clip-vit-h）",
+  "plugins": [
+    {
+      "name": "ComfyUI_IPAdapter_plus",
+      "repo": "https://github.com/cubiq/ComfyUI_IPAdapter_plus",
+      "nodes": ["IPAdapter", "IPAdapterAdvanced", "IPAdapterModelLoader", "IPAdapterUnifiedLoader", "IPAdapterUnifiedLoaderFaceID", "IPAdapterFaceID", "IPAdapterInsightFaceLoader", "IPAdapterEncoder", "IPAdapterEmbeds", "IPAdapterBatch", "IPAdapterTiled", "IPAdapterStyleComposition", "IPAdapterNoise", "PrepImageForClipVision"]
+    }
+  ],
   "note": "作者在 NoobAI 1.1 上接着训的 IP-Adapter（底子是 h94 的 ip-adapter_sdxl），作者说训练还不够、权重太高容易崩，建议按图调权重和结束步。.bin 格式，ComfyUI 用 weights_only 读（不执行代码）。社区还有一个 NOOB-IPA-MARK1（配 CLIP-ViT-bigG），原页在 Civitai，Hugging Face 上只有转存，没用",
   "checked": "2026-11-29"
 }

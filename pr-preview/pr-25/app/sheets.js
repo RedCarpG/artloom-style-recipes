@@ -56,7 +56,9 @@ function opsDialog(r, x, opId = null) {
   const paintBody = () => {
     const d = st.data, prof = models().find(m => m.name === st.model);
     if (!d.regions.length) {
-      bodyEl.innerHTML = `<p class="muted">这张图里没找到${what()}。太小、被挡住或者画得太怪时检测会漏：可以在${esc(prof?.tool || '出图工具')}里用「局部重绘」自己圈出来修。</p>`;
+      bodyEl.innerHTML = `<p class="muted">这张图里没找到${what()}。太小、被挡住或者画得太怪时检测会漏。</p>
+        <div class="acts"><button class="btn primary" data-opregion title="在图上自己框出或涂出要修的地方，只重画那块">自己圈</button></div>`;
+      bodyEl.querySelector('[data-opregion]').onclick = () => regionDialog({ target: { recipe: r.id, run: run.id }, src: dataUrl(`${r._dir}/${run.file}`), title: `${run.version} · ${run.id}` }); // region.js
       return;
     }
     const g = d.regions[st.pick];

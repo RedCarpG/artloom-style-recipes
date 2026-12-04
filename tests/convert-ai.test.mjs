@@ -107,7 +107,8 @@ test('出图命令 --convert：只有本机步骤的直接转，结果记进转�
   const rec = readRecipe(data);
   assert.deepEqual(rec.sources[res.run.source].from, { project: '游戏项目' }, '记下是哪个项目送来的');
   assert.equal(rec.runs.at(-1).id, res.run.id);
-  const log = fs.readFileSync(path.join(e.env.RECIPE_QUICK, 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).at(-1);
+  assert.ok(!fs.existsSync(path.join(e.env.RECIPE_QUICK, 'log.jsonl')), '出图记录不再写 tmp/quick');
+  const log = fs.readFileSync(path.join(data, 'drafts', 'log.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).at(-1);
   assert.equal(log.convert, `${CONVERT}@v1`);
   assert.equal(log.status, 'done');
   // 没写 --input、配方不是转换配方

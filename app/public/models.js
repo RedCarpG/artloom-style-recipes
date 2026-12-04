@@ -108,11 +108,12 @@ function pageModels() {
     : `<p class="muted small tool-empty">还没有模型档案。${esc(g.tool?.note || '')}</p>`}`;
   view.innerHTML = `<div class="head"><h1>模型</h1><a class="btn" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数和均分按出图记录里记的模型算。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
     ${ms.length ? sections.map(sec => `<h2 class="kind-title">${esc(kindName(sec.kind))} <span class="muted small">${esc(LIB.kinds?.[sec.kind]?.hint || '')}${sec.n ? ` · ${sec.n} 个模型` : ''}</span></h2>
-      ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div>' : ''}
+      ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
       ${sec.list.map(groupHtml).join('')}
       ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
       : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}`;
   paintComfyPanel();
+  if (document.getElementById('comfy-plugins')) loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
   if (document.getElementById('model-files')) { paintModelFiles(); loadModelFiles(); } // 后台扫过的直接给，没扫过的现扫（不卡页面）
   loadCredits(); // 在线工具还剩多少积分（后台先给上次查的）
 }
@@ -249,7 +250,10 @@ async function openWorkflow(id, modelId) {
 async function runWorkflowCheck(id, modelId) {
   wfUi.check = { id, busy: true };
   paintWorkflowDetail(modelId);
-  try { wfUi.check = { id, c: await api('GET', `/api/workflows/${encodeURIComponent(id)}/check`), at: Date.now() }; }
+  try {
+    wfUi.check = { id, c: await api('GET', `/api/workflows/${encodeURIComponent(id)}/check`), at: Date.now() };
+    if (wfUi.check.c.plugins?.length) loadPlugins(); // 缺的节点有插件能装：读一下本机能不能装（按钮灰不灰）
+  }
   catch (e) { wfUi.check = { id, err: e.message, at: Date.now() }; }
   paintWorkflowDetail(modelId);
 }
@@ -261,7 +265,7 @@ function workflowCheckHtml(k) {
   const how = c.by === 'object_info' ? '问了本机 ComfyUI（/object_info）' : c.by === 'disk' ? `ComfyUI 没开，只按 ${esc(c.home)}\\ComfyUI\\models 查了模型文件；节点要开着 ComfyUI 才查得了` : '不知道 ComfyUI 装在哪，也没开着，查不了';
   return `<p class="small muted">${how}，${new Date(k.at).toTimeString().slice(0, 5)} 查的。</p>
     ${c.ok ? `<p>✓ ${c.by === 'object_info' ? '节点和模型文件本机都有，可以试跑' : '模型文件都在'}</p>` : ''}
-    ${c.missingNodes.length ? `<p class="warn">缺 ${c.missingNodes.length} 种节点（更新 ComfyUI 或装对应的插件）</p>${li(c.missingNodes, n => `<li><span class="tag bad-tag">缺</span> <code>${esc(n)}</code></li>`)}` : ''}
+    ${c.missingNodes.length ? plugCheckHtml(c) : ''}
     ${c.missingFiles.length ? `<p class="warn">本机没有 ${c.missingFiles.length} 个模型文件</p>${li(c.missingFiles, f => `<li><span class="tag bad-tag">缺</span> <code>${esc(f.value)}</code> <span class="muted small">#${esc(f.node)} ${esc(f.class_type)} 的 ${esc(f.input)}</span></li>`)}` : ''}
     ${c.badOptions.length ? `<p class="warn">${c.badOptions.length} 个选项本机 ComfyUI 不认</p>${li(c.badOptions, f => `<li><code>${esc(f.value)}</code> <span class="muted small">#${esc(f.node)} ${esc(f.class_type)} 的 ${esc(f.input)}；能选：${esc((f.options || []).join('、'))}</span></li>`)}` : ''}`;
 }
@@ -322,6 +326,7 @@ function paintWorkflowDetail(modelId) {
     catch (e) { toast(e.message); }
   };
   box.querySelector('[data-wfcheck]').onclick = () => runWorkflowCheck(d.id, modelId);
+  bindPluginButtons();
   box.querySelector('[data-wftrygo]').onclick = async () => {
     keep();
     const files = [...(box.querySelector('[data-wftryimgs]')?.files || [])];
@@ -346,6 +351,7 @@ function watchWorkflowTry(modelId) {
     if (j.state === 'running') { if (st) st.innerHTML = drawProgressHtml(j.progress, j.step || '出图中'); return; }
     clearInterval(wfTryTimer);
     toast(j.state === 'done' ? `试跑出好了（${j.secs?.[0]} 秒）` : '试跑没成：' + j.error);
+    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑出好了' : '试跑没成：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models' });
     paintWorkflowDetail(modelId);
   }, 3000);
 }

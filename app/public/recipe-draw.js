@@ -367,6 +367,7 @@ function comfyWatch(job) {
     if (j.state !== 'running') {
       clearInterval(comfyTimer);
       toast(j.state === 'done' ? (j.op ? `ComfyUI ${j.op}好了，记成 ${j.runs.join('、')}` : j.try ? `试跑「${j.try}」出好了` : `ComfyUI 出好 ${j.done} 张，记进了 ${j.version}`) : 'ComfyUI 没出成：' + j.error);
+      notifyDone({ ok: j.state === 'done', text: j.state !== 'done' ? '没出成：' + j.error : j.op ? `${j.op}好了` : j.try ? `试跑「${j.try}」出好了` : `出好 ${j.done} 张`, where: recipeWhere(j.recipe, j.version), recipe: j.recipe, version: j.version });
     }
   }, 3000);
 }
@@ -553,9 +554,10 @@ async function jimengDraw(ctx) {
     const added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `出好 ${j.result.files.length} 张，${added.length ? `记进了 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '都和已有的出图一样，没再记'}`;
     toast(jm.msg);
+    notifyDone({ ok: true, text: `出好 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid });
     await load();
     if (location.hash.startsWith('#/recipe/')) render();
-  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast('即梦没出成：' + e.message); }
+  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast('即梦没出成：' + e.message); notifyDone({ ok: false, text: '即梦没出成：' + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid }); }
   jimengPaint();
 }
 // 打开页面时，服务器上有还在跑的任务就接着看

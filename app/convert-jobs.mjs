@@ -89,8 +89,11 @@ export async function convertRun(id, b) {
     if (refs) aiRefs(DATA, r, ai, refs); // 路径不对先在这里报，不等后台
     if (b.reuse && !reusableRun(r, dir, key, ai)) throw new Error('没有能沿用的 AI 结果（同一张原图、AI 那一步一样、中间图还在）');
     if (ai.model === 'jimeng' && !b.quote && !b.reuse) throw new Error('即梦先报价，同意了再出');
-    return startDrawJob(['--convert', id, '--input', srcFile, '--version', v.id, ...(refs || []).flatMap(x => ['--ref', path.join(DATA, x)]),
+    const started = startDrawJob(['--convert', id, '--input', srcFile, '--version', v.id, ...(refs || []).flatMap(x => ['--ref', path.join(DATA, x)]),
       ...(b.reuse ? ['--reuse'] : []), ...(b.quote && !b.reuse ? ['--quote'] : [])]);
+    convertDrawJobs.set(started.job, { rid: id, key });
+    if (convertDrawJobs.size > 30) convertDrawJobs.delete(convertDrawJobs.keys().next().value);
+    return started;
   }
   if (refs) throw new Error('这一版没有 AI 改图，用不上参考图');
   const res = await runLocalSteps(steps, srcFile, PATCH_DIR, localOpts());
@@ -98,6 +101,26 @@ export async function convertRun(id, b) {
     if (res.error) throw new Error(res.error.message);
     return saveConvertRun(DATA, id, { version: v.id, key, final: res.file, localDone: res.done });
   } finally { for (const t of res.tmps) fs.rmSync(t, { force: true }); }
+}
+// 页面上单张转（有 AI 步骤、在后台跑出图命令的）：出图任务 id → { rid, key }，移除原图时看它是不是正在转
+const convertDrawJobs = new Map();
+// 这张原图正在转吗：单张转的出图任务还在跑，或者有一批没转完、里面有它（等着转、在报价、等确认的也算）
+export function sourceBusy(id, key) {
+  for (const [job, x] of convertDrawJobs) if (x.rid === id && x.key === key && drawJobs.get(job)?.state === 'running') return true;
+  return [...convertBatches.values()].some(b => b.rid === id && ['running', 'quoting', 'quote'].includes(b.state)
+    && b.items.some(x => x.key === key && ['waiting', 'running', 'quoting', 'quote'].includes(x.state)));
+}
+// 移除一张原图：只从这份转换配方的 sources 里拿掉。inputs/ 里的副本、别处的原图文件都不删（同一张图再放进来还是那个键）。
+// 转出过结果的不让移除（结果按原图成对显示、沿用 AI 结果也认原图），要去掉先删那几条结果；正在转的先等它转完或停下
+export function removeSource(id, key) {
+  const { p, r } = readConvert(id);
+  if (!r.sources[key]) throw Object.assign(new Error('没有这张原图'), { code: 404 });
+  if (sourceBusy(id, key)) throw new Error('这张正在转，等它转完（或停下）再移除');
+  const n = r.runs.filter(x => x.source === key).length;
+  if (n) throw new Error(`这张已经转出 ${n} 张结果，结果连着原图；要移除先删掉那几条结果`);
+  delete r.sources[key];
+  writeJsonAtomic(p, r);
+  return { key, removed: true };
 }
 // 改做法：做法变了就是新的一版（旧结果才说得清是怎么转的）；这一版还没转过图就直接改它
 export function saveConvertVersion(id, b) {

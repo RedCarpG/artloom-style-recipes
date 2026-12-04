@@ -3,9 +3,35 @@
 'use strict';
 
 // ---------- 顶栏右上角的设置（齿轮）：「设置」和「关于」两页 ----------
-const APP_VERSION = '2026.12.02'; // 改了功能、提交时顺手改成当天日期
+const APP_VERSION = '2026.12.04'; // 改了功能、提交时顺手改成当天日期
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 document.getElementById('settings').innerHTML = GEAR_SVG;
+
+// 「关于」的本地链接：端口问后台（GET /api/version?quick 的 port，设了 PORT 就是它），不在页面里写死。演示版没有后台，只写「演示版」
+let aboutPortLast = null;
+function aboutUrlHtml(port) {
+  if (DEMO) return '<span class="state-chip" title="演示版是网页上的示例，没有本机后台">演示版</span>';
+  if (!port) return '<span class="muted">查询中…</span>';
+  const url = `http://localhost:${port}`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
+    <span class="muted small" title="后台实际在听的端口：默认 17567，设了环境变量 PORT 就用它">端口 ${esc(port)}</span>
+    <button class="btn" id="copy-url" data-url="${esc(url)}" title="复制这个地址，在别的浏览器里打开">复制</button>`;
+}
+async function fillAboutUrl(seq) {
+  const paint = () => {
+    const el = document.getElementById('about-url');
+    if (!el) return;
+    el.innerHTML = aboutUrlHtml(aboutPortLast);
+    const b = document.getElementById('copy-url');
+    if (b) b.onclick = () => copyText(b.dataset.url).catch(() => toast('复制不了，照着打一下'));
+  };
+  paint();
+  if (DEMO) return;
+  try { aboutPortLast = (await api('GET', '/api/version?quick=1')).port || null; } catch { /* 问不到就留着上次的 */ }
+  if (seq !== settingsDialog.seq || !modal.open) return;
+  if (!aboutPortLast) { const el = document.getElementById('about-url'); if (el) el.innerHTML = '<span class="muted">查不到</span>'; return; }
+  paint();
+}
 
 // 设置对话框马上打开：AI 登录、缓存这两块先显示上次看到的（第一次是「正在查…」），问到了再填上，别的区块不等它们
 let aiStatusLast = null; // 上次问到的 /api/ai/status
@@ -19,6 +45,7 @@ async function settingsDialog(tab = 'settings', { focus } = {}) {
     <section class="set-group" id="set-ai">${aiSectionHtml(aiStatusLast)}</section>
     <section class="set-group" id="set-models">${modelsSectionHtml(drawChoicesLast)}</section>
     <section class="set-group" id="set-cache">${cacheSectionHtml(undefined)}</section>
+    <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
     ${restartSection()}`;
   const about = `
     <div class="about">
@@ -26,6 +53,7 @@ async function settingsDialog(tab = 'settings', { focus } = {}) {
       <p>把自己的角色画成想要的画风：角色卡、风格卡、提示词配方和每次出图、打分都存下来，按出图记录一版版改；出过好图的配方，下次直接复制提示词就能用。</p>
       <dl>
         <dt>数据</dt><dd>都在本机的数据文件夹里（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；想放别处（比如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\setup.ps1 -DataDir</code>。</dd>
+        <dt>本地链接</dt><dd class="about-url" id="about-url">${aboutUrlHtml(aboutPortLast)}</dd>
         <dt>源代码</dt><dd><a href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">github.com/RedCarpG/artloom-style-recipes</a>（MIT 许可）</dd>
         <dt>问 AI</dt><dd>${esc(cur.name)}：${esc(cur.how)}。它能看图、改卡片和配方，改过的文件可以一键撤销；${cur.id === 'codex' ? '只能改 data 文件夹，不能上网' : '不能运行命令、不能上网'}。</dd>
         <dt>写卡片的规则</dt><dd>项目 skill <code>recipes</code>、<code>character-design</code>（<code>.claude/skills/</code>）</dd>
@@ -39,10 +67,12 @@ async function settingsDialog(tab = 'settings', { focus } = {}) {
   modal.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => settingsDialog(b.dataset.tab));
   document.getElementById('restart-app')?.addEventListener('click', restartApp);
   clearInterval(settingsDialog.poll);
+  if (tab === 'about') return fillAboutUrl(seq);
   if (tab !== 'settings') return;
   bindAiSection(aiStatusLast || {});
   const still = () => seq === settingsDialog.seq && modal.open;
   bindModelsSection();
+  bindNotifySection();
   if (focus === 'models') document.getElementById('set-models')?.scrollIntoView({ block: 'start' });
   refreshModelsSection(still);
   // 两个一起问，谁先回来先填谁
@@ -225,6 +255,38 @@ function cacheSectionHtml(caches) {
   const tip = `「问 AI」看图、打分时现做的图，放在 data/.chat/：${caches.map(c => `${c.name} ${c.files} 个文件、${fmtBytes(c.bytes)}`).join('；')}。清理掉不影响配方和出图，下次用到再做，第一次会慢一点。对话记录和用量记录不会删。`;
   return `<div class="set-row" title="${esc(tip)}"><h3>缓存</h3><b>${total ? fmtBytes(total) : '没有'}</b>
     <button type="button" class="btn" id="cache-clear" ${total ? '' : 'disabled'}>清理</button></div>`;
+}
+// 设置里的「出图完成时提醒」（notify.js）：开关存在这个浏览器的 localStorage；小标说系统通知现在能不能弹
+function notifySectionHtml() {
+  const on = notifyOn(), perm = notifyPerm();
+  const tip = '页面不在前台（切到别的窗口、最小化）时，出图、转换、试跑做完或没出成：标题前加「✓ 出好了」，再弹一条系统通知，点通知回到那一页。开关只记在这个浏览器里';
+  let chip = '';
+  if (on && perm === 'unsupported') chip = `<span class="state-chip" title="${DEMO ? '演示版不弹系统通知' : '这个浏览器弹不了系统通知'}，只在标题前加「✓ 出好了」">只改标题</span>`;
+  else if (on && perm === 'denied') chip = `<span class="state-chip" data-state="bad" title="${esc(`浏览器挡住了这个网页的通知。Edge：打开 edge://settings/content/notifications（Chrome 是 chrome://settings/content/notifications），把 ${location.host} 从「阻止」里删掉，回来刷新页面。标题前的「✓ 出好了」照常有`)}">浏览器不让弹通知</span>`;
+  else if (on && perm === 'default') chip = '<span class="state-chip" title="第一次要提醒时浏览器会问一次能不能弹通知；点「试一下」现在就问">还没允许</span>';
+  else if (on && perm === 'granted') chip = '<span class="state-chip" data-state="on" title="系统通知能弹">能用</span>';
+  const test = on && perm !== 'unsupported' && perm !== 'denied' ? '<button type="button" class="btn" id="notify-test" title="现在弹一条试试（还没允许的话浏览器会先问）">试一下</button>' : '';
+  return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check"><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}> 出图完成时提醒</label></h3>${chip}${test}</div>`;
+}
+function paintNotifySection() {
+  const el = document.getElementById('set-notify');
+  if (!el) return;
+  el.innerHTML = notifySectionHtml();
+  bindNotifySection();
+}
+function bindNotifySection() {
+  const box = document.getElementById('notify-on');
+  if (box) box.onchange = async () => {
+    setNotifyOn(box.checked);
+    paintNotifySection();
+    document.getElementById('notify-on')?.focus();
+    if (box.checked) await askNotifyPerm(); // 打开开关是用户点的，这时候问授权浏览器才会好好弹框
+  };
+  const t = document.getElementById('notify-test');
+  if (t) t.onclick = async () => {
+    if (await askNotifyPerm() !== 'granted') return paintNotifySection();
+    showSysNotify('出图完成会这样提醒', '点这条通知回到 ArtLoom');
+  };
 }
 // Claude 还没登录时的登录区：没开始 → 按钮；开始了 → 浏览器应该已经打开，给个备用网址和贴代码的框
 function claudeLoginBox(l) {

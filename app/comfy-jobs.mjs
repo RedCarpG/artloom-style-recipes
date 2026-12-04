@@ -152,9 +152,9 @@ export function mustWorkflow(wid) {
   if (!w) throw Object.assign(new Error('没有这个工作流：' + wid), { code: 404 });
   return w;
 }
-// 能挂工作流的地方：出图，和要裁块改图的操作（修手、修脸……）
+// 能挂工作流的地方：出图，和要裁块改图的操作（修手、修脸、局部重绘……）
 export function workflowSlots() {
-  return [{ id: 'generate', name: '出图' }, { id: 'img2img', name: '图生图' }, ...Object.entries(OPERATIONS).filter(([, o]) => o.input === 'region').map(([id, o]) => ({ id, name: o.name }))];
+  return [{ id: 'generate', name: '出图' }, { id: 'img2img', name: '图生图' }, ...Object.entries(OPERATIONS).filter(([, o]) => o.input === 'region' || o.input === 'mask').map(([id, o]) => ({ id, name: o.name }))];
 }
 // 每个工作流被哪些模型的哪一项用着：{ 工作流: [{ model, modelName, slot, slotName }] }
 export function workflowUsers() {

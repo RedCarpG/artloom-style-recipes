@@ -30,7 +30,16 @@ test('/api/version：给 pid 和两份版本；刚启动没有更新', async () 
   assert.equal(v.restart, false);
   assert.equal((await srv.api('GET', '/api/version?page=' + v.now.public)).json.reload, false);
   assert.equal((await srv.api('GET', '/api/version?page=1')).json.reload, true, '页面打开得比页面代码早：刷新就行');
-  assert.deepEqual(Object.keys((await srv.api('GET', '/api/version?quick=1')).json).sort(), ['pid', 'startedAt'], '重启时轮询用的：只回 pid');
+  assert.deepEqual(Object.keys((await srv.api('GET', '/api/version?quick=1')).json).sort(), ['pid', 'port', 'startedAt'], '重启时轮询用的：只回 pid（和端口）');
+});
+
+test('/api/version 的 port 是后台实际在听的端口（测试用随机端口起的，设置「关于」的本地链接用它）', async () => {
+  assert.notEqual(srv.port, 17567, '测试不用默认端口');
+  assert.equal((await srv.api('GET', '/api/version?quick=1')).json.port, srv.port);
+  assert.equal((await srv.api('GET', '/api/version')).json.port, srv.port);
+  const js = fs.readFileSync(path.join(ROOT, 'app', 'public', 'settings.js'), 'utf8');
+  assert.ok(js.includes("api('GET', '/api/version?quick=1')).port"), '「关于」从后台拿端口');
+  assert.ok(!js.includes('localhost:17567'), '页面里不写死端口');
 });
 
 test('什么时候要重启、什么时候刷新就行', () => {

@@ -73,11 +73,17 @@ export const STEP_TYPES = {
   'cut-bg': {
     name: '去背景', local: true, py: true,
     hint: '从四边起，和边上颜色接近、连成一片的变透明（纯色背景用；四边大多不像背景色时不去，免得在画面里挖洞）',
-    // { tol: 色差 5～120（默认 30，RGB 距离；背景有渐变、阴影就调大） }
+    // { tol: 色差 5～120（默认 30，RGB 距离；背景有渐变、阴影就调大）,
+    //   edge?: 收边 0～4 圈（默认 0 = 不收；透明处旁边几圈里背景色混出来的过渡像素去掉或换成里面的颜色、再去溢色，0 不写进做法）,
+    //   holes?: 被人物围住的背景，面积至少几像素才去 0～1000000（默认 0 = 不去，和以前一样；0 不写进做法） }
     norm(p) {
       const tol = p.tol == null || p.tol === '' ? 30 : int(p.tol, 5, 120);
       if (!tol) throw new Error('色差（tol）要写 5～120');
-      return { type: 'cut-bg', tol };
+      const edge = p.edge == null || p.edge === '' ? 0 : int(p.edge, 0, 4);
+      if (edge == null) throw new Error('收边要写 0～4 圈');
+      const holes = p.holes == null || p.holes === '' ? 0 : int(p.holes, 0, 1000000);
+      if (holes == null) throw new Error('被围住的背景要写面积（像素，0 = 不去）');
+      return { type: 'cut-bg', tol, ...(edge ? { edge } : {}), ...(holes ? { holes } : {}) };
     },
   },
   trim: {
@@ -282,12 +288,31 @@ export function reusableRun(r, dir, key, step) {
 
 // ---------- 本机步骤 ----------
 // 跑 Python 脚本，stdout 最后是一行 JSON。PYTHONIOENCODING：Windows 上 Python 的报错默认按系统代码页（GBK）写，不设的话到页面上是乱码
+// 出错时 message 是 stderr 最后几行；超时被杀的带 timeout（毫秒），找不到 Python 的带 enoent（stepError 按这两个说人话）
 export function runPython(script, args, { python = process.env.RECIPE_PYTHON || 'python', timeout = 120000 } = {}) {
   return new Promise((resolve, reject) => execFile(python, [script, ...args], { windowsHide: true, timeout, maxBuffer: 4 << 20, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (err, out, errOut) => {
-    if (err) return reject(new Error((String(errOut).trim().split('\n').pop() || err.message).slice(0, 200)));
+    if (err) {
+      if (err.code === 'ENOENT') return reject(Object.assign(new Error('找不到 Python：' + python), { enoent: true }));
+      if (err.killed) return reject(Object.assign(new Error(`超时了（${durText(timeout)}）`), { timeout }));
+      const tail = String(errOut || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(-3).join(' / ');
+      return reject(new Error((tail || `Python 退出了（退出码 ${err.code ?? '?'}），没说原因`).slice(-300)));
+    }
     try { resolve(JSON.parse(out)); } catch { reject(new Error('脚本的输出读不懂')); }
   }));
 }
+const durText = ms => ms >= 60000 && ms % 60000 === 0 ? `${ms / 60000} 分钟` : `${Math.round(ms / 1000)} 秒`;
+// 本机步骤出错 → 给人看的话（不带「Command failed: python …」那一长串命令行）。
+// name：步骤名，src：这一步的输入图（超时了报它多大），hint：超时了怎么办
+export function stepError(name, e, src, hint = '') {
+  if (e.enoent) return new Error(`找不到 Python（${name}要用 Python + Pillow + NumPy，和打分一样）`);
+  if (e.timeout) {
+    const size = src && imageSize(src);
+    return new Error(`${name}超时了（${durText(e.timeout)}）${size ? `：图太大（${size[0]}×${size[1]}）` : ''}，没转完。${hint}`.replace(/。$/, ''));
+  }
+  return new Error(`${name}没成功：${e.message}`);
+}
+const PIXEL_TIMEOUT_HINT = '做法改成「按原图 N 像素一格」（不自动找格子），或在转像素前加一步「缩放」把图缩小';
+const SHRINK_HINT = '在这一步前加一步「缩放」把图缩小再试';
 const PIXEL_PY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pixel.py');
 const IMGOPS_PY = path.join(path.dirname(fileURLToPath(import.meta.url)), 'imgops.py');
 // 去背景、裁边、补边、缩放（STEP_TYPES 里 py: true 的）：参数去掉 type 原样传给 imgops.py，返回 { size, ... } 记进出图记录
@@ -295,7 +320,7 @@ export async function imgStep(src, out, s, { python } = {}) {
   const { type, ...params } = s;
   if (params.ratio) params.ratio = params.ratio.split(':').map(Number);
   try { return await runPython(IMGOPS_PY, [type, src, out, JSON.stringify(params)], { python }); }
-  catch (e) { throw /ENOENT/.test(e.message) ? new Error(`找不到 Python（${STEP_TYPES[type].name}要用 Python + Pillow + NumPy，和打分一样）`) : new Error(`${STEP_TYPES[type].name}没成功：${e.message}`); }
+  catch (e) { throw stepError(STEP_TYPES[type].name, e, src, type === 'resize' ? '' : SHRINK_HINT); }
 }
 // 转像素一步：src 转好写到 out，返回记进出图记录的 pixel：{ size, scale, colors, uncertain?, cell?, nogrid?, bg? }
 // lookPy：findLookPy() 的结果（{ path } 或 { path: null }），missing：找不到时的说明；cutTol：去背景的色差
@@ -303,7 +328,7 @@ export async function pixelStep(src, out, s, { lookPy, missing, cutTol, python }
   if (!lookPy?.path) throw new Error(missing || '找不到像素画转换器 look.py');
   let res;
   try { res = await runPython(PIXEL_PY, [lookPy.path, src, out, '--colors', String(s.colors), ...(s.cell ? ['--cell', String(s.cell)] : []), ...(s.cutBg ? ['--cut-bg', String(cutTol)] : [])], { python }); }
-  catch (e) { throw /ENOENT/.test(e.message) ? new Error('找不到 Python（转像素要用 Python + Pillow + NumPy，和打分一样）') : new Error('转像素没成功：' + e.message); }
+  catch (e) { throw stepError('转像素', e, src, s.cell ? SHRINK_HINT : PIXEL_TIMEOUT_HINT); }
   return { size: res.native, scale: res.scale, colors: res.colors, ...(res.uncertain ? { uncertain: true } : {}),
     ...(res.fixed ? { cell: res.cell } : {}), ...(res.nogrid ? { nogrid: true } : {}), ...(res.bg ? { bg: res.bg } : {}) };
 }

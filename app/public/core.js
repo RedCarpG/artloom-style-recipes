@@ -22,7 +22,9 @@ const DEMO_STUBS = {
   '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
   '/api/comfy/home': { home: '', setting: '' },
   '/api/comfy/jobs': [], '/api/civitai/jobs': [],
-  '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, running: 0 },
+  '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, plugin: 0, running: 0 },
+  // ComfyUI 插件：演示版没有本机 ComfyUI，按钮都是灰的（点了写操作也只会报「演示版不能用」）
+  '/api/comfy/plugins': { home: '', reason: DEMO_MSG, git: '', plugins: [], bad: [], jobs: [] }, '/api/comfy/plugins/jobs': [],
   '/api/site-windows': { open: [] },
   '/api/drafts': { groups: [], sources: {}, oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
   '/api/credits': { tools: [] },

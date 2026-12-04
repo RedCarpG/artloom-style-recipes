@@ -432,6 +432,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .about dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0; }
 .about dt { color: var(--muted); white-space: nowrap; }
 .about dd { margin: 0; }
+.about-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .about code { background: var(--bg); padding: 0 5px; border-radius: 4px; font-size: 13px; }.wall-path { word-break: break-all; }
 
 /* 图片右上角的「⋯」和图片的右键菜单 */
@@ -690,6 +691,27 @@ button.btn.danger-fill:hover { filter: brightness(1.08); }
 .ops-ai { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ops-ai select { margin-left: 4px; }
 .viewer-head [data-orig].on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* 局部重绘（region.js）：图上叠一层半透明红的遮罩，框、画笔、橡皮都画在它上面 */
+.region-dlg { width: min(1100px, calc(100vw - 48px)); min-width: 0; box-sizing: border-box; }
+.region-tools { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.region-tools input[type=range] { width: 120px; vertical-align: middle; }
+.region-stage { display: flex; justify-content: center; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.region-wrap { position: relative; line-height: 0; min-width: 0; max-width: 100%; }
+.region-dlg .region-form > *, .region-dlg .region-stage { min-width: 0; }
+.region-wrap img { max-width: 100%; max-height: min(58vh, 720px); user-select: none; }
+.region-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .45; cursor: crosshair; touch-action: none; }
+.region-wrap canvas[data-tool=erase] { cursor: cell; }
+.region-form { display: grid; gap: 8px; margin-top: 12px; }
+.region-form textarea { width: 100%; font: inherit; font-size: 13px; resize: vertical; }
+.region-run { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.region-run .acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.region-run input[type=range] { width: 110px; vertical-align: middle; }
+.region-prompt p { margin: 4px 0 0; white-space: pre-wrap; }
+.region-dlg label.small { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; }
+.region-dlg label.small select { flex: 1 1 auto; }
+.region-dlg label[hidden] { display: none; }
+.region-dlg select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.region-dlg .dlg-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 版本对比（#/recipe/<配方>/diff/<左>/<右>）：左右两版并排，加的绿底、删的红底删除线、改了的栏有浅黄底 */
 :root { --d-ins: #d7f5df; --d-ins-ink: #11632f; --d-del: #fbdcd9; --d-del-ink: #9b1c12; --d-chg: #fff6d6; --d-up: #1f8a4c; --d-down: var(--danger); }
@@ -954,6 +976,9 @@ body:not(.drag-files) .drop-hint { display: none; }
 .convert-pick-body { flex: 1; display: grid; gap: 8px; min-width: 0; }
 .convert-pick-body .drop { padding: 12px; }
 .convert-go { display: flex; align-items: center; gap: 8px; }
+.pick-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick-meta [data-unsource] { margin-left: auto; }
+.pair-src [data-unsource] { justify-self: start; }
 .convert-go .btn.primary { margin-left: auto; }
 .pair-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
 .panel-head + .pair-row { margin-top: 10px; border-top: 0; }
@@ -1016,6 +1041,14 @@ span.mf-toggle { cursor: default; }
 .mf-more { padding: 2px 0 10px 20px; line-height: 1.8; }
 .mf-more code { font-size: 12px; word-break: break-all; }
 .mf-hash code { font-size: 11px; word-break: break-all; }
+/* ComfyUI 插件（comfy-plugins.js）：一行一个插件，名字 · 小标 · 仓库 · 按钮靠右 */
+#comfy-plugins { margin-top: 18px; }
+.plug-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.panel-head + .plug-row { margin-top: 10px; }
+.plug-row .set-acts { margin-left: auto; }
+.plug-name { cursor: default; }
+.plug-job { padding: 0 2px 6px; }
+.check-list .plug-job { padding: 2px 0 0; }
 .comp { display: grid; grid-template-columns: 56px 1fr; gap: 10px 12px; align-items: start; margin-top: 12px; font-size: 14px; }
 .comp .k { color: var(--muted); line-height: 28px; }
 .comp .v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 28px; }

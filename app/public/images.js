@@ -9,15 +9,29 @@ const relOf = src => { const m = /^\/(data|thumb)\//.exec(src || ''); return m ?
 const zoomItem = el => ({ src: el.dataset.zoom, caption: el.dataset.caption || '',
   ctx: el.dataset.zoomrun ? { recipe: el.dataset.zoomrecipe, run: el.dataset.zoomrun } : null });
 // 放大后左右切换的顺序：页面上看得见的同类图（出图只和出图排，参考图只和参考图排），同一张图只算一次
+// 对话框里的图（生成设定图窗口的参考图、出好的图……）只和同一个对话框里、同一组（[data-zoomset]）的图排
 function zoomList(el) {
   const sel = el.dataset.zoomrun ? '[data-zoomrun]' : '[data-zoom]:not([data-zoomrun])';
+  const root = modal.contains(el) ? (el.closest('[data-zoomset]') || modal) : document;
   const seen = new Set();
-  const els = [...document.querySelectorAll(sel)].filter(e => !modal.contains(e) && e.offsetParent && !seen.has(e.dataset.zoom) && seen.add(e.dataset.zoom));
+  const els = [...root.querySelectorAll(sel)].filter(e => (root !== document || !modal.contains(e)) && e.offsetParent && !seen.has(e.dataset.zoom) && seen.add(e.dataset.zoom));
   return { items: els.map(zoomItem), i: els.findIndex(e => e.dataset.zoom === el.dataset.zoom) };
 }
 let viewerAC = null; // 每次打开大图挂的窗口事件，换图、关掉时一起撤掉
+// 叠在别的对话框上面的看图层：对话框（比如生成设定图的窗口）里点图，大图开在这一层，
+// 关掉（✕ 或 Esc）就回到下面的对话框，那边的内容、出图进度原样不动（两个都是 showModal，Esc 只关最上面的）
+const viewerLayer = document.createElement('dialog');
+viewerLayer.id = 'viewer-layer';
+document.body.append(viewerLayer);
+let viewerHost = modal; // 大图现在开在哪个对话框里
+// 大图开在哪：下面的对话框开着、放的又不是大图，就叠一层；已经在叠的那层里看（左右切换）就留在那层
+const viewerDialog = () => viewerLayer.open || (modal.open && !modal.querySelector(':scope > .viewer')) ? viewerLayer : modal;
 // 关掉时把大图给窗口定的宽高也撤掉，免得别的对话框沿用
-modal.addEventListener('close', () => { viewerAC?.abort(); modal.classList.remove('viewer-dlg'); modal.style.width = modal.style.height = ''; });
+for (const d of [modal, viewerLayer]) d.addEventListener('close', () => {
+  if (viewerHost === d) viewerAC?.abort();
+  d.classList.remove('viewer-dlg'); d.style.width = d.style.height = '';
+  if (d === viewerLayer) { d.innerHTML = ''; viewerHost = modal; }
+});
 
 // 出图的原图（放大看图的「看原图」）：修手修脸这类后续是原图那条出图；转换配方的结果是登记的原图（sources）
 function origOf(rr, run) {
@@ -32,7 +46,8 @@ function origOf(rr, run) {
 // 评价默认在右边；横图在宽屏上放到下面不会让图变小时，放到图下面：收成一条半透明的栏，鼠标移上去才往上展开，盖在图上
 // swap：左右切图时带过来的 { dir, ghost（上一张的 img）, below（上一张评价在不在下面） }，用来做滑动、免得版面先跳一下
 function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
-  viewerAC?.abort(); viewerAC = new AbortController();
+  const dlg = viewerDialog();
+  viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
   const sig = { signal: viewerAC.signal };
   const rr = ctx && byId(LIB.recipes, ctx.recipe), run = rr && byId(rr.runs || [], ctx.run);
   const side = !!run; // 出图总是带评价（放下面时收成一条，不用再有开关）
@@ -40,22 +55,22 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const where = nav && nav.items.length > 1 && nav.i >= 0 ? `${nav.i + 1} / ${nav.items.length}　` : '';
   // 收藏按钮：出图放在评价栏里（栏在右边时在栏底，在图下面时在收起那一条的右端），别的图没有评价栏，放标题栏
   const favBtn = relOf(src) ? `<button type="button" class="btn viewer-fav" data-rel="${esc(relOf(src))}"></button>` : '';
-  modal.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
+  dlg.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
     <span class="viewer-mid"><span class="zoom-ctl"><button class="btn" data-zoomstep="-1" title="缩小（滚轮向下）">−</button><span class="zoom-pct muted small"></span><button class="btn" data-zoomstep="1" title="放大（滚轮向上）">+</button>
       <button class="btn" data-zoomfit title="整张显示">整张</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
       <span class="muted small">滚轮缩放 · 拖动平移 · F 收藏 · 右键更多${run ? ' · 按数字键评分（0 是 10 分），评完跳下一张' : ''}</span></span>
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
-    <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false">
+    <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false"${run ? ` data-regionrecipe="${esc(rr.id)}" data-regionrun="${esc(run.id)}"` : ''}>
       ${prev ? '<button type="button" class="nav-zone prev" data-nav="-1" title="上一张（←）" aria-label="上一张"><span>‹</span></button>' : ''}
       ${next ? '<button type="button" class="nav-zone next" data-nav="1" title="下一张（→）" aria-label="下一张"><span>›</span></button>' : ''}</div>
     ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(run, favBtn)}</aside>` : ''}</div></div>`;
-  if (!modal.open) modal.showModal();
-  const setScore = run ? bindViewerSide(rr, run) : null;
-  const viewer = modal.querySelector('.viewer');
-  const stage = modal.querySelector('.zoom-stage'), img = stage.querySelector('img.big'), pct = modal.querySelector('.zoom-pct');
-  const aside = modal.querySelector('.viewer-side');
+  if (!dlg.open) dlg.showModal();
+  const setScore = run ? bindViewerSide(rr, run, dlg) : null;
+  const viewer = dlg.querySelector('.viewer');
+  const stage = dlg.querySelector('.zoom-stage'), img = stage.querySelector('img.big'), pct = dlg.querySelector('.zoom-pct');
+  const aside = dlg.querySelector('.viewer-side');
   // 窗口大小跟着图走：最大到 98vw × 96vh，图多大窗口就多大（小图不撑满），换图时窗口宽高有过渡动画（CSS 的 dialog.viewer-dlg）
   // 评价放哪：放下面（收起时只占 BELOW 高的一条）图不比放右边小，就放下面；竖图一般还是放右边
   // 窄屏（≤760）不算，交给 CSS
@@ -63,7 +78,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const layout = () => {
     const iw = img.naturalWidth, ih = img.naturalHeight;
     if (!iw || innerWidth <= 760) {
-      viewer.classList.remove('side-below'); modal.classList.remove('viewer-dlg'); modal.style.width = modal.style.height = '';
+      viewer.classList.remove('side-below'); dlg.classList.remove('viewer-dlg'); dlg.style.width = dlg.style.height = '';
       return;
     }
     const head = viewer.querySelector('.dlg-head').offsetHeight + 10;
@@ -75,8 +90,8 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     }
     viewer.classList.toggle('side-below', below);
     const w = iw * fit + (run && side && !below ? SIDE_W : 0) + PAD, h = ih * fit + (below ? BELOW : 0) + PAD + head;
-    modal.classList.add('viewer-dlg');
-    modal.style.width = Math.round(Math.max(MIN_W, w)) + 'px'; modal.style.height = Math.round(Math.max(MIN_H, h)) + 'px';
+    dlg.classList.add('viewer-dlg');
+    dlg.style.width = Math.round(Math.max(MIN_W, w)) + 'px'; dlg.style.height = Math.round(Math.max(MIN_H, h)) + 'px';
   };
   addEventListener('resize', layout, sig);
   // 第一次打开、大图还没读完：图片文件头一到就知道尺寸，那时就排好版、定好窗口大小（不用等整张读完），
@@ -107,7 +122,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     b.addEventListener('dblclick', e => e.stopPropagation());
   });
   addEventListener('keydown', e => {
-    if (!modal.open || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('textarea, input, select, [contenteditable]')) return;
+    if (!dlg.open || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('textarea, input, select, [contenteditable]')) return;
     if (e.key === 'ArrowLeft' && prev) { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight' && next) { e.preventDefault(); go(1); }
     // 出图：数字键打分（1～9，0 是 10 分），打完跳到下一张；最后一张就停在这
@@ -183,11 +198,11 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     stage.addEventListener('pointermove', move);
     stage.addEventListener('pointerup', up, { once: true }); stage.addEventListener('pointercancel', up, { once: true });
   });
-  modal.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
-  modal.querySelector('[data-zoomfit]').onclick = fitNow;
-  modal.querySelector('[data-zoom1]').onclick = () => zoomTo(1);
+  dlg.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
+  dlg.querySelector('[data-zoomfit]').onclick = fitNow;
+  dlg.querySelector('[data-zoom1]').onclick = () => zoomTo(1);
   // 收藏：标题栏的 ♥/♡，按 F 也能切换；收藏了的图外面一圈粉色框，和格子里一样
-  const fb = modal.querySelector('.viewer-fav');
+  const fb = dlg.querySelector('.viewer-fav');
   if (fb) {
     drawFav(fb);
     fb.onclick = () => setFav(fb.dataset.rel, !FAV.has(fb.dataset.rel));
@@ -195,9 +210,9 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('textarea, input, select, [contenteditable]')) { e.preventDefault(); fb.click(); }
     }, sig);
   }
-  const ob = modal.querySelector('[data-orig]');
+  const ob = dlg.querySelector('[data-orig]');
   if (ob) {
-    const o = origOf(rr, run), mine = src, orig = dataUrl(o.file), cap = modal.querySelector('.viewer-cap');
+    const o = origOf(rr, run), mine = src, orig = dataUrl(o.file), cap = dlg.querySelector('.viewer-cap');
     new Image().src = orig; // 先读好，切的时候不闪
     const flip = () => {
       const showOrig = img.getAttribute('src') === mine;
@@ -211,10 +226,10 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'C') && !e.target.closest?.('textarea, input, select')) flip(); }, sig);
   }
 }
-modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) modal.close(); });
+for (const d of [modal, viewerLayer]) d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
 // 在大图里改了分数或评价：关掉以后再刷新页面（开着的时候刷新会打断输入）
 let viewerDirty = false;
-modal.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
+for (const d of [modal, viewerLayer]) d.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
 // 大图右边的评价：我打的分和我的评价、AI 的分和 AI 的评价，分开写、分开存
 // 评价放在图下面、收起时显示的一行
 const sideSummary = x => `我的评分：${x.score != null ? `${x.score} 分` : '还没评'}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
@@ -243,21 +258,21 @@ function genHtml(g, recorded, off = []) {
     ${g.seed != null ? `<p style="margin:8px 0 0"><button class="btn" data-copy="${esc(g.seed)}">复制 seed</button></p>` : ''}
     ${txt('正向提示词', g.positive)}${txt('负向提示词', g.negative)}</section>`;
 }
-function bindViewerSide(r, x) {
+function bindViewerSide(r, x, root = modal) {
   const url = `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}`;
   const save = async patch => {
     try {
       Object.assign(x, await api('PATCH', url, patch)); viewerDirty = true; toast('已保存');
-      const sum = modal.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(x);
+      const sum = root.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(x);
     }
     catch (e) { toast(e.message); }
   };
-  modal.querySelectorAll('textarea[data-vnotes]').forEach(t => t.addEventListener('change', () => {
+  root.querySelectorAll('textarea[data-vnotes]').forEach(t => t.addEventListener('change', () => {
     const box = t.closest('.notes2'), half = h => box.querySelector(`[data-half=${h}]`).value;
     save({ [t.dataset.vnotes]: joinNotes(half('good'), half('bad')) });
   }));
   // 星星：点的时候用事件委托挂在外层，换掉星星的 HTML 也不用重新绑
-  const starRow = modal.querySelector('.viewer-side .row');
+  const starRow = root.querySelector('.viewer-side .row');
   const setScore = async n => { await save({ score: n }); if (starRow) starRow.innerHTML = starsHtml(x.score, x.id); };
   starRow?.addEventListener('click', async e => {
     const btn = e.target.closest('.stars button'); if (!btn) return;
@@ -382,23 +397,24 @@ function openImgMenu(img, x, y) {
   imgMenu.innerHTML = extras.map((b, i) => item('extra' + i, esc(b.textContent.trim()))).join('') + (extras.length ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
-    + item('convert', '送去转换…', '转像素这类，每次换一张图');
+    + item('convert', '送去转换…', '转像素这类，每次换一张图')
+    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : ''); // region.js
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
     closeImgMenu();
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y) })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), inpaint: () => { const t = regionTargetOf(img); if (t) regionDialog(t); } })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;
 }
 // 把菜单放到 (x, y)，放不下就往里挪
 function placeImgMenu(x, y) {
-  // 弹窗开着时，弹窗外面的东西点不到（inert）：菜单挂进弹窗里；重新挂一次才会排在最上面
+  // 弹窗开着时，弹窗外面的东西点不到（inert）：菜单挂进最上面那个弹窗里；重新挂一次才会排在最上面
   if (imgMenu.matches(':popover-open')) imgMenu.hidePopover();
-  const host = modal.open ? modal : document.body;
+  const host = viewerLayer.open ? viewerLayer : modal.open ? modal : document.body;
   if (imgMenu.parentElement !== host) host.append(imgMenu);
   imgMenu.showPopover();
   const r = imgMenu.getBoundingClientRect();

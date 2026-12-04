@@ -178,8 +178,8 @@ export function detectMapping(g) {
     const lat = src(k.latent_image);
     if (lat && 'width' in g[lat].inputs && 'height' in g[lat].inputs) { m.width = own(lat, ['width']); m.height = own(lat, ['height']); }
     else if (lat) notes.push(`画布接的是 #${lat} ${T(lat)}，不是空白画布，宽高跟着它走，传不进去`);
-    // 图生图：画布是 VAEEncode（编码一张图）时，采样节点的 denoise 就是「改多少」
-    if (lat && /VAEEncode/.test(T(lat)) && own(ks, ['denoise'])) m.denoise = own(ks, ['denoise']);
+    // 图生图：画布是 VAEEncode（编码一张图）时，采样节点的 denoise 就是「改多少」；局部重绘的 InpaintModelConditioning、SetLatentNoiseMask 也是
+    if (lat && /VAEEncode|InpaintModelConditioning|SetLatentNoiseMask/.test(T(lat)) && own(ks, ['denoise'])) m.denoise = own(ks, ['denoise']);
     // 参考图强度：采样节点的 model 一路往上第一个 IP-Adapter 节点的 weight
     for (let v = k.model, n = 0; isLink(v) && g[v[0]] && n < 50; n++, v = g[v[0]].inputs.model) if (/^IPAdapter/.test(T(v[0])) && own(v[0], ['weight'])) { m.refWeight = own(v[0], ['weight']); if (own(v[0], ['start_at'])) m.refStart = own(v[0], ['start_at']); break; }
     if (!m.steps && k.sigmas) notes.push(`步数由 #${src(k.sigmas)} ${T(src(k.sigmas))} 定，没有「步数」这一项`);

@@ -56,7 +56,9 @@ function opsDialog(r, x, opId = null) {
   const paintBody = () => {
     const d = st.data, prof = models().find(m => m.name === st.model);
     if (!d.regions.length) {
-      bodyEl.innerHTML = `<p class="muted">这张图里没找到${what()}。太小、被挡住或者画得太怪时检测会漏：可以在${esc(prof?.tool || '出图工具')}里用「局部重绘」自己圈出来修。</p>`;
+      bodyEl.innerHTML = `<p class="muted">这张图里没找到${what()}。太小、被挡住或者画得太怪时检测会漏。</p>
+        <div class="acts"><button class="btn primary" data-opregion title="在图上自己框出或涂出要修的地方，只重画那块">自己圈</button></div>`;
+      bodyEl.querySelector('[data-opregion]').onclick = () => regionDialog({ target: { recipe: r.id, run: run.id }, src: dataUrl(`${r._dir}/${run.file}`), title: `${run.version} · ${run.id}` }); // region.js
       return;
     }
     const g = d.regions[st.pick];
@@ -287,7 +289,7 @@ async function sheetDialog(c, op, lookId) {
       ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
       ${(p.missing || []).length ? `<p class="warn small">缺：${p.missing.map(esc).join('；')}。也能出，只是这部分靠模型猜，最好先补上图。</p>` : ''}
       <div class="label">参考图 <span class="muted small">按顺序是图1、图2……（提示词里的「图几」就是这个顺序）</span></div>
-      <div class="sheet-refs">${st.refs.map((r, i) => `<div class="sheet-ref"><a href="${dataUrl(r.file)}" target="_blank" title="新标签页里看原图"><img src="${thumbUrl(r.file)}" alt=""></a>
+      <div class="sheet-refs" data-zoomset>${st.refs.map((r, i) => `<div class="sheet-ref"><img src="${thumbUrl(r.file)}" data-zoom="${dataUrl(r.file)}" data-caption="图${i + 1}${r.role ? ' · ' + esc(r.role) : ''}" title="点开看大图" alt="">
           <div><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span>
             <select data-swap="${i}" title="换一张">${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
           <button type="button" class="btn icon-btn" data-dropref="${i}" title="不用这张">×</button></div>`).join('') || '<p class="muted small">还没有参考图。</p>'}
@@ -312,7 +314,7 @@ async function sheetDialog(c, op, lookId) {
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
       ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
       ${st.files.length ? `<div class="label">出好了 <span class="muted small">满意就存进去，不满意改提示词再出一张</span></div>
-        <div class="sheet-results">${st.files.map(f => `<figure><a href="${dataUrl(f)}" target="_blank" title="新标签页里看原图"><img src="${dataUrl(f)}" alt=""></a>
+        <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="出好的第 ${i + 1} 张" title="点开看大图" alt="">
           <figcaption>${st.saved.has(f) ? '<span class="tag ok">存好了</span>' : `<button type="button" class="btn primary" data-save="${esc(f)}">存进「${esc(lookTitle())}」的${esc(viewName(p.target?.view))}</button>`}</figcaption></figure>`).join('')}</div>` : ''}
     </div>`;
     if (!modal.open) modal.showModal();
@@ -377,11 +379,11 @@ async function sheetDialog(c, op, lookId) {
         }
         if (j.state === 'running') continue;
         if (j.state === 'quote') st.quote = j.result;
-        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; }
+        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; notifyDone({ ok: true, text: `${SHEET_OPS[op] || '设定图'}出好 ${j.result.files.length} 张`, where: c.name, href: `#/character/${encodeURIComponent(c.id)}` }); }
         else throw new Error(j.error || '出图失败');
         break;
       }
-    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); }
+    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); if (!extra.quote) notifyDone({ ok: false, text: '没出成：' + e.message, where: `${c.name} · ${SHEET_OPS[op] || '设定图'}`, href: `#/character/${encodeURIComponent(c.id)}` }); }
     st.busy = false;
     if (modal.open && modal.querySelector('.sheet-dlg')) paint();
     else if (st.files.length) toast('设定图出好了，在「草稿」页：拖进对应的格子就能存');

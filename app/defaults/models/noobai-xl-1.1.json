@@ -15,6 +15,11 @@
   "img2img": {
     "workflow": "sdxl-i2i"
   },
+  "operations": {
+    "inpaint": {
+      "workflow": "sdxl-inpaint"
+    }
+  },
   "status": "示例：二次元底模，只用文字出图",
   "refSyntax": "不能在提示词里用文字点名「图1、图2」。风格图接 IP-Adapter（ComfyUI_IPAdapter_plus，weight_type 选 style transfer；NoobAI 有社区做的专用 IP-Adapter：NOOB-IPA-MARK1，要配 CLIP-ViT-bigG 图像编码器）。角色靠角色 LoRA（用角色卡的参考图训练，15 张左右）。参考图怎么接写在 settings 里。",
   "promptStyle": "英文 danbooru 标签，顺序：人数 → 角色 → 作品 → 画师 → 特殊标签 → 一般标签（官方 model card）。正向开头加 masterpiece, best quality, newest, absurdres, highres, safe,；负向用 nsfw, worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands。每 75 个 token 是一段，重要的写在前面。",
@@ -54,5 +59,5 @@
     "https://raw.githubusercontent.com/kohya-ss/sd-scripts/main/docs/train_SDXL-en.md"
   ],
   "checked": "2026-11-23",
-  "note": "采样参数、提示词写法、许可按官方 model card；IP-Adapter 权重、偏厚涂的合并模型来自社区经验。在意许可可以换 Illustrious-XL v2.0（CreativeML OpenRAIL-M），但它的卡上没给采样参数。自带的工作流 sdxl-t2i 只接文字，sdxl-i2i 用原图做图生图，sdxl-t2i-ref 多接一张参考图（IP-Adapter，要装 ComfyUI_IPAdapter_plus 插件和两个模型文件；「NoobAI-XL 1.1 + 像素 LoRA」方案已经挂上，这个方案要用就在 comfy.refWorkflow 填 sdxl-t2i-ref）。同一份工作流换任何 SDXL 底模、挂 LoRA，都在「模型」页另存成自己的方案。"
+  "note": "采样参数、提示词写法、许可按官方 model card；IP-Adapter 权重、偏厚涂的合并模型来自社区经验。在意许可可以换 Illustrious-XL v2.0（CreativeML OpenRAIL-M），但它的卡上没给采样参数。自带的工作流 sdxl-t2i 只接文字，sdxl-i2i 用原图做图生图，sdxl-inpaint 做局部重绘（自己圈的范围，只用自带节点），sdxl-t2i-ref 多接一张参考图（IP-Adapter，要装 ComfyUI_IPAdapter_plus 插件和两个模型文件；「NoobAI-XL 1.1 + 像素 LoRA」方案已经挂上，这个方案要用就在 comfy.refWorkflow 填 sdxl-t2i-ref）。同一份工作流换任何 SDXL 底模、挂 LoRA，都在「模型」页另存成自己的方案。"
 }

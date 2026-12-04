@@ -56,7 +56,7 @@ export async function addPatchedRun(id, runId, { op, model, cropBox, fixed, gen 
 }
 // 操作做出来的图（PATCH_DIR 里的临时文件）挪到原图旁边（<原名>-<操作名>.png），记成原图的后续 { from, op, ...extra }
 // 挪文件和写 JSON 在同一段同步代码里，免得读库时把它当成手放进来的新图
-function saveChildRun(id, runId, tmpOut, { op, model, gen, ...extra }) {
+export function saveChildRun(id, runId, tmpOut, { op, model, gen, ...extra }) {
   const p = recipePath(id), r = readJson(p);
   const x = r.runs.find(z => z.id === runId);
   if (!x) throw new Error('原图的出图记录不见了');
@@ -72,6 +72,7 @@ function saveChildRun(id, runId, tmpOut, { op, model, gen, ...extra }) {
     const def = (r.versions || []).find(v => v.id === x.version)?.settings?.['模型'];
     const prof = findProfile(model);
     if (prof && normModel(prof.name) !== normModel(def)) run.model = prof.name;
+    else if (!prof && normModel(model) !== normModel(def)) run.model = String(model); // 没有档案的（在线模型的显示名）照写
   } else if (x.model) run.model = x.model; // 转像素这类不换模型的：跟原图记同一个模型
   if (gen) run.gen = gen;
   r.runs.push(run);

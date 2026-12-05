@@ -47,7 +47,7 @@ export function regionTarget(t = {}) {
 // 本地的带 caps（出图条照它画）：按局部重绘的工作流算能改哪几项（强度、负向、seed……）、能不能挂 LoRA（方案写了底模、工作流有 loraAt，
 // 操作没写 loras: false），一次一张、读一张裁块
 export function regionModels() {
-  const ctx = capsContext();
+  const ctx = capsContext([]); // 本地模型的能力用不到即梦 CLI 的列表，别为它去问 CLI
   const local = listModels().filter(m => !m._error && m.operations?.[OP]?.workflow && modelChosen(m.id))
     .map(m => {
       const wf = loadWorkflow(m.operations[OP].workflow);

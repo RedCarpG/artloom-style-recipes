@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createChat, PROVIDERS } from './chat.mjs';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
-import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom } from './schemes.mjs';
+import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
 import { retryConvertRun } from './convert.mjs';
@@ -23,6 +23,7 @@ import { draftFile, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { routes } from './routes.mjs';
+import { resolveModelRef } from './model-caps.mjs';
 import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
@@ -208,6 +209,18 @@ Object.assign(routes, {
   // 能出图的模型，只列这台电脑选了的（设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 settings.local.json 的 models）：
   // 即梦按 CLI 的模型列表一项一项列（id 写成 jimeng:<即梦里的模型名>，带比例、分辨率、张数、参考图上限），再加有 ComfyUI 工作流的模型档案
   'GET /api/draw/models': () => drawModels().models,
+  // 出图条的「＋ LoRA」：?model=<档案 id> → { arch, checked: 看过本机装了没有, loras: [{ id, name, file, strength, trigger, installed }] }
+  // 只列装好的、和这个方案底模同一系的（schemes.mjs 的 loraChoices）；不能挂 LoRA 的模型给空的
+  'GET /api/draw/loras': async (req, p, url) => {
+    const prof = listModels().find(m => m.id === url.searchParams.get('model'));
+    if (!prof) throw new Error('没有这个模型档案：' + url.searchParams.get('model'));
+    if (!prof.comfy?.checkpoint) return { arch: null, checked: false, loras: [] };
+    const files = listModelFiles(DATA);
+    let sc = null;
+    try { sc = await scanModelFiles(); } catch { /* 看不了本机装了什么：都列 */ }
+    const state = sc?.found ? installState(files, sc).state : null;
+    return { ...loraChoices(prof, files, state), checked: !!state };
+  },
   // 设置里的「出图模型」：能选哪些、选了哪些（chosen 没写过是 null = 全都能用），本地模型带状态（ComfyUI、工作流、模型文件）
   'GET /api/draw/choices': () => drawChoices(),
   // 存选了哪些：{ models: [id] }，只改 settings.local.json 的 models；马上生效，不用重启（GET /api/draw/models 每次现读设置）
@@ -483,18 +496,23 @@ Object.assign(routes, {
     if (!m) throw new Error('没有这个模型档案：' + id);
     return modelCheck(m);
   },
-  // 出图框预填的值：这一版的提示词、步数、CFG（设置里没写照工作流）、有参考图时参考图强度和起始 → { prompt, negative, steps, cfg, refWeight?, refStart?, withRef }
+  // 出图条「改参数」预填的值（?version&model&render?）：这一版的提示词、步数、CFG（设置里没写照工作流）、有参考图时参考图强度和起始 → { prompt, negative, steps, cfg, refWeight?, refStart?, withRef }
   'GET /api/recipes/:id/comfy-params': (req, { id }, url) => {
-    const p = comfyPlan(id, { version: url.searchParams.get('version'), model: url.searchParams.get('model') });
+    const q = url.searchParams;
+    const p = comfyPlan(id, { version: q.get('version'), model: q.get('model'), ...(q.has('render') ? { render: q.get('render') } : {}) });
     return { ...p.defaults, withRef: p.withRef };
   },
-  // 用 ComfyUI 出图：{ version, model, count, loras?, prompt?, negative?, seed?, steps?, cfg?, refWeight?, refStart? }。
-  // 用这一版给这个模型的那份提示词和这一版的参考图；出图框里改了的几项只管这一批，实际用的值记进每张图的 gen
+  // 用 ComfyUI 出图：{ version, model（档案 id 或名字）, render?, variant?, variantPrompt?, count, loras?, prompt?, negative?, seed?, steps?, cfg?, refWeight?, refStart? }。
+  // 用这一版给这个模型的那份提示词（render：用哪一份，'' = 主提示词；不写 = 给这个模型写的那份）和这一版的参考图；
+  // variant + variantPrompt：「其他写法」里的替换段（页面拼好的完整提示词），出的图记进那个分支。
+  // 出图条里改了的几项只管这一批，实际用的值记进每张图的 gen；模型、LoRA 和强度、改过的参数记进 run.how（loras 能加方案里没有的）
   'POST /api/recipes/:id/comfy': async (req, { id }) => {
     const b = await body(req);
     if (comfyBusy) throw new Error('上一批还在出，等它出完');
     const { v, prof, wf, stack, rd, withRef, defaults } = comfyPlan(id, b);
     const over = parseOverrides(b, { withRef });
+    // 这一版设置里写的就是这个模型：出图记录不另写 model（和以前一样）
+    const isMain = resolveModelRef(v.settings?.['模型'], listModels()) === prof.id;
     const url = prof.comfy.url || COMFY_URL;
     const home = comfyHomeFor(prof);
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
@@ -506,13 +524,18 @@ Object.assign(routes, {
     const count = Math.min(4, Math.max(1, parseInt(b.count, 10) || 1));
     // 出图框里临时改的 LoRA 强度（loras: { 模型文件 id: 强度 }，0 = 这次不挂）：只这一批用，记进出图记录，方案不改
     const used = b.loras && Object.keys(b.loras).length ? stackFor(prof, 'generate', wf, b.loras) : stack;
-    const job = { id: Date.now().toString(36), recipe: id, version: v.id, model: b.model, count, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备' };
+    const job = { id: Date.now().toString(36), recipe: id, version: v.id, model: b.model, count, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备', ...(b.variant ? { variant: String(b.variant) } : {}) };
     const edited = editedFields(over, defaults);
     if (edited.length) job.edited = edited.map(k => FIELD_NAMES[k]);
+    // 出法：模型（档案 id）、实际挂的 LoRA 和强度、和这一版不一样的参数（加上固定的 seed）
+    const howParams = Object.fromEntries(Object.entries(over).filter(([k]) => k !== 'prompt' && (k === 'seed' || edited.includes(k))));
+    const how = { model: prof.id, ...(used.loras.length ? { loras: used.loras.map(l => ({ file: l.id, strength: l.strength })) } : {}), ...(Object.keys(howParams).length ? { params: howParams } : {}) };
     comfyJobs.push(job);
     setComfyBusy(job);
     runComfyJob(job, { url, home, wf, stack: used, record: { ...comfyRecord(prof, wf, used), batch: job.id, ...(job.edited ? { edited: job.edited } : {}) }, refs,
-      prompt: over.prompt ?? rd.prompt, negative: over.negative ?? rd.negative, settings: rd.settings, width: size ? +size[1] : undefined, height: size ? +size[2] : undefined, resolution, main: rd.main,
+      prompt: over.prompt ?? rd.prompt, negative: over.negative ?? rd.negative, settings: rd.settings, width: size ? +size[1] : undefined, height: size ? +size[2] : undefined, resolution, main: rd.main, how,
+      // 记的模型名：用的是给它写的那份就照那份的写法（和标签、出图筛选对得上），不然写档案的名字
+      modelName: isMain ? '' : !rd.main && resolveModelRef(rd.model, listModels()) === prof.id ? rd.model : (prof.name || prof.id),
       seed: over.seed, gen: { ...defaults, ...over, withRef } });
     return job;
   },

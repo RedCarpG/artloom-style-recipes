@@ -1,5 +1,6 @@
 // 配方：出图按文件夹整理、读整个库（library）、存一张出图、评分（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
+import { cleanHow } from './model-caps.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { listModelFiles, FILE_TYPES } from './schemes.mjs';
@@ -209,6 +210,8 @@ export function addRecipeRun(id, b) {
     score: clampScore(b.score), notes: String(b.notes || '') };
   if (b.model) run.model = String(b.model); // 实际用的模型；和这一版设置里的一样就不写
   if (b.variant) run.variant = String(b.variant); // 一版里用的哪个动作（extras 里的名字）；主提示词不写
+  const how = cleanHow(b.how); // 出图条出的：模型、LoRA、参数（拖进来、手放的图没有）
+  if (how) run.how = how;
   attachGen(r, run, data); // 文件里带着出图参数的（ComfyUI 等），记下来；切到的模型标签优先
   r.runs.push(run);
   writeJsonAtomic(p, r);

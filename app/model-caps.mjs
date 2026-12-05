@@ -12,7 +12,7 @@ import { toolByName, kindOf } from './tools.mjs';
 
 const refScript = fs.readFileSync(new URL('./public/model-ref.js', import.meta.url), 'utf8');
 const refCtx = {};
-vm.runInNewContext(refScript + '\nthis.resolveModelRef = resolveModelRef; this.JIMENG_DEFAULT = MODEL_REF_JIMENG_DEFAULT;', refCtx, { filename: 'model-ref.js' });
+vm.runInNewContext(refScript + '\nthis.resolveModelRef = resolveModelRef; this.runHowOf = runHowOf; this.JIMENG_DEFAULT = MODEL_REF_JIMENG_DEFAULT;', refCtx, { filename: 'model-ref.js' });
 export const JIMENG_DEFAULT = refCtx.JIMENG_DEFAULT;
 
 // 本地模型一次出几张（配方页 ComfyUI 框的张数 1～4）
@@ -30,6 +30,8 @@ const isJimengProfile = (m, tools) => !drawable(m) && toolByName(m.tool, tools)?
 
 // 名字 / id / jimeng:xxx / { model: 'jimeng', jimengModel } → 档案 id（即梦的模型没建档案时 jimeng:<模型名>；对不上 ''）
 export const resolveModelRef = (ref, profiles) => refCtx.resolveModelRef(ref, profiles);
+// 出图记录的 run.how（以前的图没有，按 run.comfy、run.model、这一版设置推出来）：model-ref.js 的 runHowOf
+export const runHowOf = (run, version, profiles) => structuredClone(refCtx.runHowOf(run, version, profiles)); // 拷一份：vm 里的对象原型不一样
 
 // 提示词写法：一样的就能共用主提示词（多图参考的「图1」到 Qwen 这类会由 sheets.mjs 的 toRefSyntax 换成 <image1>）
 //   tags-en：英文标签（NoobAI 这类 SDXL）；multi-ref：中文 / 自然语言、点名第几张参考图（即梦、Qwen-Image）；
@@ -115,4 +117,19 @@ export function modelCaps(ref, ctx = {}) {
     return x ? jimengCaps(x, ctx) : null;
   }
   return profileCaps(profiles.find(m => m.id === id), ctx);
+}
+
+// 出图记录的 how（出图当时的模型、LoRA 和强度、改过的参数；格式见 app/public/model-ref.js 的 runHowOf）。
+// 页面发来的先整理一遍：model 必须有，loras 只留 { file, strength }（0 = 没挂，不记），params 只留数字和短文字
+export function cleanHow(h) {
+  if (!h || typeof h !== 'object' || !h.model) return null;
+  const out = { model: String(h.model).slice(0, 120) };
+  const loras = (Array.isArray(h.loras) ? h.loras : []).filter(l => l && l.file && Number.isFinite(Number(l.strength)) && Number(l.strength) !== 0)
+    .map(l => ({ file: String(l.file).slice(0, 120), strength: Number(l.strength) }));
+  if (loras.length) out.loras = loras;
+  const params = Object.fromEntries(Object.entries(h.params && typeof h.params === 'object' ? h.params : {})
+    .filter(([k, v]) => /^[a-zA-Z]{1,20}$/.test(k) && ((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 4000)))
+    .slice(0, 20));
+  if (Object.keys(params).length) out.params = params;
+  return out;
 }

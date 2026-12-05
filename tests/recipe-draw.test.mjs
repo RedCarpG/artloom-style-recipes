@@ -67,7 +67,9 @@ test('配方页用即梦出图：配方的参考图按顺序传、比例和分�
   assert.equal(d.state, 'done', JSON.stringify(d));
   assert.deepEqual(d.result.files, ['drafts/ArtLoom/day/recipe_1.png', 'drafts/ArtLoom/day/recipe_2.png'], '相对数据文件夹的草稿路径');
 
-  const saved = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: d.result.files, version: v.id, model: '' });
+  // 出图条带上 how（出图当时的模型、比例、分辨率），记进出图记录
+  const how = { model: 'seedream-5.5', params: { ratio: '16:9', resolution: '1.5K' } };
+  const saved = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: d.result.files, version: v.id, model: '', how });
   assert.equal(saved.status, 200, saved.text);
   assert.equal(saved.json.length, 2);
   const r1 = recipe();
@@ -76,6 +78,7 @@ test('配方页用即梦出图：配方的参考图按顺序传、比例和分�
     const got = r1.runs.find(x => x.id === run.id);
     assert.equal(got.version, v.id);
     assert.equal(got.model, undefined, '主提示词用的就是设置里的模型，不另记');
+    assert.deepEqual(got.how, how);
     assert.ok(fs.existsSync(path.join(srv.data, 'recipes', RID, got.file)), '图复制进了配方的出图文件夹');
   }
 
@@ -100,6 +103,7 @@ test('上传出图（改成共用函数以后）照旧能存', async () => {
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.score, 7);
   assert.equal(r.json.notes, '好：脸对');
+  assert.equal(r.json.how, undefined, '拖进来的图不知道怎么出的，不写 how');
 });
 
 test('登录即梦：没登录 → 登录给授权链接、后台等确认 → 登上了；再点登录直接说已登录', async () => {

@@ -191,9 +191,9 @@ test('改过提示词的那一批存成版本：这一版还有别的出图 → 
   } finally { await t.done(); }
 });
 
-test('页面脚本：出图框有改参数，出图组有「另存成新的一版」，看图时出图参数有参考图强度和起始', () => {
+test('页面脚本：出图条有改参数（配方页预填这一版的），出图组有「另存成新的一版」，看图时出图参数有参考图强度和起始', () => {
   const js = pageJs();
-  for (const s of ['data-cptoggle', 'data-cpseed', '恢复这一版的', 'comfy-params?version=', 'data-savebatch', '另存成新的一版', '提示词和这一版不一样', "['参考图起始', g.refStart]", '出图时记下的'])
+  for (const s of ['data-dbtoggle', 'data-dbparam', 'comfy-params?version=', 'data-savebatch', '另存成新的一版', '提示词和这一版不一样', "['参考图起始', g.refStart]", '出图时记下的'])
     assert.ok(js.includes(s), s);
 });
 

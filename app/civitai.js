@@ -70,13 +70,16 @@ async function cvSearch(more) {
   paintCvResults();
 }
 
+// 合不合适这台电脑：和「模型」页「适合这台电脑」同一套判断（后台 app/model-fit.mjs 标在每个文件上，fitBest 是这个版本里最合适的）
+const cvFitTip = (f, fit) => [fit.onBase ? `LoRA：按 ${fit.onBase} 底模算` : f ? `按 ${f.name} 算` : '', fit.secs ? `估计一${fit.unit || '张'}约 ${fmtSecs(fit.secs)}` : ''].filter(Boolean).join('；');
+const cvFitChip = (f) => f?.fit ? fitChip(f.fit, cvFitTip(f, f.fit)) : '';
 function cvCard(m, i) {
-  const v = m.versions[0], img = cvImg(v?.image);
+  const v = m.versions[0], img = cvImg(v?.image), fv = m.versions.find(x => x.files.length) || v, best = fv?.files.find(f => f.id === fv.fitBest);
   return `<button type="button" class="card cv-card" data-cvopen="${i}" title="${esc(m.name)}">
     ${img ? `<img class="cv-cover" src="${esc(img)}" loading="lazy" referrerpolicy="no-referrer" alt="">` : '<div class="cv-cover cv-nocover">没有预览图</div>'}
     <div class="body"><div class="title">${esc(m.name)}</div>
       <div class="muted small">${esc(m.creator)}</div>
-      <div class="tags"><span class="tag">${esc(m.typeName)}</span>${v?.baseModel ? `<span class="tag">${esc(v.baseModel)}</span>` : ''}
+      <div class="tags"><span class="tag">${esc(m.typeName)}</span>${v?.baseModel ? `<span class="tag">${esc(v.baseModel)}</span>` : ''}${cvFitChip(best)}
         <span class="tag" title="下载次数">↓ ${cvNum(m.downloads)}</span><span class="tag" title="点赞">♥ ${cvNum(m.likes)}</span></div></div></button>`;
 }
 function paintCvResults() {
@@ -102,7 +105,7 @@ function openCvModel(m, vi) {
   const rec = v.files.find(f => f.recommended), others = v.files.filter(f => f !== rec);
   const fdesc = f => `${f.bytes ? fmtBytes(f.bytes) : ''}${[f.format, f.fp, f.size].filter(Boolean).length ? ' · ' + [f.format, f.fp, f.size].filter(Boolean).join(' ') : ''}${f.primary ? ' · 主文件' : ''}`;
   const getBtn = (f, primary) => `<button class="btn ${primary ? 'primary' : ''}" data-cvget="${f.id}" ${f.danger ? 'disabled' : ''} title="${cv.cfg?.modelsDir ? '下载并装进本机 ComfyUI' : '先在「模型」页选好 ComfyUI 的位置'}">${primary ? `下载安装${f.bytes ? ' · ' + fmtBytes(f.bytes) : ''}` : '下载'}</button>`;
-  const otherRow = f => `<div class="cv-file"><div class="cv-file-main"><b>${esc(f.name)}</b> <span class="muted small">${esc(fdesc(f))}</span>
+  const otherRow = f => `<div class="cv-file"><div class="cv-file-main"><b>${esc(f.name)}</b> <span class="muted small">${esc(fdesc(f))}</span>${cvFitChip(f)}${f.id === v.fitBest && rec && f !== rec ? ' <span class="small">最适合这台电脑</span>' : ''}
       ${f.pickle ? '<span class="state-chip" data-state="bad" title="旧的 pickle 格式（.ckpt/.pt）：打开时可能执行里面的代码。有 safetensors 版本就选那个">旧格式</span>' : ''}${f.danger ? '<span class="state-chip" data-state="bad">扫描有危险</span>' : ''}</div>
     <div class="cv-file-acts">${f.pickle ? `<label class="small"><input type="checkbox" data-cvpickle="${f.id}"> 允许旧格式</label>` : ''}${getBtn(f, false)}</div></div>`;
   modal.innerHTML = `<div class="dlg cv-dlg"><div class="dlg-head"><b>${esc(m.name)}</b><button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></div>
@@ -114,8 +117,9 @@ function openCvModel(m, vi) {
         ${m.versions.length > 1 ? `<label class="small">版本（共 ${m.versions.length} 个） <select id="cv-ver">${m.versions.map((x, k) => `<option value="${k}" ${k === vi ? 'selected' : ''} ${x.files.length ? '' : 'disabled'}>${esc(x.name)}${x.baseModel ? ' · ' + esc(x.baseModel) : ''}${x.files.length ? '' : '（没有能下的文件）'}</option>`).join('')}</select></label>` : `<p class="small">版本 ${esc(v.name)}</p>`}
         ${v.trained.length ? `<p class="small"><b>触发词</b> ${v.trained.map(t => `<code class="cv-trig" data-copy="${esc(t)}" title="点一下复制">${esc(t)}</code>`).join(' ')}</p>` : ''}
         ${m.tags.length ? `<p class="small muted">${m.tags.map(esc).join(' · ')}</p>` : ''}
-        ${rec ? `<div class="cv-main-act">${getBtn(rec, true)} <span class="muted small" title="${esc(rec.name)}">${m.workflow ? '放进 ComfyUI 的工作流文件夹（可能还要装自定义节点）' : `放进 models/${esc(m.folder)}`}</span></div>`
-          : `<p class="warn">${v.files.length ? '只有旧格式（.ckpt/.pt）的文件，在下面「其他文件」里确认后才能下。' : '这个版本没有能下的文件。'}</p>`}</div></div>
+        ${rec ? `<div class="cv-main-act">${getBtn(rec, true)}${cvFitChip(rec)} <span class="muted small" title="${esc(rec.name)}">${m.workflow ? '放进 ComfyUI 的工作流文件夹（可能还要装自定义节点）' : `放进 models/${esc(m.folder)}`}</span></div>`
+          : `<p class="warn">${v.files.length ? '只有旧格式（.ckpt/.pt）的文件，在下面「其他文件」里确认后才能下。' : '这个版本没有能下的文件。'}</p>`}
+        ${v.fitBest && rec && v.fitBest !== rec.id ? '<p class="small muted">这台电脑更适合「其他文件」里标了「最适合这台电脑」的那个。</p>' : ''}</div></div>
     ${others.length || !m.workflow ? `<details class="cv-more"><summary>其他文件和选项</summary>
       ${m.workflow ? '' : `<label class="small cv-folder-row">放进文件夹 <select id="cv-folder" title="一般不用改。新架构（Flux、Qwen……）的底模如果只有画图部分，要放 diffusion_models">${folders.map(d => `<option ${d === m.folder ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select> <span class="muted">默认按类型放好了，不用改</span></label>`}
       ${others.map(otherRow).join('')}</details>` : ''}</div>`;

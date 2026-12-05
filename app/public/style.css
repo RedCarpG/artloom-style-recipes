@@ -1221,3 +1221,30 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .compose-dlg > .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .pal-row .icon-btn { line-height: 1; padding: 3px 7px; font-size: 13px; }
 .compose-pal { flex-direction: row; }
+/* 出图条（draw-bar.js）：设定图「生成…」、局部重绘共用 */
+.draw-bar { display: grid; gap: 6px; }
+.draw-bar .db-row { display: flex; align-items: flex-end; gap: 8px 14px; flex-wrap: wrap; }
+.draw-bar .db-row .acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.draw-bar select { max-width: 100%; }
+.draw-bar .db-loras { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.draw-bar .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.draw-bar .db-lora.changed { border-color: var(--star); }
+.draw-bar .db-lora.off { color: var(--muted); }
+.draw-bar .db-lora input { width: 56px; padding: 1px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
+.draw-bar .db-lora input:hover, .draw-bar .db-lora input:focus { border-color: var(--line); background: var(--panel); }
+.draw-bar .db-x { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; padding: 0 4px; border-radius: 999px; }
+.draw-bar .db-x:hover { color: var(--ink); background: var(--accent-soft); }
+.draw-bar .db-row2 { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.draw-bar .db-row2 .sp { flex: 1; }
+.draw-bar .db-refs { color: var(--muted); white-space: nowrap; cursor: default; }
+.draw-bar .db-refs.over { color: var(--danger); font-weight: 600; }
+.draw-bar .db-toggle { background: none; border: 0; padding: 2px 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.draw-bar .db-toggle::before { content: "▸ "; } .draw-bar .db-toggle[aria-expanded="true"]::before { content: "▾ "; }
+.draw-bar .db-params { margin-left: 14px; display: grid; gap: 6px; }
+.draw-bar .db-prow { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.draw-bar .db-prow > span { flex: 0 0 72px; color: var(--muted); padding-top: 3px; }
+.draw-bar .db-prow textarea { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); resize: vertical; }
+.draw-bar .db-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.draw-bar .db-nums input { width: 84px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+.draw-bar .changed, .draw-bar .db-nums input.changed, .draw-bar .db-prow textarea.changed { border-color: var(--star); }
+.sheet-run > .draw-bar, .region-run > .draw-bar { flex: 1 1 100%; min-width: 0; }

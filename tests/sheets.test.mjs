@@ -275,3 +275,28 @@ test('接口：比例、张数、参考图张数按所选的即梦模型检查',
   const after = f => a[a.indexOf(f) + 1];
   assert.deepEqual([after('--jimeng-model'), after('--count'), after('--resolution'), after('--ratio')], ['jm_image_model_yc_mj82', '4', '2K', '4:5']);
 });
+
+test('接口：本地模型（出图条）的张数、LoRA 强度、改参数传给出图命令；即梦不能挂 LoRA', async () => {
+  // 这一条临时多选一个能挂 LoRA 的本地方案（设置每次现读）
+  fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng', 'noobai-xl-1.1-pixel-lora'] }));
+  try {
+    const ms = (await srv.api('GET', '/api/draw/models')).json;
+    const m = ms.find(x => x.id === 'noobai-xl-1.1-pixel-lora');
+    assert.ok(m, ms.map(x => x.id).join());
+    assert.equal(m.caps.loras, true);
+    assert.deepEqual(m.caps.count, [1, 4]);
+    const base = { prompt: 'pixel art, chibi', model: m.id, ratio: '3:4', quote: true };
+    const j = await waitJob((await srv.api('POST', '/api/draw', { ...base, count: 9, loras: { 'pixel-art-xl-1.5': 0.4 }, params: { negative: 'blurry', seed: 7, refWeight: 0.6, steps: 99 } })).json.job);
+    assert.equal(j.state, 'quote');
+    const a = fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).pop();
+    const after = f => a[a.indexOf(f) + 1];
+    assert.deepEqual([after('--count'), after('--lora'), after('--negative'), after('--seed'), after('--ref-weight')], ['4', 'pixel-art-xl-1.5=0.4', 'blurry', '7', '0.6'], a.join(' '));
+    assert.ok(!a.includes('--steps'), '出图命令不认的参数不传');
+    const bad = await srv.api('POST', '/api/draw', { ...base, loras: { 'pixel-art-xl-1.5': 5 } });
+    assert.equal(bad.status, 400);
+    assert.match(bad.json.error, /-2～2/);
+    const jm = await srv.api('POST', '/api/draw', { prompt: 'x', model: 'jimeng:seedream_5.5', ratio: '1:1', quote: true, loras: { 'pixel-art-xl-1.5': 0.4 } });
+    assert.equal(jm.status, 400);
+    assert.match(jm.json.error, /不能挂 LoRA/);
+  } finally { fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] })); }
+});

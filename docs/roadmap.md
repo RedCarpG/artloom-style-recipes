@@ -35,7 +35,7 @@
 
 ## 正在做
 
-- **一版配方怎么管模型、LoRA 和参数**（`docs/design/version-model.md`，2026-12-05 定了方案 B，分 6 步）：第 1 步「模型能力收成一份」做完（`model-caps.mjs`、`public/model-ref.js`），下一步是共用的出图条。
+- **一版配方怎么管模型、LoRA 和参数**（`docs/design/version-model.md`，2026-12-05 定了方案 B，分 6 步）：第 1 步「模型能力收成一份」做完（`model-caps.mjs`、`public/model-ref.js`）；第 2 步出图条（`public/draw-bar.js`）做完，设定图「生成…」和局部重绘换上了，LoRA 能改强度、去掉（只管这一批）。下一步是配方页换上出图条、出图记 `run.how`。
 
 ## 维护
 

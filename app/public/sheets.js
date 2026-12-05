@@ -243,32 +243,27 @@ async function loadDrawModels() {
 async function sheetDialog(c, op, lookId) {
   let models, pending;
   try { ({ models, pending } = await loadDrawModels()); } catch (e) { return toast(e.message); }
-  // 一个都没选：直接打开设置的「出图模型」
-  if (!models.length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
-  const st = { op, look: lookId, variant: '', expression: '闭眼', model: models[0].id, resolution: models[0].defaultResolution || '2K', count: models[0].countMin || 1, plan: null, refs: [], prompt: '', ratio: '16:9', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [] };
+  // 只能图生图的（转换配方的 AI 改图用）不列；一个都没有：直接打开设置的「出图模型」
+  const usable = list => list.filter(m => !m.noText2img);
+  if (!usable(models).length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
+  // 模型、LoRA、比例、分辨率、张数、改参数：出图条（draw-bar.js）
+  const bar = drawBarState(usable(models), { ratio: '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
+  const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], prompt: '', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [] };
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v || '其他';
   const refLabel = f => `${f.look ? lookName(c, f.look) : '共用'} · ${viewName(f._view)}${f.note ? ' · ' + f.note.slice(0, 24) : ''}`;
   const options = allRefs(c).map(f => [`${c._dir}/${f.file}`, refLabel(f)]);
-  const curModel = () => models.find(m => m.id === st.model) || models[0];
-  const ALL_RATIOS = ['16:9', '3:2', '4:3', '1:1', '3:4', '2:3', '9:16', '21:9'];
-  const ratioVal = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
-  // 换了模型（或方案按参考图选了比例）后：比例、分辨率、张数不在这个模型的范围里就换成最接近的
-  const fitModel = () => {
-    const m = curModel(), rs = m.ratios || ALL_RATIOS;
-    if (!rs.includes(st.ratio)) st.ratio = rs.reduce((x, y) => Math.abs(ratioVal(y) - ratioVal(st.ratio)) < Math.abs(ratioVal(x) - ratioVal(st.ratio)) ? y : x);
-    if (m.resolutions && !m.resolutions.includes(st.resolution)) st.resolution = m.defaultResolution;
-    if (m.countMin) st.count = Math.min(m.countMax, Math.max(m.countMin, st.count));
-  };
+  const curModel = () => drawBarModel(bar) || bar.models[0];
   const lookTitle = () => op === 'expression' ? '共用' : op === 'base-body' ? (looksOf(c).find(l => l.kind === 'base')?.name || '素体') : lookName(c, st.look);
 
   async function loadPlan() {
-    const q = new URLSearchParams({ character: c.id, op, look: st.look || '', variant: st.variant, expression: st.expression, model: st.model });
+    const q = new URLSearchParams({ character: c.id, op, look: st.look || '', variant: st.variant, expression: st.expression, model: bar.model });
     try { st.plan = await api('GET', '/api/sheets/plan?' + q); }
     catch (e) { st.plan = { error: e.message, refs: [], prompt: '', missing: [] }; }
     st.refs = (st.plan.refs || []).map(r => ({ ...r }));
-    st.prompt = st.plan.prompt || ''; st.ratio = st.plan.ratio || st.ratio; st.edited = false; fitModel();
+    st.prompt = st.plan.prompt || ''; bar.ratio = st.plan.ratio || bar.ratio; st.edited = false;
     // 方案要高分辨率（Live2D 立绘要拆图层）：选这个模型最高的一档
-    if (st.plan.hiRes && curModel().resolutions?.length) st.resolution = curModel().resolutions.at(-1);
+    drawBarFit(bar, { hiRes: !!st.plan.hiRes });
+    st.engine = curModel().engine;
     st.quote = null; st.files = []; st.job = null;
     paint();
   }
@@ -297,19 +292,7 @@ async function sheetDialog(c, op, lookId) {
       <div class="label">提示词 <span class="muted small">按 character-design 的模板和角色卡填的，可以直接改${st.edited ? '（改过了）' : ''}</span>
         <button type="button" class="btn" data-askprompt title="把这份提示词交给右边的 AI 对话，让它看图再改">让 AI 改</button></div>
       <textarea data-prompt rows="7">${esc(st.prompt)}</textarea>
-      <div class="sheet-run">
-        <label class="small">模型 <select data-model>${['local', 'online'].map(k => { const g = models.filter(x => (x.kind || (x.engine === 'comfyui' ? 'local' : 'online')) === k); return g.length ? `<optgroup label="${esc(kindName(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === st.model ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
-        ${models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`}
-        <label class="small">比例 <select data-ratio>${(m.ratios || ALL_RATIOS).map(r => `<option ${r === st.ratio ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-        ${m.engine === 'jimeng' ? `<label class="small">分辨率 <select data-res>${m.resolutions.map(r => `<option ${r === st.resolution ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
-        ${m.engine === 'jimeng' && m.countMax > 1 ? `<label class="small">张数 <select data-count>${Array.from({ length: m.countMax - m.countMin + 1 }, (_, i) => m.countMin + i).map(n => `<option ${n === st.count ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
-        ${m.maxRefs != null && st.refs.length > m.maxRefs ? `<span class="warn small">${esc(m.name)} 最多 ${m.maxRefs} 张参考图，现在 ${st.refs.length} 张</span>` : ''}
-        <span class="acts">
-          ${!st.quote ? `<button type="button" class="btn primary" data-quote ${st.busy || !st.prompt.trim() || p.error ? 'disabled' : ''}>${st.busy ? '正在报价…' : '报价'}</button>` : ''}
-          ${st.quote ? `<span class="small">${quoteText}</span>
-            <button type="button" class="btn primary" data-go ${st.busy ? 'disabled' : ''}>${st.busy ? '正在出图…' : m.engine === 'jimeng' ? `出图（最多 ${st.quote.quote?.credits ?? '?'} 积分）` : '出图'}</button>
-            <button type="button" class="btn" data-requote ${st.busy ? 'disabled' : ''}>改了再报价</button>` : ''}
-        </span></div>
+      <div class="sheet-run">${runRow(p, quoteText)}</div>
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1))}</div>` : ''}
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
       ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
@@ -319,6 +302,18 @@ async function sheetDialog(c, op, lookId) {
     </div>`;
     if (!modal.open) modal.showModal();
     bind();
+  }
+
+  // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮先「报价」，报好了「出图」
+  function runRow(p, quoteText) {
+    const m = curModel();
+    const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
+    const why = p.error ? p.error : !st.prompt.trim() ? '先写提示词' : '';
+    const opts = { refs: st.refs.length, note, busy: st.busy };
+    if (!st.quote) return drawBarHtml(bar, { ...opts, main: { attr: 'data-quote', label: st.busy ? '正在报价…' : '报价', disabled: st.busy || !!why, why } });
+    return drawBarHtml(bar, { ...opts, before: `<span class="small">${quoteText}</span>`,
+      main: { attr: 'data-go', label: st.busy ? '正在出图…' : m.engine === 'jimeng' ? `出图（最多 ${st.quote.quote?.credits ?? '?'} 积分）` : '出图', disabled: st.busy },
+      after: `<button type="button" class="btn" data-requote ${st.busy ? 'disabled' : ''}>改了再报价</button>` });
   }
 
   function bind() {
@@ -334,14 +329,13 @@ async function sheetDialog(c, op, lookId) {
     $$('[data-swap]').forEach(s => s.onchange = () => { st.refs[+s.dataset.swap] = { file: s.value, role: '换上的图' }; st.quote = null; paint(); });
     $$('[data-dropref]').forEach(b => b.onclick = () => { st.refs.splice(+b.dataset.dropref, 1); st.quote = null; paint(); });
     $('[data-addref]').onchange = e => { if (e.target.value) { st.refs.push({ file: e.target.value, role: '加的图' }); st.quote = null; paint(); } };
-    // 换模型：图几的写法只在即梦和 ComfyUI 之间不一样，同一类里换不用重新生成提示词
-    $('[data-model]').onchange = e => {
-      const before = curModel().engine; st.model = e.target.value; st.quote = null; fitModel();
-      if (curModel().engine !== before) replan(); else paint();
-    };
-    const cnt = $('[data-count]'); if (cnt) cnt.onchange = () => { st.count = +cnt.value; st.quote = null; paint(); };
-    $('[data-ratio]').onchange = e => { st.ratio = e.target.value; st.quote = null; paint(); };
-    const res = $('[data-res]'); if (res) res.onchange = () => { st.resolution = res.value; st.quote = null; paint(); };
+    // 出图条改了什么报的价就不算了。换模型：图几的写法只在即梦和 ComfyUI 之间不一样，同一类里换不用重新生成提示词
+    drawBarBind(modal, bar, what => {
+      if (what === 'view') return paint();
+      st.quote = null;
+      if (what === 'model' && curModel().engine !== st.engine) { st.engine = curModel().engine; return replan(); }
+      paint();
+    });
     $('[data-askprompt]').onclick = () => {
       modal.close();
       prefillChat(`帮我改一份给 ${curModel().name} 的${SHEET_OPS[op]}提示词（角色 ${c.name}，${lookTitle()}）。参考图按顺序：${st.refs.map((r, i) => `图${i + 1} ${r.file}（${r.role || ''}）`).join('；')}。现在的提示词：\n${st.prompt}\n先看图，照 character-design skill 的操作模板改，改好贴给我，先别改文件。`);
@@ -367,7 +361,7 @@ async function sheetDialog(c, op, lookId) {
     st.busy = true; st.log = []; st.progress = null; paint();
     try {
       const body = extra.resume ? { resume: extra.resume, maxCredits: extra.maxCredits }
-        : { prompt: st.prompt, model: st.model, ratio: st.ratio, resolution: st.resolution, count: st.count, refs: st.refs.map(r => r.file), name: `${c.id}-${op}${st.variant ? '-' + st.variant : ''}`, ...extra };
+        : { prompt: st.prompt, ...drawBarBody(bar), refs: st.refs.map(r => r.file), name: `${c.id}-${op}${st.variant ? '-' + st.variant : ''}`, ...extra };
       const { job } = await api('POST', '/api/draw', body);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
@@ -395,8 +389,8 @@ async function sheetDialog(c, op, lookId) {
   for (let i = 0; pending && i < 20; i++) {
     await new Promise(r => setTimeout(r, 3000));
     if (!modal.open || !modal.querySelector('.sheet-dlg')) return;
-    try { ({ models: models, pending } = await loadDrawModels()); } catch { return; }
-    if (!pending && !st.busy) { fitModel(); paint(); }
+    try { ({ models, pending } = await loadDrawModels()); } catch { return; }
+    if (!pending && !st.busy) { bar.models = usable(models); if (!drawBarModel(bar)) drawBarSetModel(bar, bar.models[0]?.id || ''); drawBarFit(bar); paint(); }
   }
 }
 

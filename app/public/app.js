@@ -6,7 +6,8 @@
 //   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
 //   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
-//   character.js 角色页、风格页 · sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
+//   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
+//   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
 //   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页

@@ -19,6 +19,7 @@
 | 选出图模型 | 设置的「出图模型」：勾这台电脑用哪些（本地 / 在线），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/settings.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方 | `drafts.mjs`、`public/drafts.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
+| 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、能跑、跑不动和原因，推荐量化、估速度；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
 | 一键装 ComfyUI 插件 | 「检查本机」缺节点旁给出插件和「安装」，「模型」页「ComfyUI 插件」能更新、卸载；只装档案、工作流里写明的插件（`plugins`），每次先确认；git clone + 便携版自带 Python 装依赖，装完重启 ComfyUI | `comfy-plugins.mjs`、`public/comfy-plugins.js` |
 | 网站 | 介绍页 + 演示版（GitHub Pages），每个 PR 有预览 | `tools/build-site.mjs`、`site/` |
 

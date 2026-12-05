@@ -1,0 +1,922 @@
+{
+  "about": "「模型」页「按这台电脑推荐」的精选清单。手写，不在运行时爬网页；数据文件夹的 model-catalog.json 同 id 的条目优先（写 \"hidden\": true 去掉一条）。大小是 Hugging Face 文件列表上的字节数；approx: true 的是官方说明里的约数。怎么加一条见 docs/model-fit.md。",
+  "checked": "2026-12-05",
+  "models": [
+    {
+      "id": "noobai-xl-1.1",
+      "name": "NoobAI-XL 1.1",
+      "uses": [
+        "anime"
+      ],
+      "released": "2024-12",
+      "note": "动漫底模，认 Danbooru 标签，认得的角色多",
+      "params": 2.6,
+      "steps": 28,
+      "work": 1,
+      "bundled": true,
+      "quants": [
+        {
+          "label": "FP16",
+          "file": "NoobAI-XL-v1.1.safetensors",
+          "folder": "checkpoints",
+          "bytes": 7105349958,
+          "source": "https://huggingface.co/Laxhar/noobai-XL-1.1"
+        }
+      ],
+      "extras": [],
+      "license": "fair-ai-public-license-1.0-sd：禁止一切商用，发布的衍生模型和 LoRA 要开源",
+      "licenseShort": "禁止商用",
+      "recipes": "动漫配方的底模；SDXL 生态，LoRA 多",
+      "schemes": [
+        "noobai-xl-1.1"
+      ],
+      "modelFiles": [
+        "noobai-xl-1.1"
+      ]
+    },
+    {
+      "id": "noobai-xl-1.1-pixel",
+      "name": "NoobAI-XL 1.1 + 像素 LoRA",
+      "uses": [
+        "pixel"
+      ],
+      "released": "2024-12",
+      "note": "NoobAI 挂 Pixel Art XL LoRA，出 Q 版像素小人，再转严格像素",
+      "params": 2.6,
+      "steps": 28,
+      "work": 1,
+      "bundled": true,
+      "quants": [
+        {
+          "label": "FP16",
+          "file": "NoobAI-XL-v1.1.safetensors",
+          "folder": "checkpoints",
+          "bytes": 7105349958,
+          "source": "https://huggingface.co/Laxhar/noobai-XL-1.1"
+        }
+      ],
+      "extras": [
+        {
+          "role": "lora",
+          "name": "Pixel Art XL 1.5（LoRA）",
+          "file": "illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors",
+          "folder": "loras",
+          "bytes": 57423076
+        }
+      ],
+      "license": "底模 fair-ai-public-license-1.0-sd 禁止商用；LoRA 许可以 Civitai 原页为准",
+      "licenseShort": "禁止商用",
+      "recipes": "像素配方、「转像素」转换配方",
+      "schemes": [
+        "noobai-xl-1.1-pixel-lora"
+      ],
+      "modelFiles": [
+        "noobai-xl-1.1",
+        "pixel-art-xl-1.5"
+      ]
+    },
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image Turbo",
+      "uses": [
+        "real",
+        "anime"
+      ],
+      "released": "2025-11",
+      "note": "6B 小模型，8 步出图，写实好，中英文字都能写",
+      "params": 6.2,
+      "steps": 8,
+      "work": 1,
+      "quants": [
+        {
+          "label": "BF16",
+          "file": "z_image_turbo_bf16.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 12309866400,
+          "source": "https://huggingface.co/Comfy-Org/z_image_turbo"
+        },
+        {
+          "label": "INT8",
+          "file": "z_image_turbo_int8_convrot.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 6201001296,
+          "source": "https://huggingface.co/Comfy-Org/z_image_turbo"
+        },
+        {
+          "label": "NVFP4",
+          "file": "z_image_turbo_nvfp4.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 4509509600,
+          "source": "https://huggingface.co/Comfy-Org/z_image_turbo",
+          "gpu": "RTX 50"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "Qwen3-4B（FP8）",
+          "file": "qwen_3_4b_fp8_mixed.safetensors",
+          "folder": "text_encoders",
+          "bytes": 5631994051
+        },
+        {
+          "role": "vae",
+          "name": "VAE（ae）",
+          "file": "ae.safetensors",
+          "folder": "vae",
+          "bytes": 335304388
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "写实、通用插画"
+    },
+    {
+      "id": "flux1-dev",
+      "name": "FLUX.1 [dev]",
+      "uses": [
+        "real"
+      ],
+      "released": "2024-08",
+      "note": "12B 写实老牌，LoRA 生态大；要 GGUF 插件",
+      "params": 12,
+      "steps": 20,
+      "work": 1,
+      "act": 1.2,
+      "needs": [
+        "ComfyUI-GGUF"
+      ],
+      "quants": [
+        {
+          "label": "Q8_0",
+          "file": "flux1-dev-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 12708281504,
+          "source": "https://huggingface.co/city96/FLUX.1-dev-gguf"
+        },
+        {
+          "label": "Q6_K",
+          "file": "flux1-dev-Q6_K.gguf",
+          "folder": "diffusion_models",
+          "bytes": 9857000736,
+          "source": "https://huggingface.co/city96/FLUX.1-dev-gguf"
+        },
+        {
+          "label": "Q5_K_S",
+          "file": "flux1-dev-Q5_K_S.gguf",
+          "folder": "diffusion_models",
+          "bytes": 8285267232,
+          "source": "https://huggingface.co/city96/FLUX.1-dev-gguf"
+        },
+        {
+          "label": "Q4_K_S",
+          "file": "flux1-dev-Q4_K_S.gguf",
+          "folder": "diffusion_models",
+          "bytes": 6805988640,
+          "source": "https://huggingface.co/city96/FLUX.1-dev-gguf"
+        },
+        {
+          "label": "Q3_K_S",
+          "file": "flux1-dev-Q3_K_S.gguf",
+          "folder": "diffusion_models",
+          "bytes": 5234255136,
+          "source": "https://huggingface.co/city96/FLUX.1-dev-gguf"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "T5-XXL（FP8）",
+          "file": "t5xxl_fp8_e4m3fn.safetensors",
+          "folder": "text_encoders",
+          "bytes": 4893934904
+        },
+        {
+          "role": "te",
+          "name": "CLIP-L",
+          "file": "clip_l.safetensors",
+          "folder": "text_encoders",
+          "bytes": 246144152
+        },
+        {
+          "role": "vae",
+          "name": "VAE（ae）",
+          "file": "ae.safetensors",
+          "folder": "vae",
+          "bytes": 335304388
+        }
+      ],
+      "license": "FLUX.1 [dev] 非商用许可：模型本身不能商用，出的图许可里允许商用；以官方许可为准",
+      "licenseShort": "模型禁止商用",
+      "recipes": "写实"
+    },
+    {
+      "id": "flux1-schnell",
+      "name": "FLUX.1 [schnell]",
+      "uses": [
+        "real"
+      ],
+      "released": "2024-08",
+      "note": "FLUX 的 4 步快速版，能商用，细节比 dev 粗",
+      "params": 12,
+      "steps": 4,
+      "work": 1,
+      "act": 1.2,
+      "needs": [
+        "ComfyUI-GGUF"
+      ],
+      "quants": [
+        {
+          "label": "Q8_0",
+          "file": "flux1-schnell-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 12687821728,
+          "source": "https://huggingface.co/city96/FLUX.1-schnell-gguf"
+        },
+        {
+          "label": "Q5_K_S",
+          "file": "flux1-schnell-Q5_K_S.gguf",
+          "folder": "diffusion_models",
+          "bytes": 8263222304,
+          "source": "https://huggingface.co/city96/FLUX.1-schnell-gguf"
+        },
+        {
+          "label": "Q4_K_S",
+          "file": "flux1-schnell-Q4_K_S.gguf",
+          "folder": "diffusion_models",
+          "bytes": 6783943712,
+          "source": "https://huggingface.co/city96/FLUX.1-schnell-gguf"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "T5-XXL（FP8）",
+          "file": "t5xxl_fp8_e4m3fn.safetensors",
+          "folder": "text_encoders",
+          "bytes": 4893934904
+        },
+        {
+          "role": "te",
+          "name": "CLIP-L",
+          "file": "clip_l.safetensors",
+          "folder": "text_encoders",
+          "bytes": 246144152
+        },
+        {
+          "role": "vae",
+          "name": "VAE（ae）",
+          "file": "ae.safetensors",
+          "folder": "vae",
+          "bytes": 335304388
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "写实草图、快速试构图"
+    },
+    {
+      "id": "qwen-image-2.1-turbo",
+      "name": "Qwen-Image-2.1 Turbo",
+      "uses": [
+        "edit",
+        "anime",
+        "real"
+      ],
+      "released": "2026",
+      "note": "多图参考改图：角色 + 画风一起给，中文提示词",
+      "params": 20,
+      "steps": 8,
+      "work": 1.2,
+      "act": 1.5,
+      "quants": [
+        {
+          "label": "INT8",
+          "file": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 7256787829,
+          "source": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "Qwen3-VL-8B（INT8）",
+          "file": "qwen3vl_8b_int8_convrot.safetensors",
+          "folder": "text_encoders",
+          "bytes": 9350798360
+        },
+        {
+          "role": "vae",
+          "name": "Qwen-Image 2.1 VAE",
+          "file": "qwen_image_2.1_vae_bf16.safetensors",
+          "folder": "vae",
+          "bytes": 675509688
+        }
+      ],
+      "license": "Qwen Research License：只允许研究或评估用途，商用要另外授权",
+      "licenseShort": "只许研究",
+      "recipes": "改图、换画风、多图参考的配方",
+      "schemes": [
+        "qwen-image-2.1-turbo"
+      ],
+      "modelFiles": [
+        "qwen-image-2.1-turbo-int8",
+        "qwen3vl-8b-int8",
+        "qwen-image-2.1-vae"
+      ]
+    },
+    {
+      "id": "flux1-kontext-dev",
+      "name": "FLUX.1 Kontext [dev]",
+      "uses": [
+        "edit"
+      ],
+      "released": "2025-06",
+      "note": "一张图 + 一句话改图，保持人物一致；要 GGUF 插件",
+      "params": 12,
+      "steps": 20,
+      "work": 1.3,
+      "act": 1.5,
+      "needs": [
+        "ComfyUI-GGUF"
+      ],
+      "quants": [
+        {
+          "label": "Q8_0",
+          "file": "flux1-kontext-dev-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 12714452256,
+          "source": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF"
+        },
+        {
+          "label": "Q6_K",
+          "file": "flux1-kontext-dev-Q6_K.gguf",
+          "folder": "diffusion_models",
+          "bytes": 9848349984,
+          "source": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF"
+        },
+        {
+          "label": "Q5_K_M",
+          "file": "flux1-kontext-dev-Q5_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 8419501344,
+          "source": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "flux1-kontext-dev-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 6931817760,
+          "source": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF"
+        },
+        {
+          "label": "Q3_K_M",
+          "file": "flux1-kontext-dev-Q3_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 5368489248,
+          "source": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "T5-XXL（FP8）",
+          "file": "t5xxl_fp8_e4m3fn.safetensors",
+          "folder": "text_encoders",
+          "bytes": 4893934904
+        },
+        {
+          "role": "te",
+          "name": "CLIP-L",
+          "file": "clip_l.safetensors",
+          "folder": "text_encoders",
+          "bytes": 246144152
+        },
+        {
+          "role": "vae",
+          "name": "VAE（ae）",
+          "file": "ae.safetensors",
+          "folder": "vae",
+          "bytes": 335304388
+        }
+      ],
+      "license": "FLUX.1 [dev] 非商用许可：模型本身不能商用；以官方许可为准",
+      "licenseShort": "模型禁止商用",
+      "recipes": "改图（单张图 + 指令）"
+    },
+    {
+      "id": "wan2.1-t2v-1.3b",
+      "name": "Wan 2.1 文生视频 1.3B",
+      "uses": [
+        "video"
+      ],
+      "released": "2025-02",
+      "note": "小显存能跑的视频模型，480p 约 5 秒",
+      "params": 1.3,
+      "steps": 30,
+      "work": 20,
+      "unit": "段",
+      "quants": [
+        {
+          "label": "FP16",
+          "file": "wan2.1_t2v_1.3B_fp16.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 2838303560,
+          "source": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "UMT5-XXL（FP8）",
+          "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder": "text_encoders",
+          "bytes": 6735906897
+        },
+        {
+          "role": "vae",
+          "name": "Wan 2.1 VAE",
+          "file": "wan_2.1_vae.safetensors",
+          "folder": "vae",
+          "bytes": 253815318
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "以后的「做成视频」：试动作、试镜头"
+    },
+    {
+      "id": "wan2.2-ti2v-5b",
+      "name": "Wan 2.2 文生 / 图生视频 5B",
+      "uses": [
+        "video"
+      ],
+      "released": "2025-07",
+      "note": "一个模型同时管文生和图生，720p 24 帧",
+      "params": 5,
+      "steps": 30,
+      "work": 20,
+      "act": 4,
+      "unit": "段",
+      "needs": [
+        "ComfyUI-GGUF（只有 GGUF 版要）"
+      ],
+      "quants": [
+        {
+          "label": "FP16",
+          "file": "wan2.2_ti2v_5B_fp16.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 9999658848,
+          "source": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged"
+        },
+        {
+          "label": "Q8_0",
+          "file": "Wan2.2-TI2V-5B-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 5400179040,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF"
+        },
+        {
+          "label": "Q6_K",
+          "file": "Wan2.2-TI2V-5B-Q6_K.gguf",
+          "folder": "diffusion_models",
+          "bytes": 4211683680,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF"
+        },
+        {
+          "label": "Q5_K_M",
+          "file": "Wan2.2-TI2V-5B-Q5_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 3810603360,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "Wan2.2-TI2V-5B-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 3433116000,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "UMT5-XXL（FP8）",
+          "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder": "text_encoders",
+          "bytes": 6735906897
+        },
+        {
+          "role": "vae",
+          "name": "Wan 2.2 VAE",
+          "file": "wan2.2_vae.safetensors",
+          "folder": "vae",
+          "bytes": 1409400960
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "以后的「做成视频」：用配方出的图当首帧"
+    },
+    {
+      "id": "wan2.1-i2v-14b-480p",
+      "name": "Wan 2.1 图生视频 14B（480p）",
+      "uses": [
+        "video"
+      ],
+      "released": "2025-02",
+      "note": "首帧图生视频，14B 动作更稳，慢",
+      "params": 14,
+      "steps": 20,
+      "work": 20,
+      "unit": "段",
+      "needs": [
+        "ComfyUI-GGUF（只有 GGUF 版要）"
+      ],
+      "quants": [
+        {
+          "label": "FP8",
+          "file": "wan2.1_i2v_480p_14B_fp8_e4m3fn.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 16397245448,
+          "source": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged"
+        },
+        {
+          "label": "Q6_K",
+          "file": "wan2.1-i2v-14b-480p-Q6_K.gguf",
+          "folder": "diffusion_models",
+          "bytes": 14233779584,
+          "source": "https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf"
+        },
+        {
+          "label": "Q5_K_M",
+          "file": "wan2.1-i2v-14b-480p-Q5_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 12743654784,
+          "source": "https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "wan2.1-i2v-14b-480p-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 11341184384,
+          "source": "https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf"
+        },
+        {
+          "label": "Q3_K_M",
+          "file": "wan2.1-i2v-14b-480p-Q3_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 8587033984,
+          "source": "https://huggingface.co/city96/Wan2.1-I2V-14B-480P-gguf"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "UMT5-XXL（FP8）",
+          "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder": "text_encoders",
+          "bytes": 6735906897
+        },
+        {
+          "role": "te",
+          "name": "CLIP Vision H",
+          "file": "clip_vision_h.safetensors",
+          "folder": "clip_vision",
+          "bytes": 1264219396
+        },
+        {
+          "role": "vae",
+          "name": "Wan 2.1 VAE",
+          "file": "wan_2.1_vae.safetensors",
+          "folder": "vae",
+          "bytes": 253815318
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "以后的「做成视频」：角色定稿图当首帧"
+    },
+    {
+      "id": "wan2.2-i2v-a14b",
+      "name": "Wan 2.2 图生视频 A14B",
+      "uses": [
+        "video"
+      ],
+      "released": "2025-07",
+      "note": "两个 14B 专家轮流算（高噪 + 低噪），画质最好，最吃内存",
+      "params": 14,
+      "steps": 20,
+      "work": 20,
+      "unit": "段",
+      "needs": [
+        "ComfyUI-GGUF（只有 GGUF 版要）"
+      ],
+      "quants": [
+        {
+          "label": "FP8",
+          "file": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+          "folder": "diffusion_models",
+          "bytes": 14294742832,
+          "copies": 2,
+          "source": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 9651728896,
+          "copies": 2,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF"
+        },
+        {
+          "label": "Q3_K_M",
+          "file": "Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 7176106496,
+          "copies": 2,
+          "source": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "UMT5-XXL（FP8）",
+          "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "folder": "text_encoders",
+          "bytes": 6735906897
+        },
+        {
+          "role": "vae",
+          "name": "Wan 2.1 VAE",
+          "file": "wan_2.1_vae.safetensors",
+          "folder": "vae",
+          "bytes": 253815318
+        }
+      ],
+      "license": "Apache 2.0：可以商用",
+      "licenseShort": "可商用",
+      "recipes": "以后的「做成视频」"
+    },
+    {
+      "id": "ltx-2.3-22b-distilled",
+      "name": "LTX-2.3 22B 蒸馏版",
+      "uses": [
+        "video"
+      ],
+      "released": "2026",
+      "note": "画面和声音一起出，蒸馏版 8 步；要 GGUF 插件",
+      "params": 22,
+      "steps": 8,
+      "work": 4,
+      "unit": "段",
+      "needs": [
+        "ComfyUI-GGUF"
+      ],
+      "quants": [
+        {
+          "label": "Q8_0",
+          "file": "ltx-2.3-22b-distilled-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 22755540000,
+          "source": "https://huggingface.co/unsloth/LTX-2.3-GGUF"
+        },
+        {
+          "label": "Q5_K_M",
+          "file": "ltx-2.3-22b-distilled-Q5_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 16071115808,
+          "source": "https://huggingface.co/unsloth/LTX-2.3-GGUF"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "ltx-2.3-22b-distilled-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 14326856736,
+          "source": "https://huggingface.co/unsloth/LTX-2.3-GGUF"
+        },
+        {
+          "label": "Q3_K_M",
+          "file": "ltx-2.3-22b-distilled-Q3_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 10770199584,
+          "source": "https://huggingface.co/unsloth/LTX-2.3-GGUF"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "Gemma 3 12B（Q4）",
+          "file": "gemma-3-12b-it-qat-UD-Q4_K_XL.gguf",
+          "folder": "text_encoders",
+          "bytes": 7432229248
+        },
+        {
+          "role": "te",
+          "name": "Gemma 3 图像投影",
+          "file": "mmproj-BF16.gguf",
+          "folder": "text_encoders",
+          "bytes": 854200448
+        },
+        {
+          "role": "te",
+          "name": "文本连接层",
+          "file": "ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+          "folder": "text_encoders",
+          "bytes": 2312144712
+        },
+        {
+          "role": "vae",
+          "name": "视频 VAE",
+          "file": "ltx-2.3-22b-distilled_video_vae.safetensors",
+          "folder": "vae",
+          "bytes": 1452256522
+        },
+        {
+          "role": "vae",
+          "name": "音频 VAE",
+          "file": "ltx-2.3-22b-distilled_audio_vae.safetensors",
+          "folder": "vae",
+          "bytes": 364853140
+        }
+      ],
+      "license": "LTX-2 社区许可：年收入超过一定额度要商业授权；以官方许可为准",
+      "licenseShort": "有条件商用",
+      "recipes": "以后的「做成视频」：带声音"
+    },
+    {
+      "id": "hyperflow-h3-flash",
+      "name": "HyperFlow H3 Flash",
+      "uses": [
+        "video"
+      ],
+      "released": "2026-11",
+      "note": "MiniMax-H3 压缩版，音视频一起出，首尾帧、多参考图",
+      "params": 13.7,
+      "steps": 6,
+      "work": 30,
+      "unit": "段",
+      "minVramGB": 16,
+      "needs": [
+        "ComfyUI-HyperFlow-Flash",
+        "ComfyUI-GGUF"
+      ],
+      "quants": [
+        {
+          "label": "Q8_0",
+          "file": "minimax_h3_fl2va_hyperflow_flash_14b-Q8_0.gguf",
+          "folder": "diffusion_models",
+          "bytes": 14929689696,
+          "source": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash"
+        },
+        {
+          "label": "Q6_K",
+          "file": "minimax_h3_fl2va_hyperflow_flash_14b-Q6_K.gguf",
+          "folder": "diffusion_models",
+          "bytes": 11578681952,
+          "source": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash"
+        },
+        {
+          "label": "Q4_K_M",
+          "file": "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 9053456480,
+          "source": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash"
+        },
+        {
+          "label": "Q3_K_M",
+          "file": "minimax_h3_fl2va_hyperflow_flash_14b-Q3_K_M.gguf",
+          "folder": "diffusion_models",
+          "bytes": 7215807072,
+          "source": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash"
+        }
+      ],
+      "extras": [
+        {
+          "role": "te",
+          "name": "Qwen3-VL-32B（nvfp4）",
+          "folder": "text_encoders",
+          "bytes": 15700000000,
+          "approx": true
+        },
+        {
+          "role": "vae",
+          "name": "视频 VAE",
+          "folder": "vae",
+          "bytes": 5200000000,
+          "approx": true
+        },
+        {
+          "role": "vae",
+          "name": "音频 VAE",
+          "folder": "vae",
+          "bytes": 605000000,
+          "approx": true
+        }
+      ],
+      "license": "MiniMax H3 社区许可：欧盟、英国、韩国、美国要先拿授权；公开的内容要标 AI 生成；输出不能拿去训练别的模型",
+      "licenseShort": "地区和用途有限制",
+      "recipes": "以后的「做成视频」：首尾帧、多参考图"
+    }
+  ],
+  "archs": {
+    "sdxl": {
+      "name": "SDXL",
+      "params": 2.6,
+      "steps": 28,
+      "work": 1,
+      "bundled": true,
+      "base": "noobai-xl-1.1"
+    },
+    "sd15": {
+      "name": "SD 1.5",
+      "params": 0.86,
+      "steps": 25,
+      "work": 0.6,
+      "bundled": true
+    },
+    "flux": {
+      "name": "FLUX",
+      "params": 12,
+      "steps": 20,
+      "work": 1,
+      "base": "flux1-dev",
+      "extras": [
+        {
+          "role": "te",
+          "name": "T5-XXL（FP8）",
+          "bytes": 4893934904
+        },
+        {
+          "role": "te",
+          "name": "CLIP-L",
+          "bytes": 246144152
+        },
+        {
+          "role": "vae",
+          "name": "VAE",
+          "bytes": 335304388
+        }
+      ]
+    },
+    "qwen-image": {
+      "name": "Qwen-Image",
+      "params": 20,
+      "steps": 8,
+      "work": 1.2,
+      "base": "qwen-image-2.1-turbo",
+      "extras": [
+        {
+          "role": "te",
+          "name": "Qwen 文本编码器",
+          "bytes": 9350798360
+        },
+        {
+          "role": "vae",
+          "name": "VAE",
+          "bytes": 675509688
+        }
+      ]
+    },
+    "z-image": {
+      "name": "Z-Image",
+      "params": 6.2,
+      "steps": 8,
+      "work": 1,
+      "base": "z-image-turbo",
+      "extras": [
+        {
+          "role": "te",
+          "name": "Qwen3-4B（FP8）",
+          "bytes": 5631994051
+        },
+        {
+          "role": "vae",
+          "name": "VAE",
+          "bytes": 335304388
+        }
+      ]
+    },
+    "wan": {
+      "name": "Wan 视频",
+      "params": 14,
+      "steps": 20,
+      "work": 20,
+      "unit": "段",
+      "base": "wan2.2-ti2v-5b",
+      "extras": [
+        {
+          "role": "te",
+          "name": "UMT5-XXL（FP8）",
+          "bytes": 6735906897
+        },
+        {
+          "role": "vae",
+          "name": "VAE",
+          "bytes": 253815318
+        }
+      ]
+    }
+  }
+}

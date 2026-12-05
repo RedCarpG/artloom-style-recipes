@@ -27,7 +27,24 @@ import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFo
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { server } from './server.mjs';
+import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
 import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
+
+// 「按这台电脑推荐」用的硬件：按 ComfyUI 读到的算（没开用上次读到的，手填的优先），记 30 秒；ComfyUI 读到新的就存进本机设置的 hardwareLast
+let hwCache = null;
+// save：只有「模型」页的请求才存（Civitai 搜索只读）
+async function currentHardware(fresh = false, save = false) {
+  if (!fresh && hwCache && Date.now() - hwCache.at < 30000) return hwCache.hw;
+  const c = comfyConfig();
+  const { hw, last } = await readHardware({ url: c.url, diskDir: c.home || DATA, settings: readSettings() });
+  if (last && save) { const s = readSettings(); s.hardwareLast = last; writeJsonAtomic(SETTINGS, s); }
+  hwCache = { hw, at: Date.now() };
+  return hw;
+}
+// 本机 ComfyUI models 里有哪些文件（小写文件名）；没找到 ComfyUI 返回 null
+async function installedNames() {
+  try { const sc = await scanModelFiles(); return sc.found ? new Set(sc.files.map(f => String(f.name).toLowerCase())) : null; } catch { return null; }
+}
 
 // ComfyUI 正在出图（ArtLoom 自己的任务，或者 ComfyUI 队列里有活）：返回说明，闲着返回 ''。装插件前问
 async function comfyBusyText() {
@@ -340,6 +357,22 @@ Object.assign(routes, {
   // 另存为新方案：{ name, id? } → { id, … }
   'POST /api/models/:id/save-as': async (req, { id }) => saveSchemeAs(id, await body(req)),
   // 「模型文件」：登记过的在不在本机、本机有但没登记的。{ home, found, at, state: { 档案 id: { found, folder, rel, bytes } }, extra: [扫到的没登记文件] }
+  // ---- 按这台电脑推荐模型（「模型」页）：硬件 + 精选清单里每个模型每个量化的判断 ----
+  'GET /api/model-fit': async (req, p, url) => {
+    const fresh = url.searchParams.get('fresh') === '1';
+    const [hw, names] = await Promise.all([currentHardware(fresh, true), installedNames()]);
+    const cat = loadCatalog(DATA), measured = measuredSpeeds(readLog(DATA));
+    return { hw, manual: !!readSettings().hardware, uses: FIT_USES, checked: cat.checked, models: cat.models.map(m => rateModel(m, hw, { names, measured })) };
+  },
+  // 手填硬件：{ vramGB, ramGB }；都不填（或 0）就是改回按 ComfyUI 读到的
+  'POST /api/model-fit/hardware': async req => {
+    const b = await body(req), v = Number(b.vramGB) || 0, r = Number(b.ramGB) || 0;
+    if (v < 0 || v > 512 || r < 0 || r > 4096) throw new Error('数字不对');
+    const s = readSettings();
+    if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware;
+    writeJsonAtomic(SETTINGS, s);
+    return { hw: await currentHardware(true, true), manual: !!s.hardware };
+  },
   // ---- Civitai ----
   'GET /api/civitai/config': () => {
     let home = '', modelsDir = '';
@@ -358,9 +391,15 @@ Object.assign(routes, {
   // 搜：?q=&types=LORA,Checkpoint&base=SDXL 1.0,Pony&sort=downloads|new|liked|rating&period=&nsfw=1&page=&cursor=
   'GET /api/civitai/search': async (req, p, url) => {
     const g = k => url.searchParams.get(k) || '';
-    return civitaiSearch({ q: g('q'), types: g('types'), base: g('base'), sort: g('sort'), period: g('period'), nsfw: g('nsfw') === '1', page: g('page'), cursor: g('cursor') }, { key: civitaiKey() });
+    const r = await civitaiSearch({ q: g('q'), types: g('types'), base: g('base'), sort: g('sort'), period: g('period'), nsfw: g('nsfw') === '1', page: g('page'), cursor: g('cursor') }, { key: civitaiKey() });
+    annotateCivitai(r.items, await currentHardware(), loadCatalog(DATA)); // 每个文件标上合不合适这台电脑（和模型页同一套判断）
+    return r;
   },
-  'GET /api/civitai/models/:id': async (req, { id }, url) => civitaiModel(id, { key: civitaiKey(), nsfw: url.searchParams.get('nsfw') === '1' }),
+  'GET /api/civitai/models/:id': async (req, { id }, url) => {
+    const m = await civitaiModel(id, { key: civitaiKey(), nsfw: url.searchParams.get('nsfw') === '1' });
+    annotateCivitai([m], await currentHardware(), loadCatalog(DATA));
+    return m;
+  },
   // 下载安装：{ versionId, fileId, folder?, allowPickle?, name?, license? } → 任务
   'POST /api/civitai/install': async req => startCivitaiInstall(await body(req)),
   'GET /api/civitai/jobs': () => civitaiJobs.map(civitaiJobView),

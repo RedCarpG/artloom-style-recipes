@@ -110,10 +110,12 @@ function pageModels() {
     ${ms.length ? sections.map(sec => `<h2 class="kind-title">${esc(kindName(sec.kind))} <span class="muted small">${esc(LIB.kinds?.[sec.kind]?.hint || '')}${sec.n ? ` · ${sec.n} 个模型` : ''}</span></h2>
       ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
       ${sec.list.map(groupHtml).join('')}
+      ${sec.kind === 'local' ? '<div class="panel" id="model-fit"></div>' : ''}
       ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
       : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}`;
   paintComfyPanel();
   if (document.getElementById('comfy-plugins')) loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
+  if (document.getElementById('model-fit')) { paintModelFit(); if (!fit.r) loadModelFit(); } // 适合这台电脑（model-fit.js）
   if (document.getElementById('model-files')) { paintModelFiles(); loadModelFiles(); } // 后台扫过的直接给，没扫过的现扫（不卡页面）
   loadCredits(); // 在线工具还剩多少积分（后台先给上次查的）
 }

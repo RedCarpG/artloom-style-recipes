@@ -1,19 +1,23 @@
 // ArtLoom 前端 · 出图条：选模型、LoRA 强度、比例 / 分辨率、张数、「改参数」、参考图 n/上限、主按钮，一个组件几处用
-// （设计文档 docs/design/version-model.md 第三节「出图条」）。现在给设定图「生成…」（sheets.js）和局部重绘（region.js）用，
-// 配方页、转换配方以后换上。出图条按 /api/draw/models（局部重绘是 /api/region/models）每个模型带的 caps 画：
+// （设计文档 docs/design/version-model.md 第三节「出图条」）。设定图「生成…」（sheets.js）、局部重绘（region.js）、配方页（recipe-draw.js）用，
+// 转换配方以后换上。出图条按 /api/draw/models（局部重绘是 /api/region/models）每个模型带的 caps 画：
 // 能挂 LoRA 的本地模型才有 LoRA 小标，在线模型才有分辨率，张数、参考图上限、能改的参数都照 caps。
 // 页面只管提示词、参考图、出好的图存到哪，和报价 → 同意 → 出图的流程；选了什么用 drawBarBody 取，发给后台。
-//   const bar = drawBarState(models, { model, ratio, need: { ratio, count }, params: [页面能传的参数], defaults: { denoise: 0.9 }, slot })
+//   const bar = drawBarState(models, { model, ratio, need: { ratio, count }, params: [页面能传的参数], defaults: { denoise: 0.9 }, slot, optNote: m => 下拉里模型名后面的小字 })
 //   drawBarHtml(bar, { refs: 参考图张数（不显示写 null）, main: { attr, label, disabled, why }, before, after, note, busy })
 //   drawBarBind(root, bar, what => …)：what = 'model'（换了模型）| 'value'（改了比例、张数、LoRA、参数）| 'view'（只是展开收起）
-//   drawBarBody(bar) → { model, ratio, resolution, count, loras?: { 模型文件 id: 强度 }（只有改过的，0 = 这次不挂）, params }
+//   drawBarBody(bar) → { model, ratio, resolution, count, loras?: { 模型文件 id: 强度 }（方案里的只有改过的，0 = 这次不挂；「＋」加的都在）, params }
 // LoRA 强度、参数改了只管这一批：不存进出图方案，后台记进出图记录。和默认不一样的标 .changed（黄框）。
+// 「＋ LoRA」：GET /api/draw/loras 列装好的、和底模同一系的（app/schemes.mjs 的 loraChoices），挂上默认强度取 LoRA 档案写的；
+// 每个方案问一次就记着（DB_LORA_CHOICES），换了模型、加的 LoRA 不跟过去。
 // 普通脚本（不是模块），用 core.js 的 esc、LIB；加载顺序见 index.html。
 'use strict';
 
 const DB_RATIOS = ['16:9', '3:2', '4:3', '1:1', '3:4', '2:3', '9:16', '21:9'];
 // 「改参数」里的项（顺序照 app/model-caps.mjs 的 PARAM_KEYS）：模型能改（caps.params）且页面能传（opts.params）的才列
 const DB_PARAMS = {
+  // 正向提示词只给本地模型、页面要了的（配方页）：改了的一批出图组上能「另存成新的一版」
+  prompt: { name: '正向提示词', text: true, rows: 4, tip: '只管这一批；改了的那批出图可以另存成新的一版' },
   negative: { name: '负向提示词', text: true, tip: '不想要的东西，英文标签' },
   seed: { name: 'seed', min: 0, step: 1, tip: '不填 = 每张随机；固定了张数多于 1 张时往上加 1' },
   steps: { name: '步数', min: 1, max: 150, step: 1, tip: '不填照工作流' },
@@ -36,16 +40,34 @@ function drawBarCaps(m) {
 }
 // 出图方案里挂的 LoRA（默认强度）：模型档案的组成（LIB.models[]._parts，和配方页的 LoRA 强度框同一份）；
 // 局部重绘这类操作在档案里写了 loras: false 的不挂
-function drawBarDefaultLoras(bar, m = drawBarModel(bar)) {
-  if (!m || !drawBarCaps(m).loras) return [];
+// 这个模型在这里能不能挂 LoRA：能力里能挂，页面这个操作（局部重绘这类）档案里没写 loras: false
+function drawBarCanLora(bar, m = drawBarModel(bar)) {
+  if (!m || !drawBarCaps(m).loras) return false;
   const prof = (typeof LIB !== 'undefined' && LIB?.models || []).find(p => p.id === (m.profile || m.id));
-  if (!prof || (bar.opts.slot && prof.operations?.[bar.opts.slot]?.loras === false)) return [];
+  return !(bar.opts.slot && prof?.operations?.[bar.opts.slot]?.loras === false);
+}
+function drawBarDefaultLoras(bar, m = drawBarModel(bar)) {
+  if (!drawBarCanLora(bar, m)) return [];
+  const prof = (typeof LIB !== 'undefined' && LIB?.models || []).find(p => p.id === (m.profile || m.id));
+  if (!prof) return [];
   return (prof._parts?.loras || []).filter(l => l.from !== 'workflow' && l.id)
     .map(l => ({ id: l.id, name: l.short || l.name || l.id, file: l.name || l.id, strength: Number(l.strength ?? 1) }));
 }
 
+// 「＋ LoRA」能挑的：方案 id → { list, checked } | { loading } | { error }
+const DB_LORA_CHOICES = {};
+const dbProfileId = m => m?.profile || m?.id || '';
+function drawBarLoraChoices(bar, done) {
+  const m = drawBarModel(bar), id = dbProfileId(m);
+  if (!drawBarCanLora(bar, m) || !id || DB_LORA_CHOICES[id] || typeof api !== 'function') return DB_LORA_CHOICES[id] || null;
+  DB_LORA_CHOICES[id] = { loading: true };
+  api('GET', '/api/draw/loras?model=' + encodeURIComponent(id))
+    .then(d => { DB_LORA_CHOICES[id] = { list: d.loras || [], checked: !!d.checked }; }, e => { DB_LORA_CHOICES[id] = { error: e.message }; })
+    .finally(() => done?.());
+  return DB_LORA_CHOICES[id];
+}
 function drawBarState(models, opts = {}) {
-  const bar = { models: models || [], model: '', ratio: opts.ratio || '1:1', resolution: '', count: 1, loras: {}, params: {},
+  const bar = { models: models || [], model: '', ratio: opts.ratio || '1:1', resolution: '', count: 1, loras: {}, added: [], params: {},
     open: (() => { try { return localStorage.getItem('drawBarOpen') === '1'; } catch { return false; } })(),
     opts: { need: {}, params: [], defaults: {}, ...opts } };
   bar.model = (bar.models.find(m => m.id === opts.model) || bar.models[0])?.id || '';
@@ -66,12 +88,13 @@ function drawBarFit(bar, { hiRes = false } = {}) {
 }
 // 换模型：LoRA 改动不跟过去（每个方案的 LoRA 不一样），参数只留新模型也能改的
 function drawBarSetModel(bar, id) {
-  bar.model = id; bar.loras = {};
+  bar.model = id; bar.loras = {}; bar.added = [];
   const keep = drawBarParamKeys(bar);
   for (const k of Object.keys(bar.params)) if (!keep.includes(k)) delete bar.params[k];
   return drawBarFit(bar);
 }
-const drawBarParamKeys = bar => { const m = drawBarModel(bar); return m ? drawBarCaps(m).params.filter(k => bar.opts.params.includes(k) && DB_PARAMS[k]) : []; };
+const drawBarParamKeys = bar => { const m = drawBarModel(bar); if (!m) return []; const c = drawBarCaps(m);
+  return Object.keys(DB_PARAMS).filter(k => bar.opts.params.includes(k) && (c.params.includes(k) || (k === 'prompt' && c.local))); };
 const dbParamDefault = (bar, k) => bar.opts.defaults?.[k];
 const dbParamSet = (bar, k) => { const v = bar.params[k]; return v != null && String(v).trim() !== ''; };
 const dbParamChanged = (bar, k) => dbParamSet(bar, k) && (DB_PARAMS[k].text ? String(bar.params[k]).trim() !== String(dbParamDefault(bar, k) ?? '').trim() : Number(bar.params[k]) !== Number(dbParamDefault(bar, k)));
@@ -88,6 +111,7 @@ function drawBarBody(bar) {
   if (!c.local && c.resolutions?.length) out.resolution = bar.resolution;
   const ls = drawBarDefaultLoras(bar, m), lo = {};
   for (const l of ls) if (l.id in bar.loras && Number(bar.loras[l.id]) !== l.strength) lo[l.id] = Number(bar.loras[l.id]);
+  if (drawBarCanLora(bar, m)) for (const l of bar.added) { const v = Number(bar.loras[l.id] ?? l.strength); if (v !== 0) lo[l.id] = v; }
   if (Object.keys(lo).length) out.loras = lo;
   const ps = {};
   for (const k of drawBarParamKeys(bar)) if (dbParamSet(bar, k)) ps[k] = DB_PARAMS[k].text ? String(bar.params[k]) : Number(bar.params[k]);
@@ -98,7 +122,7 @@ function drawBarBody(bar) {
 function drawBarLabel(bar) {
   const m = drawBarModel(bar);
   if (!m) return '';
-  const ls = drawBarDefaultLoras(bar, m).map(l => ({ ...l, strength: l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength })).filter(l => l.strength !== 0);
+  const ls = [...drawBarDefaultLoras(bar, m), ...(drawBarCanLora(bar, m) ? bar.added : [])].map(l => ({ ...l, strength: l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength })).filter(l => l.strength !== 0);
   return [String(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, ''), ...ls.map(l => `${l.name} ${l.strength}`)].join(' + ');
 }
 
@@ -106,15 +130,23 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const m = drawBarModel(bar), c = drawBarCaps(m), dis = busy ? 'disabled' : '';
   const kindOf = x => x.kind || (x.engine === 'comfyui' ? 'local' : 'online');
   const kindLabel = k => typeof kindName === 'function' ? kindName(k) : (k === 'local' ? '本地模型' : '在线模型');
-  const groups = ['local', 'online'].map(k => { const g = bar.models.filter(x => kindOf(x) === k); return g.length ? `<optgroup label="${esc(kindLabel(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === bar.model ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const groups = ['local', 'online'].map(k => { const g = bar.models.filter(x => kindOf(x) === k); return g.length ? `<optgroup label="${esc(kindLabel(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === bar.model ? 'selected' : ''}>${esc(x.name)}${(n => n ? '　' + esc(n) : '')(bar.opts.optNote?.(x))}</option>`).join('')}</optgroup>` : ''; }).join('');
   const sel = (attr, name, list, cur, tip = '') => `<label class="small"${tip ? ` title="${esc(tip)}"` : ''}>${name} <select ${attr} ${dis}>${list.map(v => `<option ${String(v) === String(cur) ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
-  // LoRA 小标：名字 强度 ×；去掉的留一个灰的「↺」挂回去
-  const ls = drawBarDefaultLoras(bar, m);
-  const loraHtml = ls.length ? `<span class="db-loras"><span class="small muted">LoRA</span>${ls.map(l => {
-    const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength, off = v === 0, changed = v !== l.strength;
-    return off ? `<span class="db-lora off changed" title="${esc(l.file)}：这一批不挂（方案里是 ${l.strength}）"><s>${esc(l.name)}</s><button type="button" class="db-x" data-dbloraon="${esc(l.id)}" title="挂回去（${l.strength}）" ${dis}>↺</button></span>`
-      : `<span class="db-lora${changed ? ' changed' : ''}" title="${esc(l.file)}：方案里是 ${l.strength}，改了只管这一批（记进出图记录）"><span>${esc(l.name)}</span><input type="number" step="0.05" min="-2" max="2" value="${esc(v)}" data-dblora="${esc(l.id)}" aria-label="${esc(l.name)} 强度" ${dis}><button type="button" class="db-x" data-dbloraoff="${esc(l.id)}" title="这一批不挂" ${dis}>×</button></span>`;
-  }).join('')}</span>` : '';
+  // LoRA 小标：名字 强度 ×；方案里的去掉了留一个灰的「↺」挂回去，「＋」加的点 × 就拿掉；最后一个「＋」挑装好的 LoRA
+  const canLora = drawBarCanLora(bar, m), ls = drawBarDefaultLoras(bar, m), added = canLora ? bar.added : [];
+  const loraTag = (l, extra) => {
+    const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength, off = v === 0, changed = extra || v !== l.strength;
+    if (off && !extra) return `<span class="db-lora off changed" title="${esc(l.file)}：这一批不挂（方案里是 ${l.strength}）"><s>${esc(l.name)}</s><button type="button" class="db-x" data-dbloraon="${esc(l.id)}" title="挂回去（${l.strength}）" ${dis}>↺</button></span>`;
+    const tip = extra ? `${l.file}：方案里没有，这一批加上（LoRA 自带的强度是 ${l.strength}）${l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''}` : `${l.file}：方案里是 ${l.strength}，改了只管这一批（记进出图记录）`;
+    return `<span class="db-lora${changed ? ' changed' : ''}" title="${esc(tip)}"><span>${esc(l.name)}</span><input type="number" step="0.05" min="-2" max="2" value="${esc(v)}" data-dblora="${esc(l.id)}" aria-label="${esc(l.name)} 强度" ${dis}><button type="button" class="db-x" ${extra ? 'data-dbloradrop' : 'data-dbloraoff'}="${esc(l.id)}" title="${extra ? '拿掉' : '这一批不挂'}" ${dis}>×</button></span>`;
+  };
+  const ch = canLora ? DB_LORA_CHOICES[dbProfileId(m)] : null;
+  const have = new Set([...ls, ...added].map(l => l.id)), pick = (ch?.list || []).filter(l => !have.has(l.id));
+  const plus = !canLora ? '' : !ch || ch.loading ? `<button type="button" class="db-plus" disabled title="正在看装了哪些 LoRA">＋</button>`
+    : ch.error ? `<button type="button" class="db-plus" disabled title="${esc('查不到装了哪些 LoRA：' + ch.error)}">＋</button>`
+    : !pick.length ? `<button type="button" class="db-plus" disabled title="${esc(ch.list.length ? '装好的、和底模同一系的 LoRA 都挂上了' : '没有装好的、和底模同一系的 LoRA（在「模型」页登记、下载）')}">＋</button>`
+    : `<select class="db-plus" data-dbloraadd title="${esc(`挂一个装好的、和底模同一系的 LoRA，只管这一批${ch.checked ? '' : '（没找到本机 ComfyUI，装没装看不出来，登记过的都列）'}`)}" aria-label="加 LoRA" ${dis}><option value="">＋</option>${pick.map(l => `<option value="${esc(l.id)}" title="${esc(l.file + (l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''))}">${esc(l.name)} ${esc(l.strength)}</option>`).join('')}</select>`;
+  const loraHtml = ls.length || added.length || plus ? `<span class="db-loras"><span class="small muted">LoRA</span>${ls.map(l => loraTag(l, false)).join('')}${added.map(l => loraTag(l, true)).join('')}${plus}</span>` : '';
   const counts = c.count && c.count[1] > c.count[0] ? Array.from({ length: c.count[1] - c.count[0] + 1 }, (_, i) => c.count[0] + i) : null;
   const block = drawBarBlocked(bar, refs);
   const mainBtn = main ? `<button type="button" class="btn primary" ${main.attr} ${main.disabled || block ? 'disabled' : ''} title="${esc(block || main.why || '')}">${esc(main.label)}</button>` : '';
@@ -122,7 +154,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const keys = drawBarParamKeys(bar), ed = drawBarEdited(bar);
   const field = k => {
     const p = DB_PARAMS[k], v = bar.params[k] ?? '', d = dbParamDefault(bar, k), cls = dbParamChanged(bar, k) ? 'changed' : '';
-    if (p.text) return `<label class="db-prow"><span>${p.name}</span><textarea rows="2" data-dbparam="${k}" class="${cls}" placeholder="${esc(d ?? '不填照工作流')}" title="${esc(p.tip)}" ${dis}>${esc(v)}</textarea></label>`;
+    if (p.text) return `<label class="db-prow"><span>${p.name}</span><textarea rows="${p.rows || 2}" data-dbparam="${k}" class="${cls}" placeholder="${esc(d ?? '不填照工作流')}" title="${esc(p.tip)}" ${dis}>${esc(v)}</textarea></label>`;
     return `<label class="small" title="${esc(p.tip)}">${p.name} <input type="number" data-dbparam="${k}" class="${cls}" ${p.min != null ? `min="${p.min}"` : ''} ${p.max != null ? `max="${p.max}"` : ''} step="${p.step}" value="${esc(v)}" placeholder="${esc(d ?? '默认')}" ${dis}></label>`;
   };
   const paramsHtml = keys.length ? `<button type="button" class="db-toggle" data-dbtoggle aria-expanded="${bar.open}" title="${bar.open ? '收起' : '出图前临时改这些，只管这一批'}">改参数</button>
@@ -147,15 +179,24 @@ function drawBarBind(root, bar, cb) {
   on($('[data-dbratio]'), 'onchange', e => { bar.ratio = e.target.value; cb('value'); });
   on($('[data-dbres]'), 'onchange', e => { bar.resolution = e.target.value; cb('value'); });
   on($('[data-dbcount]'), 'onchange', e => { bar.count = +e.target.value; cb('value'); });
-  const def = id => drawBarDefaultLoras(bar).find(l => l.id === id);
+  const def = id => drawBarDefaultLoras(bar).find(l => l.id === id) || bar.added.find(l => l.id === id);
   $$('[data-dblora]').forEach(i => i.onchange = () => {
     const id = i.dataset.dblora, v = Number(i.value), d = def(id);
     if (!Number.isFinite(v) || v < -2 || v > 2) { i.value = id in bar.loras ? bar.loras[id] : d?.strength; return; }
-    if (d && v === d.strength) delete bar.loras[id]; else bar.loras[id] = v;
+    if (d && v === d.strength && !bar.added.includes(d)) delete bar.loras[id]; else bar.loras[id] = v;
     cb('value');
   });
   $$('[data-dbloraoff]').forEach(b => b.onclick = () => { bar.loras[b.dataset.dbloraoff] = 0; cb('value'); });
   $$('[data-dbloraon]').forEach(b => b.onclick = () => { delete bar.loras[b.dataset.dbloraon]; cb('value'); });
+  $$('[data-dbloradrop]').forEach(b => b.onclick = () => { const id = b.dataset.dbloradrop; bar.added = bar.added.filter(l => l.id !== id); delete bar.loras[id]; cb('value'); });
+  on($('[data-dbloraadd]'), 'onchange', e => {
+    const l = (DB_LORA_CHOICES[dbProfileId(drawBarModel(bar))]?.list || []).find(x => x.id === e.target.value);
+    if (!l || bar.added.some(x => x.id === l.id)) return;
+    bar.added.push({ id: l.id, name: l.name, file: l.file || l.id, strength: Number(l.strength ?? 1), trigger: l.trigger || [] });
+    cb('value');
+  });
+  // 能挂 LoRA 的模型：问一次装了哪些，问到了再画一次（「＋」变成能挑的）
+  drawBarLoraChoices(bar, () => cb('view'));
   on($('[data-dbtoggle]'), 'onclick', () => { bar.open = !bar.open; try { localStorage.setItem('drawBarOpen', bar.open ? '1' : '0'); } catch { /* 存不了就算了 */ } cb('view'); });
   $$('[data-dbparam]').forEach(i => i.onchange = () => { bar.params[i.dataset.dbparam] = i.value; cb('value'); });
 }

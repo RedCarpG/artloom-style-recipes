@@ -26,14 +26,15 @@ export const routes = {
     const b = await body(req);
     return addRecipeRun(id, { ...b, data: Buffer.from(b.dataBase64 || '', 'base64') });
   },
-  // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径 drafts/…], version, variant?, model? }
+  // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径 drafts/…], version, variant?, model?, how? }
+  // how：配方页出图条出的图，出图当时的模型、参数（recipes.mjs 的 cleanHow）
   // 配方页「用即梦出图」出完、「草稿」页的「收进配方」都调这个；复制一份进配方（草稿留着），一张一张记，内容一样的跳过
   'POST /api/recipes/:id/runs/from-drafts': async (req, { id }) => {
     const b = await body(req);
     const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
     if (!files.length) throw new Error('没有要记的图');
     return files.map(f => {
-      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, filename: path.basename(f), data: fs.readFileSync(f) });
+      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, how: b.how, filename: path.basename(f), data: fs.readFileSync(f) });
       noteSaved(f, `recipes/${id}/${(r.run || r).id}`);
       return r;
     });

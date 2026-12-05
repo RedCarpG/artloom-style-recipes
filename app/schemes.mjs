@@ -119,6 +119,22 @@ export function schemeStack(prof, files, { slot = 'generate', wf = null, overrid
   }
   return out;
 }
+// 出图条「＋ LoRA」能挑的：登记过的 LoRA，和方案的底模同一系（arch 一样；底模没写 arch 的列全部，LoRA 没写 arch 的不列），
+// 本机 ComfyUI 里装了的（state：installState 的结果；没找到 ComfyUI 时 state 是 null，装没装看不出来就都列、installed 写 null），
+// 方案里已经挂着的不列。默认强度取 LoRA 档案写的（作者建议的），没写 1。
+// 返回 { arch: 底模的 arch 或 null, loras: [{ id, name, file, strength, trigger, installed }] }
+export function loraChoices(prof, files, state) {
+  const c = prof?.comfy || {};
+  const base = c.checkpoint ? fileByRef(c.checkpoint, files) : null;
+  const inScheme = new Set((Array.isArray(c.loras) ? c.loras : []).map(l => fileByRef(l.file, files)?.id).filter(Boolean));
+  const loras = files.filter(f => !f._error && f.type === 'lora' && !inScheme.has(f.id))
+    .filter(f => !base?.arch || f.arch === base.arch)
+    .filter(f => !state || state[f.id]?.found)
+    .map(f => ({ id: f.id, name: shortName(f), file: f.file || '', strength: Number.isFinite(Number(f.strength)) ? Number(f.strength) : 1,
+      trigger: Array.isArray(f.trigger) ? f.trigger : [], installed: state ? true : null }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  return { arch: base?.arch || null, loras };
+}
 // 工作流里读底模的那个文件（CheckpointLoader 的 ckpt_name，或 UNETLoader 的 unet_name）对上的模型文件
 function baseOfGraph(graph, files) {
   for (const n of Object.values(graph || {})) {

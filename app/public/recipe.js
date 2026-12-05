@@ -323,7 +323,7 @@ function runCard(r, x, best, variants) {
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
-      ${modelSelect(r, x)}
+      ${x.how || x.comfy ? howTag(r, x) : modelSelect(r, x)}
       ${variants ? `<label class="small muted">分支 <select data-variant="${esc(x.id)}">${variants.map(vg => `<option value="${esc(vg.id)}" ${vg.id === (x.variant || '') ? 'selected' : ''}>${esc(vg.id || '主提示词')}</option>`).join('')}</select></label>` : ''}
       <div class="row"><span><button class="btn" data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '取消选择' : '选来对比'}</button>
         ${regionOps().length ? `<button class="btn" data-ops="${esc(x.id)}" title="${esc(regionOps().map(opName).join('、'))}：把那块裁出来修，修好贴回原图">修图</button>` : ''}

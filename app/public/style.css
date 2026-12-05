@@ -600,8 +600,6 @@ select option { background: var(--panel); color: var(--ink); }
 .small-prompt pre { font-size: 12px; max-height: 200px; overflow: auto; }
 
 /* 用 ComfyUI 出图 */
-.comfy-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.comfy-status, .jm-status { flex: 1 1 200px; }
 .draw-progress { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .draw-progress progress { width: 100%; max-width: 360px; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--line); accent-color: var(--accent); }
 .draw-progress progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
@@ -1081,10 +1079,6 @@ span.mf-toggle { cursor: default; }
 #model-workflows table { width: 100%; table-layout: fixed; }
 #model-workflows th { width: 64px; }
 #model-workflows select { max-width: 100%; }
-.comfy-loras { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-.comfy-loras label { display: inline-flex; align-items: center; gap: 4px; }
-.comfy-loras input { width: 58px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
-.comfy-loras input.changed { border-color: var(--star); }
 .form label.inline-num { display: inline-flex; align-items: center; gap: 4px; margin: 4px 12px 0 0; }
 .form label.inline-num input { width: 72px; }
 .trig-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; }
@@ -1096,18 +1090,6 @@ span.mf-toggle { cursor: default; }
   .mf-used { grid-column: 2 / -1; }
 }
 /* 配方页 ComfyUI 出图框：改这一批的参数（recipe-draw.js 的 comfyParamsInner） */
-.comfy-params { flex-basis: 100%; }
-.comfy-params .cp-head { display: flex; align-items: center; gap: 8px; }
-.comfy-params .cp-toggle::before { content: "▸ "; } .comfy-params .cp-toggle[aria-expanded="true"]::before { content: "▾ "; }
-.comfy-params .cp-toggle { background: none; border: 0; padding: 2px 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
-.comfy-params .cp-body { margin: 6px 0 0 14px; display: grid; gap: 6px; }
-.comfy-params .cp-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
-.comfy-params .cp-row > span { flex: 0 0 72px; color: var(--muted); padding-top: 3px; }
-.comfy-params textarea { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); resize: vertical; }
-.comfy-params input, .comfy-params select { width: 84px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
-.comfy-params input[data-cpseedval] { width: 150px; }
-.comfy-params .cp-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.comfy-params .changed { border-color: var(--star); }
 .batch-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .off-note { color: var(--star); cursor: default; }
 .kv span.off, .kv span.off b { color: var(--star); }
@@ -1221,11 +1203,12 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .compose-dlg > .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .pal-row .icon-btn { line-height: 1; padding: 3px 7px; font-size: 13px; }
 .compose-pal { flex-direction: row; }
-/* 出图条（draw-bar.js）：设定图「生成…」、局部重绘共用 */
-.draw-bar { display: grid; gap: 6px; }
+/* 出图条（draw-bar.js）：设定图「生成…」、局部重绘、配方页共用 */
+.draw-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .draw-bar .db-row { display: flex; align-items: flex-end; gap: 8px 14px; flex-wrap: wrap; }
 .draw-bar .db-row .acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.draw-bar select { max-width: 100%; }
+.draw-bar select { max-width: 100%; min-width: 0; }
+.draw-bar .db-row > label { max-width: 100%; min-width: 0; }
 .draw-bar .db-loras { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .draw-bar .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
 .draw-bar .db-lora.changed { border-color: var(--star); }
@@ -1248,3 +1231,16 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draw-bar .db-nums input { width: 84px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
 .draw-bar .changed, .draw-bar .db-nums input.changed, .draw-bar .db-prow textarea.changed { border-color: var(--star); }
 .sheet-run > .draw-bar, .region-run > .draw-bar { flex: 1 1 100%; min-width: 0; }
+
+/* 出图条的「＋ LoRA」：和 LoRA 小标一样的圆角小块 */
+.draw-bar .db-plus { padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.draw-bar select.db-plus { width: 3em; max-width: 3em; appearance: none; -webkit-appearance: none; text-align: center; }
+.draw-bar .db-plus:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
+.draw-bar .db-plus:disabled { cursor: default; opacity: .6; }
+/* 配方页的出图条：放在提示词下面；状态行（进度、出好了、没出成）在下面一行 */
+.rd-box { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.rd-box .rd-status { min-height: 18px; }
+.rd-box .rd-miss { display: inline-flex; align-items: center; gap: 6px; }
+.variant-full .rd-box { margin-top: 8px; }
+/* 出图卡上这张图用的模型和 LoRA（悬停看全的） */
+.run .how-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }

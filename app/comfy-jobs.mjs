@@ -11,6 +11,7 @@ import { layeredPath, DEFAULTS } from './datadir.mjs';
 import { APP_DIR, DATA, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { attachGen, listModels, safeName } from './cards.mjs';
 import { nextRunId, recipePath, runFolder } from './recipes.mjs';
+import { resolveModelRef } from './model-caps.mjs';
 import { body } from './http.mjs';
 
 // ---- 用本机 ComfyUI 出图：一次一个任务，在后台跑，页面轮询进度 ----
@@ -46,7 +47,7 @@ export function findProfile(model) {
 function renderFor(v, model) {
   if (normModel(v.settings?.['模型']) === normModel(model)) return { prompt: v.prompt || '', negative: v.negative, settings: v.settings || {}, main: true };
   const x = (v.renders || []).find(y => normModel(y.model) === normModel(model));
-  return x ? { prompt: x.prompt || '', negative: x.negative, settings: x.settings || {}, main: false } : null;
+  return x ? { prompt: x.prompt || '', negative: x.negative, settings: x.settings || {}, main: false, model: x.model } : null;
 }
 // ---- 导入的 ComfyUI 工作流：<名字>.json（Export (API) 导出的）+ <名字>.map.json（映射）----
 // 默认的在 app/defaults/workflows；导入的、改过映射的存进数据文件夹的 workflows/，同名的盖过默认的
@@ -326,15 +327,22 @@ export function comfyPlan(id, b) {
   const r = readJson(recipePath(id));
   const v = (r.versions || []).find(x => x.id === b.version);
   if (!v) throw new Error('没有这个版本：' + b.version);
-  const prof = findProfile(b.model);
+  const prof = findProfile(b.model) || (id => listModels().find(m => m.id === id))(resolveModelRef(b.model, listModels())); // 名字、id，或松一点的写法（去掉「（ComfyUI）」这类）
   if (!prof?.comfy?.workflow) throw new Error('这个模型还不能用 ComfyUI 出图（模型档案里没写 comfy.workflow）');
   const withRef = !!((v.uploads || []).length && prof.comfy.refWorkflow);
   const wfKey = withRef ? 'refWorkflow' : 'workflow';
   const wf = loadWorkflow(prof.comfy[wfKey]);
   if (!wf) throw new Error(`找不到工作流 ${prof.comfy[wfKey]}（模型档案 comfy.${wfKey} 写的；数据文件夹 workflows/ 和 app/defaults/workflows 里都没有），去「模型」页重新导入`);
   const stack = stackFor(prof, 'generate', wf);
-  const rd = renderFor(v, b.model);
-  if (!rd || !rd.prompt.trim()) throw new Error('这一版还没有给「' + b.model + '」的提示词');
+  // render：用哪一份提示词（'' = 主提示词，别的是 renders 里的模型名）；不写就用给这个模型写的那份（按名字找，再按档案 id 找）
+  let rd = b.render != null ? (String(b.render) === '' ? renderFor(v, v.settings?.['模型'] || '') || { prompt: v.prompt || '', negative: v.negative, settings: v.settings || {}, main: true } : renderFor(v, b.render))
+    : renderFor(v, b.model) || [v.settings?.['模型'], ...(v.renders || []).map(x => x.model)].filter(Boolean).map(n => resolveModelRef(n, listModels()) === prof.id ? renderFor(v, n) : null).find(Boolean);
+  if (!rd || !rd.prompt.trim()) throw new Error('这一版还没有给「' + (prof.name || b.model) + '」的提示词');
+  // 「其他写法」里的替换段：页面拼好的完整提示词就是这一批的原样（不算改过提示词）
+  if (b.variant) {
+    if (typeof b.variantPrompt !== 'string' || !b.variantPrompt.trim()) throw new Error('替换段「' + b.variant + '」没拼出完整提示词');
+    rd = { ...rd, prompt: b.variantPrompt };
+  }
   return { r, v, prof, wf, stack, rd, withRef, defaults: comfyDefaults(rd, wf, withRef) };
 }
 // 「另存成新的一版」：见 POST /api/recipes/:id/comfy-save
@@ -404,7 +412,7 @@ export async function runComfyJob(job, ctx) {
       const p = recipePath(job.recipe);
       const r = readJson(p);
       r.runs ||= [];
-      const folder = runFolder(job.version, '');
+      const folder = runFolder(job.version, job.variant || '');
       const outDir = path.join(path.dirname(p), folder);
       fs.mkdirSync(outDir, { recursive: true });
       for (const o of outs) {
@@ -412,7 +420,10 @@ export async function runComfyJob(job, ctx) {
         for (let k = 2; fs.existsSync(path.join(outDir, fname)); k++) fname = `comfy-${new Date().toISOString().slice(0, 10)}-${seed}-${k}.png`;
         fs.writeFileSync(path.join(outDir, fname), o.buf);
         const run = { id: nextRunId(r), version: job.version, date: new Date().toISOString().slice(0, 10), file: `${folder}/${fname}`, score: null, notes: '' };
-        if (!ctx.main) run.model = job.model;
+        // 不是这一版设置里的模型（或用的是给别的模型写的那份）：记上模型名，和以前一样
+        if (ctx.modelName != null ? ctx.modelName : !ctx.main) run.model = ctx.modelName || job.model;
+        if (job.variant) run.variant = job.variant;
+        if (ctx.how) run.how = ctx.how;
         if (ctx.record) run.comfy = ctx.record;
         attachGen(r, run, o.buf);
         const ug = usedGen(ctx, seed);

@@ -26,3 +26,18 @@ function resolveModelRef(ref, profiles) {
   const hit = list.find(m => names(m).some(n => modelRefKey(n) === k)) || (l && list.find(m => names(m).some(n => modelRefLoose(n) === l)));
   return hit ? hit.id : jm ? 'jimeng:' + s : '';
 }
+
+// 一张出图是怎么出的：run.how = { model: 档案 id（即梦没建档案的是 jimeng:<模型名>）, loras?: [{ file: 模型文件 id, strength }], params?: { 改过的参数 } }
+// （设计文档第三节方案 B「每张出图记一份当时的出法」）。配方页出图条出的图写 how；以前的图没有，读的时候推出来，不迁移旧数据：
+//   模型：run.comfy.scheme（ComfyUI 出的记着方案 id）→ run.model → 这一版设置里的「模型」，都翻成档案 id
+//   LoRA：run.comfy.loras（出图当时实际挂的和强度）；params 推不出来，给 {}
+// 返回 { model, loras, params, derived }；derived = true 是推出来的。模型认不出来时 model 是 ''（照旧显示、照旧算分）
+function runHowOf(run, version, profiles) {
+  const x = run || {};
+  if (x.how && typeof x.how === 'object' && x.how.model) {
+    return { model: String(x.how.model), loras: Array.isArray(x.how.loras) ? x.how.loras : [], params: x.how.params && typeof x.how.params === 'object' ? x.how.params : {}, derived: false };
+  }
+  const ref = x.comfy?.scheme || x.model || version?.settings?.['模型'] || '';
+  const loras = (x.comfy?.loras || []).filter(l => l && l.file).map(l => ({ file: String(l.file), strength: Number(l.strength) }));
+  return { model: resolveModelRef(ref, profiles) || '', loras, params: {}, derived: true };
+}

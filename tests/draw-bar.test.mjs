@@ -17,8 +17,8 @@ const ctx = {
   ] },
 };
 vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8')
-  + '\nthis.api = { drawBarState, drawBarHtml, drawBarBody, drawBarFit, drawBarSetModel, drawBarBlocked, drawBarLabel };', ctx);
-const { drawBarState, drawBarHtml, drawBarBody, drawBarSetModel, drawBarBlocked, drawBarLabel } = ctx.api;
+  + '\nthis.api = { drawBarState, drawBarHtml, drawBarBody, drawBarFit, drawBarSetModel, drawBarBlocked, drawBarLabel, drawBarBind, CHOICES: DB_LORA_CHOICES };', ctx);
+const { drawBarState, drawBarHtml, drawBarBody, drawBarSetModel, drawBarBlocked, drawBarLabel, CHOICES } = ctx.api;
 
 const local = (id, caps = {}) => ({ id, name: `${id}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', profile: id,
   caps: { kind: 'local', engine: 'comfyui', maxRefs: 1, ratios: null, resolutions: null, count: [1, 4], params: ['negative', 'seed', 'refWeight', 'refStart'], loras: true, ...caps } });
@@ -110,4 +110,51 @@ test('正在出图：出图条的选项都锁住', () => {
   const h = drawBarHtml(bar, { main, busy: true });
   assert.match(h, /data-dbmodel disabled/);
   assert.match(h, /data-dblora="pixel-art-xl-1.5"[^>]*disabled/);
+});
+
+test('「＋ LoRA」：列装好的、和底模同一系的（方案里已经挂着的不重复列），挂上的取 LoRA 自带的强度、发给后台、写进标签；去掉就拿掉', () => {
+  CHOICES['noob'] = { list: [{ id: 'pixel-art-xl-1.5', name: '像素', file: 'pixel-art-xl.safetensors', strength: 0.75, trigger: ['pixelart'] }, { id: 'cirra', name: 'Cirra', file: 'cirra.safetensors', strength: 1, trigger: [] }], checked: true };
+  CHOICES['noob-pixel'] = { list: [{ id: 'pixel-art-xl-1.5', name: '像素', file: 'pixel-art-xl.safetensors', strength: 0.75 }], checked: false };
+  const models = [local('noob'), local('noob-pixel')];
+  const bar = drawBarState(models, { ...SHEET, model: 'noob' });
+  let h = drawBarHtml(bar, { main });
+  assert.match(h, /<select class="db-plus" data-dbloraadd[^>]*><option value="">＋<\/option><option value="pixel-art-xl-1.5"[^>]*>像素 0.75<\/option><option value="cirra"/);
+  // 挑了一个（drawBarBind 的 onchange 做的事）
+  bar.added.push({ id: 'pixel-art-xl-1.5', name: '像素', file: 'pixel-art-xl.safetensors', strength: 0.75, trigger: ['pixelart'] });
+  h = drawBarHtml(bar, { main });
+  assert.match(h, /class="db-lora changed" title="[^"]*方案里没有，这一批加上[^"]*触发词 pixelart"><span>像素<\/span><input[^>]*value="0.75" data-dblora="pixel-art-xl-1.5"[^>]*><button[^>]*data-dbloradrop="pixel-art-xl-1.5"/);
+  assert.doesNotMatch(h, /<option value="pixel-art-xl-1.5"/, '挂上了就不在「＋」里');
+  assert.deepEqual({ ...drawBarBody(bar).loras }, { 'pixel-art-xl-1.5': 0.75 }, '加的 LoRA 都发，强度没改也发');
+  assert.equal(drawBarLabel(bar), 'noob + 像素 0.75');
+  bar.loras['pixel-art-xl-1.5'] = 0.5;
+  assert.deepEqual({ ...drawBarBody(bar).loras }, { 'pixel-art-xl-1.5': 0.5 });
+  bar.loras['pixel-art-xl-1.5'] = 0;
+  assert.equal(drawBarBody(bar).loras, undefined, '强度 0 的加的不发');
+  // 换模型：加的不跟过去；方案里已经挂着的不再列
+  drawBarSetModel(bar, 'noob-pixel');
+  assert.equal(bar.added.length, 0);
+  h = drawBarHtml(bar, { main });
+  assert.match(h, /class="db-plus" disabled title="装好的、和底模同一系的 LoRA 都挂上了"/);
+  // 不能挂 LoRA 的：没有「＋」
+  assert.doesNotMatch(drawBarHtml(drawBarState([local('x', { loras: false })], { ...SHEET }), { main }), /db-plus/);
+});
+
+test('配方页「改参数」里的正向提示词：只给本地模型，页面要了才列', () => {
+  const bar = drawBarState(MODELS, { ...SHEET, params: ['prompt', 'negative'], model: 'noob-pixel', defaults: { prompt: 'pixelart, 1girl' } });
+  bar.open = true; bar.params.prompt = 'pixelart, 1girl';
+  const h = drawBarHtml(bar, { main });
+  assert.match(h, /<span>正向提示词<\/span><textarea rows="4" data-dbparam="prompt" class=""/);
+  assert.doesNotMatch(h, /改了 \d 项/, '和这一版一样不算改');
+  bar.params.prompt = 'pixelart, 1girl, smile';
+  assert.match(drawBarHtml(bar, { main }), /改了 1 项/);
+  drawBarSetModel(bar, 'jimeng:seedream_5.5');
+  assert.doesNotMatch(drawBarHtml(bar, { main }), /data-dbparam="prompt"/, '在线模型不在这里改提示词');
+  assert.doesNotMatch(drawBarHtml(drawBarState(MODELS, { ...SHEET, model: 'noob-pixel' }), { main }), /data-dbparam="prompt"/, '设定图没要');
+});
+
+test('模型下拉里模型名后面的小字（配方页标「没提示词」）', () => {
+  const bar = drawBarState(MODELS, { ...SHEET, model: 'noob', optNote: m => m.id === 'noob' ? '' : '没提示词' });
+  const h = drawBarHtml(bar, { main });
+  assert.match(h, /<option value="noob-pixel" >noob-pixel（本机 ComfyUI，不花积分）　没提示词<\/option>/);
+  assert.match(h, /<option value="noob" selected>noob（本机 ComfyUI，不花积分）<\/option>/);
 });

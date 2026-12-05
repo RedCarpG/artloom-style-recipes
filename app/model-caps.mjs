@@ -42,7 +42,7 @@ export function promptStyleOf(m, tools = []) {
 
 // 本地工作流的读图槽数
 const slotsOf = wf => (wf?.mapping?.images || []).length;
-function localParams(wfs) {
+export function localParams(wfs) {
   const keys = new Set();
   for (const wf of wfs) for (const k of Object.keys(wf?.mapping || {})) keys.add(k === 'width' || k === 'height' ? 'size' : k);
   return PARAM_KEYS.filter(k => keys.has(k));

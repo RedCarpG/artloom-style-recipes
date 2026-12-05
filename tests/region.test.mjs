@@ -155,7 +155,13 @@ test('能做局部重绘的模型：只列设置里选了的；本地的是挂�
   assert.ok(!ids.includes('noobai-xl-1.1-pixel-lora'), '设置里没选的不列');
   assert.ok(!ids.includes('qwen-image-2.1-turbo'));
   assert.ok(ids.includes('jimeng:seedream_5.5'));
-  assert.equal(r.json.find(m => m.id === 'noobai-xl-1.1').kind, 'local');
+  const noob = r.json.find(m => m.id === 'noobai-xl-1.1');
+  assert.equal(noob.kind, 'local');
+  // 出图条照 caps 画：按局部重绘的工作流算能改哪几项，一次一张、一张裁块；方案写了底模、工作流有 loraAt 就能挂 LoRA
+  assert.deepEqual(noob.caps.count, [1, 1]);
+  assert.equal(noob.caps.maxRefs, 1);
+  assert.ok(['denoise', 'negative', 'seed'].every(k => noob.caps.params.includes(k)), noob.caps.params.join());
+  assert.equal(noob.caps.loras, true);
   const pr = await srv.api('GET', '/api/region/prompt?' + new URLSearchParams({ text: '换成一朵花', model: 'jimeng:seedream_5.5' }));
   assert.equal(pr.json.refs, 2);
   assert.match(pr.json.prompt, /换成一朵花/);
@@ -252,6 +258,29 @@ test('本机 ComfyUI：裁块上传、强度和提示词填进工作流，出好
   assert.equal(nr.from, ref);
   assert.equal(nr.op, 'inpaint');
   assert.equal(diff(SRC, path.join(srv.data, 'characters', 'Cirra', nr.file), { box: [10, 10, 30, 30] }).outside, 0);
+});
+
+test('本机 ComfyUI：出图条临时改的 LoRA、负向、seed 接进工作流，只管这一批，实际用的记进出图记录', NEED_PY, async () => {
+  const c = await srv.api('POST', '/api/region/crop', { target: { recipe: RECIPE, run: 'r1' }, box: [8, 8, 28, 28] });
+  assert.equal(c.status, 200, c.text);
+  const go = await srv.api('POST', '/api/region/comfy', { target: { recipe: RECIPE, run: 'r1' }, model: 'noobai-xl-1.1', prompt: 'a hand', denoise: 0.6, negative: 'blurry', seed: 7,
+    loras: { 'pixel-art-xl-1.5': 0.5 }, ...c.json });
+  assert.equal(go.status, 200, go.text);
+  const j = await waitFor(async () => (await srv.api('GET', '/api/comfy/jobs')).json.find(x => x.id === go.json.id), { until: x => x?.state !== 'running', what: '带 LoRA 的局部重绘', detail: srv.log });
+  assert.equal(j.state, 'done', JSON.stringify(j));
+  const g = comfy.prompts.at(-1);
+  const lora = Object.values(g).find(n => n.class_type === 'LoraLoader');
+  assert.ok(lora, '接了 LoRA');
+  assert.equal(lora.inputs.strength_model, 0.5);
+  assert.equal(g['3'].inputs.seed, 7);
+  assert.equal(g['7'].inputs.text, 'blurry');
+  const run = recipe().runs.find(x => x.id === j.runs[0]);
+  assert.deepEqual(run.comfy.loras.map(l => [l.file, l.strength]), [['pixel-art-xl-1.5', 0.5]]);
+  assert.equal(run.comfy.scheme, 'noobai-xl-1.1');
+  const p = JSON.parse(fs.readFileSync(path.join(srv.data, 'models', 'noobai-xl-1.1.json'), 'utf8'));
+  assert.ok(!(p.comfy.loras || []).length, '方案不改');
+  const bad = await srv.api('POST', '/api/region/comfy', { target: { recipe: RECIPE, run: 'r1' }, model: 'noobai-xl-1.1', prompt: 'x', seed: -1, ...c.json });
+  assert.equal(bad.status, 400);
 });
 
 // 出图记录里的提示词从图片里存的工作流读：正向、负向都要穿过 InpaintModelConditioning（输出 0 正向、1 负向），

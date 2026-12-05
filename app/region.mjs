@@ -15,9 +15,10 @@ import { body } from './http.mjs';
 import { genMeta } from './genmeta.mjs';
 import { OPERATIONS, refOf } from './operations.mjs';
 import { PATCH_DIR, PATCH_PY, findRun, runPy, saveChildRun } from './ops.mjs';
-import { drawModels, modelChosen } from './draw-jobs.mjs';
+import { capsContext, drawModels, modelChosen } from './draw-jobs.mjs';
+import { localParams, profileCaps } from './model-caps.mjs';
 import { comfyStatus, comfyUpload, comfyRun, buildGraph, samplerChoices } from './comfy.mjs';
-import { comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
+import { comfyBusy, setComfyBusy, comfyConfig, comfyRecord, comfyHomeFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
 import { routes } from './routes.mjs';
 
 const OP = 'inpaint';
@@ -43,9 +44,17 @@ export function regionTarget(t = {}) {
 
 // 能做局部重绘的模型，只列这台电脑选了的（设置的「出图模型」）：
 // 本地 = 模型档案写了 operations.inpaint.workflow 的；在线 = 出图命令能用、能传参考图的（即梦的各个模型）
+// 本地的带 caps（出图条照它画）：按局部重绘的工作流算能改哪几项（强度、负向、seed……）、能不能挂 LoRA（方案写了底模、工作流有 loraAt，
+// 操作没写 loras: false），一次一张、读一张裁块
 export function regionModels() {
+  const ctx = capsContext([]); // 本地模型的能力用不到即梦 CLI 的列表，别为它去问 CLI
   const local = listModels().filter(m => !m._error && m.operations?.[OP]?.workflow && modelChosen(m.id))
-    .map(m => ({ id: m.id, name: `${String(m.name || m.id).replace(/[（(]ComfyUI[）)]\s*$/, '')}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', workflow: m.operations[OP].workflow }));
+    .map(m => {
+      const wf = loadWorkflow(m.operations[OP].workflow);
+      const caps = { ...profileCaps(m, ctx), maxRefs: 1, count: [1, 1], params: localParams([wf]),
+        loras: !!(m.comfy?.checkpoint && wf?.mapping?.loraAt) && m.operations[OP].loras !== false };
+      return { id: m.id, name: `${String(m.name || m.id).replace(/[（(]ComfyUI[）)]\s*$/, '')}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', workflow: m.operations[OP].workflow, profile: m.id, caps };
+    });
   const online = drawModels().models.filter(m => m.kind === 'online' && (m.maxRefs == null || m.maxRefs >= 1));
   return [...local, ...online];
 }
@@ -112,7 +121,8 @@ function modelLabel(model) {
 // 重画好的图贴回原图（只换圈里的），记成原图的后续。
 // 出图：存在原图旁边（<原名>-局部重绘.png），runs 里多一条 { from, op: 'inpaint', box: 裁的范围, region: { box: 圈的范围, shape, prompt } }。
 // 参考图：存成同一个造型、同一种图类的新参考图，卡片里记 { from: 原图, op, region }
-export async function regionPaste(t, { fixed, cropBox, mask, bbox, shape, prompt, model, gen }) {
+// comfy：本机重画时实际用的组成（方案、工作流、底模、LoRA 和强度，comfy-jobs.mjs 的 comfyRecord），出图条临时改的 LoRA 强度记在这里
+export async function regionPaste(t, { fixed, cropBox, mask, bbox, shape, prompt, model, gen, comfy }) {
   const box = boxOf(cropBox);
   const tmpOut = path.join(PATCH_DIR, `region-pasted-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}.png`);
   await runPy(PATCH_PY, ['paste-mask', t.src, fixed, box.join(','), mask, tmpOut]);
@@ -122,7 +132,7 @@ export async function regionPaste(t, { fixed, cropBox, mask, bbox, shape, prompt
     if (t.kind === 'run') {
       let gmeta;
       if (gen) { try { gmeta = genMeta(gen) || undefined; } catch { /* 读不出来就算了 */ } }
-      return { kind: 'run', run: saveChildRun(t.recipe, t.run, tmpOut, { op: OP, model, gen: gmeta, box, region }) };
+      return { kind: 'run', run: saveChildRun(t.recipe, t.run, tmpOut, { op: OP, model, gen: gmeta, box, region, ...(comfy ? { comfy } : {}) }) };
     }
     const stem = path.basename(t.ref.file, path.extname(t.ref.file)).slice(0, 60);
     const ref = addCardRef('characters', t.character, { filename: `${stem}-${OPERATIONS[OP].name}.png`, data: fs.readFileSync(tmpOut),
@@ -130,7 +140,7 @@ export async function regionPaste(t, { fixed, cropBox, mask, bbox, shape, prompt
     if (ref.duplicate) return { kind: 'ref', ref, duplicate: true };
     const p = cardPath('characters', t.character), c = readJson(p);
     const x = (c.refs || []).find(r => r.file === ref.file);
-    if (x) { Object.assign(x, { from: t.ref.file, op: OP, box, region, ...(model ? { model } : {}) }); writeJsonAtomic(p, c); }
+    if (x) { Object.assign(x, { from: t.ref.file, op: OP, box, region, ...(model ? { model } : {}), ...(comfy ? { comfy } : {}) }); writeJsonAtomic(p, c); }
     return { kind: 'ref', ref: x || ref };
   } finally { fs.rmSync(tmpOut, { force: true }); }
 }
@@ -154,7 +164,8 @@ Object.assign(routes, {
     if (!fixed || !IMAGE_EXT.has(path.extname(fixed).toLowerCase()) || !fs.existsSync(fixed)) throw new Error('找不到重画好的图：' + b.file);
     return regionPaste(t, { fixed, cropBox: b.cropBox, mask: patchFile(b.mask, '遮罩'), bbox: b.bbox, shape: b.shape, prompt: b.prompt, model: modelLabel(b.model) });
   },
-  // 用本机 ComfyUI 重画：{ target, model（档案 id）, prompt, denoise?, cropBox, comfy, mask, bbox?, shape? } → 后台任务（/api/comfy/jobs 看进度），出好自动贴回
+  // 用本机 ComfyUI 重画：{ target, model（档案 id）, prompt, denoise?, negative?, seed?, loras?: { 模型文件 id: 强度 }（只管这一批，0 = 不挂）,
+  //   cropBox, comfy, mask, bbox?, shape? } → 后台任务（/api/comfy/jobs 看进度），出好自动贴回；实际用的 LoRA 记进出图记录的 comfy
   'POST /api/region/comfy': async req => {
     const b = await body(req);
     if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
@@ -164,7 +175,11 @@ Object.assign(routes, {
     const wfId = prof.operations?.[OP]?.workflow;
     const wf = loadWorkflow(wfId);
     if (!wf) throw new Error(`「${prof.name}」没有局部重绘的 ComfyUI 工作流（模型档案 operations.${OP}.workflow）`);
-    const stack = stackFor(prof, OP, wf);
+    if (b.loras && Object.keys(b.loras).length && (!prof.comfy?.checkpoint || !wf.mapping?.loraAt || prof.operations[OP].loras === false)) throw new Error(`「${prof.name}」局部重绘不能挂 LoRA`);
+    const stack = stackFor(prof, OP, wf, b.loras);
+    const negative = b.negative == null ? '' : String(b.negative).slice(0, 4000);
+    let seed = Math.floor(Math.random() * 2 ** 48);
+    if (b.seed != null && b.seed !== '') { seed = Number(b.seed); if (!Number.isInteger(seed) || seed < 0) throw new Error('seed 要写不小于 0 的整数'); }
     const comfyImg = patchFile(b.comfy, '裁块'), mask = patchFile(b.mask, '遮罩');
     const box = boxOf(b.cropBox);
     const prompt = String(b.prompt || '').trim();
@@ -187,13 +202,13 @@ Object.assign(routes, {
         const up = await comfyUpload(url, fs.readFileSync(comfyImg), `inpaint_${path.basename(comfyImg)}`);
         job.step = name;
         const onProgress = comfyTrack(job, name);
-        const t0 = Date.now(), seed = Math.floor(Math.random() * 2 ** 48);
-        const graph = buildGraph(wf.graph, wf.mapping, { ...stack, images: [up], prompt, seed, denoise }, { samplers: samplerChoices(info) });
+        const t0 = Date.now();
+        const graph = buildGraph(wf.graph, wf.mapping, { ...stack, images: [up], prompt, ...(negative.trim() ? { negative } : {}), seed, denoise }, { samplers: samplerChoices(info) });
         const outs = await comfyRun(url, graph, { onProgress, onTick: () => { job.elapsed = Math.round((Date.now() - t0) / 1000); } });
         const tmp = path.join(PATCH_DIR, `region-comfy-${seed}.png`);
         fs.writeFileSync(tmp, outs[0].buf);
         try {
-          const r = await regionPaste(t, { fixed: tmp, cropBox: box, mask, bbox: b.bbox, shape: b.shape, prompt, model: prof.name, gen: outs[0].buf });
+          const r = await regionPaste(t, { fixed: tmp, cropBox: box, mask, bbox: b.bbox, shape: b.shape, prompt, model: prof.name, gen: outs[0].buf, comfy: comfyRecord(prof, wf, stack) });
           job.runs.push(r.kind === 'run' ? r.run.id : r.ref.file);
           job.result = r;
         } finally { fs.rmSync(tmp, { force: true }); }

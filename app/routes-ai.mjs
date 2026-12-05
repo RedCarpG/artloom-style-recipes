@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createChat, PROVIDERS } from './chat.mjs';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
-import { listModelFiles, schemeParts, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom } from './schemes.mjs';
+import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
 import { retryConvertRun } from './convert.mjs';
@@ -51,6 +51,36 @@ async function comfyBusyText() {
   if (comfyBusy) return 'ComfyUI 正在出图，等出完再装插件';
   const n = await comfyQueueLen(comfyConfig().url);
   return n ? `ComfyUI 队列里还有 ${n} 单在出，等出完再装插件` : '';
+}
+
+// 本机 ComfyUI 出图（设定图「生成…」的出图条）：张数、LoRA 强度（{ 模型文件 id: 强度 }，只管这一批，出图命令记进出图记录）、
+// 改参数（负向、seed、参考图强度和起始）→ tools/draw.mjs 的选项。写错了先报，不等 ComfyUI 启动
+export function localDrawArgs(b, m) {
+  const out = [];
+  const [lo, hi] = m.caps?.count || [1, 1];
+  const n = parseInt(b.count, 10);
+  if (Number.isFinite(n) && n > 1) out.push('--count', String(Math.min(hi, Math.max(lo, n))));
+  if (b.loras && typeof b.loras === 'object' && Object.keys(b.loras).length) {
+    if (!m.caps?.loras) throw new Error(`${m.name} 不能挂 LoRA`);
+    for (const [k, v] of Object.entries(parseLoraOverrides(b.loras))) out.push('--lora', `${k}=${v}`);
+  }
+  const ps = b.params && typeof b.params === 'object' ? b.params : {};
+  const can = new Set(m.caps?.params || []);
+  const numIn = (k, lo2, hi2, flag) => {
+    if (ps[k] == null || ps[k] === '') return;
+    const v = Number(ps[k]);
+    if (!Number.isFinite(v) || v < lo2 || v > hi2) throw new Error(`${k} 要写 ${lo2}～${hi2}`);
+    if (can.has(k)) out.push(flag, String(v));
+  };
+  if (ps.negative != null && String(ps.negative).trim() && can.has('negative')) out.push('--negative', String(ps.negative).slice(0, 4000));
+  if (ps.seed != null && ps.seed !== '') {
+    const v = Number(ps.seed);
+    if (!Number.isInteger(v) || v < 0) throw new Error('seed 要写不小于 0 的整数');
+    if (can.has('seed')) out.push('--seed', String(v));
+  }
+  numIn('refWeight', 0, 2, '--ref-weight');
+  numIn('refStart', 0, 1, '--ref-start');
+  return out;
 }
 
 export const chat = createChat({
@@ -206,7 +236,8 @@ Object.assign(routes, {
         const res = m.resolutions.includes(b.resolution) ? b.resolution : m.defaultResolution;
         const count = Math.min(m.countMax, Math.max(m.countMin, parseInt(b.count, 10) || m.countMin));
         args.push('--jimeng-model', m.jimengModel, '--resolution', res, '--count', String(count));
-      }
+        if (b.loras && Object.keys(b.loras).length) throw new Error('即梦不能挂 LoRA');
+      } else args.push(...localDrawArgs(b, m));
       if (b.quote) args.push('--quote');
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
     }

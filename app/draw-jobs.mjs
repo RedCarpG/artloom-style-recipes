@@ -6,6 +6,9 @@ import { jimengModels, parseJimengModels } from './jimeng-models.mjs';
 import { APP_DIR, DATA, readJson, readSettings } from './paths.mjs';
 import { listModels } from './cards.mjs';
 import { creditsStale } from './jimeng.mjs';
+import { listTools } from './tools.mjs';
+import { loadWorkflow } from './comfy-jobs.mjs';
+import { profileCaps, jimengCaps, jimengProfileId, modelCaps as capsFor, resolveModelRef } from './model-caps.mjs';
 
 
 // ---- 出图任务：在后台跑 tools/draw.mjs --json（测试用 RECIPE_DRAW 换成假脚本）----
@@ -23,14 +26,26 @@ export function modelChosen(id) {
   const chosen = readSettings().models;
   return !Array.isArray(chosen) || chosen.includes(id);
 }
+// 模型能力要的东西（app/model-caps.mjs）：模型档案、工具、工作流、即梦 CLI 的模型列表（只读存着的那份，不等 CLI）
+export function capsContext(jimeng) {
+  return { profiles: listModels().filter(m => !m._error), tools: listTools(DATA), workflow: loadWorkflow,
+    jimeng: jimeng || (process.env.RECIPE_JIMENG_MODELS ? parseJimengModels(readJson(process.env.RECIPE_JIMENG_MODELS)) : jimengModels(path.join(APP_DIR, '..')).list) };
+}
+// 一个模型的能力：名字、别名、档案 id、jimeng:xxx 都认；找不到 null
+export const modelCaps = (ref, ctx = capsContext()) => capsFor(ref, ctx);
+// 名字 / 旧写法 → 档案 id（配方页的 settings.模型、设定图的 jimeng:xxx、转换配方的 jimeng + jimengModel 都翻成同一个）
+export const modelIdOf = (ref, profiles = listModels()) => resolveModelRef(ref, profiles);
 export function drawModels() {
   const ok = modelChosen;
   const j = !ok('jimeng') ? { list: [] } : process.env.RECIPE_JIMENG_MODELS
     ? { list: parseJimengModels(readJson(process.env.RECIPE_JIMENG_MODELS)) } : jimengModels(path.join(APP_DIR, '..'));
-  const models = [...j.list.map(x => ({ ...x, id: 'jimeng:' + x.jimengModel, name: `即梦 · ${x.name.replace(/^即梦\s*/, '')}（花积分）`, engine: 'jimeng', kind: 'online' })),
+  const ctx = capsContext(j.list);
+  // 每个模型带 profile（档案 id；即梦没建档案的新模型是 null）和 caps（能力，app/model-caps.mjs）。id 照旧：即梦 jimeng:<模型名>、本地档案 id
+  const models = [...j.list.map(x => ({ ...x, id: 'jimeng:' + x.jimengModel, name: `即梦 · ${x.name.replace(/^即梦\s*/, '')}（花积分）`, engine: 'jimeng', kind: 'online',
+    profile: jimengProfileId(x, ctx.profiles, ctx.tools), caps: jimengCaps(x, ctx) })),
     // img2img：模型档案写了图生图工作流（img2img.workflow），转换配方的「AI 改图」能用它
-    ...listModels().filter(x => (x.comfy?.workflow || x.img2img?.workflow) && ok(x.id)).map(x => ({ id: x.id, name: `${(x.name || x.id).replace(/[（(]ComfyUI[）)]\s*$/, '')}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', refSyntax: x.refSyntax || '',
-      ...(x.comfy?.workflow ? {} : { noText2img: true }), ...(x.img2img?.workflow ? { img2img: true } : {}) }))];
+    ...ctx.profiles.filter(x => (x.comfy?.workflow || x.img2img?.workflow) && ok(x.id)).map(x => ({ id: x.id, name: `${(x.name || x.id).replace(/[（(]ComfyUI[）)]\s*$/, '')}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', refSyntax: x.refSyntax || '',
+      ...(x.comfy?.workflow ? {} : { noText2img: true }), ...(x.img2img?.workflow ? { img2img: true } : {}), profile: x.id, caps: profileCaps(x, ctx) }))];
   return { models, pending: !!j.pending, jimengError: j.error || null };
 }
 export function startDrawJob(args) {

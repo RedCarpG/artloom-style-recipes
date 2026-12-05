@@ -77,11 +77,12 @@ const thumbUrl = rel => thumbOf(dataUrl(rel));
 // 格子里的图：滚到附近才下载，解码不卡页面
 const LAZY = 'loading="lazy" decoding="async"';
 const byId = (list, id) => list.find(x => x.id === id);
-// 模型档案（app/defaults/models + 数据文件夹的 models/）：按 id、名字或别名找，大小写和空格不计较
+// 模型档案（app/defaults/models + 数据文件夹的 models/）：按 id、名字或别名找，大小写和空格不计较；
+// jimeng:xxx、「即梦 · …（花积分）」这些旧写法也认（model-ref.js 的 resolveModelRef，后台用的也是它）
 const normName = t => String(t || '').toLowerCase().replace(/\s+/g, '');
 // 模型档案的 status：推荐 / 示例（自带的出图方案）/ 可选 / 试验性 / 即将下线，冒号后面可以写一句适合做什么；没写算推荐。旧档案的「在用」也算推荐
 const isRecommended = s => /^(推荐|示例|在用)/.test(String(s || '推荐'));
-const modelProfile = name => name ?(LIB.models || []).find(m => [m.id, m.name, ...(m.aliases || [])].some(n => normName(n) === normName(name))) : null;
+const modelProfile = name => { const id = name ? resolveModelRef(name, LIB.models || []) : ''; return id ? byId(LIB.models || [], id) || null : null; };
 // 一张出图实际用的模型：记录里写了就用它，没写就跟这一版设置里的「模型」
 const runModel = (r, x) => x.model || byId(r.versions || [], x.version)?.settings?.['模型'] || '';
 // 提示词字数：不算空白（官方的 300 字上限是按中文字数说的）

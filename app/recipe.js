@@ -8,6 +8,12 @@ function pageRecipe(id) {
   if (!r) return view.innerHTML = '<p>找不到这个配方。</p>';
   if (r._error) return view.innerHTML = `<p>${esc(r._error)}</p>`;
   if (isConvert(r)) return pageConvert(r); // 转换配方另有一页（convert.js）
+  // 模型候选只列设置里勾了的出图模型（recipeModels）：列表还没取过就取一次，取到了还在这一页就重画
+  if (!drawModelsCache && !pageRecipe.loading) {
+    const at = location.hash;
+    pageRecipe.loading = true;
+    loadDrawModels().then(() => { if (drawModelsCache && location.hash === at) pageRecipe(id); }).catch(() => {}).finally(() => { pageRecipe.loading = false; });
+  }
   const versions = r.versions || [];
   const best = bestRun(r);
   const vid = ui.version[id] && byId(versions, ui.version[id]) ? ui.version[id] : versions.at(-1)?.id;
@@ -196,7 +202,7 @@ function intentPanel(r, v, vid) {
 // 提示词上面的模型标签；后面是「给别的模型写」，列出档案里同一个出图工具、还没写过的模型
 function renderTabs(r, v, vid, renders, cur) {
   const have = new Set(renders.map(x => normName(x.model)));
-  const others = (LIB.models || []).filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
+  const others = recipeModels().filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
     .sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
   const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(x.model || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
   const more = others.length && v.intent ? `<details class="render-more"><summary>给别的模型写一份</summary><div class="render-more-list">${others.map(m =>

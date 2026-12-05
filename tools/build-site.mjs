@@ -19,7 +19,7 @@ import { placeholderPng } from './placeholder-png.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMG = /\.(png|jpe?g|webp|gif)$/i;
 // 演示版里只读的接口：除了 /api/library，再存这些（工作流的详情按列表一个个存）
-const SNAPSHOT = ['/api/workflows'];
+const SNAPSHOT = ['/api/workflows', '/api/model-fit']; // 「适合这台电脑」按下面手填的 8 GB 显存、32 GB 内存算
 
 // 比例（「16:9」「4:3」）→ 占位图尺寸，长边 1024
 function sizeFor(ratio, fallback) {
@@ -120,7 +120,7 @@ function freePort() {
 export async function snapshotApi(data, tmp) {
   const port = await freePort();
   const settings = path.join(tmp, 'settings.json');
-  fs.writeFileSync(settings, '{}');
+  fs.writeFileSync(settings, JSON.stringify({ hardware: { vramGB: 8, ramGB: 32 } }));
   const child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
     env: { ...process.env, RECIPE_DATA: data, RECIPE_SETTINGS: settings, PORT: String(port), RECIPE_WARM: '0', RECIPE_COMFY_DETECT: '0', RECIPE_LOOK_PY: path.join(tmp, 'no-look.py') },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -148,6 +148,8 @@ export async function snapshotApi(data, tmp) {
 export function scrub(res) {
   const lib = res['/api/library'];
   lib.dataDir = '';
+  const fitHw = res['/api/model-fit']?.hw;
+  if (fitHw) Object.assign(fitHw, { diskFree: null, diskPath: '', at: null }); // 生成网站那台电脑的硬盘
   lib.pixelTool = { found: false, hint: '演示版不能用，下载到本机运行' };
   return res;
 }

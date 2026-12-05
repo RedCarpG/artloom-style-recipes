@@ -1041,6 +1041,26 @@ span.mf-toggle { cursor: default; }
 .mf-more { padding: 2px 0 10px 20px; line-height: 1.8; }
 .mf-more code { font-size: 12px; word-break: break-all; }
 .mf-hash code { font-size: 11px; word-break: break-all; }
+/* 「适合这台电脑」（model-fit.js）：一行一个模型，名字和一句话 · 发布 · 小标 · 原因 · 量化 · 大小 · 速度 · 下载或已装 */
+#model-fit { margin-top: 18px; }
+#model-fit .panel-head { flex-wrap: wrap; gap: 6px 10px; }
+.fit-hw { color: var(--muted); }
+.fit-uses { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.fit-row { display: grid; grid-template-columns: minmax(0, 2.4fr) 58px 64px minmax(0, 1.4fr) 168px 56px 92px 64px; align-items: center; gap: 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.fit-row > * { min-width: 0; }
+.fit-row .state-chip { justify-self: start; white-space: nowrap; }
+.fit-title { display: flex; flex-direction: column; min-width: 0; }
+.fit-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-quant { max-width: 100%; font-size: 12px; }
+.fit-size, .fit-speed { text-align: right; white-space: nowrap; }
+.fit-act { justify-self: end; white-space: nowrap; }
+.fit-more { margin: 8px 2px 0; }
+.fit-more button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.fit-more button:hover { text-decoration: underline; }
+@media (max-width: 900px) { .fit-row { grid-template-columns: minmax(0, 1fr) 64px 120px 64px; } .fit-date, .fit-why, .fit-speed, .fit-size { display: none; } }
+.cv-card .fit-chip { margin-left: 2px; }
+.cv-file .fit-chip, .cv-main-act .fit-chip { margin-left: 6px; }
 /* ComfyUI 插件（comfy-plugins.js）：一行一个插件，名字 · 小标 · 仓库 · 按钮靠右 */
 #comfy-plugins { margin-top: 18px; }
 .plug-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }

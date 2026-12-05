@@ -43,7 +43,7 @@
   - 中 1100×750；
   - 窄 900 宽，两栏在这里变成上下排（`@container (max-width: 900px)`）。
   - 深色、浅色都截。
-- **怎么截：** `npm run dev` 起开发版（17568 端口，用数据副本），用 `frontend-verification` skill 的截图脚本。截图不进 git，只给某个 PR 看的直接拖进 PR 描述。
+- **怎么截：** `npm run dev` 起开发版（17568 端口，用数据副本），先跑 `frontend-verification` skill 的 `scripts/layout-check.mjs`（几个页面 × 宽中窄 × 深浅色，查压字、溢出、被裁、字小、对比度、可点尺寸），再用它的截图脚本看图。截图不进 git，只给某个 PR 看的直接拖进 PR 描述。
 - **重点看：**
   - 窄宽度下顶栏导航和右边按钮挤不挤；
   - 配方右栏的页签和出图区有没有字被截；

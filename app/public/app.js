@@ -1,6 +1,7 @@
 // ArtLoom 前端：无框架，按地址栏 # 后面的路径切页面。
 // 这里只剩入口：全局点击、按地址画页面（render）、切回窗口重读、启动。别的按页面和功能分在几个普通脚本里（不是模块），
 // 共用全局变量和函数，index.html 按顺序加载：
+//   model-ref.js 模型的名字、旧写法（jimeng:xxx 等）→ 模型档案 id（后台 app/model-caps.mjs 读同一个文件）
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
 //   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页

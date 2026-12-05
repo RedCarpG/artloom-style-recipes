@@ -106,10 +106,20 @@ function splitNotes(t = '') {
 const joinNotes = (good, bad) => [good.trim() && `好：${good.trim()}`, bad.trim() && `不好：${bad.trim()}`].filter(Boolean).join('\n');
 const notesHtml = (attr, n) => `<div class="notes2"><label><span class="good">好</span><textarea ${attr} data-half="good" placeholder="哪里对了">${esc(n.good)}</textarea></label>
   <label><span class="bad">不好</span><textarea ${attr} data-half="bad" placeholder="哪里不对，下次改版用">${esc(n.bad)}</textarea></label></div>`;
+// 配方页的模型候选（「给别的模型写一份」、出图记录上的「模型」）：设置里勾了的出图模型（GET /api/draw/models 带的档案 id，
+// 列表存在 sheets.js 的 drawModelsCache），加只能复制提示词的在线模型（Midjourney 这类没接出图命令的，设置里本来就勾不了）。
+// 列表还没取到时照旧列全部档案（pageRecipe 取到了会重画一次）
+const copyOnlyModel = m => !m.comfy?.workflow && !m.img2img?.workflow && toolOfModel(m)?.kind === 'online' && !toolOfModel(m)?.draw;
+function recipeModels() {
+  const all = (LIB.models || []).filter(m => !m._error);
+  if (!drawModelsCache) return all;
+  const ids = new Set(drawModelsCache.map(m => m.profile).filter(Boolean));
+  return all.filter(m => ids.has(m.id) || copyOnlyModel(m));
+}
 // 出图卡片上的「模型」：默认跟这一版的设置，临时换了模型出的图在这里改
 function modelSelect(r, x) {
   const def = byId(r.versions || [], x.version)?.settings?.['模型'] || '';
-  const names = [...new Set([def, x.model, ...(LIB.models || []).filter(m => !r.target || m.tool === r.target).map(m => m.name)].filter(Boolean))];
+  const names = [...new Set([def, x.model, ...recipeModels().filter(m => !r.target || m.tool === r.target).map(m => m.name)].filter(Boolean))];
   if (!names.length) return '';
   return `<label class="small muted">模型 <select data-runmodel="${esc(x.id)}">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(n)}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
 }

@@ -71,11 +71,14 @@ function paintModelFit() {
   const el = document.getElementById('model-fit');
   if (!el) return;
   const r = fit.r;
-  const head = `<div class="panel-head"><h2 title="按 app/defaults/model-catalog.json 里的精选清单判断；量化下拉里标了推荐的">适合这台电脑</h2>
-    ${r ? fitHwHtml(r) : ''}
+  const open = panelOpen.has('fit');
+  // 收起时标题行只给个数：流畅几个、能跑几个
+  const count = st => r ? r.models.filter(m => m.status === st).length : 0;
+  const sum = open ? '' : !r ? (fit.err ? `<span class="state-chip" data-state="bad" title="${esc(fit.err)}">查不到</span>` : '') : [['smooth', 'on'], ['runs', 'busy']].filter(([k]) => count(k)).map(([k, s]) => `<span class="state-chip" data-state="${s}">${FIT_WORD[k]} ${count(k)}</span>`).join(' ');
+  const head = `<div class="panel-head"><h2>${panelToggleHtml('fit', '适合这台电脑', '按 app/defaults/model-catalog.json 里的精选清单，看哪些模型这台电脑跑得动；量化下拉里标了推荐的')} ${r ? fitHwHtml(r) : ''} ${sum}</h2>
     <span class="set-acts"><button class="btn small-btn" data-fithw title="显卡、显存读不到，或想看换一张卡会怎样">${r?.manual ? '改硬件…' : '手填…'}</button>
       <button class="icon-link${fit.busy ? ' spin' : ''}" data-fitre title="重新读硬件、重新扫本机文件">↻</button></span></div>`;
-  if (!r) { el.innerHTML = head + (fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
+  if (!r || !open) { el.innerHTML = head + (!open ? '' : fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
   const uses = Object.entries(r.uses);
   const inUse = r.models.filter(m => !fit.use || m.uses.includes(fit.use));
   const rank = { smooth: 0, runs: 1, unknown: 2, no: 3 };
@@ -89,6 +92,7 @@ function paintModelFit() {
   bindFit(el);
 }
 function bindFit(el) {
+  bindPanelToggle(el, 'fit', paintModelFit);
   el.querySelector('[data-fitre]')?.addEventListener('click', () => loadModelFit(true));
   el.querySelector('[data-fithw]')?.addEventListener('click', askHardware);
   el.querySelectorAll('[data-fituse]').forEach(b => b.onclick = () => { fit.use = b.dataset.fituse; try { localStorage.setItem('fitUse', fit.use); } catch { /* 存不了就算了 */ } paintModelFit(); });

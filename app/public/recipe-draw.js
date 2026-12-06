@@ -34,19 +34,44 @@ function variantGroups(v, rs) {
   if (!list.length && !rs.some(x => x.variant)) return null;
   const ids = ['', ...list.map(x => x.id)];
   for (const x of rs) if (x.variant && !ids.includes(x.variant)) ids.push(x.variant);
-  return ids.map(id => ({ id, label: list.find(x => x.id === id)?.label || '', ...runStats(rs.filter(x => (x.variant || '') === id)) }));
+  return ids.map(id => ({ id, label: list.find(x => x.id === id)?.label || '', ...runStats(rs.filter(x => (x.variant || '') === id), v) }));
 }
 // 我打的分（score）和 AI 打的分（aiScore）分开统计
-function runStats(rs) {
+function plainStats(rs) {
   const avgOf = key => { const v = scoredRuns(rs).map(x => x[key]).filter(n => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
   return { runs: rs, fixed: rs.length - rawRuns(rs).length, unscored: rs.filter(x => x.score == null).length, avg: avgOf('score'),
     aiUnscored: rs.filter(x => x.aiScore == null).length, aiAvg: avgOf('aiScore') };
 }
-const statsText = g => !g.runs.length ? '0 张' : `${g.runs.length} 张`
-  + ` · 我的平均分：${g.avg != null ? g.avg : '还没评'}${g.avg != null && g.unscored ? `（${g.unscored} 张待评）` : ''}`
-  + ` · AI 平均分：${g.aiAvg != null ? g.aiAvg : '还没评'}${g.aiAvg != null && g.aiUnscored ? `（${g.aiUnscored} 张待评）` : ''}`
-  + (g.fixed ? ` · 平均分不算修过的 ${g.fixed} 张` : '')
-  + (offNote(g.runs) ? ` · ${offNote(g.runs)}` : '');
+// 给了版本 v：平均分按模型 + LoRA 分组（model-ref.js 的 howGroups），avg / aiAvg 是主要那组的（这一版设置的那组；它还没出图就是图最多的那组）；
+// groups 是各组；primary 是主要那组（只有一组、又正好是这一版设置的那组时不给，页面照旧不写组名）。runs、unscored、aiUnscored 还是全部的（打分按钮用）
+function runStats(rs, v) {
+  const all = plainStats(rs);
+  if (!v) return all;
+  const groups = howGroups(rs, v, LIB.models || []).map(g => ({ ...plainStats(g.runs), key: g.key, how: g.how, main: g.main, label: howGroupLabel(g.how) }));
+  if (!groups.length || (groups.length === 1 && groups[0].main)) return { ...all, groups };
+  const p = groups[0];
+  return { ...all, groups, primary: p, avg: p.avg, aiAvg: p.aiAvg };
+}
+const howGroupLabel = how => (how.model ? howLabel(how) : '') || '没认出模型';
+// 分组展开了哪些（localStorage 记着，重画页面不丢）
+const howOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('howOpen') || '[]'); } catch { return []; } })());
+const saveHowOpen = () => { try { localStorage.setItem('howOpen', JSON.stringify([...howOpen].slice(-200))); } catch { /* 存不了就算了 */ } };
+const scoreText = (avg, todo) => `${avg != null ? avg : '还没评'}${avg != null && todo ? `（${todo} 张待评）` : ''}`;
+// open：给了展开键（版本 id、版本/分支）时，有别的组就带「另外 N 组」按钮，各组在 howGroupsHtml 里
+const statsText = (g, open) => {
+  if (!g.runs.length) return '0 张';
+  const p = g.primary, s = p || g, more = p ? g.groups.length - 1 : 0;
+  return `${g.runs.length} 张`
+    + (p ? ` · <span class="how-name" title="${esc(p.main ? '平均分只算这一版设置的模型和 LoRA 出的图；换了模型、LoRA 或强度的分开算' : '这一版设置的模型和 LoRA 还没出过图：平均分先算图最多的这组')}">${esc(p.label)}</span>` : '')
+    + ` · 我的平均分：${scoreText(s.avg, s.unscored)}`
+    + ` · AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`
+    + (g.fixed ? ` · 平均分不算修过的 ${g.fixed} 张` : '')
+    + (offNote(g.runs) ? ` · ${offNote(g.runs)}` : '')
+    + (more && open ? ` <button type="button" class="how-more" data-howmore="${esc(open)}" aria-expanded="${howOpen.has(open)}" title="${howOpen.has(open) ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分'}">另外 ${more} 组 ${howOpen.has(open) ? '▾' : '▸'}</button>` : '');
+};
+// 「另外 N 组」展开的各组：一组一行「NoobAI-XL 1.1 + 像素 0.75 · 5 张 · 我的 7.2 · AI 6.8」
+const howGroupsHtml = (g, open) => !g.primary || g.groups.length < 2 ? '' : `<div class="how-groups small muted" data-howgroups="${esc(open)}" ${howOpen.has(open) ? '' : 'hidden'}>${g.groups.slice(1).map(x =>
+  `<div class="how-row"><span class="how-name" title="${esc(x.main ? '这一版设置的模型和 LoRA' : '')}">${esc(x.label)}</span> · ${x.runs.length} 张 · 我的 ${x.avg ?? '—'} · AI ${x.aiAvg ?? '—'}</div>`).join('')}</div>`;
 // 「让 AI 打分」：有 AI 还没打的就只打那几张，都打过了就全部重打
 const scoreShow = (ver, todo, variant) => todo.length === 1
   ? `让 AI 给 ${todo[0].version}${todo[0].variant ? ' · ' + todo[0].variant : ''} · ${todo[0].id} 打分`

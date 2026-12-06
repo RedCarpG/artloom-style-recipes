@@ -12,7 +12,7 @@ import { toolByName, kindOf } from './tools.mjs';
 
 const refScript = fs.readFileSync(new URL('./public/model-ref.js', import.meta.url), 'utf8');
 const refCtx = {};
-vm.runInNewContext(refScript + '\nthis.resolveModelRef = resolveModelRef; this.runHowOf = runHowOf; this.JIMENG_DEFAULT = MODEL_REF_JIMENG_DEFAULT;', refCtx, { filename: 'model-ref.js' });
+vm.runInNewContext(refScript + '\nthis.resolveModelRef = resolveModelRef; this.runHowOf = runHowOf; this.howGroups = howGroups; this.howKey = howKey; this.versionHowOf = versionHowOf; this.modelHowOf = modelHowOf; this.runGroupHow = runGroupHow; this.JIMENG_DEFAULT = MODEL_REF_JIMENG_DEFAULT;', refCtx, { filename: 'model-ref.js' });
 export const JIMENG_DEFAULT = refCtx.JIMENG_DEFAULT;
 
 // 本地模型一次出几张（配方页 ComfyUI 框的张数 1～4）
@@ -32,6 +32,11 @@ const isJimengProfile = (m, tools) => !drawable(m) && toolByName(m.tool, tools)?
 export const resolveModelRef = (ref, profiles) => refCtx.resolveModelRef(ref, profiles);
 // 出图记录的 run.how（以前的图没有，按 run.comfy、run.model、这一版设置推出来）：model-ref.js 的 runHowOf
 export const runHowOf = (run, version, profiles) => structuredClone(refCtx.runHowOf(run, version, profiles)); // 拷一份：vm 里的对象原型不一样
+// 平均分按模型 + LoRA 分组（model-ref.js 的 howGroups；页面也用这一份）。后台现在只有测试用
+export const howGroups = (runs, version, profiles) => structuredClone(refCtx.howGroups(runs, version, profiles));
+export const howKey = h => refCtx.howKey(h);
+export const versionHowOf = (version, profiles) => structuredClone(refCtx.versionHowOf(version, profiles));
+export const runGroupHow = (run, version, profiles) => structuredClone(refCtx.runGroupHow(run, version, profiles));
 
 // 提示词写法：一样的就能共用主提示词（多图参考的「图1」到 Qwen 这类会由 sheets.mjs 的 toRefSyntax 换成 <image1>）
 //   tags-en：英文标签（NoobAI 这类 SDXL）；multi-ref：中文 / 自然语言、点名第几张参考图（即梦、Qwen-Image）；

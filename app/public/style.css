@@ -1089,9 +1089,38 @@ span.mf-toggle { cursor: default; }
   .mf-trig:empty, .mf-lic:empty { display: none; }
   .mf-used { grid-column: 2 / -1; }
 }
+/* 「模型」页（models.js 的 pageModels）：卡片在前，本机设置的几块在后；长面板默认收起；可点的不小于 28px */
+.models-page .kind-title { flex-wrap: wrap; row-gap: 2px; }
+.models-page .kind-title .muted { margin-left: 0; }
+.models-page .grid.no-covers .cover.no-cover { aspect-ratio: auto; height: 40px; font-size: 12px; }
+.models-page .local-setup { margin-top: 22px; }
+.models-page .panel-head h2 { flex-wrap: wrap; row-gap: 4px; }
+.models-page .panel-head h2 .fit-hw { font-weight: 400; }
+.models-page a.head-link { display: inline-flex; align-items: center; min-height: 28px; }
+.panel-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 6px 0 0; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.panel-toggle:hover .mf-caret, .panel-toggle:focus-visible .mf-caret { color: var(--accent); }
+.panel-toggle .mf-caret { font-size: 12px; }
+.models-page .panel:has(.panel-toggle[aria-expanded="false"]) { padding-top: 12px; padding-bottom: 12px; }
+.models-page .mf-caret { font-size: 12px; }
+.models-page .mf-toggle { min-height: 28px; }
+.models-page .icon-link { width: 28px; height: 28px; }
+.models-page button.btn.small-btn { min-height: 28px; padding: 3px 10px; }
+.models-page .fit-quant { min-height: 28px; }
+.models-page .plug-row > a, .models-page .fit-act > a { display: inline-flex; align-items: center; min-height: 28px; }
+@media (max-width: 560px) {
+  /* 窄窗口：名字占一整行，小标、量化、下载挪到第二行，不把名字挤成一个字 */
+  .fit-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 4px; }
+  .fit-row .fit-name { grid-column: 1 / -1; }
+  .fit-row .fit-quant { justify-self: start; }
+}
 /* 配方页 ComfyUI 出图框：改这一批的参数（recipe-draw.js 的 comfyParamsInner） */
 .batch-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .off-note { color: var(--star); cursor: default; }
+/* 平均分按模型 + LoRA 分组：主要那组的名字、「另外 N 组」、展开的各组（recipe-draw.js 的 statsText / howGroupsHtml） */
+.how-name { color: var(--ink); cursor: default; }
+.how-more { border: 0; padding: 0 2px; background: none; color: var(--accent); font: inherit; cursor: pointer; white-space: nowrap; }
+.how-groups { margin: -2px 0 8px; padding-left: 2px; }
+.how-row { padding: 1px 0; }
 .kv span.off, .kv span.off b { color: var(--star); }
 details > summary.off { color: var(--star); }
 

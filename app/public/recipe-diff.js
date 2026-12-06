@@ -64,9 +64,9 @@ const diffCount = segs => segs.reduce((n, g) => ({ del: n.del + promptLen(g.del 
 const diffHtml = (segs, side) => segs.map(g => 'eq' in g ? esc(g.eq)
   : (side !== 'b' && g.del ? `<del class="d-del">${esc(g.del)}</del>` : '') + (side !== 'a' && g.ins ? `<ins class="d-ins">${esc(g.ins)}</ins>` : '')).join('');
 
-// 一组出图的分：张数、平均分（只算提示词直接出的，和出图记录一样）、最高分（修过的也算）
-function diffStats(rs) {
-  const st = runStats(rs);
+// 一组出图的分：张数、平均分（只算提示词直接出的，和出图记录一样；给了版本就按模型 + LoRA 分组，算这一版主要那组）、最高分（修过的也算）
+function diffStats(rs, v) {
+  const st = runStats(rs, v);
   const max = k => rs.reduce((m, x) => x[k] != null && (m == null || x[k] > m) ? x[k] : m, null);
   return { ...st, n: rs.length, max: max('score'), aiMax: max('aiScore') };
 }
@@ -86,11 +86,14 @@ function subDelta(x, y) {
 }
 function diffScorePanel(r, A, B) {
   const runsOf = v => (r.runs || []).filter(x => x.version === v.id);
-  const ra = runsOf(A), rb = runsOf(B), sa = diffStats(ra), sb = diffStats(rb);
+  const ra = runsOf(A), rb = runsOf(B), sa = diffStats(ra, A), sb = diffStats(rb, B);
   const row = (label, a, b, d = '', title = '') => `<tr><th${title ? ` title="${esc(title)}"` : ''}>${label}</th><td>${a}</td><td>${b}</td><td>${d}</td></tr>`;
-  const cnt = s => `${s.n} 张${s.fixed ? `<span class="muted small">（${s.fixed} 张是修过的）</span>` : ''}${offNote(s.runs) ? `<span class="muted small">（${offNote(s.runs)}）</span>` : ''}`;
-  const avg = (s, k, todo) => s[k] == null ? '<span class="muted">还没评</span>' : `${s[k]}${s[todo] ? `<span class="muted small">（${s[todo]} 张待评）</span>` : ''}`;
+  const cnt = s => `${s.n} 张${s.fixed ? `<span class="muted small">（${s.fixed} 张是修过的）</span>` : ''}${offNote(s.runs) ? `<span class="muted small">（${offNote(s.runs)}）</span>` : ''}${s.primary ? `<div class="muted small" title="换了模型、LoRA 或强度的分开算，见下面「按模型」">平均分只算 <span class="how-name">${esc(s.primary.label)}</span></div>` : ''}`;
+  const avg = (s, k, todo) => s[k] == null ? '<span class="muted">还没评</span>' : `${s[k]}${(s.primary || s)[todo] ? `<span class="muted small">（${(s.primary || s)[todo]} 张待评）</span>` : ''}`;
   // 按分支、按模型细分：两版里出现过的都列，一边没有就写 0 张
+  // 按模型细分用的组：模型 + LoRA 和强度（和出图记录、版本标题上的一样，model-ref.js 的 howGroups）
+  const hg = howGroups([...ra, ...rb], x => x.version === A.id ? A : B, LIB.models || []);
+  const hgOf = new Map(hg.flatMap(g => g.runs.map(x => [x, g.key]))), hgName = new Map(hg.map(g => [g.key, howGroupLabel(g.how)]));
   const sub = (title, keyOf, nameOf) => {
     const keys = [...new Set([...ra, ...rb].map(keyOf))];
     if (keys.length < 2) return '';
@@ -109,12 +112,12 @@ function diffScorePanel(r, A, B) {
   return `<div class="panel"><h2>评分</h2>
     <table class="d-table d-score"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th><th>变化</th></tr>
       ${row('出图', cnt(sa), cnt(sb))}
-      ${row('我的平均分', avg(sa, 'avg', 'unscored'), avg(sb, 'avg', 'unscored'), deltaHtml(sa.avg, sb.avg), '只算照这一版提示词和设置直接出的图：修手、修脸的，出图时临时改过参数的不算')}
-      ${row('AI 平均分', avg(sa, 'aiAvg', 'aiUnscored'), avg(sb, 'aiAvg', 'aiUnscored'), deltaHtml(sa.aiAvg, sb.aiAvg), '只算照这一版提示词和设置直接出的图：修手、修脸的，出图时临时改过参数的不算')}
+      ${row('我的平均分', avg(sa, 'avg', 'unscored'), avg(sb, 'avg', 'unscored'), deltaHtml(sa.avg, sb.avg), '只算照这一版提示词和设置直接出的图：修手、修脸的，出图时临时改过参数的不算；换了模型、LoRA 或强度的分开算')}
+      ${row('AI 平均分', avg(sa, 'aiAvg', 'aiUnscored'), avg(sb, 'aiAvg', 'aiUnscored'), deltaHtml(sa.aiAvg, sb.aiAvg), '只算照这一版提示词和设置直接出的图：修手、修脸的，出图时临时改过参数的不算；换了模型、LoRA 或强度的分开算')}
       ${row('我的最高分', fmtNum(sa.max), fmtNum(sb.max), deltaHtml(sa.max, sb.max))}
       ${row('AI 最高分', fmtNum(sa.aiMax), fmtNum(sb.aiMax), deltaHtml(sa.aiMax, sb.aiMax))}
       ${sub('按分支', x => x.variant || '', k => k || '主提示词')}
-      ${sub('按模型', x => runModel(r, x), k => k || '没写模型')}
+      ${sub('按模型', x => hgOf.get(x), k => hgName.get(k) || '没认出模型')}
     </table>
     <p class="muted small d-note">平均分只算提示词直接出的图，修手、修脸的不算；最高分都算。分支、模型那几行的变化：两版都有我的平均分就比我的；不然两版都有 AI 平均分就比 AI 的（标「AI」）；都凑不齐写「—」。我的分和 AI 的分不放在一起比。</p>
     <div class="d-cols"><div><div class="d-colhead">${esc(A.id)} 分最高的</div>${thumbs(A, ra)}</div><div><div class="d-colhead">${esc(B.id)} 分最高的</div>${thumbs(B, rb)}</div></div>

@@ -203,3 +203,14 @@ test('AI 盲评的话（转换配方）：每张附原图、中间图、结果�
   assert.match(ask, /像素规格/);
   assert.match(JSON.parse(b.dataset.askconfirm).text, /连原图一起发/);
 });
+
+test('改做法加一步「去背景」：收边 2 圈，不去被围住的背景（holes 不写）；已有做法的 holes 照原值；悬停提示写明什么时候别开', async () => {
+  const ctx = pageCtx();
+  const add = vm.runInContext('CONVERT_NEW_STEP', ctx);
+  assert.deepEqual({ ...add['cut-bg'] }, { type: 'cut-bg', edge: 2 });
+  const { normSteps } = await import('../app/convert.mjs');
+  assert.deepEqual(normSteps([{ ...add['cut-bg'] }]), [{ type: 'cut-bg', tol: 30, edge: 2 }], '后台存下来也没有 holes');
+  assert.deepEqual(normSteps([{ type: 'cut-bg', tol: 40, holes: 64 }]), [{ type: 'cut-bg', tol: 40, holes: 64 }], '已经写了 holes 的照原值');
+  const src = fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8');
+  assert.match(src, /title="[^"]*白底白衣[^"]*别开[^"]*">去被围住的背景/);
+});

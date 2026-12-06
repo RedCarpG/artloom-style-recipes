@@ -62,12 +62,6 @@ main { margin: 0; padding: 20px 24px 80px; }
 .split:last-child > .col-img { padding-bottom: 56px; }
 .split .col-text { padding-bottom: 56px; position: sticky; top: calc(64px + var(--vbar, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px)); overflow-y: auto; scrollbar-gutter: stable; }
 .split .runs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-/* 配方页右栏的页签（出图、这一版、经验）：贴在右栏顶上，右栏往下滚也看得到 */
-.rtabs { display: flex; gap: 2px; position: sticky; top: 0; z-index: 2; margin-bottom: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.rtabs > button { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
-.rtabs > button:hover { color: var(--ink); }
-.rtabs > button.on { background: var(--accent); color: var(--accent-ink); }
-.rtabs .n { font-size: 12px; font-weight: 400; opacity: .7; font-variant-numeric: tabular-nums; }
 main { container-type: inline-size; }
 @container (max-width: 900px) {
   .split { grid-template-columns: 1fr; }
@@ -126,12 +120,12 @@ main { container-type: inline-size; }
 .upload .slot { font-weight: 700; }
 .upload .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
 
-button.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 4px 10px;
+button.btn, summary.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 4px 10px;
   border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap;
   transition: border-color .15s, color .15s, background .15s, box-shadow .15s, transform .08s; }
 button.btn:disabled { opacity: .5; cursor: default; }
-button.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
-button.btn:active:not(:disabled) { transform: translateY(1px); }
+button.btn:hover:not(:disabled), summary.btn:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+button.btn:active:not(:disabled), summary.btn:active { transform: translateY(1px); }
 button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 30%, transparent); }
 button.btn.primary:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
 button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
@@ -705,13 +699,6 @@ select option { background: var(--panel); color: var(--ink); }
 /* 放大看图：原图还没读完时，先把格子里的小图放大垫着（读完就撤掉） */
 .zoom-stage img.ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: blur(1px); }
 
-/* 配方页上方的「下一步」 */
-.nextstep { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 10px 0 0; padding: 10px 14px;
-  border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
-.nextstep .ns-label { font-weight: 700; color: var(--accent); flex: none; }
-.nextstep .ns-text { flex: 1 1 22em; }
-.nextstep .ns-acts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-
 /* 应用自己的确认框（代替浏览器的 confirm） */
 #confirm-dlg { width: min(92vw, 460px); }
 #confirm-dlg .confirm p { margin: 10px 0 0; line-height: 1.6; }
@@ -910,6 +897,8 @@ details.d-only summary { color: var(--ink); }
 .head-menu-pop button:hover { background: var(--accent-soft); }
 .ai-spec summary b { flex-shrink: 0; }
 .head-menu-pop, .head-menu-pop button { font-weight: 400; }
+.head-menu.right .head-menu-pop { left: auto; right: 0; }
+.head-menu > summary.btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 28px; font-size: 15px; }
 .look-thumb.empty { white-space: nowrap; }
 
 /* 配方页右栏：其他写法、经验默认收起，摘要一行（经验两行），点开看全文 */
@@ -1334,3 +1323,43 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .variant-full .rd-box { margin-top: 8px; }
 /* 出图卡上这张图用的模型和 LoRA（悬停看全的） */
 .run .how-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+
+/* ---- 配方页：平时只放「看图、出图、打分」，别的收进右边的抽屉（recipe.js 的 DRAWERS） ---- */
+/* 标题行：配方名 · 版本 · 「版本详情」「⋯」；往下翻也贴在顶栏下面（高度量出来写进 .recipe-body 的 --vbar，下面贴顶的筛选往下让） */
+.rhead { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; position: sticky; top: 53px; z-index: 4; margin: 6px 0 0; padding: 8px 0; background: var(--bg); }
+.rhead h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; cursor: default; }
+.rhead .versions { position: static; margin: 0; padding: 0; background: none; flex: 1 1 auto; }
+.rhead-acts { display: inline-flex; gap: 8px; margin-left: auto; }
+.recipe-body { margin-top: 10px; }
+.recipe-body .panel { scroll-margin-top: calc(60px + var(--vbar, 0px)); }
+/* 出图条一行：模型 · 张数 · 估时 · 改设置 · 出图（draw-bar.js 的 compact，和对话里的出图卡片一个样子） */
+.rd-strip { padding: 12px 16px; }
+.rd-strip .db-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.rd-strip .db-row .acts { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rd-strip .rd-status { margin-top: 8px; }
+.rd-strip select[data-dbmodel] { max-width: 22em; }
+/* 参考图：宽屏一行 4 张 */
+.recipe-refs .uploads { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1000px; }
+@container (max-width: 700px) { .recipe-refs .uploads { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.recipe-body .runs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.todo-chip { padding: 3px 10px; font-size: 13px; font-weight: 400; min-height: 28px; }
+/* 抽屉：样子和「问 AI」面板（#chat）一样，从右边滑进来；问 AI 开着时排在它左边 */
+.rdrawer { display: flex; flex-direction: column; position: fixed; z-index: 14; top: 49px; right: 0; bottom: 0;
+  width: min(520px, 100vw); background: var(--bg); border-left: 1px solid var(--line); box-shadow: none;
+  transform: translateX(100%); visibility: hidden;
+  transition: transform .22s cubic-bezier(.4, 0, 1, 1), box-shadow .22s, visibility 0s linear .22s; }
+.rdrawer[data-open] { transform: none; visibility: visible; box-shadow: -4px 0 16px rgba(0,0,0,.15);
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, visibility 0s; }
+/* 宽屏时和「问 AI」一样把页面往左让，出图条的「出图」不被挡住；两个都开着就排在问 AI 左边 */
+@media (min-width: 1200px) {
+  body.rdrawer-open main { margin-right: 520px; }
+  body.chat-open .rdrawer { right: 460px; }
+  body.chat-open.rdrawer-open main { margin-right: 980px; }
+}
+.rdrawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.rdrawer-head b { font-size: 16px; }
+.rdrawer-body { flex: 1; overflow-y: auto; padding: 14px 14px 72px; scrollbar-gutter: stable; }
+.rdrawer-body .panel { padding: 14px 16px; }
+@media (prefers-reduced-motion: reduce) { .rdrawer, .rdrawer[data-open] { transition: none; } }
+html[data-demo] .rhead { top: calc(53px + var(--demo-h, 0px)); }
+html[data-demo] .rdrawer { top: calc(49px + var(--demo-h, 0px)); }

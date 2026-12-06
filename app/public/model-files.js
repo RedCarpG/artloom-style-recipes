@@ -72,7 +72,7 @@ function mfRowHtml(f) {
   const hashLine = !st?.found ? '' : h?.sha ? (f.sha256 ? (h.sha === f.sha256 ? '<span class="state-chip" data-state="on">和档案一致</span>' : `<span class="state-chip" data-state="bad" title="本机 ${esc(h.sha)}">和档案不一样</span>`) : `<code>${esc(h.sha)}</code>`)
     : `<button class="btn" data-mfhash="${esc(hk)}" ${h?.busy ? 'disabled' : ''} title="${bytes > 1 << 30 ? '几 GB 的文件要十几秒' : '读一遍文件算 SHA-256'}">${h?.busy ? '正在算…' : '算哈希'}</button>${h?.err ? ` <span class="warn small">${esc(h.err)}</span>` : ''}`;
   return `<div class="mf-row">
-    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看文件名、下载页、许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name">${esc(f.name || f.id)}</span></button>
+    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看文件名、下载页、许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name" title="${esc(f.name || f.id)}&#10;${open ? '收起' : '展开看文件名、下载页、许可全文'}">${esc(f.name || f.id)}</span></button>
     ${mfChip(st, f)}
     <span class="mf-size muted small">${bytes ? fmtBytes(bytes) : ''}</span>
     <span class="mf-trig small" title="${f.trigger?.length ? '触发词：写提示词时放在开头' : ''}">${f.trigger?.length ? esc(f.trigger.join(', ')) : ''}</span>

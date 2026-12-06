@@ -86,7 +86,7 @@ const byId = (list, id) => list.find(x => x.id === id);
 const normName = t => String(t || '').toLowerCase().replace(/\s+/g, '');
 // 模型档案的 status：推荐 / 示例（自带的出图方案）/ 可选 / 试验性 / 即将下线，冒号后面可以写一句适合做什么；没写算推荐。旧档案的「在用」也算推荐
 const isRecommended = s => /^(推荐|示例|在用)/.test(String(s || '推荐'));
-const modelProfile = name => { const id = name ? resolveModelRef(name, LIB.models || []) : ''; return id ? byId(LIB.models || [], id) || null : null; };
+const modelProfile = name => { const id = name && LIB ? resolveModelRef(name, LIB.models || []) : ''; return id ? byId(LIB.models || [], id) || null : null; };
 // 一张出图实际用的模型：记录里写了就用它，没写就跟这一版设置里的「模型」
 const runModel = (r, x) => x.model || byId(r.versions || [], x.version)?.settings?.['模型'] || '';
 // 提示词字数：不算空白（官方的 300 字上限是按中文字数说的）

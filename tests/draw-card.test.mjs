@@ -73,7 +73,7 @@ else {
 });
 
 test('任务表：配方页出图、修手修脸、局部重绘、试跑、转换配方、批量重转各是什么、跳去哪；出完太久的不列', async () => {
-  // 只导入 running-jobs.mjs（它不导入别的模块）：几张表自己造
+  // running-jobs.mjs 的几张表是传进去的：这里自己造
   const { runningJobs, cleanOrigin, RECENT_MS } = await import('../app/running-jobs.mjs');
   const comfyJobs = [], drawJobs = new Map(), convertBatches = new Map();
   const now = Date.now();

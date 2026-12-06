@@ -2,7 +2,6 @@
 // 只用 Node 自带的东西，不装包。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,17 +20,6 @@ export const pageJs = () => PAGE_SCRIPTS().map(f => fs.readFileSync(path.join(RO
 
 // fetch 不让连的端口（WHATWG fetch 的 bad ports）：系统随机给到这些时换一个，不然测试偶尔报 bad port
 const BAD_PORTS = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
-async function freePort() {
-  for (;;) { const p = await anyPort(); if (!BAD_PORTS.has(p)) return p; }
-}
-function anyPort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  });
-}
 
 // data/ 下每个文件的 路径+大小+修改时间：跑测试前后比一下，证明没碰用户的真数据。
 // 顶层的 .cache（页面格子的缩略图）不算：用户自己的 ArtLoom 开着时会随时重做缩略图，不是测试碰的
@@ -72,19 +60,27 @@ export async function waitFor(fn, { until = Boolean, timeout = WAIT_MS, every = 
 export async function startServer(env = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'style-recipes-test-'));
   fs.cpSync(FIXTURE, data, { recursive: true });
-  const port = await freePort();
-  const child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
-    env: { ...process.env, RECIPE_DATA: data, PORT: String(port), RECIPE_WARM: '0', RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100', ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  child.stdout.on('data', c => log += c);
-  child.stderr.on('data', c => log += c);
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('ArtLoom 10 秒内没起来：\n' + log)), 10000);
-    child.stdout.on('data', () => { if (log.includes('ArtLoom 已打开')) { clearTimeout(t); resolve(); } });
-    child.on('exit', code => { clearTimeout(t); reject(new Error(`ArtLoom 退出了（${code}）：\n` + log)); });
-  });
+  // PORT=0：后台自己 listen 时让系统给空端口，从「ArtLoom 已打开：http://localhost:<端口>」读实际端口。
+  // 不先在这边找空端口再交给后台：中间那一下可能被别人占了，或者 Windows 正好把它划进预留段（listen EACCES）
+  let child, port, log;
+  for (;;) {
+    child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
+      env: { ...process.env, RECIPE_DATA: data, PORT: '0', RECIPE_WARM: '0', RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100', ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    log = '';
+    child.stdout.on('data', c => log += c);
+    child.stderr.on('data', c => log += c);
+    const c = child;
+    port = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('ArtLoom 10 秒内没起来：\n' + log)), 10000);
+      c.stdout.on('data', () => { const m = /ArtLoom 已打开：http:\/\/localhost:(\d+)/.exec(log); if (m) { clearTimeout(t); resolve(Number(m[1])); } });
+      c.on('exit', code => { clearTimeout(t); reject(new Error(`ArtLoom 退出了（${code}）：\n` + log)); });
+    });
+    if (!BAD_PORTS.has(port)) break;
+    // 有的电脑临时端口从 1024 开始，可能给到 fetch 不让连的端口：关掉重来
+    const gone = new Promise(r => c.once('exit', r)); c.kill(); await gone;
+  }
   const base = `http://127.0.0.1:${port}`;
   // 写操作要带本应用的 Origin（server.mjs 的 trusted()）
   const api = async (method, url, body) => {

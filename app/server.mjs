@@ -8,8 +8,11 @@
 //   running-jobs 正在出的图（几种任务合成一张表，页面角落的「出图中」小卡用）· ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
 //   routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）· region 局部重绘（自己圈范围，裁出来重画、只在圈里贴回）
 // 这个文件只剩路由匹配、请求入口和启动。加接口：写进 routes.mjs 或 routes-ai.mjs 的路由表。
+// 只有直接运行（node app/server.mjs）才 listen，被导入不占端口；别的模块也不要反向导入这个入口（tests/no-listen.test.mjs 查）。
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from './chat.mjs';
 import { makeZip } from './lora.mjs';
 import { jimengModels } from './jimeng-models.mjs';
@@ -40,7 +43,9 @@ export function match(method, url) {
 }
 
 // 只接受本机页面发来的请求：Host 必须是本机（防 DNS 重绑定）；写操作的 Origin 必须是本应用（防别的网页冒用，让 Claude 乱改文件）
-const LOCAL_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, `[::1]:${PORT}`]);
+// PORT=0（测试、build-site 让系统给一个空端口）时，listen 好了再按实际端口换
+const localHosts = port => new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
+let LOCAL_HOSTS = localHosts(PORT);
 function trusted(req) {
   if (!LOCAL_HOSTS.has(String(req.headers.host || '').toLowerCase())) return false;
   if (req.method === 'GET' || req.method === 'HEAD') return true;
@@ -90,11 +95,21 @@ server.on('error', e => {
   console.error(listenErrorMessage(e, PORT));
   process.exit(1);
 });
-server.listen(PORT, '127.0.0.1', () => {
+// 是不是被直接运行的（node app/server.mjs、node --watch-path=app app/server.mjs）。Node 24 有 import.meta.main，22 还得自己比路径
+function isMain() {
+  if (typeof import.meta.main === 'boolean') return import.meta.main;
+  if (!process.argv[1]) return false;
+  const real = p => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  const a = real(fileURLToPath(import.meta.url)), b = real(process.argv[1]);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+if (isMain()) server.listen(PORT, '127.0.0.1', () => {
   // 选了即梦的话，开着就先在后台问一遍有哪些模型（要 5 秒左右），点「生成…」时就不用等。之后在设置里才勾上的，存的时候再问（app/draw-choices.mjs）
   const jimengOn = modelChosen('jimeng');
   if (!process.env.RECIPE_JIMENG_MODELS && jimengOn) jimengModels(path.join(APP_DIR, '..'));
-  console.log(`ArtLoom 已打开：http://localhost:${PORT}`);
+  const port = server.address().port;
+  LOCAL_HOSTS = localHosts(port);
+  console.log(`ArtLoom 已打开：http://localhost:${port}`); // tests/helpers.mjs、tools/build-site.mjs 从这行读实际端口
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);
   // 先在后台查一遍 Claude、Codex 装了没有、登录了没有（要一两秒），第一次打开设置就不用等；选了即梦就顺便查还剩多少积分。
   // 测试里关掉（RECIPE_WARM=0），免得每个测试都去跑真的 claude 和即梦 CLI

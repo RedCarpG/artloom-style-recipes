@@ -23,7 +23,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - push 前检查：`npm run hooks` 装一次（`git config core.hooksPath .githooks`），以后每次 `git push` 先跑 `tools/pre-push.mjs`：`npm run check` + `tests/public-clean.test.mjs`（含现场生成网站再扫），约 8 秒，没过就不推。公开仓库的分支一推就公开，私人字样要在推之前拦住；CI 拿不到私人名单，查不了这一项。没找到私人名单会提示，用 `RECIPE_PUBLIC_SCAN` 指定。
 - `npm run dev`：在 17568 端口起 ArtLoom，数据是 fixture 的临时拷贝（`tmp/devdata`，`-- --reset` 重置），改 `app/` 自动重启、改 `app/public` 刷新页面；不碰真实数据，不碰 17567。
 - 测试里 ComfyUI 的轮询和 websocket 等待调到 100 毫秒（`RECIPE_COMFY_POLL_MS`、`RECIPE_COMFY_WS_MS`，`tests/helpers.mjs` 设的）；新写等 ComfyUI 的测试别另加固定睡眠。
-- 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和随机 `PORT` 起一个 server，跑完删掉。
+- 测试把 `tests/fixtures/data/` 拷到临时目录，用 `RECIPE_DATA` 和 `PORT=0`（后台自己让系统给空端口，`startServer` 从启动那行读实际端口）起一个 server，跑完删掉。`app/server.mjs` 只有直接运行才 listen，别的模块不导入它（`tests/no-listen.test.mjs` 查），测试导入 `app/*.mjs` 不会占端口。
 - 最后一个测试比对真实数据文件夹（`dataDir` 和项目的 `data/`）前后的文件清单（顶层 `.cache` 缩略图不算），碰了就失败；都没有的电脑跳过。
 - `tests/public-clean.test.mjs` 扫要进 git 的文件（`git ls-files`，新文件要先 `git add` 才扫得到）：用户名路径、邮箱、token、聊天记录片段、会话 id、会话分支名，图片只许应用图标和测试用的 1×1 PNG。私人字样（本机路径、私有仓库名）不写在测试里，读数据文件夹的 `dev/public-scan.json`（或环境变量 `RECIPE_PUBLIC_SCAN`），没有就跳过那一项。挂了就改成通用写法，个人的约定写进 `dev/NOTES.md`。
 

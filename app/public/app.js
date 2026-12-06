@@ -42,7 +42,10 @@ const detailsKeys = () => { const seen = {}; return [...view.querySelectorAll('d
   seen[name] = (seen[name] || 0) + 1;
   return [d, `${name}#${seen[name]}`];
 }); };
+let libError = ''; // 第一次读资料失败的原因
 function render() {
+  // 资料（LIB）还没读完：先说一句，读完了 load().then 会再画（刚打开页面就点了别的页、或直接打开角色页地址时）
+  if (!LIB) { view.innerHTML = libError ? `<p>读不到 ArtLoom：${esc(libError)}</p>` : '<p class="muted">读取中…</p>'; return; }
   // 同一页重画（新建造型、存了评分……）：整页和右栏的滚动位置都留住，不跳回最上面
   const same = keptFor === location.hash;
   const y = scrollY, colY = view.querySelector('.col-text')?.scrollTop || 0;
@@ -92,4 +95,6 @@ window.addEventListener('focus', async () => {
   scrollTo(0, y);
 });
 
-load().then(() => { render(); paintToolsStrip(); }).catch(e => { view.innerHTML = `<p>读不到 ArtLoom：${esc(e.message)}</p>`; });
+view.innerHTML = '<p class="muted">读取中…</p>';
+load().then(() => { render(); paintToolsStrip(); if (toolsMenu.matches(':popover-open')) fillToolsMenu(); })
+  .catch(e => { libError = e.message; render(); });

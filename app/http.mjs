@@ -5,7 +5,6 @@ import crypto from 'node:crypto';
 import { gridThumb, gridThumbFresh } from './thumbs.mjs';
 import { DATA, IMAGE_EXT, MIME, inside } from './paths.mjs';
 import { resolveData } from './cards.mjs';
-import { match } from './server.mjs';
 
 export function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });

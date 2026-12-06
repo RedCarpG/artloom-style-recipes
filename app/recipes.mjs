@@ -11,7 +11,7 @@ import { listTools, MODEL_KINDS } from './tools.mjs';
 import { DATA, IMAGE_EXT, inside, readJson, within, writeJsonAtomic } from './paths.mjs';
 import { attachGen, favMoved, folderImages, fullHash, listKind, listModels, listStyles, partsView, readFavs, resolveData, safeName, subFolders } from './cards.mjs';
 import { VIEWS, tidyCards } from './charfiles.mjs';
-import { withRunChecks } from './comfy-jobs.mjs';
+import { defaultLoras, withRunChecks } from './comfy-jobs.mjs';
 import { lookPy } from './convert-jobs.mjs';
 
 // ---- 出图按文件夹放：outputs/<版本>/ 是用主提示词出的，outputs/<版本>/<动作>/ 是那个动作出的 ----
@@ -146,10 +146,11 @@ export function library() {
     characters: listKind('characters', 'character.json'),
     // 像素画风格（写了 pixel 的）带上现成的像素画要求提示词（_pixelPrompt），风格页显示、复制
     styles: listStyles().map(withPixelPrompt),
-    // 每张出图带上 _off：和这一版对不上的参数（平均分不算，页面上标出来；comfy-overrides.mjs 的 runMismatch）
+    // 每张出图带上 _off：和这一版对不上的参数（平均分不算，页面上标出来；comfy-overrides.mjs 的 runMismatch；LoRA 不比，按它分组）
     recipes: withRunChecks(listKind('recipes', 'recipe.json')),
-    // 出图方案带上组成（_parts：底模、LoRA、label「NoobAI-XL 1.1 + 像素 LoRA 0.75」），在线模型是 null
-    models: (files => listModels().map(m => ({ ...m, _parts: partsView(m, files) })))(listModelFiles(DATA)),
+    // 出图方案带上组成（_parts：底模、LoRA、label「NoobAI-XL 1.1 + 像素 LoRA 0.75」，在线模型是 null）
+    // 和文生图时挂的 LoRA（_loras：[{ file, strength }]，平均分按模型 + LoRA 分组时认「照方案出的」那组，model-ref.js 的 howGroups）
+    models: (files => listModels().map(m => ({ ...m, _parts: partsView(m, files), _loras: defaultLoras(m, files) })))(listModelFiles(DATA)),
     // 模型文件（底模、LoRA、VAE……，app/schemes.mjs）和文件类型的叫法
     modelFiles: listModelFiles(DATA),
     fileTypes: FILE_TYPES,

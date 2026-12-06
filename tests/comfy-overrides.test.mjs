@@ -197,20 +197,18 @@ test('页面脚本：出图条有改参数（配方页预填这一版的），�
     assert.ok(js.includes(s), s);
 });
 
-test('出图记录和这一版对不上的参数：提示词、负向、步数、CFG、参考图、LoRA 强度算，seed 不算；两边都写了才比', () => {
+test('出图记录和这一版对不上的参数：提示词、负向、步数、CFG、参考图算，seed、LoRA 不算；两边都写了才比', () => {
   const v = { id: 'v1', prompt: 'a, b', negative: 'x', settings: { '模型': 'M', '步数': '28', '参考图强度': '0.6' } };
-  const f = (x, ls) => runMismatch({ version: 'v1', ...x }, v, ls).map(o => o.field);
+  const f = x => runMismatch({ version: 'v1', ...x }, v).map(o => o.field);
   assert.deepEqual(f({ gen: { positive: 'a, b ', negative: 'x', seed: 5, steps: 28, cfg: 9 } }), [], 'seed 不比；这一版没写 CFG 不比；空白不算');
   assert.deepEqual(f({ gen: { positive: '<lora:pix:0.6> a, b', negative: 'x' } }), [], 'A1111 写在提示词里的 LoRA 标签不算');
   assert.deepEqual(f({ gen: { positive: 'a, c', negative: 'y', steps: 20, refWeight: 0.8 } }), ['正向提示词', '负向提示词', '步数', '参考图强度']);
   assert.deepEqual(f({ variant: '动作B', gen: { positive: 'other' } }), [], '分支的正向本来就不一样');
   assert.deepEqual(f({ from: 'r1', gen: { positive: 'zzz' } }), [], '修过的另算');
   assert.deepEqual(f({ gen: { positive: 'zzz' }, model: 'Other' }), [], '这一版没有这个模型的提示词，不比');
-  const ls = [{ file: 'px', strength: 0.6 }];
-  assert.deepEqual(f({ gen: { positive: 'a, b' }, comfy: { loras: [{ file: 'px', strength: 0.6 }] } }, ls), []);
-  assert.deepEqual(f({ gen: { positive: 'a, b' }, comfy: { loras: [{ file: 'px', strength: 0.4 }] } }, ls), ['LoRA 强度']);
-  assert.deepEqual(f({ gen: { positive: 'a, b' }, comfy: {} }, ls), ['LoRA 强度'], '这次没挂（强度 0）也算改过');
-  assert.deepEqual(f({ gen: { positive: 'a, b' } }, ls), [], '拖进来的图没记组成，不比 LoRA');
+  // LoRA 加了、改了强度、没挂：按模型 + LoRA 分组算进自己那组（model-ref.js 的 howGroups），不算「和这一版不一样」
+  assert.deepEqual(f({ gen: { positive: 'a, b' }, comfy: { loras: [{ file: 'px', strength: 0.4 }] } }), []);
+  assert.deepEqual(f({ gen: { positive: 'a, b' }, comfy: {}, how: { model: 'M', loras: [{ file: 'detail', strength: 0.5 }] } }), []);
 });
 
 test('读库时每张出图带上 _off：改过参数的有，照这一版出的没有；不写进文件', async () => {
@@ -229,7 +227,7 @@ test('读库时每张出图带上 _off：改过参数的有，照这一版出的
     assert.deepEqual(off(plain.runs[0]), [], 'seed 固定不算改参数');
     assert.deepEqual(off(edited.runs[0]), ['步数']);
     assert.deepEqual(runs.find(x => x.id === edited.runs[0])._off[0], { field: '步数', run: 20, version: 28 });
-    assert.deepEqual(off(lora.runs[0]), ['LoRA 强度']);
+    assert.deepEqual(off(lora.runs[0]), [], '改了 LoRA 强度的算进它自己那组（平均分按模型 + LoRA 分组），不标改过参数');
     assert.ok(!JSON.stringify(t.read()).includes('"_off"'), '_off 只给页面看，不写进文件');
   } finally { await t.done(); }
 });

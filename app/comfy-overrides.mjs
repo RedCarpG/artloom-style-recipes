@@ -81,8 +81,9 @@ export function promptChangeText(from, to) {
 }
 
 // ---- 出图记录和这一版对不上的参数（平均分不算，页面上标出来）----
-// 比的是出图记录的 gen（ArtLoom 出图时记的，或拖进来的图里读出来的）和这一版给这个模型的那份提示词、设置；
-// LoRA 强度比的是出图记录的 run.comfy.loras 和出图方案现在的。seed 不比（本来就该不一样）。
+// 比的是出图记录的 gen（ArtLoom 出图时记的，或拖进来的图里读出来的）和这一版给这个模型的那份提示词、设置。seed 不比（本来就该不一样）。
+// LoRA 不比：模型 + LoRA 和强度是平均分分组的依据（app/public/model-ref.js 的 howGroups），加了、改了 LoRA 的图算进它自己那组，
+// 不算「和这一版不一样」；在模型页改了方案的 LoRA 强度，以前的图也不会一下子都掉出平均分。
 // 只比两边都有的：这一版没写负向、步数这些就不比；分支（variant）出的图正向本来就不一样，不比正向。
 // 返回 [{ field, run, version }]，没有就是空的
 const normText = t => String(t ?? '').replace(/<lora:[^>]*>/gi, '').replace(/\s+/g, ' ').replace(/[\s,，]+$/, '').trim();
@@ -93,7 +94,7 @@ export function renderOf(v, model) {
   const x = (v.renders || []).find(y => norm(y.model) === norm(model));
   return x ? { prompt: x.prompt || '', negative: x.negative, settings: x.settings || {} } : null;
 }
-export function runMismatch(x, v, schemeLoras) {
+export function runMismatch(x, v) {
   const out = [];
   if (!v || x.from) return out;
   const rd = renderOf(v, x.model || v.settings?.['模型']);
@@ -103,12 +104,5 @@ export function runMismatch(x, v, schemeLoras) {
   if (g.negative != null && rd.negative && normText(g.negative) !== normText(rd.negative)) out.push({ field: '负向提示词', run: g.negative, version: rd.negative });
   for (const [k, name, sv] of [['steps', '步数', s['步数']], ['cfg', 'CFG', s['CFG'] ?? s['cfg']], ['refWeight', '参考图强度', s['参考图强度']], ['refStart', '参考图起始', s['参考图起始']]])
     if (g[k] != null && sv != null && sv !== '' && numDiff(g[k], sv)) out.push({ field: name, run: g[k], version: num(sv) });
-  // LoRA：出图记录写了组成（ArtLoom 出的）才比；方案里有、这次没挂的算 0
-  if (x.comfy && schemeLoras) {
-    const used = new Map((x.comfy.loras || []).map(l => [l.file, Number(l.strength)]));
-    const want = new Map(schemeLoras.map(l => [l.file, Number(l.strength)]));
-    const diff = [...new Set([...used.keys(), ...want.keys()])].filter(f => (used.get(f) ?? 0) !== (want.get(f) ?? 0));
-    if (diff.length) out.push({ field: 'LoRA 强度', run: diff.map(f => `${f} ${used.get(f) ?? 0}`).join('，'), version: diff.map(f => `${f} ${want.get(f) ?? 0}`).join('，') });
-  }
   return out;
 }

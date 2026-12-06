@@ -297,30 +297,24 @@ export function stopComfy(url) {
   }));
 }
 
-// 出图记录和这一版对不上的参数 → run._off（只给页面看，不写回文件）。出图方案现在的 LoRA 强度每个模型算一次
+// 出图记录和这一版对不上的参数 → run._off（只给页面看，不写回文件）
 export function withRunChecks(recipes) {
-  const files = listModelFiles(DATA), cache = new Map();
-  const schemeLoras = model => {
-    if (!model) return null;
-    if (!cache.has(model)) {
-      let ls = null;
-      try {
-        const prof = findProfile(model), wf = prof?.comfy?.workflow && loadWorkflow(prof.comfy.workflow);
-        if (wf) ls = schemeStack(prof, files, { slot: 'generate', wf }).loras.map(l => ({ file: l.id, strength: l.strength }));
-      } catch { /* 方案写坏了就不比 LoRA */ }
-      cache.set(model, ls);
-    }
-    return cache.get(model);
-  };
   for (const r of recipes) {
     if (r._error || r.kind === 'convert') continue;
     for (const x of r.runs || []) {
-      const v = (r.versions || []).find(y => y.id === x.version);
-      const off = runMismatch(x, v, x.comfy ? schemeLoras(x.model || v?.settings?.['模型']) : null);
+      const off = runMismatch(x, (r.versions || []).find(y => y.id === x.version));
       if (off.length) x._off = off;
     }
   }
   return recipes;
+}
+// 出图方案现在挂的 LoRA 和强度 [{ file: 模型文件 id, strength }]（文生图那一步）：平均分分组时「这一版设置的那组」用它
+// （app/public/model-ref.js 的 versionHowOf）。不是本地方案、方案写坏了、找不到工作流都是 []
+export function defaultLoras(prof, files = listModelFiles(DATA)) {
+  try {
+    const wf = prof?.comfy?.workflow && loadWorkflow(prof.comfy.workflow);
+    return wf ? schemeStack(prof, files, { slot: 'generate', wf }).loras.map(l => ({ file: l.id, strength: l.strength })) : [];
+  } catch { return []; }
 }
 // 配方页 ComfyUI 出图要用的：这一版、出图方案、工作流（有参考图、方案有 comfy.refWorkflow 就用接 IP-Adapter 的）、这份提示词、预填的值
 export function comfyPlan(id, b) {

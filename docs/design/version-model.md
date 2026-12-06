@@ -217,7 +217,7 @@
 1. **模型能力收成一份（后台，界面不变）。**（做完：`app/model-caps.mjs`，解析在 `app/public/model-ref.js`，页面和后台共用） `modelCaps`、一个模型一个 id，`/api/draw/models` 带上能力；配方页的模型候选也改用这份（只列勾了的）。测试按几个档案锁住能力。
 2. **出图条组件，先给设定图和局部重绘用。** 这两处已经按能力收拢，换上去最稳；加上 LoRA 小标（只改强度）。（做完：`app/public/draw-bar.js`；LoRA 强度改动经 `/api/draw` 的 `loras` → 出图命令 `--lora`、`/api/region/comfy` 的 `loras` 传到后台，记进出图记录的 `comfy.loras`；局部重绘的本地模型也带 `caps`）
 3. **配方页换上出图条，出图记 `run.how`。** 即梦框、ComfyUI 框合成一个；「＋ LoRA」；没提示词的模型原地「让 AI 写」。旧图读的时候推出 `how`。（做完：配方页 `recipe-draw.js` 的 `recipeDrawHtml`；`run.how = { model: 档案 id, loras?: [{ file, strength }], params?: 改过的参数 }`，ComfyUI 的后台写、即梦的 `runs/from-drafts` 带；旧图按 `run.comfy`、`run.model`、`settings.模型` 推，`app/public/model-ref.js` 的 `runHowOf`，前后台共用；「＋ LoRA」是 `GET /api/draw/loras`，`schemes.mjs` 的 `loraChoices`；出图卡上一行小字写模型和 LoRA）
-4. **平均分按出法分组。** `runStats` 按出法分；`runMismatch` 比出图当时的出法；「设成这一版的默认」「存成方案」。
+4. **平均分按出法分组。** `runStats` 按出法分；`runMismatch` 比出图当时的出法；「设成这一版的默认」「存成方案」。（做完分组部分：`app/public/model-ref.js` 的 `howGroups`，页面和后台共用；组 = 模型 id + LoRA 文件和强度（四舍五入到 0.05，0 = 没挂），强度不同算不同组；这一版的默认 = `settings.模型` + 它的方案现在挂的 LoRA（`library()` 给每个模型的 `_loras`），没记 LoRA 的旧图（拖进来的）当作照方案。版本标题、分支、出图记录的模型筛选、版本对比、经验依据都按它算，标题上默认显示这一版设置的那组的均分，有别的组时「另外 N 组 ▸」展开；模型页的均分只算照方案出的。`runMismatch` 不再比 LoRA（LoRA 是分组依据），只比提示词、步数、CFG、参考图强度。没做：「设成这一版的默认」「存成方案」两个按钮（要写新字段 `v.draw`，这一步不改数据格式，留给后面）；转换配方的平均分没动（第 5 步）。）
 5. **转换配方的 AI 一步用出图条。** `step.model` + `step.loras` 读写成同一个出法结构（旧的照认）。
 6. （看第 5 题）去掉 `recipe.target` 的限制，配方名不再带工具名。
 

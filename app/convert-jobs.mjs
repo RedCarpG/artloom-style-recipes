@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { normPixel, findLookPy, LOOK_MISSING, CUT_BG_TOL } from './pixel.mjs';
-import { normSteps, aiStepOf, aiRefs, reusableRun, listTemplates, stepsFromTemplate, nextVersionId, today, readConvert as readConvertAt, addSourceTo, runLocalSteps, saveConvertRun } from './convert.mjs';
+import { normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, listTemplates, stepsFromTemplate, nextVersionId, today, readConvert as readConvertAt, addSourceTo, runLocalSteps, saveConvertRun } from './convert.mjs';
 import { DATA, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { cardReadPath, listKind, resolveData, safeName } from './cards.mjs';
 import { slugOf } from './charfiles.mjs';
@@ -67,7 +67,8 @@ export function addSource(id, b) {
   if (!res.existed) writeJsonAtomic(p, r);
   return res;
 }
-// 转一次：{ source, version?, refs?（这次另选的参考图，数据文件夹里的路径）, reuse?（沿用上一版的 AI 结果）, quote?（即梦只报价） }
+// 转一次：{ source, version?, refs?（这次另选的参考图，数据文件夹里的路径）, reuse?（沿用上一版的 AI 结果）, quote?（即梦只报价）,
+//   override?（页面出图条这一次改的模型、LoRA、参数，convert.mjs 的 aiOverride：{ model, resolution?, loras?, denoise?, negative?, seed? }，做法不改） }
 // 或 { resume, maxCredits }（接着出报过价的即梦单）。
 // 只有本机步骤：几秒，直接回新的出图记录；有 AI 步骤：回 { job }，页面用 GET /api/draw/jobs/:id 看进度，出好了 result.run 是新记录
 export async function convertRun(id, b) {
@@ -87,15 +88,18 @@ export async function convertRun(id, b) {
   const refs = Array.isArray(b.refs) && b.refs.length ? b.refs.map(String) : null;
   if (ai) {
     if (refs) aiRefs(DATA, r, ai, refs); // 路径不对先在这里报，不等后台
+    const ov = aiOverride(ai, b.override); // 写错了（强度超了范围这类）先在这里报
+    if (ov && b.reuse) throw new Error('这次改了模型、LoRA 或参数，不能沿用以前的 AI 结果');
     if (b.reuse && !reusableRun(r, dir, key, ai)) throw new Error('没有能沿用的 AI 结果（同一张原图、AI 那一步一样、中间图还在）');
-    if (ai.model === 'jimeng' && !b.quote && !b.reuse) throw new Error('即梦先报价，同意了再出');
+    if (effectiveAi(ai, ov).model === 'jimeng' && !b.quote && !b.reuse) throw new Error('即梦先报价，同意了再出');
     const started = startDrawJob(['--convert', id, '--input', srcFile, '--version', v.id, ...(refs || []).flatMap(x => ['--ref', path.join(DATA, x)]),
-      ...(b.reuse ? ['--reuse'] : []), ...(b.quote && !b.reuse ? ['--quote'] : [])]);
+      ...(ov ? ['--override', JSON.stringify(ov)] : []), ...(b.reuse ? ['--reuse'] : []), ...(b.quote && !b.reuse ? ['--quote'] : [])]);
     convertDrawJobs.set(started.job, { rid: id, key });
     if (convertDrawJobs.size > 30) convertDrawJobs.delete(convertDrawJobs.keys().next().value);
     return started;
   }
   if (refs) throw new Error('这一版没有 AI 改图，用不上参考图');
+  if (b.override) throw new Error('这一版没有 AI 改图，用不上模型和参数');
   const res = await runLocalSteps(steps, srcFile, PATCH_DIR, localOpts());
   try {
     if (res.error) throw new Error(res.error.message);

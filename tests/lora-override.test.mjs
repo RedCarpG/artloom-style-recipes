@@ -161,8 +161,8 @@ test('页面脚本：几个普通 <script> 共用全局，顶层的 const / let 
   assert.deepEqual(dup, []);
 });
 
-test('页面脚本：配方页用出图条（LoRA 强度、＋ LoRA），转换配方的做法能改 LoRA 强度', () => {
+test('页面脚本：配方页、转换配方的 AI 一步都用出图条（LoRA 强度、＋ LoRA），转换配方的做法能改 LoRA 强度', () => {
   const js = n => fs.readFileSync(path.join(ROOT, 'app', 'public', n), 'utf8');
   assert.ok(js('recipe-draw.js').includes('drawBarHtml(bar') && js('draw-bar.js').includes('data-dblora') && js('draw-bar.js').includes('data-dbloraadd'));
-  assert.ok(js('convert.js').includes('aiLoraFields') && js('convert.js').includes("loras: 'LoRA 强度'"));
+  assert.ok(js('convert.js').includes('drawBarHtml(bar') && js('convert.js').includes("loras: 'LoRA 强度'"));
 });

@@ -41,6 +41,8 @@
 //   --version v2                  用哪一版（默认最新的）
 //   --ref <图片>                  这次另换的风格参考图（不写就用做法里的，一般是风格卡的参考图）
 //   --reuse                       沿用之前同一张原图、同样 AI 做法出过的中间图，只重跑本机步骤（不花钱）
+//   --override '{"model":…}'      这一次临时换 AI 那一步的模型、LoRA、参数（做法不改；JSON：model、resolution、loras、denoise、negative、seed，
+//                                 写法见 app/convert.mjs 的 aiOverride），记进这条出图的 AI 那一步（override），不会被沿用
 //   --out <文件夹>                结果另外复制一份到这里
 //   只有本机步骤（转像素）的直接出；有 AI 改图的照上面的规矩：即梦不写 --max-credits 只报价（退出码 10），同意了 --resume 接着出；
 //   ComfyUI 直接出。--json 的结果里 run 是记进配方的那条出图记录（file 相对配方文件夹），files 是结果图的完整路径
@@ -55,10 +57,11 @@ import { fileURLToPath } from 'node:url';
 import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome } from '../app/comfy.mjs';
-import { readConvert, normSteps, aiStepOf, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
+import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
 import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
+import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）：自己加的模型档案和工作流、出好的图（草稿 drafts/）、出图记录。
@@ -118,6 +121,8 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
 
 // ---------- 模型 ----------
 // 本地出图方案（模型档案，写了 basedOn 的沿用那个方案没写的栏）；底模、LoRA 在模型文件档案（app/schemes.mjs）
+// 全部模型档案（在线的也要：转换配方记 how 时按名字、即梦模型找档案 id）
+const allProfiles = () => layeredFiles(DATA || DEFAULTS, 'models').map(({ name, file }) => { try { return { id: name.slice(0, -5), ...readJson(file) }; } catch { return null; } }).filter(Boolean);
 function comfyModels() {
   return withBase(layeredFiles(DATA || DEFAULTS, 'models').map(({ name, file }) => { try { return { id: name.slice(0, -5), ...readJson(file) }; } catch { return null; } }).filter(Boolean))
     .filter(m => m?.comfy?.workflow || m?.img2img?.workflow);
@@ -608,18 +613,23 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   try { src = addSourceTo(dir, r, fs.readFileSync(input), path.basename(input), inData ? (rel.startsWith(`recipes${path.sep}${o.convert}${path.sep}inputs`) ? null : { path: rel.split(path.sep).join('/') }) : { project: from }); }
   catch (e) { fail(e.message); }
   if (!src.existed) writeJsonAtomic(p, r);
-  const ai = aiStepOf(steps);
+  const ai0 = aiStepOf(steps);
+  let ov = null;
+  if (o.override) { try { ov = aiOverride(ai0, JSON.parse(o.override)); } catch (e) { fail('--override 写得不对：' + e.message); } }
+  if (o.override && !ai0) fail('这一版没有 AI 改图，用不上 --override');
+  if (ov && o.reuse) fail('--override 改了模型、LoRA 或参数，不能 --reuse 沿用以前的 AI 结果');
+  const ai = effectiveAi(ai0, ov);
   const override = o.ref.map(f => path.resolve(f));
   for (const f of override) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
   const relOf = f => { const x = path.relative(DATA, f); return !x.startsWith('..') && !path.isAbsolute(x) ? x.split(path.sep).join('/') : f; };
-  job.convert = { id: o.convert, version: v.id, key: src.key, input: path.join(dir, src.source.file), ...(override.length ? { refs: override.map(relOf) } : {}) };
+  job.convert = { id: o.convert, version: v.id, key: src.key, input: path.join(dir, src.source.file), ...(override.length ? { refs: override.map(relOf) } : {}), ...(ov ? { override: ov } : {}) };
   Object.assign(job, { from, out: path.join(QUICK, day), base: `convert_${src.key}_${day.replace(/-/g, '')}-${time}` });
   current = { id: job.base, from, cwd, model: ai ? ai.model : 'local', prompt: ai?.prompt || '', convert: `${o.convert}@${v.id}`, source: src.key, count: 1 };
   if (!ai) { if (override.length) fail('这一版没有 AI 改图，用不上参考图'); return true; }
   if (o.reuse) {
     const old = override.length ? null : reusableRun(r, dir, src.key, ai);
     if (!old) fail('没有能沿用的 AI 结果：要同一张原图、AI 那一步一样、没换过参考图，中间图还在');
-    job.convert.reused = { run: old.id, file: old.steps[0].file, record: old.steps[0] };
+    job.convert.reused = { run: old.id, file: old.steps[0].file, record: old.steps[0], ...(old.how ? { how: old.how } : {}) };
     return true;
   }
   // AI 改图：原图是图1，即梦后面接风格参考图；ComfyUI 图生图只接原图（风格参考图要 IP-Adapter，还没做）
@@ -631,6 +641,7 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   Object.assign(job, { engine: pick.engine, model: ai.model, prompt: ai.prompt, ratio: dims ? nearRatio(dims) : '1:1' });
   o.count = '1';
   if (ai.negative) o.negative = ai.negative;
+  if (ov?.seed != null) o.seed = String(ov.seed);
   if (pick.engine === 'jimeng') {
     job.refs = [job.convert.input, ...refs];
     if (ai.jimengModel) o['jimeng-model'] = ai.jimengModel;
@@ -647,6 +658,16 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   Object.assign(current, { model: ai.model, refs: job.refs, ratio: job.ratio });
   return false;
 }
+// 这张图是怎么出的（run.how，和配方页一样）：模型（档案 id）、实际挂的 LoRA 和强度、参数。
+// 即梦记比例、分辨率（这一单的选择）；本地记和做法不一样的强度、负向提示词和固定的 seed
+function convertHow(ai0, ai, ov, job) {
+  const params = {};
+  if (ai.model === 'jimeng') Object.assign(params, { ratio: job.ratio, ...(job.resolution ? { resolution: job.resolution } : {}) });
+  else for (const k of ['denoise', 'negative']) if (ai0.model !== ai.model || (ai[k] ?? '') !== (ai0[k] ?? '')) if (ai[k] != null || ai0[k] != null) params[k] = ai[k] ?? '';
+  if (ov?.seed != null) params.seed = ov.seed;
+  return cleanHow({ model: resolveModelRef(ai, allProfiles()) || (ai.model === 'jimeng' ? 'jimeng:' + (ai.jimengModel || 'seedream_5.5') : ai.model),
+    loras: (job.comfy?.loras || []).map(l => ({ file: l.file, strength: l.strength })), params });
+}
 // AI 那一步出好了（aiFile；只有本机步骤、或沿用时是 null）：跑本机步骤，记进转换配方，输出结果后退出
 async function finishConvert(o, job, aiFile) {
   const cv = job.convert;
@@ -654,23 +675,26 @@ async function finishConvert(o, job, aiFile) {
   try { ({ r } = readConvert(DATA, cv.id)); } catch (e) { fail(e.message); }
   const v = r.versions.find(x => x.id === cv.version);
   if (!v) fail('这一版不见了：' + cv.version);
-  const steps = normSteps(v.steps), ai = aiStepOf(steps);
+  const steps = normSteps(v.steps), ai0 = aiStepOf(steps), ai = effectiveAi(ai0, cv.override);
   const local = steps.filter(s => STEP_TYPES[s.type].local);
-  let aiIn = null, aiRecord = null, reused = null;
+  let aiIn = null, aiRecord = null, reused = null, how = null;
   if (cv.reused) {
     const dir = path.dirname(path.join(DATA, 'recipes', cv.id, 'recipe.json'));
     aiIn = path.join(dir, cv.reused.file); aiRecord = cv.reused.record; reused = { run: cv.reused.run };
+    how = cv.reused.how || null; // 沿用的那张怎么出的（以前的没记，读的时候推）
   } else if (ai) {
     if (!aiFile) fail('AI 那一步没出图');
     aiIn = aiFile;
-    aiRecord = { type: 'ai', model: ai.model, ...(job.jimeng ? { jimeng: { submitId: job.jimeng.submitId, nodeId: job.jimeng.nodeId } } : {}), ...(job.comfy ? { workflow: job.comfy.workflow, ...(job.comfy.loras ? { loras: job.comfy.loras } : {}) } : {}) };
+    aiRecord = { type: 'ai', model: ai.model, ...(job.jimeng ? { jimeng: { submitId: job.jimeng.submitId, nodeId: job.jimeng.nodeId } } : {}), ...(job.comfy ? { workflow: job.comfy.workflow, ...(job.comfy.loras ? { loras: job.comfy.loras } : {}) } : {}),
+      ...(cv.override ? { override: cv.override } : {}) };
+    how = convertHow(ai0, ai, cv.override, job);
   }
   const opts = { lookPy: findLookPy({ settings }), missing: LOOK_MISSING, cutTol: CUT_BG_TOL, python: process.env.RECIPE_PYTHON || 'python' };
   const res = await runLocalSteps(local, aiIn || cv.input, path.join(QUICK, 'convert-tmp'), opts);
   let run;
   try {
     if (res.error && !aiIn) fail(res.error.message);
-    run = saveConvertRun(DATA, cv.id, { version: cv.version, key: cv.key, final: res.file, ai: aiIn, aiRecord, localDone: res.done,
+    run = saveConvertRun(DATA, cv.id, { version: cv.version, key: cv.key, final: res.file, ai: aiIn, aiRecord, localDone: res.done, ...(how ? { how } : {}),
       ...(res.error ? { failed: { step: (ai ? 1 : 0) + res.error.step, error: res.error.message } } : {}), ...(cv.refs ? { refs: cv.refs } : {}), ...(reused ? { reused } : {}) });
   } catch (e) { fail(e.message); }
   finally { for (const t of res.tmps) fs.rmSync(t, { force: true }); }

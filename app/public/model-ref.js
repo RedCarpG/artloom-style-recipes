@@ -32,10 +32,20 @@ function resolveModelRef(ref, profiles) {
 //   模型：run.comfy.scheme（ComfyUI 出的记着方案 id）→ run.model → 这一版设置里的「模型」，都翻成档案 id
 //   LoRA：run.comfy.loras（出图当时实际挂的和强度）；params 推不出来，给 {}
 // 返回 { model, loras, params, derived }；derived = true 是推出来的。模型认不出来时 model 是 ''（照旧显示、照旧算分）
+//   转换配方（version.steps 第一步是 AI 改图）：模型按这张图 AI 那一步记的（run.steps[0].model），即梦的具体模型看这一版写的 jimengModel；
+//   LoRA 按 AI 那一步记的 loras（ComfyUI 出的才有，记了 workflow 的就是知道挂了什么）
+const convertAiOf = version => (version?.steps || [])[0]?.type === 'ai' ? version.steps[0] : null;
 function runHowOf(run, version, profiles) {
   const x = run || {};
   if (x.how && typeof x.how === 'object' && x.how.model) {
     return { model: String(x.how.model), loras: Array.isArray(x.how.loras) ? x.how.loras : [], params: x.how.params && typeof x.how.params === 'object' ? x.how.params : {}, derived: false };
+  }
+  if (Array.isArray(version?.steps)) {
+    const ai = convertAiOf(version), rec = (x.steps || [])[0]?.type === 'ai' ? x.steps[0] : null;
+    if (!ai && !rec) return { model: '', loras: [], params: {}, derived: true };
+    const ref = rec?.model && rec.model !== ai?.model ? { model: rec.model } : ai;
+    const loras = (rec?.loras || []).filter(l => l && l.file).map(l => ({ file: String(l.file), strength: Number(l.strength) }));
+    return { model: resolveModelRef(ref, profiles) || '', loras, params: {}, derived: true, lorasKnown: !!rec?.workflow };
   }
   const ref = x.comfy?.scheme || x.model || version?.settings?.['模型'] || '';
   const loras = (x.comfy?.loras || []).filter(l => l && l.file).map(l => ({ file: String(l.file), strength: Number(l.strength) }));
@@ -53,11 +63,26 @@ const howLoras = ls => (ls || []).filter(l => l && l.file && Number.isFinite(Num
 const defaultLorasOf = (model, profiles) => ((profiles || []).find(m => m && m.id === model)?._loras) || [];
 // 一个模型照方案出的那组：{ model, loras }
 function modelHowOf(model, profiles) { return { model: model || '', loras: howLoras(defaultLorasOf(model, profiles)) }; }
-// 这一版设置的那组
-function versionHowOf(version, profiles) { return modelHowOf(resolveModelRef(version?.settings?.['模型'] || '', profiles), profiles); }
-// 一张图属于哪组
+// 这一版设置的那组。转换配方：AI 那一步写的模型，LoRA = 方案的加上这一步写的强度（loras: { 模型文件 id: 强度 }，0 = 不挂，方案里没有的是加上的）
+function versionHowOf(version, profiles) {
+  if (Array.isArray(version?.steps)) {
+    const ai = convertAiOf(version);
+    if (!ai) return { model: '', loras: [] };
+    const model = resolveModelRef(ai, profiles);
+    const ls = defaultLorasOf(model, profiles).map(l => ({ ...l }));
+    for (const [file, s] of Object.entries(ai.loras || {})) { const l = ls.find(y => y.file === file); if (l) l.strength = s; else ls.push({ file, strength: s }); }
+    return { model: model || '', loras: howLoras(ls) };
+  }
+  return modelHowOf(resolveModelRef(version?.settings?.['模型'] || '', profiles), profiles);
+}
+// 一张图属于哪组。转换配方没记 LoRA 的（即梦，或很早以前的）：当作照这一版写的
 function runGroupHow(run, version, profiles) {
   const h = runHowOf(run, version, profiles);
+  if (h.derived && Array.isArray(version?.steps)) {
+    if (h.lorasKnown) return { model: h.model, loras: howLoras(h.loras) };
+    const vh = versionHowOf(version, profiles);
+    return { model: h.model, loras: vh.model === h.model ? vh.loras : modelHowOf(h.model, profiles).loras };
+  }
   return { model: h.model, loras: h.derived && !run?.comfy ? modelHowOf(h.model, profiles).loras : howLoras(h.loras) };
 }
 const howKey = h => (h?.model || '') + '|' + howLoras(h?.loras).map(l => l.file + '@' + l.strength).join(',');

@@ -158,3 +158,37 @@ test('模型下拉里模型名后面的小字（配方页标「没提示词」�
   assert.match(h, /<option value="noob-pixel" >noob-pixel（本机 ComfyUI，不花积分）　没提示词<\/option>/);
   assert.match(h, /<option value="noob" selected>noob（本机 ComfyUI，不花积分）<\/option>/);
 });
+
+// 转换配方的 AI 一步（convert.js）：出图条默认照这一版的做法；改了的才发给后台（override）
+test('转换配方的 AI 一步：LoRA 默认取这一版写的强度（不标黄）；改了模型、LoRA、强度、负向提示词才发 override，一样的不发', () => {
+  const c = { ...ctx, drawModelsCache: [{ ...local('noob-pixel', { img2imgParams: ['negative', 'seed', 'denoise'] }), img2img: true }, jimeng, { id: 'x2', engine: 'comfyui', kind: 'local', caps: { kind: 'local' } }],
+    loadDrawModels: async () => ({}), byId: (l, id) => (l || []).find(x => x.id === id), toast: () => {} };
+  c.LIB = { ...ctx.LIB, models: [...ctx.LIB.models], convertSteps: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8')
+    + '\nthis.cv = { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml, drawBarSetModel, drawBarModel };', c);
+  const { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml: html, drawBarSetModel: setModel } = c.cv;
+  assert.deepEqual(cvModels().map(m => m.id), ['noob-pixel', 'jimeng:seedream_5.5'], '只列能图生图的（即梦、写了 img2img 的本地模型）');
+  assert.deepEqual([...cvModels()[0].caps.params], ['negative', 'seed', 'denoise'], '能改的参数按图生图工作流');
+  const step = { type: 'ai', model: 'noob-pixel', prompt: 'p', negative: 'bad', denoise: 0.5, loras: { 'pixel-art-xl-1.5': 0.45 } };
+  const bar = cvBarNew(step);
+  const h = html(bar, {});
+  assert.match(h, /class="db-lora"[^>]*><span>像素<\/span><input type="number"[^>]*value="0.45"/, '这一版写的强度，不是方案的 0.6，也不标黄');
+  assert.match(h, /这一版是 0.45/);
+  assert.doesNotMatch(h, /data-dbcount|data-dbratio/, '一张原图转一张，比例跟原图');
+  assert.equal(cvSpec(bar), null, '没改：不发');
+  bar.loras['pixel-art-xl-1.5'] = 0.3;
+  assert.deepEqual(JSON.parse(JSON.stringify(cvSpec(bar))), { model: 'noob-pixel', loras: { 'pixel-art-xl-1.5': 0.3 } });
+  bar.loras = {}; bar.params.denoise = '0.8'; bar.params.seed = '7';
+  assert.deepEqual(JSON.parse(JSON.stringify(cvSpec(bar))), { model: 'noob-pixel', denoise: 0.8, seed: 7 });
+  bar.params = { negative: '' };
+  assert.deepEqual(JSON.parse(JSON.stringify(cvSpec(bar))), { model: 'noob-pixel', negative: '' }, '清空负向提示词也算改');
+  bar.params = { negative: 'bad' };
+  setModel(bar, 'jimeng:seedream_5.5'); cvOnModel(bar);
+  assert.deepEqual(JSON.parse(JSON.stringify(cvSpec(bar))), { model: 'jimeng:seedream_5.5', resolution: '2K' }, '换到即梦：只发模型和分辨率');
+  setModel(bar, 'noob-pixel'); cvOnModel(bar);
+  assert.equal(cvSpec(bar), null, '换回来：负向提示词还是这一版的，又一样了');
+  // 这一版写的模型这台电脑用不了：下拉里照样放着、标出来
+  const miss = cvBarNew({ type: 'ai', model: 'gone', prompt: 'p' });
+  assert.equal(miss.model, 'gone');
+  assert.match(html(miss, {}), /这台电脑用不了/);
+});

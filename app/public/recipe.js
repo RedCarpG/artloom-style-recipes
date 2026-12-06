@@ -493,16 +493,7 @@ function bindRecipe(r, vid) {
   fitVersionBar();
   bindEditedBatches(r);
   bindNextStep(r, vid);
-  // 「另外 N 组」：原地展开 / 收起各组的平均分，不重画整页
-  view.querySelectorAll('[data-howmore]').forEach(b => b.onclick = () => {
-    const k = b.dataset.howmore, open = !howOpen.has(k);
-    open ? howOpen.add(k) : howOpen.delete(k);
-    saveHowOpen();
-    b.setAttribute('aria-expanded', String(open));
-    b.title = open ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分';
-    b.textContent = b.textContent.replace(/[▸▾]$/, open ? '▾' : '▸');
-    view.querySelectorAll('[data-howgroups]').forEach(d => { if (d.dataset.howgroups === k) d.hidden = !open; });
-  });
+  bindHowMore(view); // 「另外 N 组」
   view.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => {
     const slot = b.dataset.swap;
     const v = byId(r.versions, vid), u = v.uploads.find(x => x.slot === slot);

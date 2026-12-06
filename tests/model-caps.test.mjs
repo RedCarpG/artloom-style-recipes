@@ -64,6 +64,7 @@ test('NoobAI + 像素 LoRA：本地、能挂 LoRA；参考图按 IP-Adapter 工�
     id: 'noobai-xl-1.1-pixel-lora', name: 'NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）', kind: 'local', engine: 'comfyui', drawable: true,
     maxRefs: 1, ratios: null, resolutions: null, count: [1, 4], promptLimit: null,
     params: ['negative', 'seed', 'steps', 'cfg', 'sampler', 'size', 'refWeight', 'refStart'], loras: true, promptStyle: 'tags-en',
+    img2imgParams: ['negative', 'seed', 'steps', 'cfg', 'sampler', 'denoise'],
   });
   // 没有参考图工作流的底模方案：不接参考图，也没有参考图强度
   const plain = caps('noobai-xl-1.1');

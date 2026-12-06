@@ -189,7 +189,7 @@ Object.assign(routes, {
     const url = prof.comfy?.url || comfyConfig().url, home = comfyHomeFor(prof);
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
     const name = OPERATIONS[OP].name;
-    const job = { id: Date.now().toString(36), model: prof.name, op: name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备',
+    const job = { id: Date.now().toString(36), kind: 'region', model: prof.name, op: name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备',
       ...(t.kind === 'run' ? { recipe: t.recipe, version: findRun(t.recipe, t.run).x.version } : { character: t.character }) };
     comfyJobs.push(job);
     setComfyBusy(job);
@@ -215,7 +215,7 @@ Object.assign(routes, {
         job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
     })();
     return job;
   },

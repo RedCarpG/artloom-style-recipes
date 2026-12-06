@@ -421,6 +421,7 @@ async function startConvert(r, key, vid, extra, btn) {
     convertUi.pick[r.id] = key;
     if (!res.job) { cj = null; await load(); render(); notifyDone({ ok: true, text: '转好了', where: recipeWhere(r.id, res.version || vid), recipe: r.id, version: res.version || vid }); return toast(`转好了，记成 ${res.id}${convertNote(res)}`); }
     cj = { rid: r.id, key, vid, phase: extra.quote ? 'quoting' : 'drawing', log: [], progress: null };
+    if (!extra.quote) drawCardTrack('draw:' + res.job);
     paintGo();
     for (;;) {
       await new Promise(ok => setTimeout(ok, 1500));
@@ -653,6 +654,7 @@ async function batchAct(r, act, body) {
 async function watchBatch(r, id) {
   if (cb?.id === id && cb.watching) return;
   cb = { rid: r.id, id, view: cb?.id === id ? cb.view : null, watching: true };
+  if (typeof drawCardTrack === 'function') drawCardTrack('batch:' + id, '#/recipe/' + encodeURIComponent(r.id));
   let seen = -1;
   try {
     for (;;) {

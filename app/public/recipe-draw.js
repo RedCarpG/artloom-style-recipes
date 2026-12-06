@@ -454,6 +454,8 @@ function comfyPaint() {
 }
 function comfyWatch(job) {
   comfyJob = job;
+  // 进度显示在配方页（打开页面时接上的也算，不管现在在哪一页）
+  if (job.recipe) drawCardTrack('comfy:' + job.id, '#/recipe/' + encodeURIComponent(job.recipe));
   comfyPaint();
   clearInterval(comfyTimer);
   let seen = job.done || 0;
@@ -485,7 +487,13 @@ function comfyWatch(job) {
 function drawProgressHtml(p, lastLog) {
   const bar = (v, text) => `<span class="draw-progress"><progress${v == null ? '' : ` value="${v.toFixed(3)}"`}></progress><span class="small muted">${esc(text)}</span></span>`;
   if (!p) return bar(null, lastLog || '准备中…');
-  if (p.stage === 'download') return bar(0.97, p.label);
+  const c = drawProgressCalc(p);
+  return bar(c.f, c.text);
+}
+// 进度算到几成（0～0.99，算不出是 null）和旁边那句话；页面角落的「出图中」小卡（draw-card.js）也用
+function drawProgressCalc(p) {
+  if (!p) return { f: null, text: '' };
+  if (p.stage === 'download') return { f: 0.97, text: p.label };
   const e = p.elapsed || 0, est = p.estimate, loading = p.stage === 'loading';
   let f, note;
   if (p.max > 0) {
@@ -497,9 +505,9 @@ function drawProgressHtml(p, lastLog) {
     f = Math.min(loading ? 0.8 : 0.95, e / est);
     note = loading ? (e > est ? `读模型、准备中 · 已经 ${e} 秒（第一张要多读模型，会慢一些）` : `读模型、准备中 · 已经 ${e} 秒，一张平常 ${est} 秒左右`)
       : e > est * 1.5 ? `已经 ${e} 秒，比平常（${est} 秒左右）慢，还在等${p.limit ? `（最多 ${p.limit}）` : ''}` : `已经 ${e} 秒，平常 ${est} 秒左右`;
-  } else return bar(null, `${p.label}${e ? ` · 已经 ${e} 秒` : ''}`);
+  } else return { f: null, text: `${p.label}${e ? ` · 已经 ${e} 秒` : ''}` };
   if (p.total > 1) f = ((p.done || 0) + f) / p.total;
-  return bar(Math.min(0.99, f), `${p.label} · ${note}`);
+  return { f: Math.min(0.99, f), text: `${p.label} · ${note}` };
 }
 // 即梦报价：价钱醒目，余额跟在后面；「还没扣分」进悬停（按钮上已经写了「最多 N 积分」）
 const quoteHtml = (q, what = '') => `<span class="quote" title="还没扣分，点「出图」才扣">${what}<b class="quote-num">${q?.credits ?? '?'} 积分</b> <span class="${q?.balance == null ? 'credit-bad' : 'muted'}">余额 ${q?.balance ?? '查不到'}</span></span>`;
@@ -537,6 +545,7 @@ async function jimengLoginFlow(ctx) {
 }
 async function jimengJob(body) {
   const { job } = await api('POST', '/api/draw', body);
+  if (!body.quote) drawCardTrack('draw:' + job);
   for (;;) {
     await new Promise(res => setTimeout(res, 1500));
     const j = await api('GET', '/api/draw/jobs/' + job);
@@ -556,7 +565,8 @@ async function jimengQuote(ctx) {
     // 先看 ArtLoom 这边的即梦登没登录：没登录直接给「登录即梦」，不去传参考图（传 3 次都会失败）
     const auth = await jimengAuthPrefetch(); // 页面打开时多半已经问过了，这里直接拿结果
     if (auth && !auth.loggedIn && !auth.error) { jm.phase = 'needlogin'; return rdPaint(); }
-    const j = await jimengJob({ prompt: p.prompt, model: b.model, ratio: b.ratio, resolution: b.resolution, count: b.count, refs: (v.uploads || []).map(u => u.file), name: `${vid}${ctx.variant ? '-' + ctx.variant : ''}-${r.id.split('__').slice(-1)[0]}`, quote: true });
+    const j = await jimengJob({ prompt: p.prompt, model: b.model, ratio: b.ratio, resolution: b.resolution, count: b.count, refs: (v.uploads || []).map(u => u.file), name: `${vid}${ctx.variant ? '-' + ctx.variant : ''}-${r.id.split('__').slice(-1)[0]}`, quote: true,
+      origin: { kind: 'recipe', recipe: r.id, version: vid, variant: ctx.variant || '' } });
     const [lo, hi] = drawBarCaps(m).count || [b.count, b.count];
     jm.phase = 'quote'; jm.quote = { ...(j.result?.quote || {}), count: Math.min(hi, Math.max(lo, b.count)), resolution: b.resolution }; jm.resume = j.result?.resume;
     // 出图记录的 how：报价时的模型、比例、分辨率（出图时照这一单出）

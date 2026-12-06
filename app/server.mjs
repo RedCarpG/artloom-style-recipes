@@ -5,7 +5,7 @@
 //   paths 路径、数据文件夹、设置、读写 JSON（最底层，不依赖别的）· http 发响应和文件、读请求体、撤销记录
 //   cards 收藏、角色卡、风格卡 · charfiles 参考图按造型分文件夹、自动命名 · recipes 配方、出图整理、读整个库（library）
 //   draw-jobs 出图任务、出图模型列表 · model-caps 模型能力（参考图、比例、分辨率、张数、能改的参数、LoRA，名字和旧写法 → 档案 id）· draw-choices 设置里选出图模型 · drafts 草稿（出图命令出的图，按来源分组；draw.mjs 也用）· jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件 · comfy-plugins ComfyUI 插件（可信名单、装、更新、卸载）
-//   ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
+//   running-jobs 正在出的图（几种任务合成一张表，页面角落的「出图中」小卡用）· ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
 //   routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）· region 局部重绘（自己圈范围，裁出来重画、只在圈里贴回）
 // 这个文件只剩路由匹配、请求入口和启动。加接口：写进 routes.mjs 或 routes-ai.mjs 的路由表。
 import http from 'node:http';

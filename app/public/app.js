@@ -15,6 +15,7 @@
 //   model-fit.js 模型页的「适合这台电脑」（按显卡、显存、内存推荐模型和量化）、Civitai 页也用的 fitChip
 //   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）
 //   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
+//   draw-card.js 左下角「出图中」小卡：出图时去了别的页面，显示在出什么、进度，点了跳回发起的地方（GET /api/jobs）
 // 加载时就要跑的语句只能用到排在前面的文件里的东西；函数里互相调用不受顺序限制。
 'use strict';
 

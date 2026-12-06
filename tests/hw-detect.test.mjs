@@ -50,7 +50,7 @@ test('macOS：Apple 芯片按统一内存算，读不到返回 null', async () =
   const apple = JSON.stringify({ SPDisplaysDataType: [{ sppci_model: 'Apple M2 Pro', sppci_vendor: 'sppci_vendor_Apple', sppci_cores: '19' }] });
   const g = await detectGpu({ platform: 'darwin', run: fakeRun({ system_profiler: apple }), totalmem: 32 * G, env: {} });
   assert.deepEqual(g, { gpu: 'Apple M2 Pro', vram: 24 * G, unified: true, via: 'macos' });
-  const intelMac = JSON.stringify({ SPDisplaysDataType: [{ sppci_model: 'Intel UHD Graphics 630', spdisplays_vram_shared: '1536 MB' }, { sppci_model: 'AMD Radeon Pro 5500M', spdisplays_vram: '8 GB' }] });
+  const intelMac = JSON.stringify({ SPDisplaysDataType: [{ sppci_model: 'Intel UHD Graphics 770', spdisplays_vram_shared: '1536 MB' }, { sppci_model: 'AMD Radeon Pro 5500M', spdisplays_vram: '8 GB' }] });
   assert.deepEqual(parseMacDisplays(intelMac, 16 * G), { name: 'AMD Radeon Pro 5500M', vram: 8 * G, shared: false });
   assert.equal(parseMacDisplays('不是 JSON'), null);
   assert.equal(await detectGpu({ platform: 'darwin', run: fakeRun({}), env: {} }), null);

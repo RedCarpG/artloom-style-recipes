@@ -12,7 +12,7 @@ const cat = loadCatalog(null);
 const byId = id => cat.models.find(m => m.id === id);
 // 几台典型的电脑
 const PC = {
-  '8g': { gpu: 'RTX 3060 Ti', vram: 8 * G, ram: 32 * G, diskFree: 300 * G },
+  '8g': { gpu: 'RTX 2080', vram: 8 * G, ram: 32 * G, diskFree: 300 * G },
   '24g': { gpu: 'RTX 4090', vram: 24 * G, ram: 64 * G, diskFree: 500 * G },
   '4g': { gpu: 'RTX 3050 Laptop', vram: 4 * G, ram: 16 * G, diskFree: 300 * G },
   '12g16': { gpu: 'RTX 3060', vram: 12 * G, ram: 16 * G, diskFree: 300 * G },
@@ -75,7 +75,7 @@ test('不知道显存：状态「不知道」，不推测', () => {
   assert.equal(r.status, 'unknown');
   assert.match(r.quants[0].fit.reasons[0], /手填/);
   assert.doesNotMatch(r.quants[0].fit.reasons[0], /ComfyUI/);
-  const igpu = rateModel(byId('noobai-xl-1.1'), { gpu: 'Intel(R) UHD Graphics 630', vram: null, shared: true, ram: 32 * G });
+  const igpu = rateModel(byId('noobai-xl-1.1'), { gpu: 'Intel(R) UHD Graphics 770', vram: null, shared: true, ram: 32 * G });
   assert.equal(igpu.status, 'no'); assert.match(igpu.quants[0].fit.reasons[0], /核显/);
   assert.equal(r.quants[0].secs, null);
   assert.equal(rateModel(byId('flux1-dev'), { vram: null }).rec, -1); // 不知道就不推荐
@@ -101,8 +101,8 @@ test('量化画质、推荐规则、显卡代数', () => {
   assert.equal(pickQuant(e, [{ status: 'no', offload: 0 }, { status: 'no', offload: 0 }]), 1);
   // 画质底线以下的只在别的都不行时推荐
   assert.equal(pickQuant(e, [{ status: 'runs', offload: 0.5 }, { status: 'smooth', offload: 0 }]), 0);
-  assert.equal(gpuMatches('RTX 50', 'RTX 5070 Ti'), true); assert.equal(gpuMatches('RTX 50', 'RTX 3060 Ti'), false);
-  assert.equal(cleanGpu('cuda:0 NVIDIA GeForce RTX 3060 Ti : cudaMallocAsync'), 'RTX 3060 Ti');
+  assert.equal(gpuMatches('RTX 50', 'RTX 5070 Ti'), true); assert.equal(gpuMatches('RTX 50', 'RTX 2080'), false);
+  assert.equal(cleanGpu('cuda:0 NVIDIA GeForce RTX 2080 : cudaMallocAsync'), 'RTX 2080');
 });
 
 test('速度：实测优先（只给装好的），没测按参数量估，显卡越快越短', () => {
@@ -118,8 +118,8 @@ test('速度：实测优先（只给装好的），没测按参数量估，显�
   assert.equal(rateModel(byId('qwen-image-2.1-turbo'), PC['8g'], { names, measured: ms }).quants[0].secs, 60);
   assert.notEqual(rateModel(byId('qwen-image-2.1-turbo'), PC['8g'], { measured: ms }).quants[0].secs, 60); // 没装：估计
   const sdxl = byId('noobai-xl-1.1'), f = judge(sdxl, sdxl.quants[0], PC['8g']);
-  assert.ok(estimate(sdxl, f, 'RTX 4090') < estimate(sdxl, f, 'RTX 3060 Ti'));
-  assert.ok(estimate(sdxl, f, 'RTX 3060 Ti') >= 10 && estimate(sdxl, f, 'RTX 3060 Ti') <= 40);
+  assert.ok(estimate(sdxl, f, 'RTX 4090') < estimate(sdxl, f, 'RTX 2080'));
+  assert.ok(estimate(sdxl, f, 'RTX 2080') >= 10 && estimate(sdxl, f, 'RTX 2080') <= 40);
 });
 
 test('Civitai：底模按文件大小判断，LoRA 按它的底模，挑最合适的文件', () => {
@@ -140,7 +140,7 @@ test('Civitai：底模按文件大小判断，LoRA 按它的底模，挑最合�
 });
 
 test('读硬件：手填 > 系统 > ComfyUI > 上次存的；一天内不重读，fresh 重读；和 ComfyUI 不一致以系统为准', async () => {
-  const stats = { system: { ram_total: 32 * G }, devices: [{ name: 'cuda:0 NVIDIA GeForce RTX 3060 Ti : cudaMallocAsync', type: 'cuda', vram_total: 8 * G }] };
+  const stats = { system: { ram_total: 32 * G }, devices: [{ name: 'cuda:0 NVIDIA GeForce RTX 2080 : cudaMallocAsync', type: 'cuda', vram_total: 8 * G }] };
   let asked = 0, probed = 0;
   const ok = async () => { asked++; return { ok: true, json: async () => stats }; };
   const down = async () => { asked++; throw new Error('ECONNREFUSED'); };
@@ -163,17 +163,17 @@ test('读硬件：手填 > 系统 > ComfyUI > 上次存的；一天内不重读�
   await readHardware({ settings: { hardwareLast: a.last }, detect: sys(), now: 1000 + REREAD_MS + 1 });
   assert.equal(probed, 2);
   // 老版本存的（没有 via）：算没有记录，重读
-  await readHardware({ settings: { hardwareLast: { gpu: 'RTX 3060 Ti', vram: 8 * G, at: 1000 } }, detect: sys(), now: 2000 });
+  await readHardware({ settings: { hardwareLast: { gpu: 'RTX 2080', vram: 8 * G, at: 1000 } }, detect: sys(), now: 2000 });
   assert.equal(probed, 3);
   // 系统读不到：ComfyUI 的；都读不到：上次存的；什么都没有：none
   const d = await readHardware({ url: 'http://x', detect: none, fetchFn: ok, now: 7000 });
-  assert.equal(d.hw.gpu, 'RTX 3060 Ti'); assert.equal(d.hw.from, 'comfyui'); assert.equal(d.hw.via, 'comfyui'); assert.equal(d.last.via, 'comfyui');
+  assert.equal(d.hw.gpu, 'RTX 2080'); assert.equal(d.hw.from, 'comfyui'); assert.equal(d.hw.via, 'comfyui'); assert.equal(d.last.via, 'comfyui');
   const e = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, fresh: true, detect: none, fetchFn: down, now: 9000 });
   assert.equal(e.hw.from, 'last'); assert.equal(e.hw.vram, 12 * G); assert.equal(e.last, null);
   const f = await readHardware({ url: 'http://x', detect: none, fetchFn: down, totalmem: 16 * G });
   assert.equal(f.hw.vram, null); assert.equal(f.hw.ram, 16 * G); assert.equal(f.hw.from, 'none'); assert.equal(f.last, null);
   // 只有核显：记下 shared，不当成读不到
-  const g = await readHardware({ detect: sys({ gpu: 'Intel(R) UHD Graphics 630', vram: null, shared: true, via: 'registry' }), now: 1 });
+  const g = await readHardware({ detect: sys({ gpu: 'Intel(R) UHD Graphics 770', vram: null, shared: true, via: 'registry' }), now: 1 });
   assert.equal(g.hw.shared, true); assert.equal(g.hw.vram, null); assert.equal(g.hw.from, 'system'); assert.equal(g.last.shared, true);
   // 手填的显存：不跑命令、不问 ComfyUI
   probed = 0; asked = 0;

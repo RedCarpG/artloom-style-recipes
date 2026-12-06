@@ -49,26 +49,27 @@ function promptFor(v, m, env) {
   return st ? renders.find(x => x.prompt.trim() && styleOf(x.model) === st) || null : null;
 }
 // LoRA：{ id: 强度 } 或 [{ file, strength }]；只认方案挂的、装好的同一系的（env.loraIds）
-function cleanLoras(raw, m, env, problems) {
+function cleanLoras(raw, m, env, fixed) {
   const list = Array.isArray(raw) ? raw.map(l => [l?.file ?? l?.id, l?.strength]) : raw && typeof raw === 'object' ? Object.entries(raw) : [];
   if (!list.length) return null;
-  if (!m.caps?.loras) { problems.push(`${shortModel(m)} 不能挂 LoRA，提议里的 LoRA 没用上`); return null; }
+  if (!m.caps?.loras) { fixed.push(`${shortModel(m)} 不能挂 LoRA，提议里的 LoRA 没用上`); return null; }
   const ok = env.loraIds(pidOf(m)), out = {};
   for (const [id, s] of list) {
     const n = Number(s);
-    if (!ok.has(String(id))) { problems.push(`LoRA「${str(id, 60)}」没装或和底模不是一系，没挂`); continue; }
-    if (!Number.isFinite(n) || n < -2 || n > 2) { problems.push(`LoRA「${str(id, 60)}」的强度要写 -2～2`); continue; }
+    if (!ok.has(String(id))) { fixed.push(`LoRA「${str(id, 60)}」没装或和底模不是一系，没挂`); continue; }
+    if (!Number.isFinite(n) || n < -2 || n > 2) { fixed.push(`LoRA「${str(id, 60)}」的强度要写 -2～2`); continue; }
     out[String(id)] = Math.round(n * 100) / 100;
   }
   return Object.keys(out).length ? out : null;
 }
 
-// 校验一份提议，补上估时、跑不跑得动、花不花钱。不抛错：问题写进 problems（卡片上红字），挡着出图的写进 blocked
+// 校验一份提议，补上估时、跑不跑得动、花不花钱。不抛错：出不了的原因写进 problems（卡片上一行红字 +「让 AI 改」），第一条也是 blocked；
+// 已经自动纠正的（张数超了按上限、比例换一个、LoRA 没装不挂……）写进 fixed，卡片上不提示
 export function checkPlan(raw, env) {
-  const plan = { kind: raw?.kind === 'draft' ? 'draft' : 'recipe', problems: [], blocked: '', why: str(raw?.why) };
-  const problems = plan.problems, block = t => { problems.push(t); plan.blocked ||= t; };
+  const plan = { kind: raw?.kind === 'draft' ? 'draft' : 'recipe', problems: [], fixed: [], blocked: '', why: str(raw?.why) };
+  const problems = plan.problems, fixed = plan.fixed, block = t => { problems.push(t); plan.blocked ||= t; };
   if (!raw || typeof raw !== 'object') { block('提议文件里不是一份提议'); return plan; }
-  if (MONEY_KEYS.some(k => k in raw)) problems.push('提议里写的积分上限、报价不算数：点「出图」前先报价，按报价出');
+  if (MONEY_KEYS.some(k => k in raw)) fixed.push('提议里写的积分上限、报价不算数：点「出图」前先报价，按报价出');
   let v = null, r = null;
   if (plan.kind === 'recipe') {
     plan.recipe = str(raw.recipe, 120);
@@ -83,7 +84,7 @@ export function checkPlan(raw, env) {
     const variant = str(raw.variant, 40);
     if (variant) {
       if ((v.extras || []).some(e => variantId(e) === variant)) plan.variant = variant;
-      else problems.push(`${v.id} 里没有分支「${variant}」，按主提示词出`);
+      else fixed.push(`${v.id} 里没有分支「${variant}」，按主提示词出`);
     }
   } else {
     plan.prompt = str(raw.prompt, 4000);
@@ -111,19 +112,19 @@ export function checkPlan(raw, env) {
   const [lo, hi] = m.caps?.count || [1, 1];
   const want = parseInt(raw.count, 10);
   plan.count = Number.isFinite(want) ? Math.min(hi, Math.max(lo, want)) : lo;
-  if (Number.isFinite(want) && want !== plan.count) problems.push(`张数超了：${plan.modelName} 一次 ${lo}～${hi} 张，按 ${plan.count} 张`);
+  if (Number.isFinite(want) && want !== plan.count) fixed.push(`张数超了：${plan.modelName} 一次 ${lo}～${hi} 张，按 ${plan.count} 张`);
   if (!plan.local) {
     const ratios = m.caps?.ratios || null, r0 = ratioOf(raw.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
     plan.ratio = !ratios || ratios.includes(r0) ? r0 : ratios[0];
-    if (raw.ratio && plan.ratio !== ratioOf(raw.ratio)) problems.push(`${plan.modelName} 没有 ${str(raw.ratio, 20)} 这个比例，换成 ${plan.ratio}`);
+    if (raw.ratio && plan.ratio !== ratioOf(raw.ratio)) fixed.push(`${plan.modelName} 没有 ${str(raw.ratio, 20)} 这个比例，换成 ${plan.ratio}`);
     const reses = m.caps?.resolutions || [], r1 = resOf(raw.resolution) || resOf(v?.settings?.['分辨率']);
     if (reses.length) {
       plan.resolution = reses.includes(r1) ? r1 : m.caps.defaultResolution || reses[0];
-      if (raw.resolution && plan.resolution !== resOf(raw.resolution)) problems.push(`${plan.modelName} 没有 ${str(raw.resolution, 20)} 这一档，换成 ${plan.resolution}`);
+      if (raw.resolution && plan.resolution !== resOf(raw.resolution)) fixed.push(`${plan.modelName} 没有 ${str(raw.resolution, 20)} 这一档，换成 ${plan.resolution}`);
     }
   } else plan.ratio = ratioOf(raw.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
   // LoRA：写了的照写的（只管这一批）；没写的照方案
-  const loras = cleanLoras(raw.loras, m, env, problems);
+  const loras = cleanLoras(raw.loras, m, env, fixed);
   if (loras) plan.loras = loras;
   // 估时、跑不跑得动、ComfyUI 开没开
   if (plan.local) {

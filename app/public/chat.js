@@ -320,8 +320,7 @@ function drawChat() {
   const ctx = chatUi.ctx;
   const empty = !chatUi.messages.length;
   panel.innerHTML = `
-    <div class="chat-head"><div><b>问 AI</b> <span class="muted small" title="在右上角的设置里换">· ${esc(chatProvider().name)}</span><div class="muted small">在聊：${esc(ctxLabel(ctx))}</div>
-      ${chatUi.totals ? `<div class="muted small" title="所有对话加起来，记在 data/.chat/usage.jsonl">${totalsLine(chatUi.totals)}</div>` : ''}</div>
+    <div class="chat-head"><div class="chat-who small muted" title="${esc([`在聊：${ctxLabel(ctx)}`, '回答的 AI 在右上角的设置里换', chatUi.totals ? `用量（所有对话加起来）：${totalsLine(chatUi.totals)}` : ''].filter(Boolean).join('\n'))}"><b>${esc(chatProvider().name)}</b> · 在聊：${esc(ctxLabel(ctx))}</div>
       <span><select id="chat-model" title="回答用的模型。${esc(chatProvider().modelTip || '')}">${MODEL_OPTS().map(([v, t]) => `<option value="${v}" ${v === chatModel() ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn" id="chat-new" title="清空这一页的对话，从头开始">新对话</button>
       <button class="btn" id="chat-close" aria-label="关闭">✕</button></span></div>
@@ -330,7 +329,7 @@ function drawChat() {
       ${empty ? `<div class="muted small">AI 能看这里的图和卡片，帮你改卡片和配方；改过的文件可以一键撤销。说「出 4 张」它会写一张出图卡片，你点了「出图」才出。它不能动你关联的参考图文件夹。</div>` : ''}
       ${chatUi.messages.map((m, i) => messageHtml(m, i)).join('')}
     </div>
-    <div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    ${empty ? `<div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
     <form class="chat-input" id="chat-form">
       <textarea id="chat-text" rows="3" placeholder="想让 AI 做什么？Enter 发送，Shift+Enter 换行" ${chatUi.busy ? 'disabled' : ''}></textarea>
       ${chatUi.busy ? '<button type="button" class="btn danger" id="chat-stop">停下</button>' : '<button class="btn primary">发送</button>'}

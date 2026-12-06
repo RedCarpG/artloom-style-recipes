@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import vm from 'node:vm';
 import { startServer, FIXTURE, ROOT, RECIPE, waitFor } from './helpers.mjs';
 import { checkPlan, readDrawPlan, writeDrawOptions, clearDrawPlan, PLAN_FILE, OPTIONS_FILE, PLAN_STATES } from '../app/chat-draw.mjs';
 import { createChat } from '../app/chat.mjs';
@@ -39,7 +40,7 @@ function fakeEnv(over = {}) {
   };
 }
 
-test('校验提议：默认用最新一版和它的模型；张数超了按上限、红字说；比例分辨率收拢', () => {
+test('校验提议：默认用最新一版和它的模型；张数超了按上限、比例分辨率收拢，都算自动纠正（fixed），不算出不了', () => {
   const env = fakeEnv();
   const p = checkPlan({ kind: 'recipe', recipe: RECIPE, count: 9, ratio: '3:4', resolution: '8k', why: '最新一版' }, env);
   assert.equal(p.blocked, '', JSON.stringify(p));
@@ -47,10 +48,11 @@ test('校验提议：默认用最新一版和它的模型；张数超了按上�
   assert.equal(p.model, SEED, '没写模型 = 这一版设置里的模型');
   assert.equal(p.paid, true);
   assert.equal(p.count, 4);
-  assert.ok(p.problems.some(x => /张数超了.*1～4 张，按 4 张/.test(x)), p.problems.join('\n'));
+  assert.ok(p.fixed.some(x => /张数超了.*1～4 张，按 4 张/.test(x)), p.fixed.join('\n'));
+  assert.deepEqual(p.problems, [], '自动纠正过的不算出不了的问题');
   assert.equal(p.ratio, '3:4');
   assert.equal(p.resolution, '2K');
-  assert.ok(p.problems.some(x => /没有 8k 这一档/.test(x)));
+  assert.ok(p.fixed.some(x => /没有 8k 这一档/.test(x)));
   assert.equal(p.why, '最新一版');
 });
 
@@ -71,13 +73,17 @@ test('校验提议：模型没勾、没有这个模型、版本不存在、没�
   assert.equal(ok.render, 'NoobAI-XL 1.1');
   assert.deepEqual([ok.fit, ok.secs, ok.startComfy], ['能跑', 40, true]);
   assert.deepEqual(ok.loras, { 'pixel-art-xl-1.5': 0.5 }, '不认识的 LoRA 去掉');
-  assert.ok(ok.problems.some(x => /no-such-lora/.test(x)));
+  assert.ok(ok.fixed.some(x => /no-such-lora/.test(x)));
+  assert.deepEqual(ok.problems, []);
+  // 出不了的：problems 里有原因，第一条就是 blocked
+  const bad = one({ version: 'v9' });
+  assert.deepEqual(bad.problems, [bad.blocked]);
 });
 
-test('校验提议：写了积分上限、报价也不算数（红字说一句，计划里没有）', () => {
+test('校验提议：写了积分上限、报价也不算数（记进 fixed，计划里没有）', () => {
   const p = checkPlan({ kind: 'recipe', recipe: RECIPE, count: 1, maxCredits: 9999, resume: 'abc', quote: { credits: 1 } }, fakeEnv());
   assert.equal(p.blocked, '');
-  assert.ok(p.problems.some(x => /积分上限、报价不算数/.test(x)));
+  assert.ok(p.fixed.some(x => /积分上限、报价不算数/.test(x)));
   for (const k of ['maxCredits', 'resume', 'quote', 'credits']) assert.ok(!(k in p), `计划里没有 ${k}`);
 });
 
@@ -261,7 +267,8 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false
     assert.equal(a.state, 'proposed');
     assert.equal(a.blocked, '');
     assert.equal(a.count, 4, '张数按上限');
-    assert.ok(a.problems.some(x => /张数超了/.test(x)) && a.problems.some(x => /积分上限/.test(x)), a.problems.join('\n'));
+    assert.ok(a.fixed.some(x => /张数超了/.test(x)) && a.fixed.some(x => /积分上限/.test(x)), a.fixed.join('\n'));
+    assert.deepEqual(a.problems, []);
     assert.ok(!('maxCredits' in a));
     assert.equal(a.startComfy, true, 'ComfyUI 没开：点出图会先启动');
     assert.match(b.blocked, /没在设置里勾上/);
@@ -274,4 +281,71 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false
     assert.equal(set.status, 200, set.text);
     assert.equal(set.json.state, 'dropped');
   } finally { await s.stop(); }
+});
+
+// ---- 页面上的卡片（app/public/chat-draw.js 用 node:vm 跑，别的页面脚本给假的） ----
+function loadCards(plans, { ctx = `recipe:${RECIPE}` } = {}) {
+  const calls = { api: [], chat: [] };
+  const recipe = fixtureRecipe();
+  const c = {
+    esc: s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x])),
+    chatUi: { ctx, messages: [{ role: 'user', turn: 't1', text: '出几张' }, { role: 'assistant', turn: 't1', plans }] },
+    LIB: { recipes: [recipe] }, recipeName: r => r.name, ui: { version: {} },
+    drawModelsCache: null, // 出图模型还没读：没有出图条，不报价
+    api: async (method, url, body) => { calls.api.push({ method, url, body }); return {}; },
+    toast: () => {}, sendChat: (text, o) => calls.chat.push({ text, ...o }),
+    panel: { querySelectorAll: () => [] },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'chat-draw.js'), 'utf8') + '\nthis.T = { cdInner, cdBindOne, cdKey };', c);
+  // 只认 [data-xxx] 的假元素：innerHTML 里有这个属性就给一个按钮，点它 = 调 onclick
+  const card = i => {
+    const key = c.T.cdKey('t1', i), btns = {};
+    const el = { dataset: { cd: key }, innerHTML: c.T.cdInner(key), querySelectorAll: () => [],
+      querySelector: q => { const a = q.slice(1, -1); return new RegExp(`\\s${a}[\\s=>]`).test(el.innerHTML) ? (btns[a] ||= {}) : null; } };
+    c.T.cdBindOne(el);
+    return { el, html: el.innerHTML, click: a => el.querySelector(`[${a}]`).onclick() };
+  };
+  return { card, calls, plans };
+}
+
+test('卡片：第一行「N 张 · 模型名 + 估时」；配方名、版本只有出到别处才写；本机/花钱/能跑不显示，跑不动才显示；为什么在模型名的悬停里', () => {
+  const env = fakeEnv();
+  const seed = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, model: SEED, why: '要海报感' }, env), state: 'proposed' };
+  const noob = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, model: NOOB }, env), state: 'proposed' };
+  const slow = { ...noob, fit: '跑不动' };
+  const { card } = loadCards([seed, noob, slow]);
+  const a = card(0).html, b = card(1).html, c = card(2).html;
+  assert.match(a, /<b class="cd-title">2 张 · <span class="cd-model" title="要海报感">Seedream 5\.5<\/span><\/b>/, a);
+  assert.doesNotMatch(a, /厚涂动态海报|v2/, '这一页的配方、正在看的那一版：不写');
+  assert.doesNotMatch(a + b, /本机|花钱|能跑|cd-why|>\?</, '不显示本机 / 花钱 / 能跑、没有 ? 按钮');
+  assert.match(b, /约 40 秒/, '本机的带估时');
+  assert.match(c, /data-state="bad"[^>]*>跑不动</, '跑不动才有红色小标');
+  // 在别的页面问的：写是哪个配方哪一版
+  const other = loadCards([seed], { ctx: 'character:Cirra' }).card(0).html;
+  assert.match(other, /cd-where">Cirra × 厚涂动态海报 · v2</, other);
+  // 同一页、但出的不是正在看的那一版
+  const old = loadCards([{ ...seed, version: 'v1-A' }]).card(0).html;
+  assert.match(old, /cd-where">v1-A</, old);
+});
+
+test('卡片：自动纠正的不提示；出不了才多一行原因和「让 AI 改」；右上角 ✕ 就是「不要」', async () => {
+  const env = fakeEnv();
+  const fixed = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, count: 9, model: SEED, maxCredits: 99 }, env), state: 'proposed' };
+  const bad = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, version: 'v404', model: SEED }, env), state: 'proposed' };
+  assert.ok(fixed.fixed.length >= 2 && !fixed.blocked, '前提：这一份纠正过两处、能出');
+  const { card, calls, plans } = loadCards([fixed, bad]);
+  const a = card(0), b = card(1);
+  assert.match(a.html, /4 张 · /, '按纠正后的张数写');
+  assert.doesNotMatch(a.html, /张数超了|积分上限|cd-probs|data-cdfix|让 AI 改/, '自动纠正过的不提示');
+  assert.match(b.html, /cd-probs[\s\S]*配方里没有版本 v404[\s\S]*data-cdfix[^>]*>让 AI 改</, b.html);
+  // 第二行只剩左边「改设置」（有模型才有）、右边主按钮；「不要」不再是按钮文字
+  assert.doesNotMatch(a.html + b.html, />不要</);
+  for (const x of [a, b]) assert.match(x.html, /<button type="button" class="cd-x" data-cddrop aria-label="不要"[^>]*>✕<\/button>/);
+  b.click('data-cdfix');
+  assert.match(calls.chat[0].text, /配方里没有版本 v404/, '「让 AI 改」把原因发给 AI');
+  a.click('data-cddrop');
+  assert.equal(plans[0].state, 'dropped', '✕ = 不要');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls.api.map(x => [x.url, x.body.index, x.body.state]), [['/api/chat/plan', 0, 'dropped']], '记进对话记录');
+  assert.doesNotMatch(card(0).html, /data-cddrop/, '不要了以后右上角是「不要了」小标，没有 ✕');
 });

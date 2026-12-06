@@ -204,6 +204,7 @@ async function regionDialog({ target, src, title }) {
       const b = drawBarBody(st.bar), ps = b.params || {};
       const job = await api('POST', '/api/region/comfy', { target, model: b.model, prompt: st.text, denoise: ps.denoise ?? REGION_DENOISE, negative: ps.negative, seed: ps.seed, loras: b.loras,
         cropBox: c.cropBox, comfy: c.comfy, mask: c.mask, bbox: c.bbox, shape: c.shape });
+      drawCardTrack('comfy:' + job.id);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
         const j = (await api('GET', '/api/comfy/jobs')).find(x => x.id === job.id);
@@ -230,9 +231,11 @@ async function regionDialog({ target, src, title }) {
         const lr = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
         const ratio = rs.includes(c.ratio) ? c.ratio : rs.reduce((x, y) => Math.abs(lr(y) - lr(c.ratio)) < Math.abs(lr(x) - lr(c.ratio)) ? y : x);
         const b = drawBarBody(st.bar);
-        body = { prompt: p.prompt, model: b.model, ratio, resolution: b.resolution, count: b.count, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true };
+        body = { prompt: p.prompt, model: b.model, ratio, resolution: b.resolution, count: b.count, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true,
+          origin: { kind: 'region', recipe: target.recipe || '', character: target.character || '' } };
       } else body = { resume: st.resume, maxCredits: st.quote?.credits };
       const { job } = await api('POST', '/api/draw', body);
+      if (!quote) drawCardTrack('draw:' + job);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
         const j = await api('GET', '/api/draw/jobs/' + job);

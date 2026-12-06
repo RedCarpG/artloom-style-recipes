@@ -6,6 +6,10 @@ let LIB = null;
 const view = document.getElementById('view');
 const modal = document.getElementById('modal');
 const ui = { version: {}, filter: {}, branch: {}, only: {}, model: {}, render: {}, picked: [] };
+// 页面上显示着进度的出图任务：任务 id（GET /api/jobs 里的，draw:… / comfy:… / batch:…）→ 显示在哪一页（#/…）。
+// 页面开始看一个任务的进度时记一笔；左下角「出图中」小卡（draw-card.js）在那一页不重复显示，点小卡也跳回这一页
+const drawShown = new Map();
+const drawCardTrack = (id, hash = location.hash) => { if (id) drawShown.set(id, hash); };
 // 当前配方页看的是哪个模型的提示词（不是这一版主模型时，拖进来的出图记成这个模型）
 let curRenderModel = ''; // 每个配方当前看的版本、出图筛选（这一版 'this' / 全部 'all'、分支、收藏/打分）、对比选中的两张
 
@@ -21,7 +25,7 @@ const DEMO_MSG = '演示版不能用，下载到本机运行';
 const DEMO_STUBS = {
   '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
   '/api/comfy/home': { home: '', setting: '' },
-  '/api/comfy/jobs': [], '/api/civitai/jobs': [],
+  '/api/comfy/jobs': [], '/api/civitai/jobs': [], '/api/jobs': { jobs: [] },
   '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, plugin: 0, running: 0 },
   // ComfyUI 插件：演示版没有本机 ComfyUI，按钮都是灰的（点了写操作也只会报「演示版不能用」）
   '/api/comfy/plugins': { home: '', reason: DEMO_MSG, git: '', plugins: [], bad: [], jobs: [] }, '/api/comfy/plugins/jobs': [],

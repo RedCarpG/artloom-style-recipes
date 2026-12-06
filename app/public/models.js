@@ -109,15 +109,20 @@ function pageModels() {
     ${t?.kind === 'online' ? `<span class="tool-credit small" data-credit-tool="${esc(t.id)}">${creditHtml(t.id)}</span>` : t?.cost ? `<span class="muted small">${esc(t.cost)}</span>` : ''}
     ${t?.kind === 'online' ? siteBtn(t, 'btn small-btn') : ''}</div>`;
   // 即梦的登录状态在顶栏「出图工具」菜单里
-  const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}<div class="grid">${g.models.map(modelCard).join('')}</div>`
+  // 一组里一张图都没出过：封面换成矮的一条，不让一排灰块占半屏；有图的组照旧，同一排高度一致
+  const gridHtml = models => `<div class="grid${models.some(m => modelStats(m).runs.length) ? '' : ' no-covers'}">${models.map(modelCard).join('')}</div>`;
+  const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}${gridHtml(g.models)}`
     : `<p class="muted small tool-empty">还没有模型档案。${esc(g.tool?.note || '')}</p>`}`;
-  view.innerHTML = `<div class="head"><h1>模型</h1><a class="btn" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数按出图记录里记的模型算；均分只算照方案（档案里挂的 LoRA 和强度）出的图。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
+  // 先放模型卡片（这一页主要看的），本机 ComfyUI 的位置、插件、模型文件、适合这台电脑放在卡片后面；后两块默认收起
+  const localTools = sec => sec.kind !== 'local' ? '' : `<div class="local-setup">
+      ${sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
+      ${(LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui') ? '<div class="panel" id="model-files"></div>' : ''}
+      <div class="panel" id="model-fit"></div></div>`;
+  view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1><a class="btn head-link" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数按出图记录里记的模型算；均分只算照方案（档案里挂的 LoRA 和强度）出的图。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
     ${ms.length ? sections.map(sec => `<h2 class="kind-title">${esc(kindName(sec.kind))} <span class="muted small">${esc(LIB.kinds?.[sec.kind]?.hint || '')}${sec.n ? ` · ${sec.n} 个模型` : ''}</span></h2>
-      ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
       ${sec.list.map(groupHtml).join('')}
-      ${sec.kind === 'local' ? '<div class="panel" id="model-fit"></div>' : ''}
-      ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
-      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}`;
+      ${localTools(sec)}`).join('')
+      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}</div>`;
   paintComfyPanel();
   if (document.getElementById('comfy-plugins')) loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
   if (document.getElementById('model-fit')) { paintModelFit(); if (!fit.r) loadModelFit(); } // 适合这台电脑（model-fit.js）

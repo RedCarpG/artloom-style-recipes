@@ -25,13 +25,19 @@ async function loadModelFit(fresh = false) {
   fit.busy = false; paintModelFit();
 }
 
-// 硬件那一行：显卡 · 显存 · 内存 · 硬盘；从哪来的进悬停
+// 硬件那一行：显卡 · 显存 · 内存 · 硬盘；从哪读的、什么时候读的进悬停
+const HW_VIA = { 'nvidia-smi': ' nvidia-smi ', registry: ' Windows 注册表', macos: ' macOS 系统信息', comfyui: ' ComfyUI ' };
 function fitHwHtml(r) {
   const h = r.hw, when = h.at ? new Date(h.at).toLocaleString() : '';
-  const from = r.manual ? '手填的' : h.from === 'comfyui' ? `按 ComfyUI 读到的硬件算（${when}）` : h.from === 'last' ? `ComfyUI 没开，用上次读到的（${when}）` : '';
-  if (!h.vram) return `<span class="state-chip" data-state="bad" title="显卡、显存要从 ComfyUI 读：开一次 ComfyUI，或点「手填」">没读到显卡</span>`;
-  const parts = [h.gpu || (r.manual ? '' : '显卡'), `显存 ${gbOf(h.vram)}`, h.ram ? `内存 ${gbOf(h.ram)}` : '', h.diskFree != null ? `硬盘剩 ${gbOf(h.diskFree)}` : ''].filter(Boolean);
-  return `<span class="fit-hw small" title="${esc(from)}">${esc(parts.join(' · '))}</span>`;
+  const tip = r.manual ? '手填的' : [
+    `从${HW_VIA[h.via] || '系统'}读的${when ? `（${when}）` : ''}，点 ↻ 重读`,
+    h.unified ? '统一内存：显存按内存的 3/4 算' : '',
+    h.shared ? '核显用的是内存，没有独立显存' : '',
+    h.comfyVram ? `ComfyUI 报的显存是 ${gbOf(h.comfyVram)}，以系统读到的为准` : '',
+  ].filter(Boolean).join('。');
+  if (!h.vram && !h.shared) return `<span class="state-chip" data-state="bad" title="系统里没读到显卡和显存：点「手填…」填一下">没读到显卡</span>`;
+  const parts = [h.gpu ? h.gpu + (h.shared ? '（核显）' : '') : (r.manual ? '' : '显卡'), h.vram ? `显存 ${gbOf(h.vram)}` : '', h.ram ? `内存 ${gbOf(h.ram)}` : '', h.diskFree != null ? `硬盘剩 ${gbOf(h.diskFree)}` : ''].filter(Boolean);
+  return `<span class="fit-hw small" title="${esc(tip)}">${esc(parts.join(' · '))}</span>`;
 }
 
 function fitRowHtml(m) {
@@ -102,7 +108,7 @@ function bindFit(el) {
 }
 async function askHardware() {
   const h = fit.r?.hw || {}, g = b => b ? Math.round(b / 2 ** 30) : '';
-  const v = await askForm('手填硬件', `<p class="muted small">ComfyUI 读不到，或想看换一张卡会怎样。都清空就改回按 ComfyUI 读到的。</p>
+  const v = await askForm('手填硬件', `<p class="muted small">读不到显卡，或想看换一张卡会怎样。都清空就改回自动读。</p>
     <label>显存（GB）<input name="vramGB" type="number" min="0" max="512" step="1" value="${g(h.vram)}"></label>
     <label>内存（GB）<input name="ramGB" type="number" min="0" max="4096" step="1" value="${fit.r?.manual ? g(h.ram) : ''}" placeholder="不填用这台电脑的"></label>`);
   if (!v) return;

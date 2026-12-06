@@ -31,14 +31,14 @@ import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
 import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
 
-// 「按这台电脑推荐」用的硬件：按 ComfyUI 读到的算（没开用上次读到的，手填的优先），记 30 秒；ComfyUI 读到新的就存进本机设置的 hardwareLast
+// 「按这台电脑推荐」用的硬件（model-fit.mjs 的 readHardware：手填 > 从系统读 > ComfyUI > 上次存下的），记 30 秒。
+// 读到了就存进本机设置的 hardwareLast，一天内不再跑命令；fresh（模型页的 ↻、改了手填）强制重读
 let hwCache = null;
-// save：只有「模型」页的请求才存（Civitai 搜索只读）
-async function currentHardware(fresh = false, save = false) {
+async function currentHardware(fresh = false) {
   if (!fresh && hwCache && Date.now() - hwCache.at < 30000) return hwCache.hw;
   const c = comfyConfig();
-  const { hw, last } = await readHardware({ url: c.url, diskDir: c.home || DATA, settings: readSettings() });
-  if (last && save) { const s = readSettings(); s.hardwareLast = last; writeJsonAtomic(SETTINGS, s); }
+  const { hw, last } = await readHardware({ url: c.url, diskDir: c.home || DATA, settings: readSettings(), fresh });
+  if (last) { const s = readSettings(); s.hardwareLast = last; writeJsonAtomic(SETTINGS, s); }
   hwCache = { hw, at: Date.now() };
   return hw;
 }
@@ -421,18 +421,18 @@ Object.assign(routes, {
   // ---- 按这台电脑推荐模型（「模型」页）：硬件 + 精选清单里每个模型每个量化的判断 ----
   'GET /api/model-fit': async (req, p, url) => {
     const fresh = url.searchParams.get('fresh') === '1';
-    const [hw, names] = await Promise.all([currentHardware(fresh, true), installedNames()]);
+    const [hw, names] = await Promise.all([currentHardware(fresh), installedNames()]);
     const cat = loadCatalog(DATA), measured = measuredSpeeds(readLog(DATA));
     return { hw, manual: !!readSettings().hardware, uses: FIT_USES, checked: cat.checked, models: cat.models.map(m => rateModel(m, hw, { names, measured })) };
   },
-  // 手填硬件：{ vramGB, ramGB }；都不填（或 0）就是改回按 ComfyUI 读到的
+  // 手填硬件：{ vramGB, ramGB }；都不填（或 0）就是改回自动读的
   'POST /api/model-fit/hardware': async req => {
     const b = await body(req), v = Number(b.vramGB) || 0, r = Number(b.ramGB) || 0;
     if (v < 0 || v > 512 || r < 0 || r > 4096) throw new Error('数字不对');
     const s = readSettings();
     if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware;
     writeJsonAtomic(SETTINGS, s);
-    return { hw: await currentHardware(true, true), manual: !!s.hardware };
+    return { hw: await currentHardware(true), manual: !!s.hardware };
   },
   // ---- Civitai ----
   'GET /api/civitai/config': () => {

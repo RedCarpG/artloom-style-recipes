@@ -1,7 +1,8 @@
 // ArtLoom 前端 ·「问 AI」对话里的出图卡片（设计文档 docs/design/chat-first.md 第三节第 1 块）。
 // AI 写出图提议（.chat/draw-plan.json），后台校验好放进回复的 plans（app/chat-draw.mjs）；这里把每份画成一张卡片：
-//   一行「出几张 · 配方 版本」，一行出法（本机 / 花钱 小标 + 模型和 LoRA + 跑不跑得动 + 估时，「为什么」在 ? 的悬停里）；
-//   「改设置 ▸」展开是出图条（draw-bar.js，用提议预填）；「不要」；主按钮「出图」。在线模型卡片一出来就报价（不扣分），按钮上写积分。
+//   第一行「N 张 · 模型名 + 估时」，右上角 ✕（= 不要）；AI 为什么挑这个在模型名的悬停里。出到别的配方、别的版本才写是哪个。
+//   跑不动才有红色小标；自动纠正过的（张数超了按上限之类）不提示，只有出不了才多一行原因和「让 AI 改」。
+//   第二行左边「改设置 ▸」（展开是出图条 draw-bar.js，用提议预填），右边主按钮「出图」。在线模型卡片一出来就报价（不扣分），按钮上写积分。
 // 出图只由这里的点击发起：调 recipe-draw.js 的 startRecipeDraw（和配方页同一套），随手出图（kind: draft）调 POST /api/draw。
 // 卡片状态（proposed 提议 · running 在出 · done 出好了 · failed 没出成 · dropped 不要了 · stopped 停了）记进对话记录（POST /api/chat/plan），刷新页面接得上。
 // 出好了先只显示缩略图（挑图是下一步，挂在 [data-pickslot] 上）。
@@ -67,22 +68,32 @@ function cdInner(key) {
   const got = cdPlanOf(key);
   if (!got) return '';
   const { plan } = got, live = cdLive.get(key) || {}, st = plan.state || 'proposed';
-  const r = cdRecipe(plan), bar = cdBar(key, plan);
-  const what = plan.kind === 'recipe' ? `${r ? recipeName(r) : plan.recipeName || plan.recipe || ''} ${plan.version || ''}${plan.variant ? ' · ' + plan.variant : ''}` : '随手出图（进草稿）';
+  const bar = cdBar(key, plan);
   const chip = CD_STATES[st] ? `<span class="state-chip" data-state="${CD_STATES[st][1]}">${CD_STATES[st][0]}</span>` : '';
-  const how = bar ? drawBarLabel(bar) : plan.modelName || plan.model || '';
-  const fitState = { 流畅: 'on', 能跑: 'busy', 跑不动: 'bad' }[plan.fit];
-  const tags = [
-    plan.model ? `<span class="state-chip" data-state="${plan.local ? 'on' : ''}" title="${plan.local ? '本机 ComfyUI 出，不花积分' : '在线模型，花积分；点出图前先报价'}">${plan.local ? '本机' : '花钱'}</span>` : '',
-    how ? `<span class="cd-model" title="${esc(how)}">${esc(how)}</span>` : '',
-    plan.fit ? `<span class="state-chip" data-state="${fitState}" title="按这台电脑的显卡、内存估的">${esc(plan.fit)}</span>` : '',
-    plan.secs ? `<span class="muted">${cdSecs(plan.secs)}</span>` : '',
-    plan.why ? `<span class="cd-why" tabindex="0" title="${esc(plan.why)}" aria-label="为什么：${esc(plan.why)}">?</span>` : '',
+  const m = bar && drawBarModel(bar);
+  const name = m ? String(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, '') : plan.modelName || plan.model || '';
+  // 模型名的悬停：AI 为什么挑这个 + 完整出法（带 LoRA）
+  const tip = [plan.why, bar && drawBarLabel(bar) !== name ? `出法：${drawBarLabel(bar)}` : ''].filter(Boolean).join('\n');
+  const where = cdWhere(plan);
+  const head = [
+    plan.model ? `<b class="cd-title">${bar?.count ?? plan.count ?? 1} 张 · <span class="cd-model"${tip ? ` title="${esc(tip)}"` : ''}>${esc(name)}</span></b>` : '<b class="cd-title">出图提议</b>',
+    where ? `<span class="small muted cd-where">${esc(where)}</span>` : '',
+    plan.fit === '跑不动' ? '<span class="state-chip" data-state="bad" title="按这台电脑的显卡、内存估的">跑不动</span>' : '',
+    plan.secs ? `<span class="small muted">${cdSecs(plan.secs)}</span>` : '',
   ].filter(Boolean).join(' ');
-  const probs = plan.problems?.length && st === 'proposed' ? `<div class="cd-probs small">${plan.problems.map(t => `<div class="err">${esc(t)}</div>`).join('')}
-    <button type="button" class="btn" data-cdfix title="把这几条原因发给 AI，让它改一份提议">让 AI 改</button></div>` : '';
-  return `<div class="cd-head"><b class="cd-title">${plan.model ? `出 ${bar?.count ?? plan.count ?? 1} 张` : '出图提议'} · ${esc(what)}</b>${chip}</div>
-    <div class="cd-how small">${tags}</div>${probs}${cdBody(key, plan, live, bar)}`;
+  const close = st === 'proposed' ? '<button type="button" class="cd-x" data-cddrop aria-label="不要" title="不要这一份">✕</button>' : chip;
+  // 只有出不了才多一行原因和「让 AI 改」；已经自动纠正的（plan.fixed）不提示
+  const probs = st === 'proposed' && plan.blocked ? `<div class="cd-probs small"><span class="err">${esc((plan.problems?.length ? plan.problems : [plan.blocked]).join('；'))}</span>
+    <button type="button" class="btn" data-cdfix title="把原因发给 AI，让它改一份提议">让 AI 改</button></div>` : '';
+  return `<div class="cd-head"><div class="cd-line">${head}</div>${close}</div>${probs}${cdBody(key, plan, live, bar)}`;
+}
+// 出到哪：只有不是这一页的配方、不是正在看的那一版才写；随手出图写「进草稿」
+function cdWhere(plan) {
+  if (plan.kind !== 'recipe') return '进草稿';
+  const r = cdRecipe(plan), here = chatUi.ctx === `recipe:${plan.recipe}`;
+  const seen = (typeof ui !== 'undefined' && ui.version?.[plan.recipe]) || r?.versions?.at(-1)?.id;
+  const ver = !here || plan.version !== seen ? plan.version || '' : '';
+  return [here ? '' : r ? recipeName(r) : plan.recipeName || plan.recipe || '', ver, plan.variant || ''].filter(Boolean).join(' · ');
 }
 // 卡片下半截：按状态
 function cdBody(key, plan, live, bar) {
@@ -100,7 +111,7 @@ function cdBody(key, plan, live, bar) {
   }
   if (st === 'failed' || st === 'stopped') return `${cdFailLine(plan)}<div class="cd-acts"><button type="button" class="btn" data-cdretry title="回到提议，可以改设置再出">再试</button></div>`;
   if (st === 'dropped') return `<div class="cd-acts"><span class="small muted">没出</span><button type="button" class="btn" data-cdretry title="又想出了：回到提议">还是要出</button></div>`;
-  // 提议：改设置 ▸ / 不要 / 出图
+  // 提议：改设置 ▸ / 出图（「不要」是右上角的 ✕）
   const q = live.quote || {}, local = cdIsLocal(plan);
   const other = typeof comfyJob !== 'undefined' && comfyJob?.state === 'running' && local;
   let main, before = '', after = '';
@@ -118,7 +129,7 @@ function cdBody(key, plan, live, bar) {
   const barHtml = live.open && bar ? `<div class="cd-bar">${drawBarHtml(bar, { refs: cdIsLocal(plan) && drawBarModel(bar)?.caps?.maxRefs === 0 ? null : plan.kind === 'recipe' ? (cdVersion(plan)?.uploads || []).length : (plan.refs || []).length, busy: live.starting })}</div>` : '';
   return `${barHtml}<div class="cd-acts">${before}
     ${plan.model ? `<button type="button" class="cd-toggle" data-cdopen aria-expanded="${!!live.open}" ${bar ? '' : 'disabled'} title="${live.open ? '收起' : '换模型、张数、LoRA、参数，只管这一批'}">改设置 ${live.open ? '▾' : '▸'}</button>` : ''}
-    <button type="button" class="btn" data-cddrop title="不出这一份">不要</button>${mainHtml}${after}</div>`;
+    ${mainHtml}${after}</div>`;
 }
 const cdFailLine = plan => { const head = plan.state === 'stopped' ? '停下了' : '没出成', e = String(plan.error || '');
   return `<div class="small ${plan.state === 'stopped' ? 'muted' : 'err'}">${e.startsWith(head) ? esc(e) : head + (e ? '：' + esc(e) : '')}</div>`; };

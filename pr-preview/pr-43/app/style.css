@@ -320,6 +320,9 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 @media (max-width: 600px) { .draw-card { left: 8px; bottom: 16px; max-width: calc(100vw - 130px); } }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .chat-head span { display: flex; gap: 6px; }
+.chat-who { flex: 1; min-width: 0; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-who[title] { cursor: help; }
+.chat-who b { color: var(--ink); }
 .chat-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .sugs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; border-top: 1px solid var(--line); }
 .sugs .btn { white-space: normal; text-align: left; border-radius: 999px; font-size: 12px; padding: 3px 10px; }
@@ -380,15 +383,16 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 /* 对话里的出图卡片（chat-draw.js）：一份提议一张，点「出图」才出 */
 .cd-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; white-space: normal; }
 .cd { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
-.cd-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.cd-head { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.cd-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .cd-title { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
-.cd-how { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); }
-.cd-model { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.cd-why { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--line);
-  color: var(--muted); cursor: help; font-size: 13px; }
-.cd-why:hover, .cd-why:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.cd-x { flex: none; min-width: 28px; height: 28px; margin: -4px -6px 0 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.cd-x:hover { background: var(--line); color: var(--ink); }
+.cd-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cd-probs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .cd-probs .err { margin-top: 0; }
-.cd-probs .btn { margin-top: 4px; }
+.cd-model { min-width: 0; overflow-wrap: anywhere; }
+.cd-model[title] { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .cd-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .cd-acts .cd-toggle { margin-right: auto; }
 .cd-toggle { min-height: 28px; border: 0; background: none; padding: 0 2px; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; }

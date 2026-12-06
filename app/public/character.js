@@ -118,7 +118,7 @@ function lookPanels(c) {
           <span class="acts"><button class="btn" data-editlook="${esc(l.id)}" title="改名字、英文名、文件夹（refs/${esc(l.folder || '')}${l.slug ? ' · ' + esc(l.slug) : ''}）">改</button><button class="btn danger" data-dellook="${esc(l.id)}">删</button></span></div>
         ${detail}</div></div>`;
   };
-  return `<div class="panel" id="sec-looks"><h2>造型 <button class="btn" id="addlook">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : ' <button class="btn" data-newbase>新建素体造型</button>'}</h2>
+  return `<div class="panel" id="sec-looks"><h2>造型 <span class="h2-acts"><button class="btn" data-newoutfit title="写一句想要的衣服，带上这个角色的脸和素体出几张正面全身，挑好的存成新造型">生成新造型…</button><button class="btn" id="addlook" title="先建一个空的造型，图自己拖进来">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>
     <p class="muted small" style="margin-top:-6px">一套衣服一个造型，配方里选用哪个；「素体」只用来看脸和身材比例。</p>
     ${looks.length ? looks.map(row).join('') : '<p class="muted">还没有造型。</p>'}</div>`;
 }
@@ -424,6 +424,7 @@ function bindCard(kind, x) {
   const lbase = `${base}/looks`;
   const folderOpts = (cur, label = '不对应文件夹') => `<option value="">${label}</option>${(x._folders || []).map(d => `<option ${d.name === cur ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}`;
   const kindOpts = cur => `<option value="outfit" ${cur !== 'base' ? 'selected' : ''}>服装（一套衣服）</option><option value="base" ${cur === 'base' ? 'selected' : ''}>素体（只穿浅灰色合身训练服，只看脸和身材）</option>`;
+  view.querySelectorAll('[data-newoutfit]').forEach(b => b.onclick = () => sheetDialog(x, 'outfit', '')); // sheets.js
   const addLook = document.getElementById('addlook');
   if (addLook) addLook.onclick = async () => {
     const v = await askForm('新建造型', `<label>名字<input name="name" required placeholder="比如：战斗装"></label>

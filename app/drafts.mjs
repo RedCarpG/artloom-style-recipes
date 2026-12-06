@@ -6,6 +6,7 @@
 //   drafts/log.jsonl       出图记录（每一单一行：报价、出好、出错；--history 看）。每台电脑自己的，改得勤，不进 git
 //   drafts/<来源>/<日期>/<名字>.png + 同名 .json（提示词、模型、参考图……）
 //   drafts/<来源>/_deleted/  删掉的草稿（不彻底删）
+//   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；草稿页不列：下划线开头的不是来源）
 // 来源 = 出图命令的 --from（没写用调用方当前目录名），做成安全的文件夹名（sourceFolder）。
 // 收进配方、存进角色时才把图复制进会进 git 的地方；草稿 .json 的 savedTo 记着收到哪去了。
 import fs from 'node:fs';
@@ -116,7 +117,7 @@ export function listDrafts(data) {
   const dir = draftsDir(data), { sources } = readSources(data);
   const groups = new Map();
   let folders = [];
-  try { folders = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== '_deleted').map(e => e.name); } catch { /* 还没有草稿 */ }
+  try { folders = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !/^[._]/.test(e.name)).map(e => e.name); } catch { /* 还没有草稿 */ }
   for (const folder of folders) {
     const items = [];
     (function walk(d, depth) {

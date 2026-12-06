@@ -224,6 +224,8 @@ ul.list li { margin: 3px 0; }
 .look-head .acts { margin-left: auto; display: flex; gap: 6px; }
 .look-card p { margin: 4px 0; }
 h2 .btn, h2 .h2-acts { margin-left: auto; font-weight: 400; }
+h2 .h2-acts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+h2 .h2-acts .btn { margin-left: 0; }
 button.btn.small-btn { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
 /* 整理文件名清单 */
 .rename-plan { width: min(860px, 92vw); max-height: 86vh; overflow-y: auto; }
@@ -887,6 +889,9 @@ ul.lessons details.lesson[open] { padding-bottom: 4px; }
 .sheet-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .sheet-results figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .sheet-results img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain; background: var(--bg); cursor: zoom-in; }
+.sheet-results.tall { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } /* 新造型：正面全身是竖图 */
+.sheet-results.tall img { aspect-ratio: 3/4; }
+.sheet-results label.check { min-height: 28px; cursor: pointer; }
 .sheet-results figcaption { padding: 6px; }
 .sheet-opts label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; }
 .sheet-opts label input[type=radio] { width: auto; margin: 0; }

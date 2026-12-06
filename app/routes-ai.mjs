@@ -19,7 +19,7 @@ import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
 import { drawJobs, drawModels, startDrawJob } from './draw-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
-import { draftFile, noteSaved } from './drafts.mjs';
+import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { routes } from './routes.mjs';
@@ -196,9 +196,9 @@ Object.assign(routes, {
   },
 
   // ---- 角色页「设定图」的「生成…」：按 character-design 的模板挑参考图、写提示词（app/sheets.mjs），出图交给 tools/draw.mjs ----
-  // 方案：?character&op&look&variant&expression&model → { refs, prompt, ratio, target, note, missing, expressions }
+  // 方案：?character&op&look&variant&expression&model（新造型 op=outfit 加 outfit、inspo 可以写两次）→ { refs, prompt, ratio, target, note, missing, expressions }
   'GET /api/sheets/plan': (req, p, url) => {
-    const q = Object.fromEntries(url.searchParams);
+    const q = { ...Object.fromEntries(url.searchParams), inspo: url.searchParams.getAll('inspo') };
     const c = listKind('characters', 'character.json').find(x => x.id === q.character);
     if (!c) throw Object.assign(new Error('找不到这个角色'), { code: 404 });
     const plan = sheetPlan(c, { ...q, dims: rel => { const f = resolveData(rel); try { return f ? imageDims(f, fs.statSync(f)) : null; } catch { return null; } } });
@@ -260,6 +260,20 @@ Object.assign(routes, {
     const j = drawJobs.get(id);
     if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
     return { id, state: j.state, result: j.result, error: j.error, log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
+  },
+  // 新造型的衣服参考图（用户自己找的，只学款式）：{ filename, dataBase64 } → { file }。
+  // 放在草稿的 _inspo/ 里（不进 git，草稿页不列），同样的图只存一份；出图接口只认数据文件夹里的图，所以要先存下来
+  'POST /api/draw/inspo': async req => {
+    const b = await body(req);
+    const ext = path.extname(String(b.filename || '')).toLowerCase() || '.png';
+    if (!IMAGE_EXT.has(ext)) throw new Error('只能传图片');
+    const buf = Buffer.from(String(b.dataBase64 || ''), 'base64');
+    if (!buf.length) throw new Error('图是空的');
+    const dir = path.join(ensureDrafts(DATA), '_inspo');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + ext;
+    if (!fs.existsSync(path.join(dir, name))) fs.writeFileSync(path.join(dir, name), buf);
+    return { file: `drafts/_inspo/${name}` };
   },
   // 设定图出好的草稿（drafts/…）存进角色：{ file（相对数据文件夹的路径）, look, view, note }；复制一份，草稿留着
   'POST /api/characters/:id/refs/from-drafts': async (req, { id }) => {

@@ -2,9 +2,10 @@
 // 挑参考图、填提示词。只算方案，不出图；出图走 tools/draw.mjs（server.mjs 的 /api/draw）。
 // 模板改了要和 operations.md 一起改。
 //
-// sheetPlan(card, { op, look, variant, expression, dims }) → {
+// sheetPlan(card, { op, look, variant, expression, outfit, inspo, dims }) → {
 //   refs: [{ file（数据文件夹里的相对路径）, role（这张管什么）, view }], prompt（用「图N」写）, ratio, hiRes（要高分辨率：页面选模型最大的一档）,
-//   target: { look, view }（存进哪个造型、记成什么图类）, note（存进去时的说明）, missing: [缺的图] }
+//   target: { look, view }（存进哪个造型、记成什么图类；新造型 look 是空的、newLook: true）, note（存进去时的说明）, missing: [缺的图] }
+// op = 'outfit'（新造型）：outfit 是一句想要的衣服，inspo 是用户给的衣服参考图（数据文件夹里的相对路径，只学款式）
 // card 是 /api/library 里的角色（refs 带 _view，_dir 是 characters/<id>）。dims(rel) → [宽, 高] 或 null。
 
 export const EXPRESSIONS = [
@@ -34,7 +35,7 @@ const clean = s => String(s || '').trim().replace(/[。；;，,\s]+$/, '');
 const sentences = t => String(t || '').split(/[。；;\n]/).map(x => x.trim()).filter(Boolean);
 const isMannequin = f => /mannequin|人台/i.test(`${f.file} ${f.note || ''}`);
 
-export function sheetPlan(card, { op, look: lookId, variant, expression, dims = () => null } = {}) {
+export function sheetPlan(card, { op, look: lookId, variant, expression, outfit, inspo = [], dims = () => null } = {}) {
   const refs = [...(card.refs || []), ...(card._folderRefs || [])].map(f => ({ ...f, rel: `${card._dir}/${f.file}` }));
   const looks = card.looks || [];
   const look = looks.find(l => l.id === lookId && l.kind !== 'base') || looks.find(l => l.kind !== 'base');
@@ -141,6 +142,24 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, dims = 
     ratio = ratioOf(face) || '1:1';
     target = { look: '', view: 'expressions' };
     note = `表情差分：${preset ? preset[0] : clean(expression)}（照定稿头像只改表情）`;
+  } else if (op === 'outfit') {
+    // 新造型的概念图（见 design-flow.md「设计新造型」第 3 步）：参考图只给脸和素体，不给旧造型的全身图（旧衣服会被带进来）
+    // 脸：定稿正脸 → 共用的头部三视图 → 共用的任何一张；身材：素体（训练服版）的三视图，有就带
+    const head = face || refs.find(f => !f.look && f._view === 'head-turnaround');
+    const faceRef = head || refs.find(f => !f.look);
+    if (!head) missing.push(faceRef ? '定稿的正脸头像（先用共用的参考图代替）' : '定稿的正脸头像');
+    const suit = base && (refs.find(f => f.look === base.id && !isMannequin(f) && f._view === 'body-turnaround') || refs.find(f => f.look === base.id && !isMannequin(f)));
+    const rf = add(faceRef, faceRef?._view === 'head-turnaround' ? '头部三视图：脸、发型照它' : '正脸：脸、发型照它');
+    const rb = add(suit, '素体：只管身材比例，不画它的衣服');
+    const ins = [...new Set((inspo || []).filter(Boolean))].slice(0, 2).map(rel => { out.push({ file: rel, role: '衣服参考：只学款式', view: null }); return `图${out.length}`; });
+    const want = clean(outfit);
+    prompt = `画${rf || '参考图'}里的这位角色（${who}）穿一套新衣服，脸、发型照${rf || '参考图'}${rb ? `，身材比例照${rb}（不要画${rb}的衣服）` : ''}。`
+      + (clean(card.promptBlock) ? `${clean(card.promptBlock)}。` : '')
+      + `衣服：${want || '（还没写）'}${ins.length ? `，款式参考${ins.join('、')}（只学衣服的款式，不照它的人、脸和画风）` : ''}。`
+      + '正面全身站姿，从头顶到脚底完整入画，双臂自然下垂、离开身体一点，看得清鞋、下摆和配饰；平视、正交视角。纯白背景，角色设定图，不要文字、道具、背景。';
+    ratio = '3:4';
+    target = { look: '', view: 'fullbody-front', newLook: true };
+    note = `正面全身（新造型）：${want}`;
   } else return { error: '没有这种设定图：' + op };
 
   return { refs: out, prompt, ratio, hiRes, target, note, missing };

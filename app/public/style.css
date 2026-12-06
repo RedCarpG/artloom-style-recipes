@@ -377,6 +377,33 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .msg .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .msg .changed { white-space: normal; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .msg .err, #chat .err { white-space: normal; color: var(--danger); font-size: 13px; margin-top: 6px; }
+/* 对话里的出图卡片（chat-draw.js）：一份提议一张，点「出图」才出 */
+.cd-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; white-space: normal; }
+.cd { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.cd-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.cd-title { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.cd-how { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); }
+.cd-model { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.cd-why { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--muted); cursor: help; font-size: 13px; }
+.cd-why:hover, .cd-why:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.cd-probs .err { margin-top: 0; }
+.cd-probs .btn { margin-top: 4px; }
+.cd-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.cd-acts .cd-toggle { margin-right: auto; }
+.cd-toggle { min-height: 28px; border: 0; background: none; padding: 0 2px; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; }
+.cd-toggle:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
+.cd-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.cd-toggle:disabled { color: var(--muted); cursor: default; }
+.cd-bar .draw-bar { margin: 0; }
+.cd-bar select, .cd-bar .db-toggle, .cd-bar .db-plus { min-height: 28px; } /* 对话面板里点的地方不小于 28px（出图条别处照旧） */
+.cd-run { display: flex; align-items: center; gap: 8px; }
+.cd-run .draw-progress { flex: 1; min-width: 0; }
+.cd-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.cd-thumb { padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); cursor: zoom-in; aspect-ratio: 1; }
+.cd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cd-thumb:hover { border-color: var(--accent); }
+.cd-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chat-input { display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
 .chat-input textarea { flex: 1; resize: none; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 

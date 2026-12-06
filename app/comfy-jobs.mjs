@@ -385,16 +385,34 @@ function usedGen(ctx, seed) {
 }
 // 出图框改过的步数、CFG、参考图强度和起始（没改的就是这一版的，照样传）
 const comfyNums = g => !g ? {} : Object.fromEntries(['steps', 'cfg', 'refWeight', 'refStart'].filter(k => g[k] != null).map(k => [k, g[k]]));
+// 停下一批（POST /api/comfy/jobs/:id/cancel）：记一笔 job.cancelled，让 ComfyUI 停掉正在算的那张（/interrupt）。
+// runComfyJob 每张开始前看一眼，后面的不再交；出好的几张已经记进出图记录，照样留着。任务最后 state = 'error'、error = 「停下了」
+const comfyUrls = new Map(); // 任务 id → 这一批交给的 ComfyUI 地址
+export async function cancelComfyJob(id) {
+  const job = comfyJobs.find(j => j.id === id);
+  if (!job) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
+  if (job.state !== 'running') return { stopped: false, state: job.state };
+  job.cancelled = true;
+  job.step = '正在停下';
+  let interrupted = false;
+  try { interrupted = (await fetch((comfyUrls.get(id) || comfyConfig().url) + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(5000) })).ok; } catch { /* ComfyUI 没开（还在启动）：下一张开始前也会停 */ }
+  return { stopped: true, interrupted };
+}
+const STOPPED = '停下了';
 export async function runComfyJob(job, ctx) {
   const { url, wf, refs, prompt, negative, width, height, resolution, settings, stack = { loras: [] } } = ctx;
+  comfyUrls.set(job.id, url);
+  const stopHere = () => { if (job.cancelled) throw new Error(STOPPED); };
   try {
     await ensureComfy(url, ctx.home, comfyStartStep(job));
+    stopHere();
     comfyStep(job, '检查节点和模型文件');
     const info = await preflight(url, wf, stack);
     comfyStep(job, '上传参考图');
     const names = [];
     for (const [i, file] of refs.entries()) names.push(await comfyUpload(url, fs.readFileSync(file), `recipe_${i + 1}_${safeName(path.basename(file))}`));
     for (let i = 0; i < job.count; i++) {
+      stopHere();
       const seed = seedFor(ctx.seed, i);
       const t0 = Date.now();
       job.step = `第 ${i + 1}/${job.count} 张`;
@@ -402,6 +420,7 @@ export async function runComfyJob(job, ctx) {
       const graph = buildGraph(wf.graph, wf.mapping, { ...stack, images: names, prompt, negative: negative === '' ? ' ' : negative, seed, width, height, resolution, ...genSettings(settings), ...comfyNums(ctx.gen) }, { samplers: samplerChoices(info) });
       if (graph._notes.length) job.notes = graph._notes;
       const outs = await comfyRun(url, graph, { onProgress, onTick: () => { job.elapsed = Math.round((Date.now() - t0) / 1000); } });
+      stopHere(); // 停下时正好算完的那张（ComfyUI 没来得及停）：不记，和用户看到的一致
       // 存进 outputs/<版本>/ 并记成出图：写文件和改 JSON 在同一段同步代码里，免得读库时把新文件当成手放进来的再记一次
       const p = recipePath(job.recipe);
       const r = readJson(p);
@@ -432,11 +451,12 @@ export async function runComfyJob(job, ctx) {
     job.state = 'done';
   } catch (e) {
     job.state = 'error';
-    job.error = e.message;
+    job.error = job.cancelled ? STOPPED + (job.done ? `（出好的 ${job.done} 张已经记下）` : '') : e.message;
   } finally {
     job.step = '';
     job.endedAt = Date.now();
     comfyBusy = null;
+    comfyUrls.delete(job.id);
   }
 }
 

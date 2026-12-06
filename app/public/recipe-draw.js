@@ -427,16 +427,49 @@ function rdDefaults(ctx, bar, done) {
     }, () => { bar.defFor = want; bar.opts.defaults = {}; })
     .finally(() => { if (bar.defLoading === want) bar.defLoading = ''; if (rdCtxs.get(ctx.key) && drawBarModel(bar)?.id === m.id) done(); });
 }
+// ---- 配方出图的一步，不碰页面状态：配方页出图条（rdComfy、jimengQuote、jimengDraw）和对话里的出图卡片（chat-draw.js）都用 ----
+// o = { recipe, version, variant?, variantPrompt?: 替换段拼好的完整提示词, model: 出图模型（/api/draw/models 的一项）, body: drawBarBody 的结果,
+//       render?: 本地模型用哪份提示词（'' = 主提示词，别的是 renders 里的模型名）, defaults?: 本地「改参数」预填的（和它一样的正向、负向不传，不算改过）,
+//       prompt?, refs?, name?: 在线模型报价用, resume?, maxCredits?: 按报过的价出, origin?: 从哪发起（「出图中」小卡用） }
+// 本地模型 → POST /api/recipes/:id/comfy，返回 { kind: 'comfy', job: 任务 }；
+// 在线模型没 resume → POST /api/draw 报价（不扣分），带 resume → 按报价出，都返回 { kind: 'draw', job: 任务 id }（GET /api/draw/jobs/:id 看）。
+// 在线模型出好的图在草稿里，记进配方用 saveRecipeDrafts
+async function startRecipeDraw(o) {
+  if (o.resume) return { kind: 'draw', job: (await api('POST', '/api/draw', { resume: o.resume, maxCredits: o.maxCredits, ...(o.origin ? { origin: o.origin } : {}) })).job };
+  const b = o.body;
+  if (drawBarCaps(o.model).local) {
+    const ps = { ...(b.params || {}) };
+    // 正向、负向和这一版一样的不传（不算改过）；数字的空着就是照这一版
+    for (const k of ['prompt', 'negative']) if (k in ps && String(ps[k]).trim() === String(o.defaults?.[k] ?? '').trim()) delete ps[k];
+    const job = await api('POST', `/api/recipes/${encodeURIComponent(o.recipe)}/comfy`, { version: o.version, model: rdPid(o.model), render: o.render || '', count: b.count,
+      ...(b.loras ? { loras: b.loras } : {}), ...ps, ...(o.variant ? { variant: o.variant, variantPrompt: o.variantPrompt } : {}), ...(o.origin ? { origin: o.origin } : {}) });
+    return { kind: 'comfy', job };
+  }
+  const { job } = await api('POST', '/api/draw', { prompt: o.prompt, model: b.model, ratio: b.ratio, resolution: b.resolution, count: b.count, refs: o.refs || [], name: o.name, quote: true,
+    origin: o.origin || { kind: 'recipe', recipe: o.recipe, version: o.version, variant: o.variant || '' } });
+  return { kind: 'draw', job };
+}
+// 在线模型出好的图（草稿里）记进配方这一版（分支）的出图记录：how 是报价时的模型、比例、分辨率；model 不是这一版设置的模型时写模型名
+const saveRecipeDrafts = ({ recipe, version, variant = '', files, model = '', how }) =>
+  api('POST', `/api/recipes/${encodeURIComponent(recipe)}/runs/from-drafts`, { files, version, variant, model, how });
+// 等一个出图命令的任务（报价或出图）结束：每 1.5 秒问一次，onTick(任务) 更新进度；没出成抛错，出好 / 报好价返回任务
+async function pollDrawJob(id, onTick) {
+  for (;;) {
+    await new Promise(res => setTimeout(res, 1500));
+    const j = await api('GET', '/api/draw/jobs/' + id);
+    onTick?.(j);
+    if (j.state === 'running') continue;
+    if (j.state === 'failed') throw new Error(j.error || '出图失败');
+    return j;
+  }
+}
 async function rdComfy(ctx, btn) {
   const bar = rdBar(ctx), m = drawBarModel(bar), p = rdPromptFor(ctx, m);
   if (!p) return;
-  const b = drawBarBody(bar), ps = { ...(b.params || {}) };
-  // 正向、负向和这一版一样的不传（不算改过）；数字的空着就是照这一版
-  for (const k of ['prompt', 'negative']) if (k in ps && String(ps[k]).trim() === String(bar.opts.defaults?.[k] ?? '').trim()) delete ps[k];
   btn.disabled = true;
   try {
-    const job = await api('POST', `/api/recipes/${encodeURIComponent(ctx.r.id)}/comfy`, { version: ctx.vid, model: rdPid(m), render: p.rd.main ? '' : p.rd.model, count: b.count,
-      ...(b.loras ? { loras: b.loras } : {}), ...ps, ...(ctx.variant ? { variant: ctx.variant, variantPrompt: ctx.prompt } : {}) });
+    const { job } = await startRecipeDraw({ recipe: ctx.r.id, version: ctx.vid, variant: ctx.variant, variantPrompt: ctx.prompt, model: m, body: drawBarBody(bar),
+      render: p.rd.main ? '' : p.rd.model, defaults: bar.opts.defaults });
     comfyWatch(job);
   } catch (e) { toast(e.message); btn.disabled = false; }
 }
@@ -521,39 +554,44 @@ function jimengAuthPrefetch(fresh = false) {
   return jmAuthAsking;
 }
 // 登录即梦：ArtLoom 后台跑 auth login（默认浏览器打开授权页）+ auth wait；这里每 2 秒问一次，登上了就提示接着报价
-async function jimengLoginFlow(ctx) {
-  // 先同步开一个新标签页（还在点击里，不会被拦），等后台拿到授权链接再跳过去：CLI 要几秒，不让人干等
+// 先同步开一个新标签页（还在点击里，不会被拦），等后台拿到授权链接再跳过去：CLI 要几秒，不让人干等。
+// live()：还在等吗（点了「不登了」、换了别的框就 false，返回 false）；onLogin(login)：拿到授权链接、验证码。登上了返回 true，没登上抛错
+function jimengLoginTab() {
   const tab = window.open('', '_blank');
   if (tab) tab.document.write('<meta charset="utf-8"><title>即梦登录</title><p style="font:16px sans-serif;margin:40px">正在打开即梦的授权页…</p>');
-  jm = { key: ctx.key, phase: 'loggingin', log: [] };
-  rdPaint();
+  return tab;
+}
+async function jimengLoginWait(tab, live, onLogin) {
   try {
     let a = await api('POST', '/api/jimeng/login');
-    jm.login = a.login;
+    onLogin?.(a.login);
     if (tab) { if (a.loggedIn) tab.close(); else if (a.login?.url) tab.location.href = a.login.url; }
-    rdPaint();
     for (let i = 0; !a.loggedIn && i < 170; i++) {
       await new Promise(res => setTimeout(res, 2000));
-      if (jm?.key !== ctx.key || jm.phase !== 'loggingin') return; // 点了「不登了」或换了别的框
+      if (!live()) return false;
       a = await api('GET', '/api/jimeng/auth');
       if (a.login?.state === 'failed') throw new Error(a.login.error || '没登录上');
     }
     if (!a.loggedIn) throw new Error('5 分钟内没在浏览器里确认，再点一次「登录即梦」');
-    jm.phase = 'loggedin'; jmAuth = { loggedIn: true, at: Date.now() };
-  } catch (e) { try { tab?.close(); } catch { /* 用户自己关了 */ } if (jm?.key === ctx.key) { jm.phase = 'failed'; jm.msg = /没登录/.test(e.message) ? e.message : '即梦没登录上：' + e.message; } }
+    jmAuth = { loggedIn: true, at: Date.now() };
+    return true;
+  } catch (e) { try { tab?.close(); } catch { /* 用户自己关了 */ } throw new Error(/没登录/.test(e.message) ? e.message : '即梦没登录上：' + e.message); }
+}
+async function jimengLoginFlow(ctx) {
+  const tab = jimengLoginTab();
+  jm = { key: ctx.key, phase: 'loggingin', log: [] };
+  rdPaint();
+  const live = () => jm?.key === ctx.key && jm.phase === 'loggingin'; // 点了「不登了」或换了别的框
+  try {
+    if (!await jimengLoginWait(tab, live, login => { jm.login = login; rdPaint(); })) return;
+    jm.phase = 'loggedin';
+  } catch (e) { if (jm?.key === ctx.key) { jm.phase = 'failed'; jm.msg = e.message; } }
   rdPaint();
 }
-async function jimengJob(body) {
-  const { job } = await api('POST', '/api/draw', body);
-  if (!body.quote) drawCardTrack('draw:' + job);
-  for (;;) {
-    await new Promise(res => setTimeout(res, 1500));
-    const j = await api('GET', '/api/draw/jobs/' + job);
-    jm.log = j.log || []; jm.progress = j.progress;
-    if (j.state === 'running') { rdPaint(); continue; }
-    if (j.state === 'failed') throw new Error(j.error || '出图失败');
-    return j;
-  }
+async function jimengJob(started, quote) {
+  const { job } = await started;
+  if (!quote) drawCardTrack('draw:' + job);
+  return pollDrawJob(job, j => { jm.log = j.log || []; jm.progress = j.progress; if (j.state === 'running') rdPaint(); });
 }
 async function jimengQuote(ctx) {
   const { r, v, vid } = ctx, bar = rdBar(ctx), m = drawBarModel(bar), p = rdPromptFor(ctx, m);
@@ -565,8 +603,8 @@ async function jimengQuote(ctx) {
     // 先看 ArtLoom 这边的即梦登没登录：没登录直接给「登录即梦」，不去传参考图（传 3 次都会失败）
     const auth = await jimengAuthPrefetch(); // 页面打开时多半已经问过了，这里直接拿结果
     if (auth && !auth.loggedIn && !auth.error) { jm.phase = 'needlogin'; return rdPaint(); }
-    const j = await jimengJob({ prompt: p.prompt, model: b.model, ratio: b.ratio, resolution: b.resolution, count: b.count, refs: (v.uploads || []).map(u => u.file), name: `${vid}${ctx.variant ? '-' + ctx.variant : ''}-${r.id.split('__').slice(-1)[0]}`, quote: true,
-      origin: { kind: 'recipe', recipe: r.id, version: vid, variant: ctx.variant || '' } });
+    const j = await jimengJob(startRecipeDraw({ recipe: r.id, version: vid, variant: ctx.variant, model: m, body: b, prompt: p.prompt, refs: (v.uploads || []).map(u => u.file),
+      name: `${vid}${ctx.variant ? '-' + ctx.variant : ''}-${r.id.split('__').slice(-1)[0]}` }), true);
     const [lo, hi] = drawBarCaps(m).count || [b.count, b.count];
     jm.phase = 'quote'; jm.quote = { ...(j.result?.quote || {}), count: Math.min(hi, Math.max(lo, b.count)), resolution: b.resolution }; jm.resume = j.result?.resume;
     // 出图记录的 how：报价时的模型、比例、分辨率（出图时照这一单出）
@@ -581,10 +619,10 @@ async function jimengDraw(ctx) {
   jm.phase = 'drawing'; jm.log = []; jm.progress = null;
   rdPaint();
   try {
-    const j = await jimengJob({ resume: jm.resume, maxCredits: jm.quote?.credits });
+    const j = await jimengJob(startRecipeDraw({ resume: jm.resume, maxCredits: jm.quote?.credits }), false);
     jm.phase = 'saving'; rdPaint();
     // 不是这一版设置里的模型：记上模型名（和 ComfyUI 出的一样）。替换段记成那个分支；how 记出图当时的模型、比例、分辨率
-    const runs = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/from-drafts`, { files: j.result.files, version: vid, variant, model: jm.modelName || '', how: jm.how });
+    const runs = await saveRecipeDrafts({ recipe: r.id, version: vid, variant, files: j.result.files, model: jm.modelName || '', how: jm.how });
     const added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `出好 ${j.result.files.length} 张，${added.length ? `记进了 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '都和已有的出图一样，没再记'}`;
     toast(jm.msg);

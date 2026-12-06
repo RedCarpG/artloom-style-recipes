@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createChat, PROVIDERS } from './chat.mjs';
+import { PLAN_STATES, clearDrawPlan, readDrawPlan, writeDrawOptions } from './chat-draw.mjs';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
 import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES } from './comfy-overrides.mjs';
@@ -17,7 +18,7 @@ import { APP_DIR, BOOT, DATA, IMAGE_EXT, SETTINGS, STARTED_AT, inside, setOnJson
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
-import { drawJobs, drawModels, startDrawJob } from './draw-jobs.mjs';
+import { drawJobs, drawModels, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -25,7 +26,7 @@ import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { routes } from './routes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
-import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { WF_DIR, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
@@ -84,8 +85,50 @@ export function localDrawArgs(b, m) {
   return out;
 }
 
+// 「问 AI」出图提议（app/chat-draw.mjs）要的东西：每句话之前现取一次（硬件、ComfyUI 开没开、本机装了哪些文件要等），
+// 写好 .chat/draw-options.json；说完后校验提议用同一份
+const FIT_WORDS = { smooth: '流畅', runs: '能跑', no: '跑不动' };
+async function drawPlanEnv() {
+  const files = listModelFiles(DATA);
+  const profiles = listModels().filter(m => !m._error).map(m => ({ ...m, _loras: defaultLoras(m, files) }));
+  // 硬件：模型页读过的（hwCache）或存下的、手填的；这里不跑检测命令、不写设置（每句话都要取，不能慢）
+  const hwNow = async () => hwCache?.hw || (await readHardware({ settings: readSettings(), detect: async () => null })).hw;
+  const [hw, names, comfyUp] = await Promise.all([hwNow().catch(() => null), installedNames(), comfyStatus(comfyConfig().url).then(Boolean, () => null)]);
+  const catalog = loadCatalog(DATA).models, measured = measuredSpeeds(readLog(DATA));
+  let scan = null;
+  try { scan = names ? installState(files, await scanModelFiles()).state : null; } catch { /* 看不了本机装了什么：都列 */ }
+  const fits = new Map();
+  return {
+    models: drawModels().models, profiles,
+    readRecipe: id => { const p = typeof id === 'string' && id && recipePath(id); try { return p && fs.existsSync(p) ? readJson(p) : null; } catch { return null; } },
+    recipes: () => listKind('recipes', 'recipe.json'),
+    loraIds: pid => {
+      const prof = profiles.find(m => m.id === pid);
+      return new Set([...(prof?._loras || []).map(l => l.file), ...(prof?.comfy?.checkpoint ? loraChoices(prof, files, scan).loras.map(l => l.id) : [])]);
+    },
+    loraName: id => (f => f?.short || f?.name || id)(files.find(f => f.id === id)),
+    fitOf: pid => {
+      if (fits.has(pid)) return fits.get(pid);
+      const e = catalog.find(x => (x.schemes || []).includes(pid));
+      let out = { fit: null, secs: measured[pid]?.secs || null };
+      if (e && hw) {
+        const r = rateModel(e, hw, { names, measured });
+        const q = r.quants.find(x => x.installed) || r.quants[Math.max(0, r.rec)];
+        out = { fit: FIT_WORDS[q?.fit?.status] || null, secs: out.secs || q?.secs || null };
+      }
+      fits.set(pid, out);
+      return out;
+    },
+    comfyUp,
+    refExists: rel => { const f = typeof rel === 'string' && resolveData(rel); return !!f && fs.existsSync(f) && IMAGE_EXT.has(path.extname(f).toLowerCase()); },
+  };
+}
 export const chat = createChat({
   DATA,
+  drawPlan: {
+    prepare: async ctx => { clearDrawPlan(DATA); const env = await drawPlanEnv(); writeDrawOptions(DATA, ctx, env); return env; },
+    read: env => readDrawPlan(DATA, env),
+  },
   readCards: () => ({ characters: listKind('characters', 'character.json'), styles: listStyles() }),
   resolveImage: rel => { const p = typeof rel === 'string' && resolveData(rel); return p && IMAGE_EXT.has(path.extname(p).toLowerCase()) ? p : null; },
 });
@@ -100,6 +143,9 @@ Object.assign(routes, {
   'POST /api/chat/stop': () => ({ stopped: chat.stop() }),
   'POST /api/chat/undo': async req => { const b = await body(req); return chat.undo(b.ctx, b.turn); },
   'POST /api/chat/reset': async req => { const b = await body(req); return chat.reset(b.ctx); },
+  // 对话里的出图卡片：记下状态（点了出图、出好了、不要了、停了……），刷新页面接得上。{ ctx, turn, index, state, job?, runs?, files?, error? }
+  // 只记状态，不出图：出图照旧由页面调 POST /api/recipes/:id/comfy、POST /api/draw（用户点了才调）
+  'POST /api/chat/plan': async req => chat.setPlan(await body(req), PLAN_STATES),
   // 设置里的「清理缓存」：AI 看图用的缩略图、打分裁的手和脸
   'GET /api/cache': () => chat.cacheInfo(),
   // ComfyUI 开着没有（模型档案里写了 comfy.url 就用那个，默认本机 8188）
@@ -144,6 +190,8 @@ Object.assign(routes, {
     return stopComfy(url);
   },
   'GET /api/comfy/jobs': () => comfyJobs.slice(-10).map(comfyJobView),
+  // 停下本机出图：让 ComfyUI 停掉正在算的那张（/interrupt），这一批后面的不再交；出好的照样记在出图记录里
+  'POST /api/comfy/jobs/:id/cancel': (req, { id }) => cancelComfyJob(id),
   // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里
   'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches }) }),
   // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
@@ -257,8 +305,10 @@ Object.assign(routes, {
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
     }
     // origin：从哪发起（配方、设定图、新造型、局部重绘），页面角落的「出图中」小卡用（app/running-jobs.mjs）；接着出报过价的单不用再给
-    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1 });
+    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine });
   },
+  // 停下出图命令的任务（本机出图、报价）：结束子进程。即梦已经交出去的停不了（照样扣积分），返回 409
+  'POST /api/draw/jobs/:id/cancel': (req, { id }) => cancelDrawJob(id, comfyConfig().url),
   'GET /api/draw/jobs/:id': (req, { id }) => {
     const j = drawJobs.get(id);
     if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
@@ -541,7 +591,8 @@ Object.assign(routes, {
     const count = Math.min(4, Math.max(1, parseInt(b.count, 10) || 1));
     // 出图框里临时改的 LoRA 强度（loras: { 模型文件 id: 强度 }，0 = 这次不挂）：只这一批用，记进出图记录，方案不改
     const used = b.loras && Object.keys(b.loras).length ? stackFor(prof, 'generate', wf, b.loras) : stack;
-    const job = { id: Date.now().toString(36), recipe: id, version: v.id, model: b.model, count, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备', ...(b.variant ? { variant: String(b.variant) } : {}) };
+    const origin = cleanOrigin(b.origin); // 对话里的出图卡片点的：{ kind: 'chat', ctx }（「出图中」小卡点了回到对话）
+    const job = { id: Date.now().toString(36), recipe: id, version: v.id, model: b.model, count, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备', ...(b.variant ? { variant: String(b.variant) } : {}), ...(origin ? { origin } : {}) };
     const edited = editedFields(over, defaults);
     if (edited.length) job.edited = edited.map(k => FIELD_NAMES[k]);
     // 出法：模型（档案 id）、实际挂的 LoRA 和强度、和这一版不一样的参数（加上固定的 seed）

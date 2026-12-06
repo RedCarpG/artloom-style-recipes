@@ -268,7 +268,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false
     assert.match(c.blocked, /配方里没有版本 v404/);
     // 存进对话记录：刷新页面卡片还在；状态由页面点了以后改
     const h = await s.api('GET', `/api/chat?ctx=${encodeURIComponent(`recipe:${RECIPE}`)}`);
-    const msg = (h.json.messages || []).find(m => m.turn === done.turn);
+    const msg = (h.json.messages || []).find(m => m.role === 'assistant' && m.turn === done.turn);
     assert.equal(msg?.plans?.length, 3, h.text);
     const set = await s.api('POST', '/api/chat/plan', { ctx: `recipe:${RECIPE}`, turn: done.turn, index: 0, state: 'dropped' });
     assert.equal(set.status, 200, set.text);

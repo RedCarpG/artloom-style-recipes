@@ -21,6 +21,8 @@ const dcShownAt = x => typeof drawShown !== 'undefined' ? drawShown.get(x.id) : 
 function dcHere(x) {
   const at = dcShownAt(x);
   if (at == null || dcNorm(location.hash) !== dcNorm(at)) return false;
+  // 对话里的出图卡片：进度在「问 AI」面板里，面板开着才算在眼前
+  if (x.chat) return typeof chatUi !== 'undefined' && !!chatUi.open;
   return !x.dialog || !!(typeof modal !== 'undefined' && modal.open);
 }
 // 点了去哪：在出的回显示进度的那一页（没有就回发起的地方）；出好了去看图。
@@ -51,6 +53,7 @@ function dcTitle(x) {
     case 'sheet': case 'outfit': return `${cn} · ${x.label || (x.kind === 'outfit' ? '新造型' : '设定图')}`;
     case 'convert': return `${rn} · 转换`;
     case 'batch': return `${rn} · 批量重转`;
+    case 'chat': return `问 AI · ${[rn, ver].filter(Boolean).join(' · ') || x.label || '出图'}`;
     default: return rn || cn || '出图';
   }
 }
@@ -107,6 +110,8 @@ function dcGo(x) {
   if (x.recipe && x.version && typeof ui !== 'undefined') ui.version[x.recipe] = x.version;
   if (dcNorm(location.hash) === dcNorm(to)) { if (typeof render === 'function') render(); dcPaint(); }
   else location.hash = to; // hashchange 会再问一次、重画小卡
+  // 对话里出的：回到对话所在的那一页，打开「问 AI」面板（卡片在里面）
+  if (x.chat && typeof setChatOpen === 'function') setTimeout(() => setChatOpen(true), 0);
 }
 
 // 拿到一份新的任务表：记下见过在出的；在发起页上出完的就当已经看过了

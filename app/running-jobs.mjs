@@ -6,13 +6,14 @@
 // - 批量重转（convert-jobs.mjs 的 convertBatches）
 // 每项：{ id, kind, recipe?, version?, variant?, character?, op?, label?, model, count, done, state, step, progress, error, href, doneHref, dialog, startedAt, endedAt }
 //   kind：recipe 配方页出图 · fix 修手修脸 · region 局部重绘 · try 试跑工作流 · sheet 设定图「生成…」· outfit「生成新造型…」· convert 转换配方 · batch 批量重转
+//         · chat「问 AI」对话里的出图卡片（origin.ctx 是对话所在的页面：recipe:<id>、style:<id>、character:<id>、home；点了回到那一页、打开对话框，chat: true）
 //   state：running 在出 · wait 等确认（批量重转报了价）· done 出好了 · failed 没出成
 //   href：跳回发起的地方；doneHref：出好了去哪看图（对话框里出的设定图、在线模型的局部重绘在「草稿」页）；
 //   dialog：进度只在对话框里（设定图、局部重绘），对话框关了发起页上就看不到
 // 不导入别的模块：几张表由 routes-ai.mjs 传进来（测试直接传假的）
 
 export const RECENT_MS = 10 * 60e3; // 出完多久以内还列（页面只在看到过它在出时才显示「出好了」）
-export const ORIGIN_KINDS = ['recipe', 'sheet', 'outfit', 'region', 'convert'];
+export const ORIGIN_KINDS = ['recipe', 'sheet', 'outfit', 'region', 'convert', 'chat'];
 const DIALOG_KINDS = new Set(['sheet', 'outfit', 'region']);
 const s = (v, n = 200) => v == null || v === '' ? undefined : String(v).slice(0, n);
 // 页面传来的 origin 只留认得的字段
@@ -20,12 +21,14 @@ export function cleanOrigin(o) {
   if (!o || typeof o !== 'object' || !ORIGIN_KINDS.includes(o.kind)) return null;
   const out = { kind: o.kind };
   for (const k of ['recipe', 'version', 'variant', 'character']) if (s(o[k])) out[k] = s(o[k]);
+  if (o.kind === 'chat') out.ctx = /^(recipe|style|character):[^\n]{1,200}$|^home$/.test(String(o.ctx || '')) ? String(o.ctx) : 'home';
   if (s(o.label, 60)) out.label = s(o.label, 60);
   return out;
 }
 const enc = encodeURIComponent;
 export function hrefOf(x) {
   if (x.kind === 'try') return '#/models';
+  if (x.kind === 'chat') { const [k, id] = String(x.ctx || 'home').split(/:(.*)/s); return id ? `#/${k}/${enc(id)}` : '#/'; }
   if (x.recipe) return `#/recipe/${enc(x.recipe)}`;
   if (x.character) return `#/character/${enc(x.character)}`;
   return '#/drafts';
@@ -37,21 +40,23 @@ const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !
 function fromDraw(id, j) {
   const o = j.origin;
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
-  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label']), model: j.model || '', count: j.count || 1,
+  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx']), model: j.model || '', count: j.count || 1,
     done: state === 'done' ? (j.result?.files?.length || 1) : 0, state, step: '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
   x.href = hrefOf(x);
   // 对话框里出的（设定图、新造型、在线模型的局部重绘）：图在草稿里，对话框关了就去草稿页看
   x.doneHref = DIALOG_KINDS.has(x.kind) ? '#/drafts' : x.href;
   x.dialog = DIALOG_KINDS.has(x.kind);
+  if (x.kind === 'chat') x.chat = true;
   return x;
 }
 function fromComfy(j) {
-  const kind = j.kind === 'region' ? 'region' : j.try ? 'try' : j.op ? 'fix' : 'recipe';
+  const kind = j.kind === 'region' ? 'region' : j.try ? 'try' : j.op ? 'fix' : j.origin?.kind === 'chat' ? 'chat' : 'recipe';
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
   const x = { id: 'comfy:' + j.id, kind, ...pick(j, ['recipe', 'version', 'variant', 'character', 'op']), ...(j.try ? { label: j.model } : {}),
     model: j.model || '', count: j.count || 1, done: j.done || 0, state, step: j.step || '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '没出成') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
+  if (kind === 'chat') { x.ctx = j.origin.ctx; x.chat = true; }
   x.href = x.doneHref = hrefOf(x);
   x.dialog = kind === 'region';
   return x;

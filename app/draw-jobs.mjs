@@ -16,6 +16,20 @@ import { profileCaps, jimengCaps, jimengProfileId, modelCaps as capsFor, resolve
 export const QUICK_DIR = path.resolve(process.env.RECIPE_QUICK || path.join(APP_DIR, '..', 'tmp', 'quick')); // 测试换成临时文件夹
 const DRAW_SCRIPT = process.env.RECIPE_DRAW || path.join(APP_DIR, '..', 'tools', 'draw.mjs');
 export const drawJobs = new Map();
+const drawChildren = new Map(); // 任务 id → { child, resume, engine }，任务结束就删
+// 停下出图命令的任务（POST /api/draw/jobs/:id/cancel）：结束子进程；本机出图顺便让 ComfyUI 停掉正在算的那张。
+// 即梦接着出报过价的单（--resume）一交出去就停不了、照样扣积分：不停，报 409
+export async function cancelDrawJob(id, comfyUrl) {
+  const j = drawJobs.get(id), c = drawChildren.get(id);
+  if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
+  if (j.state !== 'running' || !c) return { stopped: false, state: j.state };
+  if (c.resume) throw Object.assign(new Error('已经交给即梦了，停不了（照样扣积分），等它出完'), { code: 409 });
+  j.cancelled = true; j.state = 'failed'; j.error = '停下了'; j.endedAt = Date.now();
+  c.child.kill();
+  let interrupted = false;
+  if (c.engine === 'comfyui' && comfyUrl) try { interrupted = (await fetch(comfyUrl + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(5000) })).ok; } catch { /* ComfyUI 没开 */ }
+  return { stopped: true, interrupted };
+}
 // 出好的图（草稿 drafts/…，或转换配方记进的配方文件夹）→ 相对数据文件夹的路径，页面用 /data/… 显示、收进配方时传回来
 const toDataRel = f => path.relative(DATA, f).split(path.sep).join('/');
 // 出图模型列表（见 GET /api/draw/models）。测试用 RECIPE_JIMENG_MODELS 指向一份 CLI 的 JSON，不去调即梦
@@ -62,6 +76,8 @@ export function startDrawJob(args, meta = {}) {
   if (drawJobs.size > 30) drawJobs.delete(drawJobs.keys().next().value);
   // RECIPE_DATA：转换配方（--convert）要把结果记进 ArtLoom 正在用的数据文件夹
   const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', 'ArtLoom'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA } });
+  // 停下用（cancelDrawJob）；不放进 j（j 会整个发给页面）。接着出报过价的单（--resume）是即梦已经在出了，停不了
+  drawChildren.set(id, { child, resume: args[0] === '--resume', engine: meta.engine || quoted?.engine || '' });
   let out = '';
   child.stdout.on('data', d => out += d);
   // 按整行收（一块数据可能断在半行）；「@progress {…}」行是进度（tools/draw.mjs 的 progress()），不进日志
@@ -75,8 +91,10 @@ export function startDrawJob(args, meta = {}) {
     }
     if (j.log.length > 200) j.log.splice(0, j.log.length - 50);
   });
-  child.on('error', e => { j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; settle(j); });
+  child.on('error', e => { drawChildren.delete(id); j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; settle(j); });
   child.on('close', code => {
+    drawChildren.delete(id);
+    if (j.cancelled) { j.endedAt ||= Date.now(); settle(j); return; } // 停下了：cancelDrawJob 已经写好状态
     creditsStale(); // 出了图、报了价，积分可能变了：下次问余额时重查
     if (errBuf && !errBuf.startsWith('@progress ')) j.log.push(errBuf);
     let r = null;

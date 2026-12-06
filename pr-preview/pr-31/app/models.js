@@ -6,13 +6,18 @@
 // 推荐、示例的排前面，可选、试验性其次，即将下线的放最后（数据文件夹里旧档案写的「在用」「候选」照样认）
 const statusRank = s => { s = String(s || '推荐'); return isRecommended(s) ? 0 : s.startsWith('即将下线') ? 2 : 1; };
 const isModel = (m, name) => !!name && [m.id, m.name, ...(m.aliases || [])].some(n => normName(n) === normName(name));
-// 用这个模型出过的图（按出图记录里记的模型算）：[{ r, x }]
+// 用这个模型出过的图（按出图记录里记的模型算，旧图按 run.comfy、run.model、这一版设置推）：[{ r, x, main }]
+// 均分只算照方案出的（模型 + 方案挂的 LoRA 和强度，和配方页「这一版设置的那组」一个算法，model-ref.js 的 howKey），
+// 免得在配方里试过的别的 LoRA、强度把这个模型的分拉低（设计文档第三节「平均分怎么不混」）
 function modelStats(m) {
-  const runs = [];
-  for (const r of LIB.recipes || []) for (const x of r.runs || []) if (isModel(m, runModel(r, x))) runs.push({ r, x });
-  const scored = runs.filter(({ x }) => !x.from && !x._off?.length).map(({ x }) => runScore(x)).filter(s => s != null);
-  return { runs, recipes: new Set(runs.map(({ r }) => r.id)).size, avg: scored.length ? (scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1) : null };
+  const runs = [], mainKey = howKey(modelHowOf(m.id, LIB.models || []));
+  for (const r of LIB.recipes || []) for (const x of r.runs || []) {
+    const h = runGroupHow(x, byId(r.versions || [], x.version), LIB.models || []);
+    if (h.model === m.id) runs.push({ r, x, main: howKey(h) === mainKey });
+  }
+  return { runs, recipes: new Set(runs.map(({ r }) => r.id)).size, avg: avgOfRuns(runs.filter(it => it.main).map(it => it.x)) };
 }
+const avgOfRuns = rs => { const s = scoredRuns(rs).map(runScore).filter(v => v != null); return s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : null; };
 const modelStatusTag = m => { const s = m.status || '推荐'; return `<span class="tag ${isRecommended(s) ? 'ok' : s.startsWith('即将下线') ? 'bad-tag' : ''}">${esc(s)}</span>`; };
 const runImg = ({ r, x }) => dataUrl(`${r._dir}/${x.file}`);
 function modelCard(m) {
@@ -104,15 +109,20 @@ function pageModels() {
     ${t?.kind === 'online' ? `<span class="tool-credit small" data-credit-tool="${esc(t.id)}">${creditHtml(t.id)}</span>` : t?.cost ? `<span class="muted small">${esc(t.cost)}</span>` : ''}
     ${t?.kind === 'online' ? siteBtn(t, 'btn small-btn') : ''}</div>`;
   // 即梦的登录状态在顶栏「出图工具」菜单里
-  const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}<div class="grid">${g.models.map(modelCard).join('')}</div>`
+  // 一组里一张图都没出过：封面换成矮的一条，不让一排灰块占半屏；有图的组照旧，同一排高度一致
+  const gridHtml = models => `<div class="grid${models.some(m => modelStats(m).runs.length) ? '' : ' no-covers'}">${models.map(modelCard).join('')}</div>`;
+  const groupHtml = g => `${toolHead(g)}${g.models.length ? `${g.tool?.kind === 'local' ? '<div class="section-title" title="配方、转换配方、出图命令里选的就是方案：底模 + LoRA + 工作流 + 用法">出图方案</div>' : ''}${gridHtml(g.models)}`
     : `<p class="muted small tool-empty">还没有模型档案。${esc(g.tool?.note || '')}</p>`}`;
-  view.innerHTML = `<div class="head"><h1>模型</h1><a class="btn" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数和均分按出图记录里记的模型算。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
+  // 先放模型卡片（这一页主要看的），本机 ComfyUI 的位置、插件、模型文件、适合这台电脑放在卡片后面；后两块默认收起
+  const localTools = sec => sec.kind !== 'local' ? '' : `<div class="local-setup">
+      ${sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
+      ${(LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui') ? '<div class="panel" id="model-files"></div>' : ''}
+      <div class="panel" id="model-fit"></div></div>`;
+  view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1><a class="btn head-link" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div><p class="muted" title="默认档案在 app/defaults/models，自己加的、改过的在数据文件夹的 models/；出图工具清单在 app/defaults/tools（数据文件夹的 tools/ 能加新的）。出图数按出图记录里记的模型算；均分只算照方案（档案里挂的 LoRA 和强度）出的图。">每个模型一份档案：能做什么、提示词怎么写、有哪些坑。</p>
     ${ms.length ? sections.map(sec => `<h2 class="kind-title">${esc(kindName(sec.kind))} <span class="muted small">${esc(LIB.kinds?.[sec.kind]?.hint || '')}${sec.n ? ` · ${sec.n} 个模型` : ''}</span></h2>
-      ${sec.kind === 'local' && sec.list.some(g => g.models.some(m => m.tool === 'ComfyUI' || m.comfy)) ? '<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>' : ''}
       ${sec.list.map(groupHtml).join('')}
-      ${sec.kind === 'local' ? '<div class="panel" id="model-fit"></div>' : ''}
-      ${sec.kind === 'local' && ((LIB.modelFiles || []).length || sec.list.some(g => g.tool?.draw === 'comfyui')) ? '<div class="panel" id="model-files"></div>' : ''}`).join('')
-      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}`;
+      ${localTools(sec)}`).join('')
+      : '<div class="empty">还没有模型档案。<br>在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</div>'}</div>`;
   paintComfyPanel();
   if (document.getElementById('comfy-plugins')) loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
   if (document.getElementById('model-fit')) { paintModelFit(); if (!fit.r) loadModelFit(); } // 适合这台电脑（model-fit.js）
@@ -142,8 +152,7 @@ function pageModel(id) {
   const st = modelStats(m);
   // 用过它的配方：张数、均分
   const per = new Map();
-  for (const it of st.runs) { if (!per.has(it.r.id)) per.set(it.r.id, { r: it.r, runs: [] }); per.get(it.r.id).runs.push(it.x); }
-  const avgOf = runs => { const s = scoredRuns(runs).map(runScore).filter(v => v != null); return s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : null; };
+  for (const it of st.runs) { if (!per.has(it.r.id)) per.set(it.r.id, { r: it.r, runs: [], main: [] }); per.get(it.r.id).runs.push(it.x); if (it.main) per.get(it.r.id).main.push(it.x); }
   const recent = st.runs.slice().reverse().sort((a, b) => String(b.x.date || '').localeCompare(String(a.x.date || ''))).slice(0, 12);
   const li = a => (a || []).map(t => `<li>${esc(t)}</li>`).join('');
   const isComfy = m.tool === 'ComfyUI' || !!m.comfy;
@@ -160,8 +169,8 @@ function pageModel(id) {
       ${m.files && !isComfy ? `<p class="small"><b>文件</b></p><ul class="list small">${li(Object.entries(m.files).map(([k, v]) => `${k}：${v}`))}</ul>` : ''}
       ${m.source?.length ? `<p class="small"><b>来源</b></p><ul class="list small">${m.source.map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></li>`).join('')}</ul>` : ''}</div>
     <div class="panel"><h2>用过它的配方</h2>
-      ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
-        <span class="muted small">${runs.length} 张${avgOf(runs) ? ` · 均分 ${avgOf(runs)}` : ''}</span></li>`).join('')}</ul>`
+      ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs, main }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
+        <span class="muted small">${runs.length} 张${avgOfRuns(main) ? ` · 均分 ${avgOfRuns(main)}` : ''}</span></li>`).join('')}</ul>`
         : '<p class="muted">还没有记成这个模型的出图。</p>'}</div>
     ${recent.length ? `<div class="panel"><h2>最近出的图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
       <div class="refs">${recent.map(it => { const src = runImg(it), sc = runScore(it.x);

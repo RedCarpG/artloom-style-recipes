@@ -29,13 +29,14 @@ function pageRecipe(id) {
   const only = ui.only[id] || '';
   const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => x.score == null],
     ai: ['待 AI 评分', x => x.aiScore == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
-  // 模型：这个范围里的出图用过不止一个模型时才能按模型筛，顺便看各模型的平均分
+  // 模型：这个范围里的出图用过不止一种模型 + LoRA 时才能按它筛，顺便看各组的平均分（分组和版本标题上的一样，model-ref.js 的 howGroups）
   const inScope = (r.runs || []).filter(x => (filter === 'all' || x.version === filter) && (branch == null || (x.variant || '') === branch));
-  const models = [...new Set(inScope.map(x => runModel(r, x)).filter(Boolean))];
-  const modelSel = models.length > 1 && models.includes(ui.model[id]) ? ui.model[id] : '';
-  const runs = inScope.filter(x => (!only || ONLY[only][1](x)) && (!modelSel || runModel(r, x) === modelSel)).slice().reverse();
+  const models = howGroups(inScope, x => byId(versions, x.version), LIB.models || []);
+  const groupOf = new Map(models.flatMap(g => g.runs.map(x => [x, g.key])));
+  const modelSel = models.length > 1 && models.some(g => g.key === ui.model[id]) ? ui.model[id] : '';
+  const runs = inScope.filter(x => (!only || ONLY[only][1](x)) && (!modelSel || groupOf.get(x) === modelSel)).slice().reverse();
   const narrowed = branch != null || !!only || !!modelSel;
-  const modelAvg = m => { const sc = scoredRuns(inScope).filter(x => runModel(r, x) === m).map(runScore).filter(n => n != null); return sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : null; };
+  const modelAvg = g => { const sc = scoredRuns(g.runs).map(runScore).filter(n => n != null); return sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : null; };
   // 一版的提示词：主模型那份（prompt、settings、extras）加上 renders 里给别的模型写的
   // 出图按版本分组（新版本在前）；当前这一版没出图也列出来，好往里拖
   const runGroups = versions.slice().reverse()
@@ -45,7 +46,7 @@ function pageRecipe(id) {
       let variants = variantGroups(x, rs);
       if (variants && branch != null) variants = variants.filter(vg => vg.id === branch);
       if (variants && narrowed) variants = variants.filter(vg => vg.runs.length);
-      return { ...runStats(rs), id: x.id, variants };
+      return { ...runStats(rs, x), id: x.id, variants };
     });
   const chip = (attr, val, on, text, n) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(text)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
   const opt = (val, cur, text) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(text)}</option>`;
@@ -96,8 +97,8 @@ function pageRecipe(id) {
         <span class="seg">${vid ? chip('data-filter', 'this', scope === 'this', vid, (r.runs || []).filter(y => y.version === vid).length) : ''}${chip('data-filter', 'all', filter === 'all', '全部版本', total)}</span>
         ${branches ? `<label class="fsel ${branch != null ? 'on' : ''}">分支 <select data-branchsel>${opt('*', branch == null ? '*' : branch, '全部')}
           ${branches.map(b => opt(b.id, branch, `${b.id || '主提示词'}（${b.runs.length}）`)).join('')}</select></label>` : ''}
-        ${models.length > 1 ? `<label class="fsel ${modelSel ? 'on' : ''}">模型 <select data-modelsel>${opt('', modelSel, '全部')}
-          ${models.map(m => opt(m, modelSel, `${m}${modelAvg(m) ? ` · 均分 ${modelAvg(m)}` : ''}（${inScope.filter(x => runModel(r, x) === m).length}）`)).join('')}</select></label>` : ''}
+        ${models.length > 1 ? `<label class="fsel ${modelSel ? 'on' : ''}" title="按模型和 LoRA 筛；换了 LoRA 或强度的算另一组">模型 <select data-modelsel>${opt('', modelSel, '全部')}
+          ${models.map(g => opt(g.key, modelSel, `${howGroupLabel(g.how)}${modelAvg(g) ? ` · 均分 ${modelAvg(g)}` : ''}（${g.runs.length}）`)).join('')}</select></label>` : ''}
         <span class="seg">${chip('data-only', '', !only, '不限')}${Object.entries(ONLY).map(([k, [t]]) => chip('data-only', k, only === k, t)).join('')}</span>
         <span class="muted small fcount">${filter === 'all' && !narrowed ? `共 ${total} 张` : `${runs.length} / ${total} 张`}</span>
         <button class="btn" id="compare" style="margin-left:auto" title="在出图上点「选来对比」选两张" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button>
@@ -119,7 +120,7 @@ function pageRecipe(id) {
     </div>
 
     <div class="rtab" data-rtab="lessons" ${recipeTab() === 'lessons' ? '' : 'hidden'}>
-    ${(r.lessons || []).length ? `<div class="panel"><h2>这个配方验证过的经验${r.lessons.some(l => Lessons.evidenceOf(l, r, LIB.recipes || []).warns.length) ? `<span class="h2-acts"><button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(recipeName(r))} 的经验补上依据" data-askclaude="${esc(lessonsAsk(r))}" title="每条经验写上是比哪两版得出来的、哪几张图能说明，分数由页面现算">让 AI 补依据</button></span>` : ''}</h2><p class="muted small" style="margin:-6px 0 4px">点一条看依据：比的是哪两版、分数怎么变、哪几张图能说明。</p><ul class="list lessons">${r.lessons.map(l => lessonHtml(l, r)).join('')}</ul>
+    ${(r.lessons || []).length ? `<div class="panel"><h2>这个配方验证过的经验${r.lessons.some(l => Lessons.evidenceOf(l, r, LIB.recipes || [], LIB.models || []).warns.length) ? `<span class="h2-acts"><button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(recipeName(r))} 的经验补上依据" data-askclaude="${esc(lessonsAsk(r))}" title="每条经验写上是比哪两版得出来的、哪几张图能说明，分数由页面现算">让 AI 补依据</button></span>` : ''}</h2><p class="muted small" style="margin:-6px 0 4px">点一条看依据：比的是哪两版、分数怎么变、哪几张图能说明。</p><ul class="list lessons">${r.lessons.map(l => lessonHtml(l, r)).join('')}</ul>
       <p class="muted small" style="margin:8px 0 0">标签是这条经验管到哪：「通用」换什么模型都成立；「多图参考」是即梦这类传参考图、用文字点名图几的模型；写了具体模型名的只在那个模型上成立。换模型时，没在新模型上验证过的要重新测。</p></div>`
       : '<div class="panel"><h2>这个配方验证过的经验</h2><p class="muted small" style="margin:0">还没有。改过几版、打过分以后，AI 改下一版时会把比出来的结论记在这里，下次照着写。</p></div>'}
     </div>
@@ -251,7 +252,7 @@ function modelProfileBody(m) {
 // 经验可以是一句话（旧的），也可以是 { text, scope, verifiedOn }
 // 一条经验：文字 + 现场算的依据（lessons.js）。分数不信文字里写的，按依据里的版本、出图现算
 function lessonHtml(l, r) {
-  const ev = Lessons.evidenceOf(l, r, LIB.recipes || []);
+  const ev = Lessons.evidenceOf(l, r, LIB.recipes || [], LIB.models || []);
   const text = typeof l === 'string' ? l : l.text;
   const on = typeof l === 'string' ? [] : (l.verifiedOn || []).filter(m => m !== l.scope);
   const num = (n, cnt) => n == null ? '<span class="muted">还没评</span>' : `${n}<span class="muted small">（${cnt} 张）</span>`;
@@ -346,11 +347,11 @@ function runGroupHtml(r, g, best) {
     const k = n < list.length ? runPending.push({ later: list.slice(n), variants: g.variants }) - 1 : -1;
     return `<div class="runs"${k >= 0 ? ` data-runpend="${k}"` : ''}>${list.slice(0, n).map(x => runCard(r, x, best, g.variants)).join('')}</div>`;
   };
-  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}</span></div>${editedBatchesHtml(r, g)}`;
+  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}</span></div>${howGroupsHtml(g, g.id)}${editedBatchesHtml(r, g)}`;
   if (!g.variants) return `<div class="look-group drop-target" data-dropversion="${esc(g.id)}">${head}${cards(g.runs)}
     <div class="drop-hint">把出图拖到这里，直接记成 ${esc(g.id)} 的出图（先不评分）；也可以直接放进它的文件夹</div></div>`;
   return `<div class="look-group">${head}${g.variants.map(vg => `<div class="look-group drop-target sub" data-dropversion="${esc(g.id)}" data-dropvariant="${esc(vg.id)}">
-      <div class="look-title"><b>${esc(vg.id || '主提示词')}</b> <span class="muted small" title="${esc(vg.label)}">${statsText(vg)}</span><span class="acts">${scoreBtn(r, g.id, vg, vg.id || '主提示词')}${openBtn(r, g.id, vg.id)}</span></div>
+      <div class="look-title"><b>${esc(vg.id || '主提示词')}</b> <span class="muted small" title="${esc(vg.label)}">${statsText(vg, g.id + '/' + vg.id)}</span><span class="acts">${scoreBtn(r, g.id, vg, vg.id || '主提示词')}${openBtn(r, g.id, vg.id)}</span></div>${howGroupsHtml(vg, g.id + '/' + vg.id)}
       ${cards(vg.runs)}
       <div class="drop-hint">拖到这里，记成 ${esc(g.id)} · ${esc(vg.id || '主提示词')} 的出图</div></div>`).join('')}</div>`;
 }
@@ -458,7 +459,7 @@ function nextStepHtml(r, vid) {
   if (!vid) return '';
   const rs = (r.runs || []).filter(x => x.version === vid).slice().reverse(); // 和出图记录一样，新的在前
   const latest = (r.versions || []).at(-1)?.id;
-  const mine = rs.filter(x => x.score == null), st = runStats(rs);
+  const mine = rs.filter(x => x.score == null), st = runStats(rs, byId(r.versions || [], vid));
   const ai = st.aiUnscored ? scoreBtn(r, vid, { ...st, variants: null }) : '';
   let text, acts = '';
   if (!rs.length) {
@@ -492,6 +493,16 @@ function bindRecipe(r, vid) {
   fitVersionBar();
   bindEditedBatches(r);
   bindNextStep(r, vid);
+  // 「另外 N 组」：原地展开 / 收起各组的平均分，不重画整页
+  view.querySelectorAll('[data-howmore]').forEach(b => b.onclick = () => {
+    const k = b.dataset.howmore, open = !howOpen.has(k);
+    open ? howOpen.add(k) : howOpen.delete(k);
+    saveHowOpen();
+    b.setAttribute('aria-expanded', String(open));
+    b.title = open ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分';
+    b.textContent = b.textContent.replace(/[▸▾]$/, open ? '▾' : '▸');
+    view.querySelectorAll('[data-howgroups]').forEach(d => { if (d.dataset.howgroups === k) d.hidden = !open; });
+  });
   view.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => {
     const slot = b.dataset.swap;
     const v = byId(r.versions, vid), u = v.uploads.find(x => x.slot === slot);

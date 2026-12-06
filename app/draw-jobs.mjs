@@ -48,9 +48,14 @@ export function drawModels() {
       ...(x.comfy?.workflow ? {} : { noText2img: true }), ...(x.img2img?.workflow ? { img2img: true } : {}), profile: x.id, caps: profileCaps(x, ctx) }))];
   return { models, pending: !!j.pending, jimengError: j.error || null };
 }
-export function startDrawJob(args) {
+// meta：{ origin（从哪发起，running-jobs.mjs 的 cleanOrigin）, model（给人看的名字）, count }，页面角落的「出图中」小卡用（GET /api/jobs）。
+// 接着出报过价的单（--resume）不用再给：照那一单报价时的
+export function startDrawJob(args, meta = {}) {
   const id = crypto.randomUUID().slice(0, 8);
-  const j = { state: 'running', log: [], result: null, error: null };
+  const quoted = args[0] === '--resume' ? [...drawJobs.values()].find(x => x.result?.resume === args[1]) : null;
+  const given = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+  const j = { state: 'running', log: [], result: null, error: null, startedAt: Date.now(), quoteOnly: args.includes('--quote'),
+    ...given(quoted ? { origin: quoted.origin, model: quoted.model, count: quoted.count } : {}), ...given(meta) };
   let settle;
   j.done = new Promise(ok => { settle = ok; }); // 结束时（出好、报价、出错）兑现成 j：批量重转一张张等它
   drawJobs.set(id, j);
@@ -70,7 +75,7 @@ export function startDrawJob(args) {
     }
     if (j.log.length > 200) j.log.splice(0, j.log.length - 50);
   });
-  child.on('error', e => { j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; settle(j); });
+  child.on('error', e => { j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; settle(j); });
   child.on('close', code => {
     creditsStale(); // 出了图、报了价，积分可能变了：下次问余额时重查
     if (errBuf && !errBuf.startsWith('@progress ')) j.log.push(errBuf);
@@ -80,6 +85,7 @@ export function startDrawJob(args) {
     else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toDataRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
     else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toDataRel) }; }
     else { j.state = 'failed'; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
+    j.endedAt = Date.now();
     settle(j);
   });
   return { job: id };

@@ -93,7 +93,8 @@ export async function convertRun(id, b) {
     if (b.reuse && !reusableRun(r, dir, key, ai)) throw new Error('没有能沿用的 AI 结果（同一张原图、AI 那一步一样、中间图还在）');
     if (effectiveAi(ai, ov).model === 'jimeng' && !b.quote && !b.reuse) throw new Error('即梦先报价，同意了再出');
     const started = startDrawJob(['--convert', id, '--input', srcFile, '--version', v.id, ...(refs || []).flatMap(x => ['--ref', path.join(DATA, x)]),
-      ...(ov ? ['--override', JSON.stringify(ov)] : []), ...(b.reuse ? ['--reuse'] : []), ...(b.quote && !b.reuse ? ['--quote'] : [])]);
+      ...(ov ? ['--override', JSON.stringify(ov)] : []), ...(b.reuse ? ['--reuse'] : []), ...(b.quote && !b.reuse ? ['--quote'] : [])],
+      { origin: { kind: 'convert', recipe: id, version: v.id }, model: effectiveAi(ai, ov).model }); // 页面角落的「出图中」小卡（running-jobs.mjs）
     convertDrawJobs.set(started.job, { rid: id, key });
     if (convertDrawJobs.size > 30) convertDrawJobs.delete(convertDrawJobs.keys().next().value);
     return started;
@@ -182,7 +183,7 @@ export function startBatch(id, body) {
     return { key, state: 'waiting', input: path.join(dir, r.sources[key].file), ...(old && old.version !== v.id ? { reuse: true } : {}) };
   });
   const bid = crypto.randomUUID().slice(0, 8);
-  const b = { rid: id, version: v.id, engine, items, state: 'running', stop: false };
+  const b = { rid: id, version: v.id, engine, items, state: 'running', stop: false, startedAt: Date.now() };
   convertBatches.set(bid, b);
   if (convertBatches.size > 20) convertBatches.delete(convertBatches.keys().next().value);
   (async () => {
@@ -240,6 +241,7 @@ export function startBatch(id, body) {
 function finishBatch(b) {
   for (const x of b.items) if (['waiting', 'quote', 'quoting'].includes(x.state)) x.state = 'skipped';
   if (b.state !== 'failed') b.state = b.stop || b.declined ? 'stopped' : 'done';
+  b.endedAt = Date.now();
 }
 export function batchOf(bid) {
   const b = convertBatches.get(bid);

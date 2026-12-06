@@ -422,8 +422,10 @@ async function sheetDialog(c, op, lookId) {
     st.busy = true; st.log = []; st.progress = null; paint();
     try {
       const body = extra.resume ? { resume: extra.resume, maxCredits: extra.maxCredits }
-        : { prompt: st.prompt, ...drawBarBody(bar), refs: st.refs.map(r => r.file), name: `${c.id}-${op}${st.variant ? '-' + st.variant : ''}`, ...extra };
+        : { prompt: st.prompt, ...drawBarBody(bar), refs: st.refs.map(r => r.file), name: `${c.id}-${op}${st.variant ? '-' + st.variant : ''}`, ...extra,
+          origin: { kind: op === 'outfit' ? 'outfit' : 'sheet', character: c.id, label: SHEET_OPS[op] || '设定图' } }; // 页面角落的「出图中」小卡（draw-card.js）
       const { job } = await api('POST', '/api/draw', body);
+      if (!body.quote) drawCardTrack('draw:' + job);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
         const j = await api('GET', '/api/draw/jobs/' + job);

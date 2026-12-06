@@ -435,6 +435,7 @@ export async function runComfyJob(job, ctx) {
     job.error = e.message;
   } finally {
     job.step = '';
+    job.endedAt = Date.now();
     comfyBusy = null;
   }
 }

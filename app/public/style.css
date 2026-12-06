@@ -299,6 +299,25 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 /* 页面让位、收回不做动画，一步到位：宽度慢慢变的话，卡片网格每一帧都在减列、900px 断点中途切换，看着像在缩放闪烁 */
 @media (min-width: 1200px) { body.chat-open main { margin-right: 460px; } }
 @media (prefers-reduced-motion: reduce) { #chat, body.chat-open #chat, #chat-fab, body.chat-open #chat-fab { transition: none; } }
+/* 「出图中」小卡（draw-card.js）：左下角，和右下角的「问 AI」浮钮各占一角；窄窗口里给浮钮留出 150px */
+.draw-card { position: fixed; left: 20px; bottom: 20px; z-index: 15; width: max-content; max-width: min(360px, calc(100vw - 150px)); padding: 4px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-hover); }
+.draw-card[hidden] { display: none; }
+.draw-card .dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.draw-card .dc-go, .draw-card .dc-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.draw-card .dc-head { width: 100%; }
+.draw-card .dc-go:hover, .draw-card .dc-head:hover { background: var(--accent-soft); }
+.draw-card .dc-go:active, .draw-card .dc-head:active { transform: translateY(1px); }
+.draw-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.draw-card .dc-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw-card .state-chip { flex-shrink: 0; white-space: nowrap; cursor: inherit; }
+.draw-card .dc-caret { flex-shrink: 0; margin-left: auto; color: var(--muted); font-size: 12px; }
+.draw-card .dc-x { flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.draw-card .dc-x:hover { background: var(--accent-soft); color: var(--ink); }
+.draw-card .dc-err { order: 3; flex-basis: 100%; min-width: 0; padding: 0 8px 4px; color: var(--danger); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw-card .dc-list { max-height: 50vh; overflow-y: auto; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+@media (max-width: 600px) { .draw-card { left: 8px; bottom: 16px; max-width: calc(100vw - 130px); } }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .chat-head span { display: flex; gap: 6px; }
 .chat-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }

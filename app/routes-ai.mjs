@@ -18,6 +18,7 @@ import { addCardRef, listKind, listModels, listStyles, relData, resolveData, saf
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
 import { drawJobs, drawModels, startDrawJob } from './draw-jobs.mjs';
+import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
@@ -144,6 +145,8 @@ Object.assign(routes, {
     return stopComfy(url);
   },
   'GET /api/comfy/jobs': () => comfyJobs.slice(-10).map(comfyJobView),
+  // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里
+  'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches }) }),
   // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
   'GET /api/busy': () => {
     const draw = [...drawJobs.values()].filter(j => j.state === 'running').length;
@@ -254,7 +257,8 @@ Object.assign(routes, {
       if (b.quote) args.push('--quote');
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
     }
-    return startDrawJob(args);
+    // origin：从哪发起（配方、设定图、新造型、局部重绘），页面角落的「出图中」小卡用（app/running-jobs.mjs）；接着出报过价的单不用再给
+    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1 });
   },
   'GET /api/draw/jobs/:id': (req, { id }) => {
     const j = drawJobs.get(id);
@@ -401,7 +405,7 @@ Object.assign(routes, {
         job.seed = seed; job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
     })();
     return job;
   },
@@ -668,7 +672,7 @@ Object.assign(routes, {
         job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
     })();
     return job;
   },

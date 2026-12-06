@@ -344,6 +344,7 @@ function paintWorkflowDetail(modelId) {
     try {
       const images = await Promise.all(files.map(async f => ({ filename: f.name, dataBase64: await fileToBase64(f) })));
       wfUi.tryJob = await api('POST', `/api/workflows/${encodeURIComponent(d.id)}/try`, { prompt: wfUi.tryPrompt, negative: wfUi.tryNegative || undefined, images });
+      drawCardTrack('comfy:' + wfUi.tryJob.id);
       watchWorkflowTry(modelId);
     } catch (e) { toast(e.message); }
   };

@@ -136,7 +136,9 @@ function drawBarLabel(bar) {
   return [String(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, ''), ...ls.map(l => `${l.name} ${l.strength}`)].join(' + ');
 }
 
-function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', note = '', busy = false } = {}) {
+// compact：只画一行「模型 · 张数 · note · before 主按钮 after」（配方页顶上的出图条），LoRA、比例、分辨率、改参数在完整的那条里改；
+// 两条用同一个 bar 状态，一边改了另一边重画就跟上。不给 compact 时和以前一样
+function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', note = '', busy = false, compact = false } = {}) {
   const m = drawBarModel(bar), c = drawBarCaps(m), dis = busy ? 'disabled' : '';
   const kindOf = x => x.kind || (x.engine === 'comfyui' ? 'local' : 'online');
   const kindLabel = k => typeof kindName === 'function' ? kindName(k) : (k === 'local' ? '本地模型' : '在线模型');
@@ -161,6 +163,10 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const block = drawBarBlocked(bar, refs);
   const mainBtn = main ? `<button type="button" class="btn primary" ${main.attr} ${main.disabled || block ? 'disabled' : ''} title="${esc(block || main.why || '')}">${esc(main.label)}</button>` : '';
   const refsHtml = refs != null && m ? `<span class="db-refs small${block ? ' over' : ''}" title="${esc(block || (c.maxRefs != null ? `这个模型最多 ${c.maxRefs} 张参考图` : '参考图张数'))}">参考图 ${refs}${c.maxRefs != null ? '/' + c.maxRefs : ''}</span>` : '';
+  if (compact) return `<div class="draw-bar compact" data-drawbar>
+    <div class="db-row"><label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>
+      ${bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : m ? `<span class="small muted">${bar.count} 张</span>` : ''}${note}
+      <span class="acts">${before}${mainBtn}${after}</span></div></div>`;
   const keys = drawBarParamKeys(bar), ed = drawBarEdited(bar);
   const field = k => {
     const p = DB_PARAMS[k], v = bar.params[k] ?? '', d = dbParamDefault(bar, k), cls = dbParamChanged(bar, k) ? 'changed' : '';

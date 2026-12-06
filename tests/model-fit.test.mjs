@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadCatalog, rateModel, judge, pickQuant, quantQuality, measuredSpeeds, annotateCivitai, fitCivitaiFile, readHardware, cleanGpu, gpuMatches, archKey, estimate } from '../app/model-fit.mjs';
+import { loadCatalog, rateModel, judge, pickQuant, quantQuality, measuredSpeeds, annotateCivitai, fitCivitaiFile, readHardware, REREAD_MS, cleanGpu, gpuMatches, archKey, estimate } from '../app/model-fit.mjs';
 import { startServer, pageJs, PAGE_SCRIPTS } from './helpers.mjs';
 
 const G = 2 ** 30;
@@ -73,7 +73,10 @@ test('内存少（12 GB 显存 + 16 GB 内存）：放得下显存但内存缓�
 test('不知道显存：状态「不知道」，不推测', () => {
   const r = rateModel(byId('noobai-xl-1.1'), { gpu: '', vram: null, ram: 32 * G });
   assert.equal(r.status, 'unknown');
-  assert.match(r.quants[0].fit.reasons[0], /开一次 ComfyUI/);
+  assert.match(r.quants[0].fit.reasons[0], /手填/);
+  assert.doesNotMatch(r.quants[0].fit.reasons[0], /ComfyUI/);
+  const igpu = rateModel(byId('noobai-xl-1.1'), { gpu: 'Intel(R) UHD Graphics 630', vram: null, shared: true, ram: 32 * G });
+  assert.equal(igpu.status, 'no'); assert.match(igpu.quants[0].fit.reasons[0], /核显/);
   assert.equal(r.quants[0].secs, null);
   assert.equal(rateModel(byId('flux1-dev'), { vram: null }).rec, -1); // 不知道就不推荐
 });
@@ -136,24 +139,49 @@ test('Civitai：底模按文件大小判断，LoRA 按它的底模，挑最合�
   assert.equal(fitCivitaiFile({ type: 'Checkpoint', base: 'SDXL 1.0', file: { bytes: 6.9e9 } }, PC['8g'], cat).status, 'smooth');
 });
 
-test('读硬件：ComfyUI 读到的优先并要存；没开用上次的；手填的显存优先、不去问 ComfyUI', async () => {
+test('读硬件：手填 > 系统 > ComfyUI > 上次存的；一天内不重读，fresh 重读；和 ComfyUI 不一致以系统为准', async () => {
   const stats = { system: { ram_total: 32 * G }, devices: [{ name: 'cuda:0 NVIDIA GeForce RTX 3060 Ti : cudaMallocAsync', type: 'cuda', vram_total: 8 * G }] };
-  let asked = 0;
+  let asked = 0, probed = 0;
   const ok = async () => { asked++; return { ok: true, json: async () => stats }; };
   const down = async () => { asked++; throw new Error('ECONNREFUSED'); };
+  const sys = (gpu = { gpu: 'NVIDIA GeForce RTX 4070', vram: 12 * G, via: 'nvidia-smi' }) => async () => { probed++; return gpu; };
+  const none = async () => { probed++; return null; };
   const statfs = () => ({ bavail: 1000, bsize: 4096 });
-  const a = await readHardware({ url: 'http://x', diskDir: '.', fetchFn: ok, statfs, now: 1000 });
-  assert.equal(a.hw.gpu, 'RTX 3060 Ti'); assert.equal(a.hw.from, 'comfyui'); assert.equal(a.hw.diskFree, 4096000);
-  assert.ok(a.last);
-  const same = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, fetchFn: ok, now: 2000 });
-  assert.equal(same.last, null); // 没变就不重写设置
-  const b = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, fetchFn: down, totalmem: 16 * G });
-  assert.equal(b.hw.from, 'last'); assert.equal(b.hw.vram, 8 * G); assert.equal(b.last, null);
-  const none = await readHardware({ url: 'http://x', fetchFn: down, totalmem: 16 * G });
-  assert.equal(none.hw.vram, null); assert.equal(none.hw.ram, 16 * G); assert.equal(none.hw.from, 'none');
-  asked = 0;
-  const m = await readHardware({ url: 'http://x', settings: { hardware: { vramGB: 12, ramGB: 64 } }, fetchFn: ok });
-  assert.equal(asked, 0); assert.equal(m.hw.vram, 12 * G); assert.equal(m.hw.ram, 64 * G); assert.equal(m.hw.from, 'manual');
+  // 系统读到：用系统的，存下来；ComfyUI 开着、显存不一样：记下 comfyVram，以系统为准
+  const a = await readHardware({ url: 'http://x', diskDir: '.', detect: sys(), fetchFn: ok, statfs, totalmem: 16 * G, now: 1000 });
+  assert.equal(a.hw.gpu, 'RTX 4070'); assert.equal(a.hw.vram, 12 * G); assert.equal(a.hw.from, 'system'); assert.equal(a.hw.via, 'nvidia-smi');
+  assert.equal(a.hw.comfyVram, 8 * G); assert.equal(a.hw.ram, 16 * G); assert.equal(a.hw.diskFree, 4096000);
+  assert.deepEqual(a.last, { gpu: 'RTX 4070', vram: 12 * G, via: 'nvidia-smi', at: 1000 });
+  // 一天内：直接用存下的，不跑命令、不问 ComfyUI，不重写设置
+  probed = 0; asked = 0;
+  const b = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, detect: sys(), fetchFn: ok, now: 1000 + 3600e3 });
+  assert.equal(b.hw.from, 'last'); assert.equal(b.hw.vram, 12 * G); assert.equal(b.hw.at, 1000); assert.equal(b.last, null);
+  assert.equal(probed, 0); assert.equal(asked, 0);
+  // ↻（fresh）或过了一天：重读
+  const c = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, fresh: true, detect: sys(), fetchFn: down, now: 5000 });
+  assert.equal(probed, 1); assert.equal(c.hw.from, 'system'); assert.equal(c.last.at, 5000); assert.equal(c.hw.comfyVram, undefined);
+  await readHardware({ settings: { hardwareLast: a.last }, detect: sys(), now: 1000 + REREAD_MS + 1 });
+  assert.equal(probed, 2);
+  // 老版本存的（没有 via）：算没有记录，重读
+  await readHardware({ settings: { hardwareLast: { gpu: 'RTX 3060 Ti', vram: 8 * G, at: 1000 } }, detect: sys(), now: 2000 });
+  assert.equal(probed, 3);
+  // 系统读不到：ComfyUI 的；都读不到：上次存的；什么都没有：none
+  const d = await readHardware({ url: 'http://x', detect: none, fetchFn: ok, now: 7000 });
+  assert.equal(d.hw.gpu, 'RTX 3060 Ti'); assert.equal(d.hw.from, 'comfyui'); assert.equal(d.hw.via, 'comfyui'); assert.equal(d.last.via, 'comfyui');
+  const e = await readHardware({ url: 'http://x', settings: { hardwareLast: a.last }, fresh: true, detect: none, fetchFn: down, now: 9000 });
+  assert.equal(e.hw.from, 'last'); assert.equal(e.hw.vram, 12 * G); assert.equal(e.last, null);
+  const f = await readHardware({ url: 'http://x', detect: none, fetchFn: down, totalmem: 16 * G });
+  assert.equal(f.hw.vram, null); assert.equal(f.hw.ram, 16 * G); assert.equal(f.hw.from, 'none'); assert.equal(f.last, null);
+  // 只有核显：记下 shared，不当成读不到
+  const g = await readHardware({ detect: sys({ gpu: 'Intel(R) UHD Graphics 630', vram: null, shared: true, via: 'registry' }), now: 1 });
+  assert.equal(g.hw.shared, true); assert.equal(g.hw.vram, null); assert.equal(g.hw.from, 'system'); assert.equal(g.last.shared, true);
+  // 手填的显存：不跑命令、不问 ComfyUI
+  probed = 0; asked = 0;
+  const m = await readHardware({ url: 'http://x', settings: { hardware: { vramGB: 12, ramGB: 64 }, hardwareLast: a.last }, fresh: true, detect: sys(), fetchFn: ok });
+  assert.equal(probed, 0); assert.equal(asked, 0); assert.equal(m.hw.vram, 12 * G); assert.equal(m.hw.ram, 64 * G); assert.equal(m.hw.from, 'manual'); assert.equal(m.last, null);
+  // 命令出错（detect 抛异常）也只是读不到
+  const h = await readHardware({ detect: async () => { throw new Error('boom'); } });
+  assert.equal(h.hw.from, 'none');
 });
 
 test('数据文件夹的 model-catalog.json：同 id 换掉、hidden 去掉、新加的排进去', () => {
@@ -173,7 +201,7 @@ test('接口：/api/model-fit 按手填的硬件判断，手填能改能清；�
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'style-recipes-fit-'));
   const settings = path.join(tmp, 'settings.json');
   fs.writeFileSync(settings, JSON.stringify({ hardware: { vramGB: 8, ramGB: 32 } }));
-  const srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0' });
+  const srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0', RECIPE_HW_DETECT: '0' });
   try {
     const r = (await srv.api('GET', '/api/model-fit')).json;
     assert.equal(r.manual, true); assert.equal(r.hw.vram, 8 * G); assert.equal(r.hw.from, 'manual');

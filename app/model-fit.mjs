@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULTS } from './datadir.mjs';
+import { detectGpu } from './hw-detect.mjs';
 
 const GB = 2 ** 30;
 export const USES = { anime: '动漫', real: '写实', pixel: '像素', edit: '改图', video: '视频' };
@@ -71,7 +72,8 @@ export function judge(e, q, hw, installed) {
   const have = [installed?.main, ...(installed?.extras || [])];
   const download = files.reduce((a, b, i) => a + (have[i] ? 0 : b), 0);
   const out = { status: 'smooth', reasons: [], offload: 0, need: { vram: inVram, total }, download };
-  if (!hw?.vram) return { ...out, status: 'unknown', reasons: ['不知道显存：开一次 ComfyUI，或手填'] };
+  if (hw?.shared && !hw.vram) return { ...out, status: 'no', reasons: ['没有独立显存（核显）'] };
+  if (!hw?.vram) return { ...out, status: 'unknown', reasons: ['不知道显存：点「手填…」'] };
   const vramU = hw.vram - VRAM_RESERVE, ramU = Math.max(0, (hw.ram || 0) - RAM_RESERVE);
   const no = r => ({ ...out, status: 'no', reasons: [r] });
   if (q.gpu && hw.gpu && !gpuMatches(q.gpu, hw.gpu)) return no(`只有 ${q.gpu} 系显卡能用`);
@@ -206,27 +208,47 @@ export function annotateCivitai(items, hw, catalog) {
 }
 
 // ---- 读本机硬件 ----
-// 显卡、显存按 ComfyUI 读到的（/system_stats）；内存 ComfyUI 读到的优先，没有用 os.totalmem()；硬盘看 ComfyUI 的 models 所在的盘。
-// ComfyUI 没开：用上次读到的（settings.hardwareLast）；手填的（settings.hardware：{ vramGB, ramGB }）优先于两者。
-// 返回 { hw: { gpu, vram, ram, diskFree, diskPath, from, at }, last: 要存回 settings.hardwareLast 的（ComfyUI 读到了才有） }
+// 先后：手填的（settings.hardware：{ vramGB, ramGB }）> 从系统读到的（hw-detect.mjs：nvidia-smi、注册表、macOS）> ComfyUI /system_stats 读到的 > 上次存下的。
+// 读到就存进本机设置 settings.hardwareLast（来源、时间），以后直接用：一天内不重读，fresh（页面的 ↻）强制重读。
+// ComfyUI 开着时顺便问一下核对：和系统读到的不一样时以系统的为准，ComfyUI 说的显存记在 comfyVram（悬停里提一句）。
+// 内存一律 os.totalmem()（手填的优先）；硬盘看 ComfyUI 的 models 所在的盘。
+// 返回 { hw: { gpu, vram, ram, diskFree, diskPath, from, via, at, shared?, unified?, comfyVram? }, last: 要存回 settings.hardwareLast 的（重读了才有） }
+// from：'manual' 手填 | 'system' 刚从系统读 | 'comfyui' 刚从 ComfyUI 读 | 'last' 用存下的 | 'none' 都没有；via：读的办法（nvidia-smi / registry / macos / comfyui）
+export const REREAD_MS = 864e5;
 export const cleanGpu = s => String(s || '').replace(/^cuda:\d+\s*/i, '').replace(/\s*:\s*\S+$/, '').replace(/^NVIDIA\s+(GeForce\s+)?/i, '').trim();
-export async function readHardware({ url, diskDir, settings = {}, fetchFn = fetch, totalmem = os.totalmem(), statfs = fs.statfsSync, now = Date.now() } = {}) {
-  let live = null;
+const knownGpu = x => !!(x && (x.vram || x.shared));
+export async function readHardware({ url, diskDir, settings = {}, fresh = false, detect = detectGpu, fetchFn = fetch, totalmem = os.totalmem(), statfs = fs.statfsSync, now = Date.now() } = {}) {
   const last = settings.hardwareLast, manual = settings.hardware;
-  // 手填了显存就不去问 ComfyUI（手填多半是「换一张卡会怎样」，显卡名对不上了）
-  if (url && !(manual?.vramGB > 0)) try {
-    const r = await fetchFn(url + '/system_stats', { signal: AbortSignal.timeout(1500) });
-    if (r.ok) {
-      const j = await r.json();
-      const d = (j.devices || []).find(x => x.type === 'cuda') || j.devices?.[0];
-      if (d?.vram_total) live = { gpu: cleanGpu(d.name), vram: d.vram_total, ram: j.system?.ram_total || totalmem, at: now };
+  const hw = { gpu: '', vram: null, ram: totalmem, from: 'none', via: '', at: null, diskFree: null, diskPath: diskDir || '' };
+  let save = null;
+  // 手填了显存就不去读（手填多半是「换一张卡会怎样」，显卡名对不上了）
+  if (manual?.vramGB > 0) Object.assign(hw, { vram: manual.vramGB * GB, from: 'manual' });
+  else {
+    // 存下的一天以内：直接用，不跑命令（老版本存的没有 via，算没有记录，重读一次）
+    const recent = !!last?.via && now - (last.at || 0) < REREAD_MS;
+    if (recent && !fresh) Object.assign(hw, pickHw(last), { from: 'last' });
+    else {
+      const [sys, comfy] = await Promise.all([detect().catch(() => null), url ? readComfy(url, fetchFn) : null]);
+      if (knownGpu(sys)) {
+        Object.assign(hw, pickHw({ ...sys, gpu: cleanGpu(sys.gpu) }), { from: 'system', at: now });
+        if (comfy?.vram && sys.vram && Math.abs(comfy.vram - sys.vram) > 0.05 * sys.vram) hw.comfyVram = comfy.vram;
+      } else if (comfy?.vram) Object.assign(hw, pickHw({ ...comfy, via: 'comfyui' }), { from: 'comfyui', at: now });
+      else if (knownGpu(last)) Object.assign(hw, pickHw(last), { from: 'last' });
+      if (hw.from === 'system' || hw.from === 'comfyui') save = { ...pickHw(hw), at: now };
     }
-  } catch { /* 没开 */ }
-  const src = live || last || null;
-  const hw = { gpu: src?.gpu || '', vram: src?.vram || null, ram: src?.ram || totalmem, from: live ? 'comfyui' : last ? 'last' : 'none', at: src?.at || null, diskFree: null, diskPath: diskDir || '' };
-  if (manual?.vramGB > 0) Object.assign(hw, { gpu: '', vram: manual.vramGB * GB, from: 'manual', at: null });
+  }
   if (manual?.ramGB > 0) hw.ram = manual.ramGB * GB;
   if (diskDir) try { const s = statfs(diskDir); hw.diskFree = Number(s.bavail) * Number(s.bsize); } catch { /* 读不到就不判断硬盘 */ }
-  const changed = live && (!last || last.gpu !== live.gpu || last.vram !== live.vram || last.ram !== live.ram || now - (last.at || 0) > 864e5);
-  return { hw, last: changed ? live : null };
+  return { hw, last: save };
+}
+const pickHw = x => ({ gpu: x.gpu || '', vram: x.vram || null, via: x.via || '', at: x.at || null, ...(x.shared ? { shared: true } : {}), ...(x.unified ? { unified: true } : {}) });
+// ComfyUI 的 /system_stats：开着才有，等 1.5 秒
+async function readComfy(url, fetchFn) {
+  try {
+    const r = await fetchFn(url + '/system_stats', { signal: AbortSignal.timeout(1500) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const d = (j.devices || []).find(x => x.type === 'cuda') || j.devices?.[0];
+    return d?.vram_total ? { gpu: cleanGpu(d.name), vram: d.vram_total } : null;
+  } catch { return null; }
 }

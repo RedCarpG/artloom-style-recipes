@@ -177,7 +177,8 @@ function splitLooks(r, c) {
   }
   return found.size;
 }
-// 同一对角色×风格按造型拆成了几个配方时，后面加造型名
+// 同一对角色×风格按造型拆成了几个配方时，后面加造型名。不带出图工具（模型在出图条上随时换，r.target 只当默认）：
+// 造型也一样的，有用途写用途，没有就按 id 排第几个写（2）（3）
 function recipeName(r) {
   if (r.kind === 'convert') return r.name || r.id; // 转换配方：用户起的名字
   const base = `${charOf(r)?.name ?? r.character} × ${styleOf(r)?.name ?? r.style}`;
@@ -185,8 +186,12 @@ function recipeName(r) {
   if (twins.length < 2) return base;
   const looks = new Set(twins.map(x => x.look || ''));
   const c = charOf(r);
-  if (looks.size > 1 && r.look) return `${base}（${c ? lookName(c, r.look) : r.look}）`;
-  return r.target ? `${base}（${r.target}）` : base;
+  const name = looks.size > 1 && r.look ? `${base}（${c ? lookName(c, r.look) : r.look}）` : base;
+  const same = twins.filter(x => (x.look || '') === (r.look || '')).sort((a, b) => a.id.localeCompare(b.id));
+  if (same.length < 2) return name;
+  if (r.purpose && same.filter(x => x.purpose === r.purpose).length === 1) return `${name} · ${r.purpose}`;
+  const i = same.indexOf(r);
+  return i > 0 ? `${name}（${i + 1}）` : name;
 }
 // Claude 还没分析过的参考图。没有 analyzedRefs 的旧卡片：上传的图都算分析过
 function newRefs(x) {

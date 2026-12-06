@@ -184,10 +184,10 @@ function howTag(r, x) {
     picked.map(txt).join('、'), changed.length ? `这一批改过：${changed.map(txt).join('、')}` : '', how.derived ? '（以前出的图，按当时记下的推出来的）' : ''].filter(Boolean).join('\n');
   return `<span class="how-tag small muted" title="${esc(tip)}">${esc(howLabel(how))}${changed.length ? ' · 改过参数' : ''}</span>`;
 }
-// 「设置」和「提示词」两块：跟着选中的模型走。点模型标签时只换这两块，不重画整页（整页重画图片会闪一下）
+// 「设置」和「提示词」两块（在「改设置」抽屉里，抽屉挂在 body 上，所以找元素用 recipe.js 的 recipeEl / recipeEls，页面和抽屉都找）：跟着选中的模型走。点模型标签时只换这两块，不重画整页（整页重画图片会闪一下）
 function renderPanels(r, v, vid) {
   const renders = versionRenders(v);
-  const cur = renders.find(x => x.model === ui.render[`${r.id}/${vid}`]) || renders[0] || { main: true, settings: {}, prompt: '', extras: [] };
+  const cur = curRender(r, v, vid); // recipe.js：顶上的出图条也用这份
   curRenderModel = cur.main ? '' : cur.model;
   const prof = modelProfile(cur.settings?.['模型'] || cur.model);
   const checks = modelChecks({ ...v, settings: cur.settings, prompt: cur.prompt }, prof);
@@ -195,18 +195,18 @@ function renderPanels(r, v, vid) {
   return `
     <div class="panel model-pick">${renderTabs(r, v, vid, renders, cur)}</div>
 
-    <div class="panel"><h2><span class="n">2</span>设置</h2>
+    <div class="panel"><h2>设置</h2>
+      ${cur.prompt ? recipeDrawHtml(r, vid, cur, cur.prompt, '', 'set') : ''}
       <div class="kv">${Object.entries(cur.settings || {}).map(([k, val]) => `<span><b>${esc(k)}</b>${esc(val)}</span>`).join('')}</div>
       ${checks.length ? `<ul class="checks">${checks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${prof ? modelProfileHtml(prof) : ''}
     </div>
 
-    <div class="panel"><h2><span class="n">3</span>提示词${renders.length > 1 ? ` <span class="muted small" style="font-weight:400">${esc(cur.model || '主提示词')}</span>` : ''}${cur.prompt ? `<span class="h2-copy"><button class="btn primary" data-copy="${esc(cur.prompt)}">复制${cur.negative ? '正向' : ''}提示词</button>${siteBtn(toolOfRecipe(r, prof))}</span>` : ''}</h2>
+    <div class="panel"><h2>提示词${renders.length > 1 ? ` <span class="muted small" style="font-weight:400">${esc(cur.model || '主提示词')}</span>` : ''}${cur.prompt ? `<span class="h2-copy"><button class="btn primary" data-copy="${esc(cur.prompt)}">复制${cur.negative ? '正向' : ''}提示词</button>${siteBtn(toolOfRecipe(r, prof))}</span>` : ''}</h2>
       ${cur.note ? `<p class="muted small" style="margin:0 0 8px">${esc(cur.note)}</p>` : ''}
       <div class="prompt"><pre>${esc(cur.prompt || '')}</pre></div>
       ${cur.prompt && missingTriggers(prof, cur.prompt).length ? `<p class="trig-warn small"><span class="warn">提示词里没有 LoRA 的触发词 <b>${esc(missingTriggers(prof, cur.prompt).join(', '))}</b></span>
         <button class="btn" data-addtrigger="${esc(missingTriggers(prof, cur.prompt).join(', '))}" data-trigmodel="${esc(cur.main ? '' : cur.model)}" title="加到这份提示词开头，存进配方">加到开头</button></p>` : ''}
-      ${cur.prompt ? recipeDrawHtml(r, vid, cur) : ''}
       ${cur.negative ? `<div class="extra"><div class="label">负向提示词（不想要的东西）</div>
         <div class="prompt"><pre>${esc(cur.negative)}</pre><button class="btn copy" data-copy="${esc(cur.negative)}">复制</button></div></div>` : ''}
       ${(cur.extras || []).length ? `<div class="extra"><div class="label">其他写法（${cur.extras.length} 份，点开看全文、复制）</div>
@@ -226,18 +226,18 @@ function variantBody(r, vid, cur, e, prof) {
       ${recipeDrawHtml(r, vid, cur, c.prompt, id)}</div>`;
 }
 function bindRenderTabs(r, v, vid) {
-  view.querySelectorAll('[data-render]').forEach(b => b.onclick = () => {
+  recipeEls('[data-render]').forEach(b => b.onclick = () => {
     ui.render[`${r.id}/${vid}`] = b.dataset.render;
     // 出图条的模型跟着标签走（这个模型勾了的话）
     const bar = rdBars.get(rdKey(r, vid)), pid = rdRefId(versionRenders(v).find(x => x.model === b.dataset.render)?.settings?.['模型'] || b.dataset.render);
     const to = bar && bar.models.find(m => rdPid(m) === pid);
     if (to && to.id !== bar.model) { drawBarSetModel(bar, to.id); if (jm?.key === rdKey(r, vid) && /^(quote|failed|done)$/.test(jm.phase)) jm = null; }
-    const box = view.querySelector('#render-panels');
+    const box = recipeEl('#render-panels');
     if (!box) return rerenderRecipe();
     box.innerHTML = renderPanels(r, v, vid);
     bindRenderTabs(r, v, vid);
   });
-  const trig = view.querySelector('[data-addtrigger]');
+  const trig = recipeEl('[data-addtrigger]');
   if (trig) trig.onclick = async () => {
     trig.disabled = true;
     try {
@@ -245,7 +245,7 @@ function bindRenderTabs(r, v, vid) {
       await load(); toast('触发词加到了提示词开头'); rerenderRecipe();
     } catch (e) { toast(e.message); trig.disabled = false; }
   };
-  rdBind();
+  rdPaint(); // 顶上的出图条也跟着换了的这份提示词重画
 }
 // ---- 用 ComfyUI 出图：按钮、进度 ----
 let comfyJob = null, comfyTimer = 0;
@@ -328,14 +328,31 @@ function rdBar(ctx) {
   bar.opts.need.ratio = !rdLocal(drawBarModel(bar)); // 本地模型的尺寸照设置里的「尺寸」和工作流，不用比例
   return bar;
 }
-function recipeDrawHtml(r, vid, cur, prompt = cur.prompt, variant = '') {
+// mode：'' 一整条（「其他写法」里的替换段）· 'strip' 配方页顶上那一行（模型 · 张数 · 估时 · 改设置 · 出图，进度也在它下面）·
+// 'set' 「改设置」抽屉里的那条（LoRA、比例、分辨率、改参数；没有主按钮，出图在顶上那一行点）。strip 和 set 是同一份（同一个 key、同一个 bar）
+function recipeDrawHtml(r, vid, cur, prompt = cur.prompt, variant = '', mode = '') {
   if (!drawModelsCache) return '<p class="muted small rd-wait">正在读出图模型…</p>';
   const key = rdKey(r, vid, variant), ctx = { key, r, v: byId(r.versions || [], vid) || {}, vid, cur, prompt, variant };
   if (!rdModels().some(m => rdPromptFor(ctx, m))) return ''; // 哪个勾了的模型都没有能用的提示词（比如只写了 Midjourney 的）：不放出图条
   rdCtxs.set(key, ctx);
-  return `<div class="rd-box" data-rdbox="${esc(key)}">${rdInner(ctx)}</div>`;
+  return `<div class="rd-box" data-rdbox="${esc(key)}"${mode ? ` data-rdmode="${mode}"` : ''}>${rdInner(ctx, mode)}</div>`;
 }
-function rdInner(ctx) {
+// 本地模型一批大概要多久：和对话里出图卡片同一套（后台 chat-draw 的 fitOf）：这台电脑出过的实际耗时，没有就按显卡估。
+// 问一次 GET /api/model-fit（模型页也用它），问到了重画出图条；在线模型不估（报价时就知道了）
+let rdFit = null;
+function rdSecs(m, count) {
+  if (!m || !rdLocal(m) || typeof api !== 'function') return null;
+  if (!rdFit) {
+    rdFit = { loading: true };
+    api('GET', '/api/model-fit').then(d => { rdFit = d || {}; }, () => { rdFit = {}; }).finally(() => { if (location.hash.startsWith('#/recipe/')) rdPaint(); });
+    return null;
+  }
+  const e = (rdFit.models || []).find(x => (x.schemes || []).includes(rdPid(m)));
+  const q = e && ((e.quants || []).find(x => x.installed) || e.quants?.[Math.max(0, e.rec ?? 0)]);
+  const secs = e?.measured?.secs || q?.secs;
+  return secs ? secs * (count || 1) : null;
+}
+function rdInner(ctx, mode = '') {
   const bar = rdBar(ctx), m = drawBarModel(bar), local = rdLocal(m), p = rdPromptFor(ctx, m);
   // 本地模型的工作流没有读图槽（maxRefs 0）就不用参考图，后台也不传（和以前一样），这里不显示、不拦
   const n = (ctx.v.uploads || []).length, noRefs = local && m?.caps?.maxRefs === 0, mine = jm && jm.key === ctx.key, jmBusy = jm && /^(quoting|drawing|saving)$/.test(jm.phase);
@@ -356,7 +373,13 @@ function rdInner(ctx) {
   const needLogin = mine && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /没登录|authentication/i.test(jm.msg || '')));
   if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span><button class="btn primary" data-jmlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>` };
   else if (!local && mine && jm.phase === 'loggingin') opts = { after: '<button class="btn" data-rdcancel>不登了</button>' };
-  const html = drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, ...opts });
+  if (mode === 'set') return drawBarHtml(bar, { refs: noRefs ? null : n, busy, note });
+  if (mode === 'strip') {
+    const secs = local && rdSecs(m, bar.count);
+    const est = secs ? `<span class="small muted rd-est" title="按这台电脑以前出图的用时估的；没出过就按显卡估">${cdSecs(secs)}</span>` : '';
+    opts.before = `${est}${opts.before || ''}<button type="button" class="btn" data-drawer="use" title="LoRA、比例、分辨率、参数，提示词和模型档案">改设置</button>`;
+  }
+  const html = drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, compact: mode === 'strip', ...opts });
   // 状态行：本地看服务器上的任务（comfyPaint 填），即梦看这一单
   let status = '';
   if (local) status = `<span class="comfy-status muted small" data-comfyfor="${esc(ctx.key)}"></span>`;
@@ -373,15 +396,16 @@ function rdInner(ctx) {
   return html + (status ? `<div class="rd-status">${status}</div>` : '');
 }
 function rdPaint() {
-  view.querySelectorAll('[data-rdbox]').forEach(box => { const ctx = rdCtxs.get(box.dataset.rdbox); if (ctx) box.innerHTML = rdInner(ctx); });
+  recipeEls('[data-rdbox]').forEach(box => { const ctx = rdCtxs.get(box.dataset.rdbox); if (ctx) box.innerHTML = rdInner(ctx, box.dataset.rdmode || ''); });
   rdBind();
 }
 function rdBind() {
-  view.querySelectorAll('[data-rdbox]').forEach(box => {
+  recipeEls('[data-rdbox]').forEach(box => {
     const ctx = rdCtxs.get(box.dataset.rdbox);
     if (!ctx) return;
     const bar = rdBar(ctx), one = q => box.querySelector(q);
-    const repaint = () => { box.innerHTML = rdInner(ctx); rdBind(); };
+    // 顶上那一行和抽屉里那条是同一份：一边改了两边都重画
+    const repaint = () => rdPaint();
     drawBarBind(box, bar, what => {
       if (what === 'model') {
         if (jm?.key === ctx.key && /^(quote|failed|done)$/.test(jm.phase)) jm = null; // 换了模型，报的价不算了
@@ -389,7 +413,7 @@ function rdBind() {
         const p = rdPromptFor(ctx, drawBarModel(bar));
         if (!ctx.variant && p && !rdSame(p.rd, ctx.cur)) {
           ui.render[`${ctx.r.id}/${ctx.vid}`] = p.rd.model;
-          const panels = view.querySelector('#render-panels');
+          const panels = recipeEl('#render-panels');
           if (panels) { panels.innerHTML = renderPanels(ctx.r, ctx.v, ctx.vid); bindRenderTabs(ctx.r, ctx.v, ctx.vid); return; }
         }
       }
@@ -476,14 +500,14 @@ async function rdComfy(ctx, btn) {
 // 进度写在出图条下面；换了页面再回来也接得上（看的是服务器上的任务）
 function comfyPaint() {
   const j = comfyJob, running = j?.state === 'running';
-  view.querySelectorAll('.comfy-status').forEach(el => {
+  recipeEls('.comfy-status').forEach(el => {
     const mine = j && el.dataset.comfyfor === `${j.recipe}/${j.version}/${j.variant || ''}`;
     if (running) el.innerHTML = mine ? drawProgressHtml(j.progress, `${j.op ? j.op + '：' : ''}${j.step || '出图中'}`) : esc(`另一批（${j.version}${j.variant ? ' · ' + j.variant : ''}）在出图，等它出完`);
     else if (!mine) el.textContent = 'ComfyUI 没开会自动启动';
     else if (j.state === 'done') el.textContent = `出好 ${j.done} 张，已经记进 ${j.version}${j.variant ? ' · ' + j.variant : ''} 的出图记录${j.secs?.length ? `（每张 ${j.secs.join('、')} 秒）` : ''}`;
     else el.textContent = '没出成：' + j.error + (j.done ? `（之前出好的 ${j.done} 张已经记下）` : '');
   });
-  view.querySelectorAll('[data-rdgo]').forEach(b => { if (running) { b.disabled = true; b.title = 'ComfyUI 正在出图，等它出完'; } });
+  recipeEls('[data-rdgo]').forEach(b => { if (running) { b.disabled = true; b.title = 'ComfyUI 正在出图，等它出完'; } });
 }
 function comfyWatch(job) {
   comfyJob = job;
@@ -548,7 +572,7 @@ const quoteHtml = (q, what = '') => `<span class="quote" title="还没扣分，�
 let jmAuth = null, jmAuthAsking = null; // { loggedIn, error, at }
 function jimengAuthPrefetch(fresh = false) {
   // 页面上有在线模型的出图条才问
-  if (!view.querySelector('[data-rdquote]') || jmAuthAsking) return jmAuthAsking;
+  if (!recipeEl('[data-rdquote]') || jmAuthAsking) return jmAuthAsking;
   if (!fresh && jmAuth && Date.now() - jmAuth.at < (jmAuth.loggedIn ? 300e3 : 20e3)) return Promise.resolve(jmAuth);
   jmAuthAsking = api('GET', '/api/jimeng/auth' + (fresh ? '?fresh=1' : '')).then(a => (jmAuth = { ...a, at: Date.now() }), () => null).finally(() => { jmAuthAsking = null; });
   return jmAuthAsking;

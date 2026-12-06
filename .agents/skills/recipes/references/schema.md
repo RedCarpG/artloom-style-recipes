@@ -213,3 +213,21 @@
 - **收藏：** `favorites.json`，`{ "files": [{ "path": "数据文件夹里的相对路径", "at": "时间", "auto": true }] }`。用户在图上点 ♡ 收藏；设成桌面背景、放进壁纸文件夹、设为封面时小应用自动收藏（`auto`）。小应用挪图、改名时会跟着改 `path`；Claude 挪了收藏的图，也要改这里。
 - 小应用把最后一个版本当默认版本，最高分出图所在的版本标 ★。
 - 小应用会改 `runs`（新增、打分、问题、用的哪个变体、删除），改 `runs` 前先重新读文件。
+
+## 出图提议：.chat/draw-plan.json（「问 AI」面板里用）
+
+AI 不能自己出图，只能写提议；用户在对话里的卡片上点「出图」才出。后台每句话之前把能选的写进 `.chat/draw-options.json`（只读：`models` 是设置里勾上的出图模型，带 `kind` 本地 / 在线、`fit` 能不能跑、`secsPerImage`、`caps.count` 张数范围、`loraChoices`；`recipes` 是当前页面相关的配方，带最近几版、每版的默认模型和分支）。AI 说完后，后台读 `draw-plan.json`、校验、删掉，卡片跟在这句回复后面。
+
+```json
+{ "plans": [
+  { "kind": "recipe", "recipe": "<配方 id>", "version": "v3", "variant": "<分支 id，可不写>",
+    "model": "<模型 id 或名字，可不写>", "count": 4, "ratio": "3:4", "resolution": "2k",
+    "loras": { "<LoRA id>": 0.8 }, "why": "v3 平均分最高，本机 4 张约 1 分钟" },
+  { "kind": "draft", "prompt": "……", "refs": ["characters/<id>/refs/front.png"], "model": "…", "count": 2, "why": "…" }
+] }
+```
+
+- 只有一个提议时可以不套 `plans`，直接写那一个对象。最多 3 个，多的不要。
+- `version` 不写 = 最新一版；`model` 不写 = 这一版的默认模型（连同方案挂的 LoRA）；`loras` 写了就整个换掉默认的。
+- 校验：配方、版本不存在，模型没在设置里勾上，这一版没写这个模型的提示词，参考图太多或找不到，都会挡着不能出（卡片上一行原因 +「让 AI 改」）；张数超了按上限出，比例、分辨率不支持换成能用的，分支、LoRA 不认识的去掉，这些自动纠正的卡片上不提示。
+- **积分上限、报价不能写**（`maxCredits`、`credits`、`resume`、`quote`）：写了也不算数，在线模型一律卡片上先报价、用户点了才出。

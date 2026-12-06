@@ -10,7 +10,8 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { startServer, ROOT, FIXTURE, waitFor } from './helpers.mjs';
-import { normSteps, aiStepOf, nearRatio } from '../app/convert.mjs';
+import { normSteps, aiStepOf, nearRatio, aiOverride, effectiveAi } from '../app/convert.mjs';
+import { runHowOf, versionHowOf, howGroups } from '../app/model-caps.mjs';
 import { findLookPy } from '../app/pixel.mjs';
 
 const CONVERT = 'convert__pixel';
@@ -244,4 +245,108 @@ test('页面：本机 ComfyUI 图生图（原图 + 强度）；后面的转像�
       assert.equal(ok.json.steps[0].file, run.steps[0].file, '中间图还记着');
     }
   } finally { await s.stop(); comfy.close(); }
+});
+
+// ---- 转换配方的 AI 一步用出图条（设计文档 docs/design/version-model.md 第五节第 5 步）----
+test('出图条这一次改的（aiOverride）：和做法一样给 null；换模型时强度、LoRA、分辨率不跟过去；写错先报', () => {
+  const [local] = normSteps([{ type: 'ai', model: 'noobai-xl-1.1-pixel-lora', prompt: 'p', negative: 'n', denoise: 0.5, refs: [], loras: { 'pixel-art-xl-1.5': 0.5 } }]);
+  assert.equal(aiOverride(local, null), null);
+  assert.equal(aiOverride(local, { model: 'noobai-xl-1.1-pixel-lora', negative: 'n', denoise: 0.5, loras: { 'pixel-art-xl-1.5': 0.5 } }), null, '和做法一样');
+  assert.deepEqual(aiOverride(local, { denoise: 0.7, seed: 12 }), { model: 'noobai-xl-1.1-pixel-lora', denoise: 0.7, negative: 'n', loras: { 'pixel-art-xl-1.5': 0.5 }, seed: 12 }, '没写的照做法');
+  assert.deepEqual(aiOverride(local, { negative: '' }), { model: 'noobai-xl-1.1-pixel-lora', denoise: 0.5, loras: { 'pixel-art-xl-1.5': 0.5 } }, '负向提示词清空了也算改');
+  assert.deepEqual(aiOverride(local, { loras: { 'pixel-art-xl-1.5': 0.5, 'cirra-v1': 0.8 } }).loras, { 'pixel-art-xl-1.5': 0.5, 'cirra-v1': 0.8 }, '加的 LoRA');
+  const toJm = aiOverride(local, { model: 'jimeng:seedream_5.0', resolution: '3K' });
+  assert.deepEqual(toJm, { model: 'jimeng', jimengModel: 'seedream_5.0', resolution: '3K', negative: 'n' }, '换到即梦：强度、LoRA 不跟过去');
+  assert.deepEqual(effectiveAi(local, toJm), { type: 'ai', model: 'jimeng', jimengModel: 'seedream_5.0', resolution: '3K', prompt: 'p', negative: 'n', refs: [] }, '提示词、参考图照做法');
+  const [jm] = normSteps(JIMENG_STEPS);
+  assert.equal(aiOverride(jm, { model: 'jimeng:seedream_5.5' }), null, '没写 jimengModel = Seedream 5.5');
+  assert.equal(aiOverride(jm, { model: 'jimeng' }), null);
+  assert.deepEqual(aiOverride(jm, { model: 'noobai-xl-1.1' }), { model: 'noobai-xl-1.1', denoise: 0.55 }, '换到本地：强度默认 0.55');
+  assert.throws(() => aiOverride(local, { denoise: 3 }), /0\.05～1/);
+  assert.throws(() => aiOverride(local, { loras: { a: 9 } }), /-2～2/);
+  assert.throws(() => aiOverride(local, { seed: -1 }), /seed/);
+});
+
+test('旧的转换结果没有 how：按 AI 那一步记的和这一版推出来；平均分按模型 + LoRA 分组，这一版写的 LoRA 强度算进它那组', () => {
+  const profiles = [{ id: 'noobai-xl-1.1-pixel-lora', name: 'NoobAI + 像素', _loras: [{ file: 'pixel-art-xl-1.5', strength: 0.6 }] }, { id: 'seedream-5.5', name: 'Seedream 5.5', tool: '即梦' }];
+  const v = { id: 'v2', steps: [{ type: 'ai', model: 'noobai-xl-1.1-pixel-lora', prompt: 'p', denoise: 0.5, loras: { 'pixel-art-xl-1.5': 0.5 } }, { type: 'pixel', colors: 16 }] };
+  const old = { id: 'r1', version: 'v2', steps: [{ type: 'ai', model: 'noobai-xl-1.1-pixel-lora', workflow: 'sdxl-i2i', loras: [{ file: 'pixel-art-xl-1.5', name: 'x', strength: 0.5 }] }], score: 8 };
+  assert.deepEqual(runHowOf(old, v, profiles), { model: 'noobai-xl-1.1-pixel-lora', loras: [{ file: 'pixel-art-xl-1.5', strength: 0.5 }], params: {}, derived: true, lorasKnown: true });
+  assert.deepEqual(versionHowOf(v, profiles), { model: 'noobai-xl-1.1-pixel-lora', loras: [{ file: 'pixel-art-xl-1.5', strength: 0.5 }] }, '方案 0.6，这一版写 0.5');
+  const tweaked = { id: 'r2', version: 'v2', steps: [{ type: 'ai', model: 'noobai-xl-1.1-pixel-lora', workflow: 'sdxl-i2i', override: {} }], how: { model: 'noobai-xl-1.1-pixel-lora', loras: [{ file: 'pixel-art-xl-1.5', strength: 0.8 }], params: { denoise: 0.7 } }, score: 5 };
+  const local = { id: 'r3', version: 'v1', steps: [{ type: 'pixel' }], score: 6 };
+  const g = howGroups([old, tweaked], v, profiles);
+  assert.equal(g.length, 2);
+  assert.ok(g[0].main);
+  assert.deepEqual(g[0].runs.map(x => x.id), ['r1'], '临时改了 LoRA 强度的另成一组');
+  // 只有本机步骤的版本：都在一组，就是这一版的（和以前一样）
+  const g2 = howGroups([local], { id: 'v1', steps: [{ type: 'pixel', colors: 16 }] }, profiles);
+  assert.equal(g2.length, 1); assert.ok(g2[0].main);
+  // 即梦：没记 jimengModel，看这一版写的；没记 LoRA
+  const jv = { id: 'v3', steps: [{ type: 'ai', model: 'jimeng', prompt: 'p', refs: 'style' }] };
+  assert.equal(runHowOf({ id: 'r4', steps: [{ type: 'ai', model: 'jimeng', jimeng: { submitId: 's' } }] }, jv, profiles).model, 'seedream-5.5');
+  assert.ok(howGroups([{ id: 'r4', steps: [{ type: 'ai', model: 'jimeng' }] }], jv, profiles)[0].main);
+});
+
+test('页面：本机 ComfyUI 转换带出图条改的（加 LoRA、改强度、seed）→ 接进工作流，记 how 和 override，做法不变；改过的不能沿用、也不被沿用', async () => {
+  const comfy = await fakeComfy(SPRITE);
+  const e = envFor('srv-override');
+  const s = await startServer(e.env);
+  try {
+    const prof = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'defaults', 'models', 'noobai-xl-1.1-pixel-lora.json'), 'utf8'));
+    fs.mkdirSync(path.join(s.data, 'models'), { recursive: true });
+    fs.writeFileSync(path.join(s.data, 'models', 'noobai-xl-1.1-pixel-lora.json'), JSON.stringify({ ...prof, comfy: { ...prof.comfy, url: comfy.url } }));
+    fs.mkdirSync(path.join(s.data, 'model-files'), { recursive: true });
+    fs.writeFileSync(path.join(s.data, 'model-files', 'cirra-v1.json'), JSON.stringify({ name: 'Cirra LoRA', short: 'Cirra', type: 'lora', arch: 'sdxl', file: 'cirra-v1.safetensors', strength: 0.8 }));
+    const id = (await s.api('POST', '/api/converts', { name: 'AI 像素', slug: 'ai-pixel', template: 'pixel-ai-noobai' })).json.id;
+    const key = (await s.api('POST', `/api/recipes/${id}/sources`, { filename: 'sprite.png', dataBase64: fs.readFileSync(SPRITE).toString('base64') })).json.key;
+    const url = `/api/recipes/${id}/convert`;
+    const stepsBefore = readRecipe(s.data, id).versions[0].steps;
+    assert.match((await s.api('POST', url, { source: key, override: { denoise: 5 } })).json.error, /0\.05～1/, '写错了先在接口报');
+    const j = await waitJob(s, (await s.api('POST', url, { source: key, override: { model: 'noobai-xl-1.1-pixel-lora', denoise: 0.7, seed: 42, loras: { 'pixel-art-xl-1.5': 0.45, 'cirra-v1': 0.8 } } })).json.job);
+    assert.equal(j.state, 'done', JSON.stringify(j));
+    const g = comfy.st.prompts.at(-1).graph, ks = Object.values(g).find(n => n.class_type === 'KSampler');
+    assert.equal(ks.inputs.denoise, 0.7);
+    assert.equal(ks.inputs.seed, 42);
+    const loras = Object.values(g).filter(n => /^LoraLoader/.test(n.class_type)).map(n => [n.inputs.lora_name, n.inputs.strength_model]);
+    assert.deepEqual(loras.sort(), [['cirra-v1.safetensors', 0.8], ['illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors', 0.45]]);
+    const run = j.result.run;
+    assert.deepEqual(run.how, { model: 'noobai-xl-1.1-pixel-lora', loras: [{ file: 'pixel-art-xl-1.5', strength: 0.45 }, { file: 'cirra-v1', strength: 0.8 }], params: { denoise: 0.7, seed: 42 } });
+    assert.equal(run.steps[0].override.denoise, 0.7, 'AI 那一步记着这次改的');
+    assert.deepEqual(readRecipe(s.data, id).versions[0].steps, stepsBefore, '做法没改');
+    assert.match((await s.api('POST', url, { source: key, reuse: true, override: { denoise: 0.7 } })).json.error, /不能沿用/);
+    // 照做法再转一次：how 只有模型和方案的 LoRA；改过的那次不算能沿用的
+    const plain = await waitJob(s, (await s.api('POST', url, { source: key })).json.job);
+    assert.deepEqual(plain.result.run.how, { model: 'noobai-xl-1.1-pixel-lora', loras: [{ file: 'pixel-art-xl-1.5', strength: 0.6 }] });
+    assert.equal(plain.result.run.steps[0].override, undefined);
+    await s.api('POST', `/api/recipes/${id}/versions`, { steps: [stepsBefore[0], { type: 'pixel', cell: 8, colors: 8, cutBg: true }] });
+    const re = await waitJob(s, (await s.api('POST', url, { source: key, reuse: true })).json.job);
+    assert.equal(re.state, 'done', JSON.stringify(re));
+    assert.deepEqual(re.result.run.reused, { run: plain.result.run.id }, '沿用照做法出的那次，不是改过的那次');
+    assert.deepEqual(re.result.run.how, plain.result.run.how, '沿用的带着那张的 how');
+    // 只有本机步骤的版本用不上出图条
+    const k2 = (await s.api('POST', `/api/recipes/${CONVERT}/sources`, { filename: 'sprite.png', dataBase64: fs.readFileSync(SPRITE).toString('base64') })).json.key;
+    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/convert`, { source: k2, override: { denoise: 0.5 } })).json.error, /用不上模型和参数/);
+  } finally { await s.stop(); comfy.close(); }
+});
+
+test('页面：本地模型的做法，这一次换成即梦出 → 先报价，按同意的出；how 记即梦的档案 id、比例、分辨率', async () => {
+  const e = envFor('srv-to-jimeng');
+  const s = await startServer(e.env);
+  try {
+    addAiVersion(s.data, [{ type: 'ai', model: 'noobai-xl-1.1-pixel-lora', prompt: '把图1改成像素风', refs: 'style', denoise: 0.5 }, { type: 'pixel', cell: 8, colors: 4, cutBg: true }]);
+    const key = (await s.api('POST', `/api/recipes/${CONVERT}/sources`, { filename: 'sprite.png', dataBase64: fs.readFileSync(SPRITE).toString('base64') })).json.key;
+    const url = `/api/recipes/${CONVERT}/convert`;
+    const over = { model: 'jimeng:seedream_5.5', resolution: '3K' };
+    assert.match((await s.api('POST', url, { source: key, override: over })).json.error, /先报价/, '换成即梦也要先报价');
+    const q = await waitJob(s, (await s.api('POST', url, { source: key, quote: true, override: over })).json.job);
+    assert.equal(q.state, 'quote', JSON.stringify(q));
+    assert.equal(q.result.quote.resolution, '3K');
+    assert.equal(jimengCalls(e).filter(c => c === 'resource upload').length, 3, '原图 + 风格卡的 2 张参考图');
+    const d = await waitJob(s, (await s.api('POST', url, { resume: q.result.resume, maxCredits: 6 })).json.job);
+    assert.equal(d.state, 'done', JSON.stringify(d));
+    assert.deepEqual(d.result.run.how, { model: 'seedream-5.5', params: { ratio: '3:4', resolution: '3K' } });
+    assert.equal(d.result.run.steps[0].model, 'jimeng');
+    assert.equal(d.result.run.steps[0].override.model, 'jimeng');
+  } finally { await s.stop(); }
 });

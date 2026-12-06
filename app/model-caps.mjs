@@ -77,6 +77,9 @@ export function profileCaps(m, ctx = {}) {
     });
     // 只有图生图工作流（转换配方的 AI 改图用）：不能文生图
     if (!m.comfy?.workflow) caps.text2img = false;
+    // 图生图（转换配方的 AI 改图）能改的参数：按 img2img 工作流的映射（文生图的 params 不一定有强度 denoise）
+    const i2i = wf(m.img2img?.workflow);
+    if (i2i) caps.img2imgParams = localParams([i2i]);
     return caps;
   }
   if (isJimengProfile(m, tools)) {

@@ -32,6 +32,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 - 有「AI 改图」那一步的：**即梦照上面的规矩先报价**（不写 `--max-credits` 退出码 10，把报价告诉用户，同意了照续跑命令 `--resume <id> --max-credits <N>` 出）；本机 ComfyUI 图生图直接出（不花钱，占显卡）。
 - `--ref` 是这次另换的风格参考图（即梦才接；不写就用做法里的，一般是风格卡的参考图）。`--reuse` 沿用以前同一张原图、同样 AI 做法出过的图，只重跑本机步骤（不花钱）。
 - `--json` 的结果：`{"ok":true,"run":{...},"files":["结果图的完整路径"],"recipe":"<id>"}`；`run.failed` 有值表示 AI 那一步出好了、后面的转像素没成功（中间图留着，让用户在 ArtLoom 里点「重试」，不用再花钱）。
+- `--override '<json>'` 只这一次换 AI 那一步的模型、LoRA、参数（`{"model":"<档案 id>"|"jimeng","jimengModel":…,"resolution":…,"denoise":…,"negative":…,"seed":…,"loras":{"<模型文件 id>":强度}}`），做法不变；结果记 `run.how`，按模型 + LoRA 单算一组平均分。用户没要求别加；不能和 `--reuse` 一起用。
 - 转换配方的做法（提示词、强度、几色）不在这里改：让用户在 ArtLoom 里「改做法」，或者照 `recipes` skill 改。
 
 ## 先和用户确认三件事

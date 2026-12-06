@@ -69,6 +69,18 @@ const statsText = (g, open) => {
     + (offNote(g.runs) ? ` · ${offNote(g.runs)}` : '')
     + (more && open ? ` <button type="button" class="how-more" data-howmore="${esc(open)}" aria-expanded="${howOpen.has(open)}" title="${howOpen.has(open) ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分'}">另外 ${more} 组 ${howOpen.has(open) ? '▾' : '▸'}</button>` : '');
 };
+// 「另外 N 组」：原地展开 / 收起各组的平均分，不重画整页（配方页、转换配方页都用）
+function bindHowMore(root) {
+  root.querySelectorAll('[data-howmore]').forEach(b => b.onclick = () => {
+    const k = b.dataset.howmore, open = !howOpen.has(k);
+    open ? howOpen.add(k) : howOpen.delete(k);
+    saveHowOpen();
+    b.setAttribute('aria-expanded', String(open));
+    b.title = open ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分';
+    b.textContent = b.textContent.replace(/[▸▾]$/, open ? '▾' : '▸');
+    root.querySelectorAll('[data-howgroups]').forEach(d => { if (d.dataset.howgroups === k) d.hidden = !open; });
+  });
+}
 // 「另外 N 组」展开的各组：一组一行「NoobAI-XL 1.1 + 像素 0.75 · 5 张 · 我的 7.2 · AI 6.8」
 const howGroupsHtml = (g, open) => !g.primary || g.groups.length < 2 ? '' : `<div class="how-groups small muted" data-howgroups="${esc(open)}" ${howOpen.has(open) ? '' : 'hidden'}>${g.groups.slice(1).map(x =>
   `<div class="how-row"><span class="how-name" title="${esc(x.main ? '这一版设置的模型和 LoRA' : '')}">${esc(x.label)}</span> · ${x.runs.length} 张 · 我的 ${x.avg ?? '—'} · AI ${x.aiAvg ?? '—'}</div>`).join('')}</div>`;

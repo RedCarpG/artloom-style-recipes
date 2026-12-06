@@ -5,6 +5,8 @@
 //   - sources：{ <键>: { file: "inputs/<键>.png", name, date, from? } }，原图复制进配方、按内容去重（键是 sha1 前 8 位）
 //   - versions[].steps：做法，按顺序跑，上一步的输出是下一步的输入
 //   - runs[].source：原图的键；runs[].steps：这次每一步的结果；AI 那一步的中间图在 outputs/<版本>/_steps/
+//   - runs[].how：AI 那一步实际用的模型、LoRA、参数（和配方页出图记录同一格式）；以前的没有，读的时候按 steps[0] 和这一版推（model-ref.js 的 runHowOf）。
+//     页面出图条上这一次改了模型、LoRA、参数的，AI 那一步还记着 override（aiOverride 的结果），不算这一版的做法（不能被沿用）
 //
 // 步骤类型写在 STEP_TYPES（像 operations.mjs 的 OPERATIONS），以后加新类型只加一项。
 // 这里放 server.mjs 和 tools/draw.mjs --convert 共用的东西：理参数、登记原图、跑本机步骤、把结果记进配方。
@@ -26,7 +28,7 @@ export const STEP_TYPES = {
     name: 'AI 改图', local: false,
     hint: '拿出图模型改原图：即梦这类多图参考（原图是图1，风格参考图接在后面），或本机 ComfyUI 图生图（原图 + 强度）',
     // { model: 'jimeng' 或带 img2img 工作流的模型档案 id, jimengModel?, resolution?（即梦）, prompt, negative?,
-    //   denoise?（ComfyUI 改多少，0.05～1，越大越不像原图；默认 0.55）, loras?（ComfyUI：{ 模型文件 id: 强度 }，改出图方案的 LoRA 强度，0 = 不挂；写死在版本里）, refs: 'style'（风格卡的参考图，默认）| [数据文件夹里的路径] | [] }
+    //   denoise?（ComfyUI 改多少，0.05～1，越大越不像原图；默认 0.55）, loras?（ComfyUI：{ 模型文件 id: 强度 }，和出图方案不一样的 LoRA 强度，0 = 不挂，方案里没有的是加上的；写在版本里）, refs: 'style'（风格卡的参考图，默认）| [数据文件夹里的路径] | [] }
     norm(p) {
       const model = str(p.model);
       if (!model) throw new Error('AI 改图要写用哪个模型（model）');
@@ -159,6 +161,43 @@ export const allLocal = steps => (steps || []).every(s => STEP_TYPES[s.type]?.lo
 export const aiStepOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : null;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// ---- 页面出图条这一次改的模型、LoRA、参数（只管这一次，做法不改）----
+// spec：{ model?: 档案 id | 'jimeng' | 'jimeng:<即梦模型>', jimengModel?, resolution?, loras?: { 模型文件 id: 强度 }（完整的，不是只写改了的）,
+//         denoise?, negative?, seed? }，没写的照这一步做法里的（换了模型的话，强度、LoRA、分辨率不跟过去）。
+// 返回这一次的完整写法 { model, jimengModel?, resolution?, denoise?, negative?, loras?, seed? }（提示词、参考图不在里面，照做法），
+// 和做法里一模一样（也没固定 seed）返回 null。出图命令 --override 收的、AI 那一步记的 override 都是它
+const OV_KEYS = ['model', 'jimengModel', 'resolution', 'denoise', 'negative', 'loras'];
+const JIMENG_DEFAULT_MODEL = 'seedream_5.5';
+const ovPick = x => Object.fromEntries(OV_KEYS.filter(k => x[k] != null).map(k => [k, x[k]]));
+const ovKey = x => JSON.stringify({ ...ovPick(x), ...(x.model === 'jimeng' ? { jimengModel: x.jimengModel || JIMENG_DEFAULT_MODEL } : {}), loras: x.loras || {} });
+export function aiOverride(ai, spec) {
+  if (!ai || !spec || typeof spec !== 'object') return null;
+  let model = str(spec.model) || ai.model, jimengModel = str(spec.jimengModel);
+  const jm = /^jimeng[:|](.+)$/i.exec(model);
+  if (jm) { model = 'jimeng'; jimengModel = jm[1].trim(); }
+  const keep = model === ai.model && (model !== 'jimeng' || !jimengModel || jimengModel === (ai.jimengModel || JIMENG_DEFAULT_MODEL));
+  if (model === 'jimeng' && !jimengModel && keep) jimengModel = ai.jimengModel || '';
+  const has = k => Object.prototype.hasOwnProperty.call(spec, k);
+  const eff = STEP_TYPES.ai.norm({ model, jimengModel, prompt: ai.prompt, refs: ai.refs,
+    resolution: has('resolution') ? spec.resolution : keep ? ai.resolution : undefined,
+    negative: has('negative') ? spec.negative : ai.negative,
+    denoise: has('denoise') && spec.denoise !== '' && spec.denoise != null ? spec.denoise : model === ai.model ? ai.denoise : undefined,
+    loras: has('loras') ? spec.loras : model === ai.model ? ai.loras : undefined });
+  let seed = null;
+  if (spec.seed != null && spec.seed !== '') {
+    seed = Math.round(Number(spec.seed));
+    if (!(seed >= 0 && seed < 2 ** 32)) throw new Error('seed 要写 0 以上的整数');
+  }
+  if (ovKey(eff) === ovKey(STEP_TYPES.ai.norm(ai)) && seed == null) return null;
+  return { ...ovPick(eff), ...(seed != null ? { seed } : {}) };
+}
+// 这一次实际用的 AI 那一步：做法里的，换上 override 的几项
+export function effectiveAi(ai, ov) {
+  if (!ai || !ov) return ai;
+  const { seed, ...rest } = ov;
+  return STEP_TYPES.ai.norm({ ...rest, prompt: ai.prompt, refs: ai.refs });
+}
+
 // 新建时的模板：app/defaults/converts/<id>.json，{ name, summary, hint, steps }
 export function listTemplates() {
   const dir = path.join(DEFAULTS, 'converts');
@@ -282,6 +321,7 @@ export function reusableRun(r, dir, key, step) {
     if (x.source !== key || x.refs) return false; // 那次换过参考图的不算同一个做法
     const v = (r.versions || []).find(y => y.id === x.version);
     const s = (x.steps || [])[0];
+    if (s?.override) return false; // 那次在出图条上临时改过模型、LoRA 或参数，也不算
     return v && aiStepOf(v.steps) && same(normSteps(v.steps)[0], JSON.parse(ai)) && s?.type === 'ai' && s.file && fs.existsSync(path.join(dir, s.file));
   }) || null;
 }
@@ -355,7 +395,8 @@ export async function runLocalSteps(steps, input, tmpDir, opts) {
 // 把这次转换记进配方：最后的图放 outputs/<版本>/<原图键>-N.png，AI 那一步的中间图（ai，有后面的步骤时）放 outputs/<版本>/_steps/<原图键>-N-ai.png。
 // 本机步骤出错（failed）：没有最后的图，记录指向中间图，带 failed，之后能只重跑本机步骤（重试）。
 // 重新读一次配方再写（转的这段时间里可能打过分）；挪文件和写 JSON 挨着做，读库不会把它当成手放进来的新图
-export function saveConvertRun(DATA, id, { version, key, final, ai, aiRecord, localDone = [], failed, refs, reused }) {
+// how：这张图是怎么出的（模型、LoRA、参数，格式同配方页的 run.how，model-ref.js 的 runHowOf）；只有本机步骤的没有
+export function saveConvertRun(DATA, id, { version, key, final, ai, aiRecord, localDone = [], failed, refs, reused, how }) {
   const { p, r, dir } = readConvert(DATA, id);
   if (!r.versions.some(x => x.id === version)) throw new Error('这一版不见了：' + version);
   const folder = `outputs/${version.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`;
@@ -377,7 +418,7 @@ export function saveConvertRun(DATA, id, { version, key, final, ai, aiRecord, lo
   if (!file) file = steps[0]?.file; // 本机步骤出错：先指着中间图
   if (!file) throw new Error('没有结果可记');
   const run = { id: nextRunId(r), version, date: today(), source: key, file, steps, score: null, notes: '',
-    ...(refs ? { refs } : {}), ...(reused ? { reused } : {}), ...(failed ? { failed } : {}) };
+    ...(how ? { how } : {}), ...(refs ? { refs } : {}), ...(reused ? { reused } : {}), ...(failed ? { failed } : {}) };
   r.runs = r.runs.filter(x => x.file !== file); // 读库抢先把这张记成了没有原图的出图：换成这一条
   r.runs.push(run);
   writeJsonAtomic(p, r);

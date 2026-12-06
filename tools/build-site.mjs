@@ -10,7 +10,6 @@
 // 不读用户的数据文件夹，不碰 17567 上的 ArtLoom。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,30 +108,25 @@ export function fillShots(html, out, shots = readImageMap('screenshots')) {
   });
 }
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer(); s.unref(); s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  });
-}
-
 // 用演示数据起一个后台，问一遍读的接口，存下回答
 export async function snapshotApi(data, tmp) {
-  const port = await freePort();
   const settings = path.join(tmp, 'settings.json');
   fs.writeFileSync(settings, JSON.stringify({ hardware: { vramGB: 8, ramGB: 32 } }));
   const child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
-    env: { ...process.env, RECIPE_DATA: data, RECIPE_SETTINGS: settings, PORT: String(port), RECIPE_WARM: '0', RECIPE_COMFY_DETECT: '0', RECIPE_LOOK_PY: path.join(tmp, 'no-look.py') },
+    env: { ...process.env, RECIPE_DATA: data, RECIPE_SETTINGS: settings, PORT: '0', RECIPE_WARM: '0', RECIPE_COMFY_DETECT: '0', RECIPE_LOOK_PY: path.join(tmp, 'no-look.py') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
-  const base = `http://127.0.0.1:${port}`;
+  // PORT=0：后台让系统给空端口，从「ArtLoom 已打开：http://localhost:<端口>」读实际端口（不先找空端口再交过去，中间可能被占或被 Windows 预留）
+  let base = '';
   const get = async p => { const r = await fetch(base + p); if (!r.ok) throw new Error(`${p}：${r.status} ${await r.text()}`); return r.json(); };
   try {
     const end = Date.now() + 60000;
     for (;;) {
-      try { await get('/api/library'); break; } catch (e) {
+      const m = /ArtLoom 已打开：http:\/\/localhost:(\d+)/.exec(out);
+      if (m) base = `http://127.0.0.1:${m[1]}`;
+      try { if (!base) throw new Error('还没 listen'); await get('/api/library'); break; } catch (e) {
         if (child.exitCode != null || Date.now() > end) throw new Error('演示用的后台没起来：' + e.message + '\n' + out);
         await new Promise(r => setTimeout(r, 200));
       }

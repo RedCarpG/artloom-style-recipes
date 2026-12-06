@@ -9,7 +9,7 @@
 //   state：running 在出 · wait 等确认（批量重转报了价）· done 出好了 · failed 没出成
 //   href：跳回发起的地方；doneHref：出好了去哪看图（对话框里出的设定图、在线模型的局部重绘在「草稿」页）；
 //   dialog：进度只在对话框里（设定图、局部重绘），对话框关了发起页上就看不到
-// 不导入别的模块：几张表由 routes-ai.mjs 传进来（测试直接传假的，不会连带把 server.mjs 起起来）
+// 不导入别的模块：几张表由 routes-ai.mjs 传进来（测试直接传假的）
 
 export const RECENT_MS = 10 * 60e3; // 出完多久以内还列（页面只在看到过它在出时才显示「出好了」）
 export const ORIGIN_KINDS = ['recipe', 'sheet', 'outfit', 'region', 'convert'];

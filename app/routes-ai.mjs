@@ -28,7 +28,6 @@ import { resolveModelRef } from './model-caps.mjs';
 import { WF_DIR, allWorkflows, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
-import { server } from './server.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
 import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
 

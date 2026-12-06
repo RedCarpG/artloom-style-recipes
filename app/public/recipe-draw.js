@@ -153,10 +153,11 @@ function recipeModels() {
   const ids = new Set(drawModelsCache.map(m => m.profile).filter(Boolean));
   return all.filter(m => ids.has(m.id) || copyOnlyModel(m));
 }
-// 出图卡片上的「模型」：默认跟这一版的设置，临时换了模型出的图在这里改
+// 出图卡片上的「模型」：默认跟这一版的设置，临时换了模型出的图在这里改。能用的模型都列（不限配方的出图工具，那个只排前面）
 function modelSelect(r, x) {
   const def = byId(r.versions || [], x.version)?.settings?.['模型'] || '';
-  const names = [...new Set([def, x.model, ...recipeModels().filter(m => !r.target || m.tool === r.target).map(m => m.name)].filter(Boolean))];
+  const ms = recipeModels().sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
+  const names = [...new Set([def, x.model, ...ms.map(m => m.name)].filter(Boolean))];
   if (!names.length) return '';
   return `<label class="small muted">模型 <select data-runmodel="${esc(x.id)}">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(n)}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
 }

@@ -65,7 +65,6 @@ function pageRecipe(id) {
         ${c && (c.looks || []).length > 1 ? `<button class="btn small-btn" id="changelook" title="换衣服是新建一个配方，这个配方不动">换造型</button>` : ''}
         ${c && splitLooks(r, c) > 1 ? `<button class="btn small-btn" id="splitlook" title="这个配方中途换过衣服：把一套拆成新配方">按造型拆开</button>` : ''}
         ${s ? `<a class="tag" href="#/style/${encodeURIComponent(s.id)}">风格：${esc(s.name)}</a>` : ''}
-        <span class="tag">出图工具：${esc(r.target)}</span>
         ${r.purpose ? `<span class="tag">用途：${esc(r.purpose)}</span>` : ''}
         ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
       </div></div></div>
@@ -200,7 +199,7 @@ function intentPanel(r, v, vid) {
   return `<div class="panel intent"><h2>画面要求 <span class="muted small" style="font-weight:400">这一版要画什么，不分模型；换模型时照着它写提示词</span></h2>
     <dl class="intent-list">${keys.map(k => `<dt>${esc(k)}</dt><dd>${val(it[k])}</dd>`).join('')}</dl></div>`;
 }
-// 提示词上面的模型标签；后面是「给别的模型写」，列出档案里同一个出图工具、还没写过的模型
+// 提示词上面的模型标签；后面是「给别的模型写」，列出能用的、还没写过的模型（配方默认的出图工具 r.target 的排前面，只是排序）
 function renderTabs(r, v, vid, renders, cur) {
   const have = new Set(renders.map(x => normName(x.model)));
   const others = recipeModels().filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))

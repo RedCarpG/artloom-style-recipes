@@ -35,7 +35,7 @@ h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; bo
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px;
   padding: 10px 20px; background: color-mix(in srgb, var(--panel) 86%, transparent); border-bottom: 1px solid var(--line);
   backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); font-size: 17px; white-space: nowrap; flex: none; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); font-size: 16px; white-space: nowrap; flex: none; min-height: 28px; }
 .brand::before { content: ""; width: 10px; height: 10px; border-radius: 3px; transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ff5c7c)); }
 .brand:hover { text-decoration: none; }
@@ -58,6 +58,8 @@ main { margin: 0; padding: 20px 24px 80px; }
 .split .col-img, .split .col-text { min-width: 0; }
 /* 两栏是页面最后一块时（角色页、风格页）伸进 main 的底部留白：贴顶的右栏到页底也不会被往上顶、藏到顶栏下面 */
 .split:last-child { margin-bottom: -68px; }
+/* 左栏也在底部留 56px（和右栏一样）：页面最下面一行不被右下角的「问 AI」浮钮盖住 */
+.split:last-child > .col-img { padding-bottom: 56px; }
 .split .col-text { padding-bottom: 56px; position: sticky; top: calc(64px + var(--vbar, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px)); overflow-y: auto; scrollbar-gutter: stable; }
 .split .runs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 /* 配方页右栏的页签（出图、这一版、经验）：贴在右栏顶上，右栏往下滚也看得到 */
@@ -70,6 +72,9 @@ main { container-type: inline-size; }
 @container (max-width: 900px) {
   .split { grid-template-columns: 1fr; }
   .split .col-text { position: static; max-height: none; overflow: visible; padding-bottom: 0; }
+  /* 上下排时右栏不贴顶，不用伸进底部留白：留着 main 的 80px，最下面一行不被「问 AI」浮钮盖住 */
+  .split:last-child { margin-bottom: 0; }
+  .split:last-child > .col-img { padding-bottom: 0; }
 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
@@ -307,7 +312,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .msg.user code { background: transparent; }
 .msg a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .msg.user a { color: inherit; }
-.msg .usage { white-space: normal; margin-top: 6px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.msg .usage { white-space: normal; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 页面按钮自动发的：浅色底、主题色边，和自己打的字分开 */
 .msg.user.auto { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); }
 .msg.user.auto a.path code { color: var(--accent); }
@@ -347,7 +352,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .msg .fold { display: block; margin: 2px 0 0; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 13px;
   color: var(--accent); cursor: pointer; }
 .msg .fold[hidden] { display: none; }
-.msg .fold::after { content: ' ▾'; font-size: 11px; }
+.msg .fold::after { content: ' ▾'; font-size: 12px; }
 .msg .fold[aria-expanded="true"]::after { content: ' ▴'; }
 .msg .fold:hover { text-decoration: underline; text-underline-offset: 2px; }
 .msg .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
@@ -377,7 +382,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 }
 
 /* 图片角标：几 K · 尺寸 · 文件大小 */
-.imginfo { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 11px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+.imginfo { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
   opacity: 0; transition: opacity .15s; }
 *:hover > .imginfo { opacity: 1; }
 @media (hover: none) { .imginfo { display: none; } }
@@ -429,7 +434,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 .tag.ok { color: #2e9b57; border-color: currentColor; }
 .tag.bad-tag { color: var(--danger); border-color: currentColor; }
 .about { line-height: 1.65; font-size: 14px; }
-.about-name { font-size: 18px; font-weight: 700; }
+.about-name { font-size: 16px; font-weight: 700; }
 .about p { margin: 8px 0; }
 .about dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0; }
 .about dt { color: var(--muted); white-space: nowrap; }
@@ -466,7 +471,7 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 .zoom-stage.is-fav { outline: 2px solid rgba(255, 92, 124, .75); outline-offset: -2px; } /* outline 画在图上面，图不会盖住 */
 /* AI 打过分的出图：图左上角、尺寸角标下面一个小标 */
 .aibadge { position: absolute; top: 6px; left: 6px; transition: top .15s; padding: 1px 6px; border-radius: 4px; background: rgba(47, 91, 211, .88); color: #fff;
-  font-size: 11px; line-height: 18px; pointer-events: none; white-space: nowrap; }
+  font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; }
 .imgmenu-pop { position: fixed; inset: auto; margin: 0; min-width: 180px; padding: 4px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 .imgmenu-pop button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 6px 10px; border: 0; border-radius: 5px;
@@ -479,6 +484,9 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 .update-hint[hidden] { display: none; }
 .restarting { min-width: 320px; }
 .btn.icon-btn { display: inline-grid; place-items: center; padding: 4px 7px; line-height: 0; }
+/* 顶栏的按钮、链接都不矮于 28px（可点区域下限，见 docs/DESIGN.md） */
+.top .btn, .top .fav-link, .top nav a { min-height: 28px; }
+.top nav a { display: inline-flex; align-items: center; }
 button.btn.danger.icon-btn { color: var(--danger); }
 button.btn.danger.icon-btn:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .run .meta .row > .icon-btn { margin-left: auto; }
@@ -751,7 +759,7 @@ ins.d-ins, .d-ins { background: var(--d-ins); color: var(--d-ins-ink); text-deco
 del.d-del { background: var(--d-del); color: var(--d-del-ink); text-decoration: line-through; border-radius: 2px; }
 .d-del-n { color: var(--d-del-ink); background: var(--d-del); border-radius: 2px; }
 span.d-ins.small, .d-del-n { padding: 0 4px; }
-.d-mark { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; white-space: nowrap; }
+.d-mark { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); vertical-align: 1px; white-space: nowrap; }
 .d-mark.ins { background: var(--d-ins); color: var(--d-ins-ink); } .d-mark.del { background: var(--d-del); color: var(--d-del-ink); }
 .render-tabs .chip .muted { font-size: 12px; }
 .render-tabs .chip.on .muted { color: inherit; opacity: .8; }
@@ -909,7 +917,7 @@ ul.lessons details.lesson[open] { padding-bottom: 4px; }
 /* 每个工具一行：[▸ 名字 状态（•）] 按钮；点前半行展开详情 */
 .tool-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 2px; min-height: 36px; }
 .imgmenu-pop button.tool-toggle { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: 1; min-width: 0; width: auto; padding: 6px 8px; }
-.tool-toggle::before { content: "▸"; flex: none; width: 10px; color: var(--muted); font-size: 11px; transition: transform .15s; }
+.tool-toggle::before { content: "▸"; flex: none; width: 12px; color: var(--muted); font-size: 12px; transition: transform .15s; }
 .tool-row.open .tool-toggle::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .tool-toggle::before { transition: none; } }
 .tool-name { font-weight: 600; white-space: nowrap; }
@@ -1015,7 +1023,7 @@ label.pick input { position: absolute; top: 6px; left: 6px; }
 .batch-item { display: grid; justify-items: center; gap: 2px; }
 .batch-item img { width: 48px; height: 60px; object-fit: contain; border-radius: 6px; background: var(--line); }
 .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-label.pick span { font-size: 11px; color: var(--muted); text-align: center; }
+label.pick span { font-size: 12px; color: var(--muted); text-align: center; }
 .d-pairs { display: grid; gap: 10px; margin-top: 10px; }
 .d-pairhead, .d-pairrow { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 10px; align-items: start; }
 .d-pairhead span { font-size: 12px; color: var(--muted); }
@@ -1039,11 +1047,11 @@ a.state-chip.mf-get:hover { text-decoration: underline; }
 .mf-used { justify-self: end; white-space: nowrap; }
 .mf-toggle { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 span.mf-toggle { cursor: default; }
-.mf-caret { flex: none; width: 12px; color: var(--muted); font-size: 11px; }
+.mf-caret { flex: none; width: 12px; color: var(--muted); font-size: 12px; }
 .mf-extra .mf-name { color: var(--muted); }
 .mf-more { padding: 2px 0 10px 20px; line-height: 1.8; }
 .mf-more code { font-size: 12px; word-break: break-all; }
-.mf-hash code { font-size: 11px; word-break: break-all; }
+.mf-hash code { font-size: 12px; word-break: break-all; }
 /* 「适合这台电脑」（model-fit.js）：一行一个模型，名字和一句话 · 发布 · 小标 · 原因 · 量化 · 大小 · 速度 · 下载或已装 */
 #model-fit { margin-top: 18px; }
 #model-fit .panel-head { flex-wrap: wrap; gap: 6px 10px; }
@@ -1104,9 +1112,7 @@ span.mf-toggle { cursor: default; }
 .models-page a.head-link { display: inline-flex; align-items: center; min-height: 28px; }
 .panel-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 6px 0 0; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .panel-toggle:hover .mf-caret, .panel-toggle:focus-visible .mf-caret { color: var(--accent); }
-.panel-toggle .mf-caret { font-size: 12px; }
 .models-page .panel:has(.panel-toggle[aria-expanded="false"]) { padding-top: 12px; padding-bottom: 12px; }
-.models-page .mf-caret { font-size: 12px; }
 .models-page .mf-toggle { min-height: 28px; }
 .models-page .icon-link { width: 28px; height: 28px; }
 .models-page button.btn.small-btn { min-height: 28px; padding: 3px 10px; }
@@ -1139,10 +1145,10 @@ body.comfy-on #comfy-pane { display: flex; flex-direction: column; flex: 1; min-
 .comfy-tab-off { margin: 20px 24px; max-width: 640px; }
 
 /* 窗口够宽时顶栏的「出图工具」横着摊开（topbar.js 的 fitToolsStrip 加 .tools-wide），放不下收回成按钮 */
-.tools-strip { display: none; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.tools-strip { display: none; align-items: center; gap: 2px; padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .top.tools-wide .tools-strip { display: inline-flex; }
 .top.tools-wide #draw-tools { display: none; }
-.tool-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.tool-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
 .tool-chip:hover { text-decoration: none; background: var(--accent-soft); color: var(--accent); }
 .tool-chip.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tool-chip .credit-num { color: var(--muted); font-size: 12px; }

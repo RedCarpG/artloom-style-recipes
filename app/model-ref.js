@@ -41,3 +41,39 @@ function runHowOf(run, version, profiles) {
   const loras = (x.comfy?.loras || []).filter(l => l && l.file).map(l => ({ file: String(l.file), strength: Number(l.strength) }));
   return { model: resolveModelRef(ref, profiles) || '', loras, params: {}, derived: true };
 }
+
+// ---- 平均分按「模型 + LoRA」分组（设计文档第三节「平均分怎么不混」、第五节第 4 步）----
+// 一组 = 同一个模型（档案 id）+ 同一套 LoRA（文件 + 强度，强度四舍五入到 0.05；0 = 没挂，不算）。强度不同算不同的组。
+// 一版「主要的那组」= 这一版设置的模型 + 它的出图方案现在挂的 LoRA（profiles 里的 _loras，后台 library() 给的）。
+// 以前拖进来的图没记 LoRA（没有 run.comfy、也没有 how）：当作照方案挂的，和这一版设置的那组算一起。
+// 修手修脸这类后续（run.from）跟着原图那组走（它们本来就不算平均分，只是张数跟着原图）。
+const howStrength = s => Math.round(Number(s) * 20) / 20;
+const howLoras = ls => (ls || []).filter(l => l && l.file && Number.isFinite(Number(l.strength)) && howStrength(l.strength) !== 0)
+  .map(l => ({ file: String(l.file), strength: howStrength(l.strength) })).sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
+const defaultLorasOf = (model, profiles) => ((profiles || []).find(m => m && m.id === model)?._loras) || [];
+// 一个模型照方案出的那组：{ model, loras }
+function modelHowOf(model, profiles) { return { model: model || '', loras: howLoras(defaultLorasOf(model, profiles)) }; }
+// 这一版设置的那组
+function versionHowOf(version, profiles) { return modelHowOf(resolveModelRef(version?.settings?.['模型'] || '', profiles), profiles); }
+// 一张图属于哪组
+function runGroupHow(run, version, profiles) {
+  const h = runHowOf(run, version, profiles);
+  return { model: h.model, loras: h.derived && !run?.comfy ? modelHowOf(h.model, profiles).loras : howLoras(h.loras) };
+}
+const howKey = h => (h?.model || '') + '|' + howLoras(h?.loras).map(l => l.file + '@' + l.strength).join(',');
+// 一堆出图分组：[{ key, how, runs, main }]，main = 这一版设置的那组；排序：main 在前，其余按张数多的在前。
+// version 可以是一个版本，也可以是按 run 找版本的函数（跨版本分组时用）
+function howGroups(runs, version, profiles) {
+  const vOf = typeof version === 'function' ? version : () => version;
+  const list = runs || [], byRun = new Map(list.map(x => [x.id, x])), groups = new Map();
+  // 后续跟着原图（最多往上找几层，防 from 绕圈）
+  const rootOf = x => { let y = x; for (let i = 0; i < 8 && y.from && byRun.has(y.from); i++) y = byRun.get(y.from); return y; };
+  for (const x of list) {
+    const root = rootOf(x), how = runGroupHow(root, vOf(root), profiles), k = howKey(how);
+    if (!groups.has(k)) groups.set(k, { key: k, how, runs: [] });
+    groups.get(k).runs.push(x);
+  }
+  const mainKey = typeof version === 'function' ? null : howKey(versionHowOf(version, profiles));
+  const own = g => g.runs.filter(x => !x.from).length;
+  return [...groups.values()].map(g => ({ ...g, main: g.key === mainKey })).sort((a, b) => (b.main - a.main) || (own(b) - own(a)));
+}

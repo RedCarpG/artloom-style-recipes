@@ -49,7 +49,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const dlg = viewerDialog();
   viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
   const sig = { signal: viewerAC.signal };
-  const rr = ctx && byId(LIB.recipes, ctx.recipe), run = rr && byId(rr.runs || [], ctx.run);
+  const rr = ctx && LIB && byId(LIB.recipes, ctx.recipe), run = rr && byId(rr.runs || [], ctx.run);
   const side = !!run; // 出图总是带评价（放下面时收成一条，不用再有开关）
   const prev = nav && nav.i > 0 ? nav.items[nav.i - 1] : null, next = nav && nav.i >= 0 && nav.i < nav.items.length - 1 ? nav.items[nav.i + 1] : null;
   const where = nav && nav.items.length > 1 && nav.i >= 0 ? `${nav.i + 1} / ${nav.items.length}　` : '';

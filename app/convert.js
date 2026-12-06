@@ -11,6 +11,8 @@ let cj = null; // 正在报价、出图的那一单（AI 步骤）：{ rid, key,
 // 结果怎么排：按原图（同一张原图的新旧版本并排，默认）或按版本；记在本机
 const convertView = () => localStorage.getItem('convertView') === 'version' ? 'version' : 'source';
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
+// 「改做法」里加一步的初值。去背景不去被围住的（holes 不写 = 0）：按面积分不出两腿间的背景和与背景同色的衣服、头发，白底白衣会被删
+const CONVERT_NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
 
 const aiOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : null;
 // AI 改图用的模型叫什么：即梦写即梦里的模型，本地写模型档案的名字
@@ -476,7 +478,7 @@ async function editStepsDialog(r, vid) {
     const del = `<label class="check"><input type="checkbox" name="del${i}"> 删掉这一步</label>`;
     if (s.type === 'cut-bg') return head + `<label title="和边上颜色差多少以内算背景（RGB 距离）。背景有渐变、阴影就调大；把人物身上的颜色也挖掉了就调小">色差（5～120）<input type="number" name="tol${i}" min="5" max="120" value="${esc(s.tol)}"></label>
       <label title="去完背景，人物边上常剩一圈背景色和描边混出来的颜色（绿底剩一圈深绿）。这里写几圈，就把透明处旁边几圈里这种颜色去掉，或换成里面挨着的颜色；人物本来的描边不动；再把背景色映在头发、描边上的那层颜色（绿底的灰绿、暗青）去掉。0 = 不收">收边几圈（0～4）<input type="number" name="edge${i}" min="0" max="4" value="${esc(s.edge || 0)}"></label>
-      <label title="去背景只从四边往里去，被人物围住的背景（两腿、胳膊和身子中间的空隙）去不掉。这里写面积：和背景色接近、连成一片、至少这么多像素的也去掉；比这小的（眼睛高光这类零星的点）留着。0 = 不去">去被围住的背景（面积 ≥ 几像素，0 = 不去）<input type="number" name="holes${i}" min="0" max="1000000" value="${esc(s.holes || 0)}"></label>${del}`;
+      <label title="去背景只从四边往里去，被人物围住的背景（两腿、胳膊和身子中间的空隙）去不掉。这里写面积：和背景色接近、连成一片、至少这么多像素的也去掉；比这小的（眼睛高光这类零星的点）留着。&#10;人物身上有和背景接近的颜色（白底白衣、白发，深色底配深色描边）时别开：它分不出是背景还是衣服，会把整块衣服、头发去掉。0 = 不去（默认）">去被围住的背景（面积 ≥ 几像素，0 = 不去）<input type="number" name="holes${i}" min="0" max="1000000" value="${esc(s.holes || 0)}"></label>${del}`;
     if (s.type === 'trim') return head + `<label>裁完四周留几像素（0～512）<input type="number" name="margin${i}" min="0" max="512" value="${esc(s.margin)}"></label>
       <label title="图没有透明的时候，和边上颜色差多少以内算空白">色差（1～120）<input type="number" name="tol${i}" min="1" max="120" value="${esc(s.tol)}"></label>${del}`;
     if (s.type === 'pad') return head + `<label>每边加几像素（0 = 不加）<input type="number" name="px${i}" min="0" max="2048" value="${esc(s.px || 0)}"></label>
@@ -529,9 +531,8 @@ async function editStepsDialog(r, vid) {
     if (s.type === 'resize') return { type: 'resize', long: num('long', i), ...(num('long', i) ? {} : { scale: num('scale', i) }), ...(f.get('nearest' + i) ? { nearest: true } : {}) };
     return s;
   };
-  const NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2, holes: 64 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
   const add = String(f.get('add') || '');
-  const steps = [...(v.steps || []).map((s, i) => f.get('del' + i) ? null : fromForm(s, i)).filter(Boolean), ...(add ? [NEW_STEP[add] || { type: add }] : [])];
+  const steps = [...(v.steps || []).map((s, i) => f.get('del' + i) ? null : fromForm(s, i)).filter(Boolean), ...(add ? [CONVERT_NEW_STEP[add] || { type: add }] : [])];
   if (!steps.length) return toast('做法至少要留一步');
   const summary = String(f.get('summary') || '').trim();
   try {

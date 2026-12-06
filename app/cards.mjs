@@ -131,6 +131,8 @@ export function fullHash(p) {
   } catch { return null; }
 }
 // 卡片里有没有内容一模一样的图（refs/ 里的，加上关联文件夹里没被忽略的），有就返回它的 file
+// 卡片里有没有内容一样的图（名字不同也算）：有就返回它的 file
+export function sameCardImage(kind, id, buf) { const p = cardPath(kind, id); return findSameImage(readJson(p), path.dirname(p), buf); }
 function findSameImage(c, cardDir, buf) {
   const key = crypto.createHash('md5').update(buf).digest('hex');
   const same = p => { try { return fs.statSync(p).size === buf.length && fullHash(p) === key; } catch { return false; } };

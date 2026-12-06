@@ -231,7 +231,8 @@ function bindAiOps(c) {
 
 // ---------- 设定图「生成…」：挑好参考图、填好提示词（后台 app/sheets.mjs 按 character-design 的模板算），报价、出图、存进格子 ----------
 // 出图交给 tools/draw.mjs（/api/draw）：即梦先报价不扣分，点「出图」才按报的价出；出好的图先放草稿（数据文件夹的 drafts/，不进 git），点「存进」才复制进角色
-const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘' };
+// outfit（新造型）也走这个窗口：写一句想要的衣服、可以加一两张衣服参考图，出正面全身，挑好的存成新造型（造型那块的「生成新造型…」）
+const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘', outfit: '新造型' };
 let drawModelsCache = null;
 // 出图模型列表：后台还在问即梦 CLI 时（第一次要 5 秒左右）先拿到的只有 Seedream 5.5，这时不记进缓存，下次再取
 async function loadDrawModels() {
@@ -247,16 +248,19 @@ async function sheetDialog(c, op, lookId) {
   const usable = list => list.filter(m => !m.noText2img);
   if (!usable(models).length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
   // 模型、LoRA、比例、分辨率、张数、改参数：出图条（draw-bar.js）
-  const bar = drawBarState(usable(models), { ratio: '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
-  const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], prompt: '', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [] };
+  const bar = drawBarState(usable(models), { ratio: op === 'outfit' ? '3:4' : '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
+  const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], prompt: '', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [],
+    outfit: '', planned: '', inspo: [], pick: new Set(), lookName: '', newLook: null };
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v || '其他';
   const refLabel = f => `${f.look ? lookName(c, f.look) : '共用'} · ${viewName(f._view)}${f.note ? ' · ' + f.note.slice(0, 24) : ''}`;
   const options = allRefs(c).map(f => [`${c._dir}/${f.file}`, refLabel(f)]);
   const curModel = () => drawBarModel(bar) || bar.models[0];
-  const lookTitle = () => op === 'expression' ? '共用' : op === 'base-body' ? (looksOf(c).find(l => l.kind === 'base')?.name || '素体') : lookName(c, st.look);
+  const lookTitle = () => op === 'outfit' ? (st.newLook?.name || '新造型') : op === 'expression' ? '共用' : op === 'base-body' ? (looksOf(c).find(l => l.kind === 'base')?.name || '素体') : lookName(c, st.look);
 
   async function loadPlan() {
-    const q = new URLSearchParams({ character: c.id, op, look: st.look || '', variant: st.variant, expression: st.expression, model: bar.model });
+    const q = new URLSearchParams({ character: c.id, op, look: st.look || '', variant: st.variant, expression: st.expression, model: bar.model, outfit: st.outfit });
+    for (const f of st.inspo) q.append('inspo', f);
+    st.planned = st.outfit.trim();
     try { st.plan = await api('GET', '/api/sheets/plan?' + q); }
     catch (e) { st.plan = { error: e.message, refs: [], prompt: '', missing: [] }; }
     st.refs = (st.plan.refs || []).map(r => ({ ...r }));
@@ -276,17 +280,18 @@ async function sheetDialog(c, op, lookId) {
     const quoteText = !st.quote ? '' : st.quote.quote?.engine === 'jimeng'
       ? quoteHtml(st.quote.quote)
       : esc(st.quote.message || '');
-    modal.innerHTML = `<div class="dlg form sheet-dlg"><div class="dlg-head"><b>生成${esc(SHEET_OPS[op])} · ${esc(c.name)} · ${esc(lookTitle())}</b><button class="btn" data-close>关闭</button></div>
+    modal.innerHTML = `<div class="dlg form sheet-dlg"><div class="dlg-head"><b>生成${esc(SHEET_OPS[op])} · ${esc(c.name)}${op === 'outfit' ? '' : ' · ' + esc(lookTitle())}</b><button class="btn" data-close>关闭</button></div>
       ${op === 'base-body' ? `<div class="sheet-opts"><label><input type="radio" name="variant" value="" ${!st.variant ? 'checked' : ''}> 训练服版（浅灰合身训练服，照三视图换衣服）</label>
         <label><input type="radio" name="variant" value="mannequin" ${st.variant ? 'checked' : ''}> 人台版（在训练服版上把身体换成哑光灰色人台，头不换）</label></div>` : ''}
       ${op === 'expression' ? `<div class="sheet-opts">表情 ${(p.expressions || []).map(e => `<button type="button" class="chip ${st.expression === e ? 'on' : ''}" data-expr="${esc(e)}">${esc(e)}</button>`).join('')}
         <input data-exprcustom placeholder="或者自己写：比如 无奈地叹气" value="${(p.expressions || []).includes(st.expression) ? '' : esc(st.expression)}"></div>` : ''}
+      ${op === 'outfit' ? outfitOpts() : ''}
       ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
       ${(p.missing || []).length ? `<p class="warn small">缺：${p.missing.map(esc).join('；')}。也能出，只是这部分靠模型猜，最好先补上图。</p>` : ''}
       <div class="label">参考图 <span class="muted small">按顺序是图1、图2……（提示词里的「图几」就是这个顺序）</span></div>
       <div class="sheet-refs" data-zoomset>${st.refs.map((r, i) => `<div class="sheet-ref"><img src="${thumbUrl(r.file)}" data-zoom="${dataUrl(r.file)}" data-caption="图${i + 1}${r.role ? ' · ' + esc(r.role) : ''}" title="点开看大图" alt="">
           <div><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span>
-            <select data-swap="${i}" title="换一张">${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+            <select data-swap="${i}" title="换一张">${options.some(([v]) => v === r.file) ? '' : `<option value="${esc(r.file)}" selected>${esc(r.role || '这张')}</option>`}${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
           <button type="button" class="btn icon-btn" data-dropref="${i}" title="不用这张">×</button></div>`).join('') || '<p class="muted small">还没有参考图。</p>'}
         <select data-addref><option value="">＋ 加一张参考图…</option>${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
       <div class="label">提示词 <span class="muted small">按 character-design 的模板和角色卡填的，可以直接改${st.edited ? '（改过了）' : ''}</span>
@@ -296,7 +301,8 @@ async function sheetDialog(c, op, lookId) {
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1))}</div>` : ''}
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
       ${st.busy ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
-      ${st.files.length ? `<div class="label">出好了 <span class="muted small">满意就存进去，不满意改提示词再出一张</span></div>
+      ${st.files.length && op === 'outfit' ? outfitResults() : ''}
+      ${st.files.length && op !== 'outfit' ? `<div class="label">出好了 <span class="muted small">满意就存进去，不满意改提示词再出一张</span></div>
         <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="出好的第 ${i + 1} 张" title="点开看大图" alt="">
           <figcaption>${st.saved.has(f) ? '<span class="tag ok">存好了</span>' : `<button type="button" class="btn primary" data-save="${esc(f)}">存进「${esc(lookTitle())}」的${esc(viewName(p.target?.view))}</button>`}</figcaption></figure>`).join('')}</div>` : ''}
     </div>`;
@@ -304,11 +310,28 @@ async function sheetDialog(c, op, lookId) {
     bind();
   }
 
+  // 新造型：想要的衣服（一句话）、衣服参考图（最多两张，只学款式）。角色的脸和素体由后台按角色卡带上
+  function outfitOpts() {
+    return `<label class="label">想要的衣服 <textarea data-outfit rows="2" placeholder="比如：白色长款羽绒服，毛领兜帽，黑色紧身裤，雪地靴">${esc(st.outfit)}</textarea></label>
+      <div class="sheet-opts small">${st.inspo.length < 2 ? `<button type="button" class="btn" data-inspobtn title="衣服款式的参考（网上找的、别人的图都行），只学款式，不照它的人和画风；最多两张">＋ 衣服参考图</button><input type="file" data-inspo accept="image/*" multiple hidden>` : ''}
+        <span class="muted">${st.inspo.length ? `加了 ${st.inspo.length} 张，在下面的参考图里` : '可以不加'}</span></div>`;
+  }
+  // 新造型出好了：勾上要的（一张或几张），起个名字，存成新造型；存好了能直接出三视图
+  function outfitResults() {
+    if (st.newLook) return `<p class="small"><span class="tag ok">存好了</span> 新造型「${esc(st.newLook.name)}」，${st.saved.size} 张正面全身。
+      <button type="button" class="btn primary" data-newturn title="用这个新造型的正面全身出全身三视图">出三视图…</button></p>`;
+    return `<div class="label">出好了 <span class="muted small">勾上要的，起个名字存成新造型；不满意改了再出</span></div>
+      <div class="sheet-results tall" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="出好的第 ${i + 1} 张" title="点开看大图" alt="">
+        <figcaption><label class="check small"><input type="checkbox" data-pick="${esc(f)}" ${st.pick.has(f) ? 'checked' : ''}> 要这张</label></figcaption></figure>`).join('')}</div>
+      <div class="sheet-opts"><label class="small">造型名 <input data-lookname value="${esc(st.lookName)}" placeholder="比如：冬装"></label>
+        <button type="button" class="btn primary" data-savelook ${st.pick.size && st.lookName.trim() ? '' : 'disabled'}>存成新造型</button></div>`;
+  }
+
   // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮先「报价」，报好了「出图」
   function runRow(p, quoteText) {
     const m = curModel();
     const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
-    const why = p.error ? p.error : !st.prompt.trim() ? '先写提示词' : '';
+    const why = p.error ? p.error : op === 'outfit' && !st.outfit.trim() ? '先写想要的衣服' : !st.prompt.trim() ? '先写提示词' : '';
     const opts = { refs: st.refs.length, note, busy: st.busy };
     if (!st.quote) return drawBarHtml(bar, { ...opts, main: { attr: 'data-quote', label: st.busy ? '正在报价…' : '报价', disabled: st.busy || !!why, why } });
     return drawBarHtml(bar, { ...opts, before: `<span class="small">${quoteText}</span>`,
@@ -322,6 +345,42 @@ async function sheetDialog(c, op, lookId) {
     $$('[data-expr]').forEach(b => b.onclick = () => { st.expression = b.dataset.expr; replan(); });
     const cu = $('[data-exprcustom]');
     if (cu) cu.onchange = () => { if (cu.value.trim()) { st.expression = cu.value.trim(); replan(); } };
+    const ow = $('[data-outfit]');
+    if (ow) {
+      // 打字时只开关「报价」，离开输入框再按新的衣服重写提示词
+      ow.oninput = () => {
+        st.outfit = ow.value; st.quote = null;
+        const q = $('[data-quote]');
+        if (q && !st.busy && !st.plan?.error) q.disabled = !st.outfit.trim();
+      };
+      ow.onchange = () => { if (st.outfit.trim() !== st.planned) replan(); };
+    }
+    const ins = $('[data-inspo]'), insBtn = $('[data-inspobtn]');
+    if (insBtn) insBtn.onclick = () => ins.click();
+    if (ins) ins.onchange = async () => {
+      try {
+        for (const f of [...ins.files].filter(f => f.type.startsWith('image/')).slice(0, 2 - st.inspo.length))
+          st.inspo.push((await api('POST', '/api/draw/inspo', { filename: f.name || 'inspo.png', dataBase64: await fileToBase64(f) })).file);
+      } catch (e) { toast(e.message); }
+      replan();
+    };
+    $$('[data-pick]').forEach(x => x.onchange = () => { st.pick[x.checked ? 'add' : 'delete'](x.dataset.pick); paint(); });
+    const ln = $('[data-lookname]');
+    if (ln) ln.oninput = () => { st.lookName = ln.value; const b = $('[data-savelook]'); if (b) b.disabled = !(st.pick.size && st.lookName.trim()); };
+    const sv = $('[data-savelook]');
+    if (sv) sv.onclick = async () => {
+      sv.disabled = true;
+      try {
+        const files = st.files.filter(f => st.pick.has(f));
+        const r = await api('POST', `/api/characters/${encodeURIComponent(c.id)}/looks/from-drafts`, { name: st.lookName.trim(), outfit: st.outfit.trim(), files, note: st.plan.note || '' });
+        st.newLook = r.look; st.saved = new Set(r.refs.map(x => x.file));
+        sheetLook[c.id] = r.look.id;
+        toast(`存成新造型「${r.look.name}」了${r.skipped.length ? `（${r.skipped.length} 张角色里已经有了，没再存）` : ''}`);
+        await load(); render(); paint();
+      } catch (e) { sv.disabled = false; toast(e.message); }
+    };
+    const nt = $('[data-newturn]');
+    if (nt) nt.onclick = () => sheetDialog(byId(LIB.characters, c.id) || c, 'turnaround', st.newLook.id);
     const om = $('[data-openmodels]');
     if (om) om.onclick = () => openModelSettings();
     $('[data-prompt]').oninput = e => { st.prompt = e.target.value; st.edited = true; st.quote = null; };
@@ -341,7 +400,9 @@ async function sheetDialog(c, op, lookId) {
       prefillChat(`帮我改一份给 ${curModel().name} 的${SHEET_OPS[op]}提示词（角色 ${c.name}，${lookTitle()}）。参考图按顺序：${st.refs.map((r, i) => `图${i + 1} ${r.file}（${r.role || ''}）`).join('；')}。现在的提示词：\n${st.prompt}\n先看图，照 character-design skill 的操作模板改，改好贴给我，先别改文件。`);
     };
     const q = $('[data-quote]'), rq = $('[data-requote]'), go = $('[data-go]');
-    if (q) q.onclick = () => run({ quote: true });
+    // 新造型：写完衣服直接点「报价」时，提示词可能还是旧的（输入框的 change 和点击挤在一起），先按现在的衣服重写
+    const fresh = async () => { if (op === 'outfit' && !st.edited && st.outfit.trim() !== st.planned) await loadPlan(); };
+    if (q) q.onclick = async () => { await fresh(); run({ quote: true }); };
     if (rq) rq.onclick = () => { st.quote = null; run({ quote: true }); };
     if (go) go.onclick = () => run(curModel().engine === 'jimeng' ? { resume: st.quote.resume, maxCredits: st.quote.quote?.credits } : {});
     $$('[data-save]').forEach(b => b.onclick = async () => {

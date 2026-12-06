@@ -7,7 +7,7 @@ import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
-import { FOLDER, KINDS, addCardRef, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
+import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
 import { addRecipeRun, clampScore, library, moveInto, recipePath, runFolder } from './recipes.mjs';
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
@@ -282,30 +282,26 @@ export const routes = {
     return { palette };
   },
 
-  // 造型（只有角色有）：{ name, kind: 'outfit'|'base', folder? }
-  'POST /api/characters/:id/looks': async (req, { id }) => {
+  // 造型（只有角色有）：{ name, kind: 'outfit'|'base', slug?, folder? }，见下面的 newLook
+  'POST /api/characters/:id/looks': async (req, { id }) => newLook(id, await body(req)),
+  // 新造型：出好的草稿里挑几张，建造型、存成它的正面全身。{ name, outfit（服装描述）, files: [草稿路径], note? } → { look, refs }
+  // 先查完草稿再建造型：草稿不对、全都已经存过（内容一样的图角色里已经有了）就什么都不建；存过的那几张跳过，skipped 里说是哪张
+  'POST /api/characters/:id/looks/from-drafts': async (req, { id }) => {
     const b = await body(req);
-    const p = cardPath('characters', id);
-    const c = readJson(p);
-    const name = String(b.name || '').trim();
-    if (!name) throw new Error('造型要有个名字');
-    c.looks ||= [];
-    const look = { id: uniqueLookId(c, name), name, kind: b.kind === 'base' ? 'base' : 'outfit', outfit: '', promptBlock: '', pitfalls: [] };
-    // folder 是 refs/ 里的文件夹；b.folder（页面上选的）是关联文件夹里对应的子文件夹
-    look.folder = safeName(name);
-    for (let k = 2; c.looks.some(l => l.folder === look.folder); k++) look.folder = `${safeName(name)}-${k}`;
-    if (b.slug) look.slug = slugOf(b.slug);
-    if (b.folder) {
-      look.linkFolder = String(b.folder);
-      for (const o of c.looks) if (linkOf(o) === look.linkFolder) o.linkFolder = '';
-      c.ignoreFolders = (c.ignoreFolders || []).filter(f => f !== look.linkFolder);
-    }
-    if (c.ignoreFolders && !c.ignoreFolders.length) delete c.ignoreFolders; // 没关联文件夹的角色没有这一项
-    fs.mkdirSync(path.join(path.dirname(p), 'refs', look.folder), { recursive: true });
-    c.looks.push(look);
-    writeJsonAtomic(p, c);
-    return look;
+    const files = [...new Set((Array.isArray(b.files) ? b.files : []).map(String))];
+    if (!files.length) throw new Error('先挑一张出好的图');
+    const abs = files.map(rel => { const f = draftFile(DATA, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
+    const skipped = [], fresh = abs.filter(f => { const same = sameCardImage('characters', id, fs.readFileSync(f)); if (same) skipped.push(same); return !same; });
+    if (!fresh.length) throw new Error('这几张图角色里已经有了：' + skipped.map(s => s.split('/').pop()).join('、'));
+    const look = newLook(id, { name: b.name, kind: 'outfit', outfit: b.outfit });
+    const refs = fresh.map(f => {
+      const r = addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: String(b.note || ''), look: look.id, view: 'fullbody-front', analyzed: true });
+      noteSaved(f, `characters/${id}/${r.file}`);
+      return r;
+    });
+    return { look, refs, skipped };
   },
+
   // 改造型：{ name?, kind?, folder? }（folder 传空字符串就是不对应文件夹）
   'PATCH /api/characters/:id/looks/:look': async (req, { id, look }) => {
     const b = await body(req);
@@ -522,3 +518,26 @@ export const routes = {
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),
 };
 
+// 新建造型（只有角色有）：{ name, kind: 'outfit'|'base', slug?, folder?（关联文件夹里的子文件夹）, outfit?（服装描述） }
+function newLook(id, b) {
+  const p = cardPath('characters', id);
+  const c = readJson(p);
+  const name = String(b.name || '').trim();
+  if (!name) throw new Error('造型要有个名字');
+  c.looks ||= [];
+  const look = { id: uniqueLookId(c, name), name, kind: b.kind === 'base' ? 'base' : 'outfit', outfit: String(b.outfit || '').trim(), promptBlock: '', pitfalls: [] };
+  // folder 是 refs/ 里的文件夹；b.folder（页面上选的）是关联文件夹里对应的子文件夹
+  look.folder = safeName(name);
+  for (let k = 2; c.looks.some(l => l.folder === look.folder); k++) look.folder = `${safeName(name)}-${k}`;
+  if (b.slug) look.slug = slugOf(b.slug);
+  if (b.folder) {
+    look.linkFolder = String(b.folder);
+    for (const o of c.looks) if (linkOf(o) === look.linkFolder) o.linkFolder = '';
+    c.ignoreFolders = (c.ignoreFolders || []).filter(f => f !== look.linkFolder);
+  }
+  if (c.ignoreFolders && !c.ignoreFolders.length) delete c.ignoreFolders; // 没关联文件夹的角色没有这一项
+  fs.mkdirSync(path.join(path.dirname(p), 'refs', look.folder), { recursive: true });
+  c.looks.push(look);
+  writeJsonAtomic(p, c);
+  return look;
+}

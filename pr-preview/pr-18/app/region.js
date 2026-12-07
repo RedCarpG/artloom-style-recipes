@@ -22,9 +22,11 @@ function regionTargetOf(img) {
   return ref ? { target: { character: c.id, file: ref.file }, src: dataUrl(rel), title: `${c.name} · ${ref.file.split('/').pop()}` } : null;
 }
 
+const REGION_DENOISE = 0.9; // 本地模型重画的强度默认值：圈的范围里几乎整块重画
 const REGION_TOOLS = [['rect', '框', '拖一个矩形'], ['brush', '画笔', '涂出不规则的范围'], ['erase', '橡皮', '擦掉多圈的']];
 async function regionDialog({ target, src, title }) {
-  const st = { tool: 'rect', size: 0, models: null, modelsErr: '', model: '', text: '', denoise: 0.9, resolution: '', crop: null, busy: false,
+  // bar：出图条（draw-bar.js）管模型、LoRA、分辨率、改参数（强度、负向、seed），模型列表读到了才建
+  const st = { tool: 'rect', size: 0, models: null, modelsErr: '', bar: null, text: '', crop: null, busy: false,
     quote: null, resume: null, files: [], pasted: new Set(), log: [], progress: null, msg: '', painted: false, usedBrush: false, done: null };
   // 从放大看图里点进来的：先把看图关掉（它的方向键、数字键打分都挂在窗口上，不关会接着响应）
   if (viewerLayer.open) viewerLayer.close();
@@ -42,7 +44,7 @@ async function regionDialog({ target, src, title }) {
   const form = $('.region-form'), dlg = $('.region-dlg');
   const alive = () => modal.open && modal.contains(dlg);
   const undo = [];
-  const curModel = () => (st.models || []).find(m => m.id === st.model);
+  const curModel = () => st.bar ? drawBarModel(st.bar) : null;
   const local = () => curModel()?.engine === 'comfyui';
 
   // ---- 画遮罩：canvas 和原图一样大（按原图像素记），用 CSS 缩到和图一样大显示 ----
@@ -127,23 +129,21 @@ async function regionDialog({ target, src, title }) {
     if (!alive()) return;
     const m = curModel();
     const models = st.models || [];
-    const groups = ['local', 'online'].map(k => { const g = models.filter(x => x.kind === k); return g.length ? `<optgroup label="${esc(kindName(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === st.model ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
     const ready = st.painted && st.text.trim() && m && !st.busy;
     const why = !st.painted ? '先在图上圈一块' : !st.text.trim() ? '先写这块改成什么' : !m ? '没有能用的模型' : '';
-    const btn = (attr, label, primary = true) => `<button type="button" class="btn ${primary ? 'primary' : ''}" ${attr} ${ready ? '' : 'disabled'} title="${esc(why)}">${label}</button>`;
-    let acts = '';
-    if (m && local()) acts = btn('data-rgo', st.busy ? '正在重画…' : '重画');
-    else if (m && !st.quote) acts = btn('data-rquote', st.busy ? '正在报价…' : '报价');
-    else if (m) acts = `<span class="small">${quoteHtml(st.quote)}</span>${btn('data-rdraw', st.busy ? '正在出图…' : `出图（最多 ${st.quote?.credits ?? '?'} 积分）`)}${btn('data-rquote', '改了再报价', false)}`;
+    const main = (attr, label) => ({ attr, label, disabled: !ready, why });
+    let row = '';
+    if (m && local()) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rgo', st.busy ? '正在重画…' : '重画') });
+    else if (m && !st.quote) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rquote', st.busy ? '正在报价…' : '报价') });
+    else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : `出图（最多 ${st.quote?.credits ?? '?'} 积分）`),
+      after: `<button type="button" class="btn" data-rquote ${ready ? '' : 'disabled'} title="${esc(why)}">改了再报价</button>` });
     form.innerHTML = `<label class="label" for="region-text">这块改成什么</label>
       <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，比如 open hand, five fingers, holding a brush' : '比如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
       <div class="region-run">
-        ${st.models ? (models.length ? `<label class="small">模型 <select data-rmodel ${st.busy ? 'disabled' : ''}>${groups}</select></label>`
+        ${st.models ? (models.length ? row
           : `<span class="state-chip" data-state="bad" title="本地模型要在模型档案里挂局部重绘的工作流（operations.inpaint.workflow），在线模型要在设置 → 出图模型里勾上">没有能用的模型</span><button type="button" class="btn" data-ropenmodels>去勾选</button>`)
           : st.modelsErr ? `<span class="err small">${esc(st.modelsErr)}</span>` : '<span class="muted small">正在读模型…</span>'}
-        ${m && local() ? `<label class="small" title="0.9 几乎整块重画；想保留原来的形状、只改细节调到 0.5～0.7">强度 <input type="range" data-rdenoise min="0.3" max="1" step="0.05" value="${st.denoise}"> <span class="muted">${st.denoise.toFixed(2)}</span></label>` : ''}
-        ${m && !local() && m.resolutions?.length ? `<label class="small">分辨率 <select data-rres ${st.busy ? 'disabled' : ''}>${m.resolutions.map(r => `<option ${r === st.resolution ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
-        <span class="acts">${acts}</span></div>
+</div>
       ${st.prompt && m && !local() ? `<details class="small region-prompt"><summary class="muted">发给模型的提示词</summary><p>${esc(st.prompt)}</p></details>` : ''}
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1) || st.msg)}</div>` : st.msg ? `<p class="small ${st.msgErr ? 'err' : 'muted'}">${esc(st.msg)}</p>` : ''}
       ${st.busy && !local() ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
@@ -162,12 +162,12 @@ async function regionDialog({ target, src, title }) {
       if (had !== !!st.text.trim()) { const pos = ta.selectionStart; paintForm(); const t2 = q('[data-rtext]'); t2.focus(); t2.setSelectionRange(pos, pos); }
     };
     ta.onchange = () => paintForm();
-    const sel = q('[data-rmodel]');
-    if (sel) sel.onchange = () => { st.model = sel.value; fitModel(); st.quote = null; st.resume = null; st.prompt = ''; paintForm(); };
-    const dn = q('[data-rdenoise]');
-    if (dn) dn.oninput = () => { st.denoise = +dn.value; dn.nextElementSibling.textContent = st.denoise.toFixed(2); };
-    const res = q('[data-rres]');
-    if (res) res.onchange = () => { st.resolution = res.value; st.quote = null; st.resume = null; paintForm(); };
+    // 出图条：换了模型提示词要重写；改了分辨率、LoRA、参数报的价就不算了
+    if (st.bar) drawBarBind(form, st.bar, what => {
+      if (what === 'model') { fitModel(); st.prompt = ''; }
+      if (what !== 'view') { st.quote = null; st.resume = null; }
+      paintForm();
+    });
     const om = q('[data-ropenmodels]');
     if (om) om.onclick = () => openModelSettings();
     const go = q('[data-rgo]'); if (go) go.onclick = runComfy;
@@ -176,13 +176,12 @@ async function regionDialog({ target, src, title }) {
     form.querySelectorAll('[data-rpaste]').forEach(b => b.onclick = () => pasteBack(b.dataset.rpaste, b));
     const sh = q('[data-rshow]'); if (sh) sh.onclick = showDone;
   }
-  // 换了模型：本地模型的提示词是英文标签，开头先放上画质词；分辨率选这个模型的默认档
+  // 换了模型：本地模型的提示词是英文标签，开头先放上画质词（分辨率、张数出图条自己收拢）
   function fitModel() {
     const m = curModel();
     if (!m) return;
     if (m.engine === 'comfyui' && !st.text.trim()) st.text = 'masterpiece, best quality, ';
     if (m.engine !== 'comfyui' && /^masterpiece, best quality,\s*$/.test(st.text)) st.text = '';
-    if (m.resolutions?.length && !m.resolutions.includes(st.resolution)) st.resolution = m.defaultResolution || m.resolutions[0];
   }
 
   // 裁块和遮罩：圈的范围没变就用上次的
@@ -202,7 +201,10 @@ async function regionDialog({ target, src, title }) {
     setBusy(true, '裁图…');
     try {
       const c = await ensureCrop();
-      const job = await api('POST', '/api/region/comfy', { target, model: st.model, prompt: st.text, denoise: st.denoise, cropBox: c.cropBox, comfy: c.comfy, mask: c.mask, bbox: c.bbox, shape: c.shape });
+      const b = drawBarBody(st.bar), ps = b.params || {};
+      const job = await api('POST', '/api/region/comfy', { target, model: b.model, prompt: st.text, denoise: ps.denoise ?? REGION_DENOISE, negative: ps.negative, seed: ps.seed, loras: b.loras,
+        cropBox: c.cropBox, comfy: c.comfy, mask: c.mask, bbox: c.bbox, shape: c.shape });
+      drawCardTrack('comfy:' + job.id);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
         const j = (await api('GET', '/api/comfy/jobs')).find(x => x.id === job.id);
@@ -223,14 +225,17 @@ async function regionDialog({ target, src, title }) {
       let body;
       if (quote) {
         const c = await ensureCrop(), m = curModel();
-        const p = await api('GET', `/api/region/prompt?${new URLSearchParams({ text: st.text, model: st.model })}`);
+        const p = await api('GET', `/api/region/prompt?${new URLSearchParams({ text: st.text, model: st.bar.model })}`);
         st.prompt = p.prompt;
         const rs = m.ratios || [c.ratio];
         const lr = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
         const ratio = rs.includes(c.ratio) ? c.ratio : rs.reduce((x, y) => Math.abs(lr(y) - lr(c.ratio)) < Math.abs(lr(x) - lr(c.ratio)) ? y : x);
-        body = { prompt: p.prompt, model: st.model, ratio, resolution: st.resolution, count: m.countMin || 1, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true };
+        const b = drawBarBody(st.bar);
+        body = { prompt: p.prompt, model: b.model, ratio, resolution: b.resolution, count: b.count, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true,
+          origin: { kind: 'region', recipe: target.recipe || '', character: target.character || '' } };
       } else body = { resume: st.resume, maxCredits: st.quote?.credits };
       const { job } = await api('POST', '/api/draw', body);
+      if (!quote) drawCardTrack('draw:' + job);
       for (;;) {
         await new Promise(r => setTimeout(r, 1500));
         const j = await api('GET', '/api/draw/jobs/' + job);
@@ -253,7 +258,7 @@ async function regionDialog({ target, src, title }) {
     try {
       const c = st.crop;
       if (!c) throw new Error('圈的范围变了，重新报价再出');
-      const r = await api('POST', '/api/region/paste', { target, file, cropBox: c.cropBox, mask: c.mask, bbox: c.bbox, shape: c.shape, prompt: st.text, model: st.model });
+      const r = await api('POST', '/api/region/paste', { target, file, cropBox: c.cropBox, mask: c.mask, bbox: c.bbox, shape: c.shape, prompt: st.text, model: st.bar.model });
       st.pasted.add(file);
       await finished(r);
     } catch (e) { b.disabled = false; toast(e.message); }
@@ -279,7 +284,8 @@ async function regionDialog({ target, src, title }) {
     st.models = await api('GET', '/api/region/models');
     const cur = target.recipe ? (() => { const r = byId(LIB.recipes, target.recipe), x = r && byId(r.runs, target.run); return r && x ? runModel(r, x) : ''; })() : '';
     // 默认：这张图用的模型能做就用它，不然第一个本地模型（不花钱），再不然第一个
-    st.model = (st.models.find(m => m.kind === 'local' && normName(m.name).startsWith(normName(cur).replace(/[（(].*$/, ''))) || st.models.find(m => m.kind === 'local') || st.models[0])?.id || '';
+    const model = (st.models.find(m => m.kind === 'local' && normName(m.name).startsWith(normName(cur).replace(/[（(].*$/, ''))) || st.models.find(m => m.kind === 'local') || st.models[0])?.id || '';
+    st.bar = drawBarState(st.models, { model, slot: 'inpaint', params: ['denoise', 'negative', 'seed'], defaults: { denoise: REGION_DENOISE } });
     fitModel();
   } catch (e) { st.modelsErr = e.message; }
   paintForm();

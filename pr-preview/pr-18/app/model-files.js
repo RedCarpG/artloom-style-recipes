@@ -25,6 +25,16 @@ let mfScan = null; // { r: /api/model-files/scan 的结果, err, busy, at }
 const mfHash = {}; // folder/rel → { busy, sha, err }
 const mfOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('mfOpen') || '[]'); } catch { return []; } })());
 const saveMfOpen = () => { try { localStorage.setItem('mfOpen', JSON.stringify([...mfOpen])); } catch { /* 存不了就算了 */ } };
+// 模型页的长面板（模型文件、适合这台电脑）默认收起，标题行留着状态；展开了哪些记 localStorage
+const panelOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('modelsPanelOpen') || '[]'); } catch { return []; } })());
+const panelToggleHtml = (key, title, tip = '') => `<button type="button" class="panel-toggle" data-paneltoggle="${key}" aria-expanded="${panelOpen.has(key)}"${tip ? ` title="${esc(tip)}"` : ''}><span class="mf-caret">${panelOpen.has(key) ? '▾' : '▸'}</span>${esc(title)}</button>`;
+function bindPanelToggle(el, key, repaint) {
+  el.querySelector(`[data-paneltoggle="${key}"]`)?.addEventListener('click', () => {
+    panelOpen.has(key) ? panelOpen.delete(key) : panelOpen.add(key);
+    try { localStorage.setItem('modelsPanelOpen', JSON.stringify([...panelOpen])); } catch { /* 存不了就算了 */ }
+    repaint();
+  });
+}
 
 async function loadModelFiles(fresh = false) {
   if (mfScan?.busy) return;
@@ -62,7 +72,7 @@ function mfRowHtml(f) {
   const hashLine = !st?.found ? '' : h?.sha ? (f.sha256 ? (h.sha === f.sha256 ? '<span class="state-chip" data-state="on">和档案一致</span>' : `<span class="state-chip" data-state="bad" title="本机 ${esc(h.sha)}">和档案不一样</span>`) : `<code>${esc(h.sha)}</code>`)
     : `<button class="btn" data-mfhash="${esc(hk)}" ${h?.busy ? 'disabled' : ''} title="${bytes > 1 << 30 ? '几 GB 的文件要十几秒' : '读一遍文件算 SHA-256'}">${h?.busy ? '正在算…' : '算哈希'}</button>${h?.err ? ` <span class="warn small">${esc(h.err)}</span>` : ''}`;
   return `<div class="mf-row">
-    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看文件名、下载页、许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name">${esc(f.name || f.id)}</span></button>
+    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看文件名、下载页、许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name" title="${esc(f.name || f.id)}&#10;${open ? '收起' : '展开看文件名、下载页、许可全文'}">${esc(f.name || f.id)}</span></button>
     ${mfChip(st, f)}
     <span class="mf-size muted small">${bytes ? fmtBytes(bytes) : ''}</span>
     <span class="mf-trig small" title="${f.trigger?.length ? '触发词：写提示词时放在开头' : ''}">${f.trigger?.length ? esc(f.trigger.join(', ')) : ''}</span>
@@ -97,8 +107,10 @@ function modelFilesHtml() {
   const when = mfScan?.at ? ` <span class="muted small">${files.length} 个 · ${hhmmOf(mfScan.at)}</span>` : '';
   const spin = mfScan?.busy ? ' spin' : '';
   const rank = f => mfStateOf(f.id)?.found === false ? 0 : 1; // 缺的排前面
-  return `<div class="panel-head"><h2>模型文件 ${mfHeadChip()}${when}</h2>
-      <span class="set-acts"><button type="button" class="icon-link${spin}" data-mfrescan title="重新看一遍本机 ComfyUI 的 models 文件夹" aria-label="重新扫模型文件">↻</button></span></div>
+  const head = `<div class="panel-head"><h2>${panelToggleHtml('files', '模型文件', '底模、LoRA、VAE 这些文件在不在本机 ComfyUI 的 models 文件夹里')} ${mfHeadChip()}${when}</h2>
+      <span class="set-acts"><button type="button" class="icon-link${spin}" data-mfrescan title="重新看一遍本机 ComfyUI 的 models 文件夹" aria-label="重新扫模型文件">↻</button></span></div>`;
+  if (!panelOpen.has('files')) return head;
+  return `${head}
     ${types.map(t => {
       const list = files.filter(f => f.type === t).sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
       const ex = extra.filter(x => x.type === t);
@@ -111,6 +123,7 @@ function paintModelFiles() {
   if (!el) return;
   el.innerHTML = modelFilesHtml();
   el.querySelector('[data-mfrescan]').onclick = () => loadModelFiles(true);
+  bindPanelToggle(el, 'files', paintModelFiles);
   el.querySelectorAll('[data-mfrow]').forEach(b => b.onclick = () => {
     const k = b.dataset.mfrow;
     mfOpen.has(k) ? mfOpen.delete(k) : mfOpen.add(k);

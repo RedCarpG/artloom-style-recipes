@@ -6,6 +6,10 @@ let LIB = null;
 const view = document.getElementById('view');
 const modal = document.getElementById('modal');
 const ui = { version: {}, filter: {}, branch: {}, only: {}, model: {}, render: {}, picked: [] };
+// 页面上显示着进度的出图任务：任务 id（GET /api/jobs 里的，draw:… / comfy:… / batch:…）→ 显示在哪一页（#/…）。
+// 页面开始看一个任务的进度时记一笔；左下角「出图中」小卡（draw-card.js）在那一页不重复显示，点小卡也跳回这一页
+const drawShown = new Map();
+const drawCardTrack = (id, hash = location.hash) => { if (id) drawShown.set(id, hash); };
 // 当前配方页看的是哪个模型的提示词（不是这一版主模型时，拖进来的出图记成这个模型）
 let curRenderModel = ''; // 每个配方当前看的版本、出图筛选（这一版 'this' / 全部 'all'、分支、收藏/打分）、对比选中的两张
 
@@ -21,7 +25,7 @@ const DEMO_MSG = '演示版不能用，下载到本机运行';
 const DEMO_STUBS = {
   '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
   '/api/comfy/home': { home: '', setting: '' },
-  '/api/comfy/jobs': [], '/api/civitai/jobs': [],
+  '/api/comfy/jobs': [], '/api/civitai/jobs': [], '/api/jobs': { jobs: [] },
   '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, plugin: 0, running: 0 },
   // ComfyUI 插件：演示版没有本机 ComfyUI，按钮都是灰的（点了写操作也只会报「演示版不能用」）
   '/api/comfy/plugins': { home: '', reason: DEMO_MSG, git: '', plugins: [], bad: [], jobs: [] }, '/api/comfy/plugins/jobs': [],
@@ -77,11 +81,12 @@ const thumbUrl = rel => thumbOf(dataUrl(rel));
 // 格子里的图：滚到附近才下载，解码不卡页面
 const LAZY = 'loading="lazy" decoding="async"';
 const byId = (list, id) => list.find(x => x.id === id);
-// 模型档案（app/defaults/models + 数据文件夹的 models/）：按 id、名字或别名找，大小写和空格不计较
+// 模型档案（app/defaults/models + 数据文件夹的 models/）：按 id、名字或别名找，大小写和空格不计较；
+// jimeng:xxx、「即梦 · …（花积分）」这些旧写法也认（model-ref.js 的 resolveModelRef，后台用的也是它）
 const normName = t => String(t || '').toLowerCase().replace(/\s+/g, '');
 // 模型档案的 status：推荐 / 示例（自带的出图方案）/ 可选 / 试验性 / 即将下线，冒号后面可以写一句适合做什么；没写算推荐。旧档案的「在用」也算推荐
 const isRecommended = s => /^(推荐|示例|在用)/.test(String(s || '推荐'));
-const modelProfile = name => name ?(LIB.models || []).find(m => [m.id, m.name, ...(m.aliases || [])].some(n => normName(n) === normName(name))) : null;
+const modelProfile = name => { const id = name && LIB ? resolveModelRef(name, LIB.models || []) : ''; return id ? byId(LIB.models || [], id) || null : null; };
 // 一张出图实际用的模型：记录里写了就用它，没写就跟这一版设置里的「模型」
 const runModel = (r, x) => x.model || byId(r.versions || [], x.version)?.settings?.['模型'] || '';
 // 提示词字数：不算空白（官方的 300 字上限是按中文字数说的）
@@ -94,14 +99,17 @@ function toast(msg) {
 }
 // 带「撤销」的提示：删了东西不先问，提示条上留 8 秒撤销按钮
 function toastUndo(msg, token) {
-  const t = document.getElementById('toast');
   if (!token) return toast(msg);
-  t.innerHTML = `${esc(msg)} <button type="button" class="toast-act">撤销</button>`;
-  t.classList.add('show', 'has-act');
-  t.querySelector('button').onclick = async () => {
-    t.classList.remove('show');
+  toastAct(msg, '撤销', async () => {
     try { await api('POST', '/api/undo', { token }); await load(); render(); toast('已撤销'); } catch (e) { toast(e.message); }
-  };
+  });
+}
+// 带一个按钮的提示（撤销、「设成这一版的默认」这类）：留 8 秒
+function toastAct(msg, label, fn) {
+  const t = document.getElementById('toast');
+  t.innerHTML = `${esc(msg)} <button type="button" class="toast-act">${esc(label)}</button>`;
+  t.classList.add('show', 'has-act');
+  t.querySelector('button').onclick = () => { t.classList.remove('show'); fn(); };
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 8000);
 }
 
@@ -130,16 +138,26 @@ function useLibrary(t) { libText = t; LIB = JSON.parse(t); cleanScores(LIB); FAV
 // 出图的 score、aiScore 是 AI 直接写进 recipe.json 的，服务器读的时候不校验：读进来先统一成数字。
 // 页面上很多地方直接把分数拼进 HTML（没过 esc），这里不收口的话，写进去一段 HTML 就会被执行
 const toScore = v => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+// 挑图 run.pick 也一样：只认 best、ok、drop，别的当没挑
 function cleanScores(lib) {
-  for (const r of lib.recipes || []) for (const x of r.runs || []) for (const k of ['score', 'aiScore']) if (k in x) x[k] = toScore(x[k]);
+  for (const r of lib.recipes || []) for (const x of r.runs || []) {
+    for (const k of ['score', 'aiScore']) if (k in x) x[k] = toScore(x[k]);
+    if ('pick' in x && !(x.pick in PICK_SCORE)) delete x.pick;
+  }
 }
 // 地址里的百分号编码解不开时，原样用，不让页面卡在上一页
 const decodeSafe = s => { try { return decodeURIComponent(s); } catch { return s; } };
 async function load() { useLibrary(await libraryText()); }
 
 // ---------- 小工具 ----------
-// 一张图的分：自己打的优先，没打就用 AI 打的
-const runScore = x => x.score ?? x.aiScore ?? null;
+// 挑图（pick-grid.js）折算成分：最好 8、一般 6、不要 3（挑出来的是「这一批里最好的」，不等于满分；要更准就打星）
+const PICK_SCORE = Object.freeze(Object.assign(Object.create(null), { best: 8, ok: 6, drop: 3 }));
+const PICK_WORD = { best: '最好', ok: '一般', drop: '不要' };
+// 我的分：打了星看星，没打看挑的；runScore 再没有就用 AI 打的
+const myScore = x => x.score ?? PICK_SCORE[x.pick] ?? null;
+const runScore = x => myScore(x) ?? x.aiScore ?? null;
+// 一批：本地出图记在 run.comfy.batch，即梦那次记进来的记在 run.batch（和后台 recipes.mjs 的 runBatch 一样）
+const runBatch = x => x?.comfy?.batch || x?.batch || '';
 // 平均分只算提示词直接出的图：修手、修脸这些后续（runs[].from）不算，免得把这一版、这个模型抬高。最高分、封面、待评分照常算
 const rawRuns = rs => rs.filter(x => !x.from);
 // 算平均分的：再去掉参数和这一版对不上的（出图框里临时改过提示词、步数、LoRA 强度……，或拖进来的图读出的提示词不一样；
@@ -176,7 +194,8 @@ function splitLooks(r, c) {
   }
   return found.size;
 }
-// 同一对角色×风格按造型拆成了几个配方时，后面加造型名
+// 同一对角色×风格按造型拆成了几个配方时，后面加造型名。不带出图工具（模型在出图条上随时换，r.target 只当默认）：
+// 造型也一样的，有用途写用途，没有就按 id 排第几个写（2）（3）
 function recipeName(r) {
   if (r.kind === 'convert') return r.name || r.id; // 转换配方：用户起的名字
   const base = `${charOf(r)?.name ?? r.character} × ${styleOf(r)?.name ?? r.style}`;
@@ -184,8 +203,12 @@ function recipeName(r) {
   if (twins.length < 2) return base;
   const looks = new Set(twins.map(x => x.look || ''));
   const c = charOf(r);
-  if (looks.size > 1 && r.look) return `${base}（${c ? lookName(c, r.look) : r.look}）`;
-  return r.target ? `${base}（${r.target}）` : base;
+  const name = looks.size > 1 && r.look ? `${base}（${c ? lookName(c, r.look) : r.look}）` : base;
+  const same = twins.filter(x => (x.look || '') === (r.look || '')).sort((a, b) => a.id.localeCompare(b.id));
+  if (same.length < 2) return name;
+  if (r.purpose && same.filter(x => x.purpose === r.purpose).length === 1) return `${name} · ${r.purpose}`;
+  const i = same.indexOf(r);
+  return i > 0 ? `${name}（${i + 1}）` : name;
 }
 // Claude 还没分析过的参考图。没有 analyzedRefs 的旧卡片：上传的图都算分析过
 function newRefs(x) {
@@ -203,13 +226,15 @@ function allRefs(x) {
   return [...(x.refs || []).map(f => ({ ...f, folder: false })), ...(x._folderRefs || []).map(f => ({ ...f, folder: true }))];
 }
 
-function starsHtml(score, runId) {
+// pick：没打星时写挑的（pick-grid.js），「我的评分：挑了最好」
+function starsHtml(score, runId, pick) {
   let h = `<span class="stars" data-run="${esc(runId)}" title="满分 10 分，点第几颗就是几分">`;
   for (let i = 1; i <= 10; i++) {
     const cls = score >= i ? 'full' : '';
     h += `<button type="button" class="${cls}" data-i="${i}" aria-label="${i} 分">★</button>`;
   }
-  return h + `</span><span class="score-num">${score != null ? '我的评分：' + score + ' 分' : '我的评分：还没评'}</span>`;
+  const picked = score == null && pick in PICK_SCORE ? `挑了${PICK_WORD[pick]}` : '';
+  return h + `</span><span class="score-num"${picked ? ` title="按 ${PICK_SCORE[pick]} 分算；打了星就按星算"` : ''}>我的评分：${score != null ? score + ' 分' : picked || '还没评'}</span>`;
 }
 
 async function copyText(text) {

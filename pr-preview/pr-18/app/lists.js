@@ -11,13 +11,12 @@ function recipeCard(r) {
   const b = bestRun(r);
   // 最新一版还有几张没打分、最近一次出图是哪天：一眼看出该先去哪个配方
   const latest = (r.versions || []).at(-1)?.id;
-  const todo = latest ? (r.runs || []).filter(x => x.version === latest && x.score == null).length : 0;
+  const todo = latest ? (r.runs || []).filter(x => x.version === latest && myScore(x) == null).length : 0;
   const last = (r.runs || []).map(x => x.date || '').sort().at(-1);
   return `<a class="card" href="#/recipe/${encodeURIComponent(r.id)}">
     <div class="cover" style="background-image:url('${thumbOf(recipeCover(r))}')"></div>
     <div class="body"><div class="title">${esc(recipeName(r))}</div>
-      <div class="tags"><span class="tag">${esc(r.target)}</span>
-        ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
+      <div class="tags">${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
         <span class="tag">${(r.versions || []).length} 版 · ${(r.runs || []).length} 张图</span>
         ${b ? `<span class="tag">最高 ${b.score} 分</span>` : ''}
         ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里你还没评分的图">${esc(latest)} 有 ${todo} 张待评分</span>` : ''}</div>
@@ -44,8 +43,8 @@ function emptyHint(what) {
 function pageHome() {
   setNav('recipes');
   const rs = LIB.recipes.filter(r => !isConvert(r)), cs = convertRecipes();
-  view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选好角色、风格、出图工具，交给 AI 写">新建配方</button></h1>
-    <p class="muted">一个配方 = 一个角色 × 一种风格 × 一个出图工具。点进去复制提示词、记录出图。</p></div></div>
+  view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选好角色、风格，交给 AI 写">新建配方</button></h1>
+    <p class="muted">一个配方 = 一个角色 × 一种风格。点进去出图、打分、改下一版。</p></div></div>
     ${rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : emptyHint('配方')}
     <p class="section-title">怎么改配方</p>
     <div class="hint">配方页上方的「下一步」会告诉你该做什么；打好分以后点那里的「让 AI 改下一版」，或者在 AI 对话里说 <code>按配方 X 的出图记录改下一版</code>。改好后页面会自己更新。</div>
@@ -54,44 +53,40 @@ function pageHome() {
   document.getElementById('newrecipe').onclick = newRecipeDialog;
   document.getElementById('newconvert').onclick = newConvertDialog;
 }
-// 出图工具下拉：分「本地模型」「在线模型」两组（按 LIB.tools 认），认不出的放「其他」
-function toolOptions(names) {
-  const kindOfName = n => { const k = String(n).toLowerCase(); const t = (LIB.tools || []).find(t => [t.id, t.name, ...(t.aliases || [])].some(a => String(a).toLowerCase() === k)); return t?.kind || ''; };
-  return [['local', kindName('local')], ['online', kindName('online')], ['', '其他']].map(([k, label]) => {
-    const list = names.filter(n => kindOfName(n) === k);
-    return list.length ? `<optgroup label="${esc(label)}">${list.map(t => `<option>${esc(t)}</option>`).join('')}</optgroup>` : '';
-  }).join('');
-}
-// 新建配方：选角色（和造型）、风格、出图工具，拼成一句话填进右边的 AI 对话框，看过再发
+// 新建配方：选角色（和造型）、风格、默认模型，拼成一句话填进右边的 AI 对话框，看过再发。
+// 默认模型只是第一版先用的（写进 settings.模型），出图条上随时能换；列表和出图条一样，只列设置里勾了的出图模型
 async function newRecipeDialog() {
   const cs = LIB.characters || [], ss = LIB.styles || [];
   if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「${!cs.length ? '角色' : '风格'}」页点「新建${!cs.length ? '角色' : '风格'}」`);
-  const tools = [...new Set([...(LIB.recipes || []).map(r => r.target), ...(LIB.models || []).map(m => m.tool), ...(LIB.tools || []).map(t => t.name)].filter(Boolean))];
+  let models = [];
+  try { models = (await loadDrawModels()).models.filter(m => !m.noText2img); } catch { /* 取不到就只给「让 AI 推荐」 */ } // sheets.js
+  const kindOf = m => m.kind || (m.engine === 'comfyui' ? 'local' : 'online');
+  const modelOpts = ['local', 'online'].map(k => { const g = models.filter(m => kindOf(m) === k); return g.length ? `<optgroup label="${esc(kindName(k))}">${g.map(m => `<option>${esc(m.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
   const opts = (list, label) => list.map(x => `<option value="${esc(x.id)}">${esc(label(x))}</option>`).join('');
   const v = await askForm('新建配方', `
     <label>角色<select name="char">${opts(cs, c => c.name)}</select></label>
     <label>造型<select name="look"></select></label>
     <label>风格<select name="style">${opts(ss, s => s.name + (s.summary ? `（${s.summary.slice(0, 20)}）` : ''))}</select></label>
-    <label>出图工具<select name="tool">${toolOptions(tools)}<option value="">让 AI 推荐</option></select></label>
+    <label title="第一版先用这个模型写提示词；出图时随时能换">默认模型<select name="model"><option value="">让 AI 推荐</option>${modelOpts}</select></label>
     <label>用途 <span class="muted small">（可以不写，比如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
     <p class="muted small" id="newrecipe-dup"></p>
     <p class="muted small">点「交给 AI」会把这些拼成一句话填进右边的 AI 对话框，你看过再发。</p>`, form => {
     const look = form.elements.look, char = form.elements.char;
     const fill = () => { const c = byId(cs, char.value); look.innerHTML = `<option value="">让 AI 挑</option>${looksOf(c || {}).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}`; };
-    // 已经有同一对角色 × 风格 × 工具的配方：提醒一下，可能是想改那个配方
+    // 已经有同一对角色 × 风格的配方：提醒一下，可能是想改那个配方（换模型不用另建）
     const dup = () => {
-      const same = (LIB.recipes || []).filter(r => r.character === char.value && r.style === form.elements.style.value && (!form.elements.tool.value || r.target === form.elements.tool.value));
-      form.querySelector('#newrecipe-dup').innerHTML = same.length ? `已经有：${same.map(r => `<a href="#/recipe/${encodeURIComponent(r.id)}" data-close>${esc(recipeName(r))}</a>`).join('、')}。想在它上面改，进去点「让 AI 改下一版」就行。` : '';
+      const same = (LIB.recipes || []).filter(r => r.character === char.value && r.style === form.elements.style.value);
+      form.querySelector('#newrecipe-dup').innerHTML = same.length ? `已经有：${same.map(r => `<a href="#/recipe/${encodeURIComponent(r.id)}" data-close>${esc(recipeName(r))}</a>`).join('、')}。想在它上面改、换模型，进去就行。` : '';
     };
     char.onchange = () => { fill(); dup(); };
-    form.elements.style.onchange = form.elements.tool.onchange = dup;
+    form.elements.style.onchange = dup;
     fill(); dup();
   }, '交给 AI');
   if (!v) return;
   const c = byId(cs, v.get('char')), s = byId(ss, v.get('style')), l = v.get('look') && (c.looks || []).find(x => x.id === v.get('look'));
-  const tool = v.get('tool'), purpose = String(v.get('purpose') || '').trim();
+  const model = v.get('model'), purpose = String(v.get('purpose') || '').trim();
   prefillChat(`用 ArtLoom skill，给角色「${c.name}」（characters/${c.id}）${l ? `的「${l.name}」造型` : ''}配风格「${s.name}」（styles/${s.id}），新建一个配方。`
-    + (tool ? `出图工具用 ${tool}。` : '出图工具你按这两张卡推荐一个，说明理由。') + (purpose ? `用途：${purpose}。` : '')
+    + (model ? `默认模型用 ${model}。` : '默认模型你按这两张卡推荐一个，说明理由。') + (purpose ? `用途：${purpose}。` : '')
     + '先告诉我打算怎么写（参考图选哪几张、提示词大意），我同意再写文件。');
 }
 

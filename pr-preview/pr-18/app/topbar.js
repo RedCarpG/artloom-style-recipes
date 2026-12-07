@@ -5,11 +5,12 @@
 // ---------- 打开在线工具的网页（即梦、Midjourney……）----------
 // 这些网站不让嵌进别的页面，所以在 ArtLoom 旁边另开一个没有地址栏的窗口（后台用 Edge 应用窗口开，登录状态和平常的 Edge 共用），
 // 出好的图直接拖回 ArtLoom。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
-const siteTools = () => (LIB.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
+// 资料（LIB）还没读完（刚打开页面就点了「出图工具」）时是空的，菜单里写「读取中…」，读完了再画
+const siteTools = () => (LIB?.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
 const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在 ArtLoom 旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），出好的图拖回 ArtLoom">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
 const siteOpening = new Set(); // 正在开的：开窗口要几秒，期间再点不会多开一个
 async function openSite(id) {
-  const t = (LIB.tools || []).find(t => t.id === id);
+  const t = (LIB?.tools || []).find(t => t.id === id);
   if (!t?.site) return toast('这个工具没写网址');
   if (siteOpening.has(id)) return toast(`${t.name}正在打开，等几秒`);
   siteOpening.add(id);
@@ -23,7 +24,7 @@ async function openSite(id) {
 }
 // 「出图工具」菜单里「刷新」：这个工具从 ArtLoom 开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
 async function refreshSite(id) {
-  const t = (LIB.tools || []).find(t => t.id === id);
+  const t = (LIB?.tools || []).find(t => t.id === id);
   if (!t) return;
   try {
     const r = await api('POST', '/api/open-site', { tool: id, refresh: true });
@@ -290,7 +291,7 @@ function fillToolsMenu() {
   const ready = rows.filter(([, h]) => h), notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
   const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') +
     `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，出好的图拖回 ArtLoom">在线</div>
-      ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${sites.length ? '在线工具都还没装好' : '工具清单里还没有在线工具'}</p>`}
+      ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都还没装好' : '工具清单里还没有在线工具'}</p>`}
     ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">还没装好：${esc(notReady.join('、'))}</a>` : ''}
     <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">更多设置（模型页）</a>`;
   if (html === fillToolsMenu.last && toolsMenu.childElementCount) return; // 没变就不重画：免得正要点的那项被换掉
@@ -325,7 +326,7 @@ const CREDIT_SHORT = { login: '没登录', nocli: '没装', error: '查不到' }
 // 「模型」页一个工具的余额：醒目的一个词或数（「剩 418」「查不到」）加原因，几点查的进悬停提示（菜单里的见 siteRowHtml）
 function creditHtml(id) {
   const c = creditsLast[id];
-  const t = (LIB.tools || []).find(x => x.id === id);
+  const t = (LIB?.tools || []).find(x => x.id === id);
   if (!c) return '<span class="muted" title="正在查积分">查询中…</span>';
   if (c.state === 'site') return '<span class="muted">余额去网站看</span>';
   const ok = c.state === 'ok';
@@ -405,7 +406,7 @@ function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
   const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在 ArtLoom 里打开它的网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
-  const sites = (LIB ? siteTools() : []).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
+  const sites = siteTools().filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
     const num = cr?.state === 'ok' ? `<span class="credit-num">剩 <b>${esc(String(cr.available))}</b></span>` : '';
     const dot = !t.draw ? '' : `<i aria-hidden="true"></i>`;

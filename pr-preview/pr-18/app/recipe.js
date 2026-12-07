@@ -1,13 +1,24 @@
-// ArtLoom 前端 · 配方页：pageRecipe、右栏页签、画面要求、经验、出图卡和评价小窗、让 AI 打分的话（SCORE_RULES）、下一步、bindRecipe
+// ArtLoom 前端 · 配方页：pageRecipe（标题行、出图条、参考图、出图）、右边的抽屉（改设置、版本详情、经验）和「⋯」菜单、画面要求、经验、出图卡和评价小窗、让 AI 打分的话（SCORE_RULES）、bindRecipe
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
 function pageRecipe(id) {
   setNav('recipes');
   const r = byId(LIB.recipes, id);
+  if (!r || r._error || isConvert(r)) clearRecipeDrawer();
   if (!r) return view.innerHTML = '<p>找不到这个配方。</p>';
   if (r._error) return view.innerHTML = `<p>${esc(r._error)}</p>`;
   if (isConvert(r)) return pageConvert(r); // 转换配方另有一页（convert.js）
+  // 模型候选只列设置里勾了的出图模型（recipeModels）：列表还没取过就取一次，取到了还在这一页就重画
+  if (!drawModelsCache && !pageRecipe.loading) {
+    const at = location.hash;
+    pageRecipe.loading = true;
+    // 后台还在问即梦 CLI（第一次要几秒）时不记缓存：过 3 秒再取一次，取到了出图条才画得出来
+    loadDrawModels().then(res => {
+      if (location.hash !== at) return;
+      if (drawModelsCache) render(); else if (res?.pending) setTimeout(() => { if (location.hash === at) render(); }, 3000);
+    }).catch(() => {}).finally(() => { pageRecipe.loading = false; });
+  }
   const versions = r.versions || [];
   const best = bestRun(r);
   const vid = ui.version[id] && byId(versions, ui.version[id]) ? ui.version[id] : versions.at(-1)?.id;
@@ -21,15 +32,16 @@ function pageRecipe(id) {
   const branches = fv ? variantGroups(fv, (r.runs || []).filter(x => x.version === filter)) : null;
   const branch = branches && branches.some(b => b.id === ui.branch[id]) ? ui.branch[id] : null; // null = 全部分支
   const only = ui.only[id] || '';
-  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => x.score == null],
+  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => myScore(x) == null],
     ai: ['待 AI 评分', x => x.aiScore == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
-  // 模型：这个范围里的出图用过不止一个模型时才能按模型筛，顺便看各模型的平均分
+  // 模型：这个范围里的出图用过不止一种模型 + LoRA 时才能按它筛，顺便看各组的平均分（分组和版本标题上的一样，model-ref.js 的 howGroups）
   const inScope = (r.runs || []).filter(x => (filter === 'all' || x.version === filter) && (branch == null || (x.variant || '') === branch));
-  const models = [...new Set(inScope.map(x => runModel(r, x)).filter(Boolean))];
-  const modelSel = models.length > 1 && models.includes(ui.model[id]) ? ui.model[id] : '';
-  const runs = inScope.filter(x => (!only || ONLY[only][1](x)) && (!modelSel || runModel(r, x) === modelSel)).slice().reverse();
+  const models = howGroups(inScope, x => byId(versions, x.version), LIB.models || []);
+  const groupOf = new Map(models.flatMap(g => g.runs.map(x => [x, g.key])));
+  const modelSel = models.length > 1 && models.some(g => g.key === ui.model[id]) ? ui.model[id] : '';
+  const runs = inScope.filter(x => (!only || ONLY[only][1](x)) && (!modelSel || groupOf.get(x) === modelSel)).slice().reverse();
   const narrowed = branch != null || !!only || !!modelSel;
-  const modelAvg = m => { const sc = scoredRuns(inScope).filter(x => runModel(r, x) === m).map(runScore).filter(n => n != null); return sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : null; };
+  const modelAvg = g => { const sc = scoredRuns(g.runs).map(runScore).filter(n => n != null); return sc.length ? (sc.reduce((a, b) => a + b, 0) / sc.length).toFixed(1) : null; };
   // 一版的提示词：主模型那份（prompt、settings、extras）加上 renders 里给别的模型写的
   // 出图按版本分组（新版本在前）；当前这一版没出图也列出来，好往里拖
   const runGroups = versions.slice().reverse()
@@ -39,7 +51,7 @@ function pageRecipe(id) {
       let variants = variantGroups(x, rs);
       if (variants && branch != null) variants = variants.filter(vg => vg.id === branch);
       if (variants && narrowed) variants = variants.filter(vg => vg.runs.length);
-      return { ...runStats(rs), id: x.id, variants };
+      return { ...runStats(rs, x), id: x.id, variants };
     });
   const chip = (attr, val, on, text, n) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(text)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
   const opt = (val, cur, text) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(text)}</option>`;
@@ -49,49 +61,42 @@ function pageRecipe(id) {
   recipeLazy = false; runPending = [];
   const gen = ++runGen;
 
+  // 「改设置」「版本详情」「经验」三个抽屉：新打开这个配方时都收着；打分、存东西这类原地重画照原样开着
+  const samePage = keptFor === location.hash;
+  if (!samePage) recipeDrawer = '';
+  const cur = curRender(r, v, vid);
+  const vrs = (r.runs || []).filter(x => x.version === vid), vst = runStats(vrs, v), todo = vrs.filter(x => myScore(x) == null).length;
+  const avgTip = [`${vid} 我的平均分：${vst.avg ?? '还没评'}`, mineTip(vst.primary || vst), `AI 平均分：${vst.aiAvg ?? '还没评'}`, vst.primary ? `只算 ${vst.primary.label} 出的图` : '', vst.fixed ? `不算修过的 ${vst.fixed} 张` : ''].filter(Boolean).join('\n');
+  const vtip = x => [x.summary, x.basedOn ? `在 ${x.basedOn} 基础上改` : '', best && best.version === x.id ? `★ 出过最高分（${best.score} 分）` : ''].filter(Boolean).join('\n');
+
   view.innerHTML = `${backLink('#/', '所有配方')}
-    <div class="head"><div>
-      <h1>${esc(recipeName(r))}</h1>
-      <div class="tags">
-        ${c ? `<a class="tag" href="#/character/${encodeURIComponent(c.id)}">角色：${esc(c.name)}</a>` : ''}
-        ${c && r.look ? `<span class="tag">造型：${esc(lookName(c, r.look))}</span>` : ''}
-        ${c && (c.looks || []).length > 1 ? `<button class="btn small-btn" id="changelook" title="换衣服是新建一个配方，这个配方不动">换造型</button>` : ''}
-        ${c && splitLooks(r, c) > 1 ? `<button class="btn small-btn" id="splitlook" title="这个配方中途换过衣服：把一套拆成新配方">按造型拆开</button>` : ''}
-        ${s ? `<a class="tag" href="#/style/${encodeURIComponent(s.id)}">风格：${esc(s.name)}</a>` : ''}
-        <span class="tag">出图工具：${esc(r.target)}</span>
-        ${r.purpose ? `<span class="tag">用途：${esc(r.purpose)}</span>` : ''}
-        ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
-      </div></div></div>
-
-    <div class="versions">${versions.map(x => {
-      const hasBest = best && best.version === x.id;
-      return `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}">${esc(x.id)}${hasBest ? ' ★' : ''}</button>`;
-    }).join('')}</div>
-    <p class="muted vsum">${esc(v.summary || '')}${v.basedOn ? `（在 ${esc(v.basedOn)} 基础上改）` : ''}
-      ${best ? ` · ★ 是出过最高分（${best.score} 分）的版本` : ''}
-      ${vid && prevVersionOf(r, vid) ? `<a class="btn-link" href="${diffHash(r.id, prevVersionOf(r, vid), vid)}" title="并排看两版的画面要求、提示词、参考图、设置改了什么，分数是升是降">和 ${esc(prevVersionOf(r, vid))} 对比</a>` : ''}</p>
-    ${nextStepHtml(r, vid)}
-
-    <div class="split" style="margin-top:14px"><div class="col-img">
-    <div class="panel"><h2><span class="n">1</span>按顺序上传参考图
-      <span class="h2-acts"><button class="btn" data-askfresh data-askshow="让 AI 看看 ${esc(vid || '')} 的参考图要不要换" data-askclaude="看看这个配方当前这一版（${esc(vid || '')}）的参考图，结合角色卡（当前造型）、风格卡和最近的出图记录，建议要不要换、换哪几张，说明理由。先别改文件，等我同意再写成新的一版。">让 AI 挑参考图</button></span></h2>
-      <div class="uploads">${(v.uploads || []).map(u => `<div class="upload">
-        <img src="${thumbUrl(u.file)}" ${LAZY} data-zoom="${dataUrl(u.file)}" alt="">
-        <div class="meta"><span class="slot">${esc(u.slot)}</span> <span class="muted small">${esc(u.use || '')}</span></div>
-        <div class="acts"><button class="btn" data-copyimg="${dataUrl(u.file)}">复制图片</button>
-          ${/^(characters|styles)\//.test(u.file) ? `<button class="btn" data-swap="${esc(u.slot)}">换一张</button>` : ''}</div></div>`).join('')}</div>
-      ${(r.runs || []).some(x => x.version === vid) ? '<p class="muted small" style="margin:10px 0 0">这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响。</p>' : ''}
+    <div class="rhead">
+      <h1 title="${esc(recipeInfo(r))}">${esc(recipeName(r))}</h1>
+      <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}" title="${esc(vtip(x))}">${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>
+      <span class="rhead-acts"><button type="button" class="btn" data-drawer="ver" title="${esc([v.summary, '画面要求、这一版改了什么、和上一版对比'].filter(Boolean).join('\n'))}">版本详情</button>${recipeMenu(r, v, vid)}</span>
     </div>
 
-    <div class="panel"><h2><span class="n">4</span>出图记录</h2>
+    <div class="recipe-body">
+    <div class="panel rd-strip">${(cur.prompt && recipeDrawHtml(r, vid, cur, cur.prompt, '', 'strip'))
+      || `<div class="db-row"><span class="muted small">${drawModelsCache ? '这一版没有能直接出图的提示词' : '正在读出图模型…'}</span><span class="acts"><button type="button" class="btn" data-drawer="use" title="复制提示词去别处出图、看设置和模型档案">改设置</button></span></div>`}</div>
+
+    <div class="panel recipe-refs"><h2>参考图 <span class="muted small" style="font-weight:400" title="点图放大；右键复制图片、换一张">${(v.uploads || []).length} 张</span></h2>
+      <div class="uploads">${(v.uploads || []).map(u => `<div class="upload" title="${esc([u.slot, u.use].filter(Boolean).join('：'))}">
+        <img src="${thumbUrl(u.file)}" ${LAZY} data-zoom="${dataUrl(u.file)}" alt="">
+        <div class="meta"><span class="slot">${esc(u.slot)}</span> <span class="muted small">${esc(u.use || '')}</span></div>
+        ${/^(characters|styles)\//.test(u.file) ? menuActs(`<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响' : '换成角色卡、风格卡里的另一张'}">换一张</button>`) : ''}</div>`).join('')}</div>
+    </div>
+
+    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · 均分 ${vst.avg ?? (vst.aiAvg != null ? `AI ${vst.aiAvg}` : '—')}` : ' · 还没出图'}</span>
+      ${todo ? `<button type="button" class="chip todo-chip" data-nextscore title="从第一张开始评分：放大看图时按数字键，评完自动跳下一张">待打分 ${todo}</button>` : ''}</h2>
       <label class="drop" id="drop">把出好的图拖到这里，或者点这里选文件，也可以直接 Ctrl+V 粘贴
         <input type="file" id="file" accept="image/*" multiple hidden></label>
       <div class="filter"><div class="frow">
-        <span class="seg">${vid ? chip('data-filter', 'this', scope === 'this', vid, (r.runs || []).filter(y => y.version === vid).length) : ''}${chip('data-filter', 'all', filter === 'all', '全部版本', total)}</span>
+        <span class="seg">${vid ? chip('data-filter', 'this', scope === 'this', vid, vrs.length) : ''}${chip('data-filter', 'all', filter === 'all', '全部版本', total)}</span>
         ${branches ? `<label class="fsel ${branch != null ? 'on' : ''}">分支 <select data-branchsel>${opt('*', branch == null ? '*' : branch, '全部')}
           ${branches.map(b => opt(b.id, branch, `${b.id || '主提示词'}（${b.runs.length}）`)).join('')}</select></label>` : ''}
-        ${models.length > 1 ? `<label class="fsel ${modelSel ? 'on' : ''}">模型 <select data-modelsel>${opt('', modelSel, '全部')}
-          ${models.map(m => opt(m, modelSel, `${m}${modelAvg(m) ? ` · 均分 ${modelAvg(m)}` : ''}（${inScope.filter(x => runModel(r, x) === m).length}）`)).join('')}</select></label>` : ''}
+        ${models.length > 1 ? `<label class="fsel ${modelSel ? 'on' : ''}" title="按模型和 LoRA 筛；换了 LoRA 或强度的算另一组">模型 <select data-modelsel>${opt('', modelSel, '全部')}
+          ${models.map(g => opt(g.key, modelSel, `${howGroupLabel(g.how)}${modelAvg(g) ? ` · 均分 ${modelAvg(g)}` : ''}（${g.runs.length}）`)).join('')}</select></label>` : ''}
         <span class="seg">${chip('data-only', '', !only, '不限')}${Object.entries(ONLY).map(([k, [t]]) => chip('data-only', k, only === k, t)).join('')}</span>
         <span class="muted small fcount">${filter === 'all' && !narrowed ? `共 ${total} 张` : `${runs.length} / ${total} 张`}</span>
         <button class="btn" id="compare" style="margin-left:auto" title="在出图上点「选来对比」选两张" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button>
@@ -99,28 +104,27 @@ function pageRecipe(id) {
       ${narrowed && !runs.length ? '<p class="muted">没有符合条件的出图。</p>' : ''}
       ${runGroups.map(g => runGroupHtml(r, g, best)).join('')}
     </div>
-    </div><div class="col-text">
-    ${recipeTabs(r, v)}
+    </div>`;
 
-    <div class="rtab" data-rtab="use" ${recipeTab() === 'use' ? '' : 'hidden'}>
-    <div id="render-panels">${renderPanels(r, v, vid)}</div>
-    </div>
 
-    <div class="rtab" data-rtab="ver" ${recipeTab() === 'ver' ? '' : 'hidden'}>
-    ${intentPanel(r, v, vid)}
-    ${changesPanel(r, v, vid)}
-    <div class="hint">想改下一版：打好分、写好问题后，在 AI 对话里说 <code>按配方 ${esc(r.id)} 的出图记录改下一版</code>。</div>
-    </div>
-
-    <div class="rtab" data-rtab="lessons" ${recipeTab() === 'lessons' ? '' : 'hidden'}>
-    ${(r.lessons || []).length ? `<div class="panel"><h2>这个配方验证过的经验${r.lessons.some(l => Lessons.evidenceOf(l, r, LIB.recipes || []).warns.length) ? `<span class="h2-acts"><button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(recipeName(r))} 的经验补上依据" data-askclaude="${esc(lessonsAsk(r))}" title="每条经验写上是比哪两版得出来的、哪几张图能说明，分数由页面现算">让 AI 补依据</button></span>` : ''}</h2><p class="muted small" style="margin:-6px 0 4px">点一条看依据：比的是哪两版、分数怎么变、哪几张图能说明。</p><ul class="list lessons">${r.lessons.map(l => lessonHtml(l, r)).join('')}</ul>
-      <p class="muted small" style="margin:8px 0 0">标签是这条经验管到哪：「通用」换什么模型都成立；「多图参考」是即梦这类传参考图、用文字点名图几的模型；写了具体模型名的只在那个模型上成立。换模型时，没在新模型上验证过的要重新测。</p></div>`
-      : '<div class="panel"><h2>这个配方验证过的经验</h2><p class="muted small" style="margin:0">还没有。改过几版、打过分以后，AI 改下一版时会把比出来的结论记在这里，下次照着写。</p></div>'}
-    </div>
-    </div></div>`;
-
+  fillRecipeDrawer(`      <div class="rdrawer-head"><b data-drawertitle>${esc(DRAWERS[recipeDrawer] || '')}</b><button type="button" class="btn" data-drawerclose title="收起（Esc）">✕</button></div>
+      <div class="rdrawer-body">
+      <div class="rtab" data-rtab="use" ${recipeDrawer === 'use' ? '' : 'hidden'}>
+        <div id="render-panels">${renderPanels(r, v, vid)}</div>
+      </div>
+      <div class="rtab" data-rtab="ver" ${recipeDrawer === 'ver' ? '' : 'hidden'}>
+        ${aboutPanel(r, v, vid, best)}
+        ${intentPanel(r, v, vid)}
+        ${changesPanel(r, v, vid)}
+      </div>
+      <div class="rtab" data-rtab="lessons" ${recipeDrawer === 'lessons' ? '' : 'hidden'}>
+      ${(r.lessons || []).length ? `<div class="panel"><h2>这个配方验证过的经验${r.lessons.some(l => Lessons.evidenceOf(l, r, LIB.recipes || [], LIB.models || []).warns.length) ? `<span class="h2-acts"><button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(recipeName(r))} 的经验补上依据" data-askclaude="${esc(lessonsAsk(r))}" title="每条经验写上是比哪两版得出来的、哪几张图能说明，分数由页面现算">让 AI 补依据</button></span>` : ''}</h2><p class="muted small" style="margin:-6px 0 4px">点一条看依据：比的是哪两版、分数怎么变、哪几张图能说明。</p><ul class="list lessons">${r.lessons.map(l => lessonHtml(l, r)).join('')}</ul>
+        <p class="muted small" style="margin:8px 0 0">标签是这条经验管到哪：「通用」换什么模型都成立；「多图参考」是即梦这类传参考图、用文字点名图几的模型；写了具体模型名的只在那个模型上成立。换模型时，没在新模型上验证过的要重新测。</p></div>`
+        : '<div class="panel"><h2>这个配方验证过的经验</h2><p class="muted small" style="margin:0">还没有。改过几版、打过分以后，AI 改下一版时会把比出来的结论记在这里，下次照着写。</p></div>'}
+      </div>
+      </div>`, samePage);
   bindRecipe(r, vid);
-  bindRecipeTabs();
+  bindRecipeDrawer();
   drainRuns(r, best, gen);
 }
 
@@ -147,26 +151,100 @@ function drainRuns(r, best, gen) {
 // 浏览器闲下来再补（先把第一屏的图画出来）；最多等半秒
 const later = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 500 }) : setTimeout(f, 0);
 
-// 配方页右栏分三个页签，一次只看一块：出图（模型、设置、提示词）、这一版（画面要求、改了什么）、经验。
-// 选哪个记在本机，换配方、换版本、重画页面都留在那个页签
-const RECIPE_TABS = [['use', '出图'], ['ver', '这一版'], ['lessons', '经验']];
-const recipeTab = () => { const t = localStorage.getItem('recipeTab'); return RECIPE_TABS.some(([k]) => k === t) ? t : 'use'; };
-function recipeTabs(r, v) {
-  const n = { lessons: (r.lessons || []).length, ver: (v.changes || []).length };
-  const sub = { use: '复制提示词去出图', ver: '这一版要画什么、改了什么', lessons: '改过几版得出的结论' };
-  return `<nav class="rtabs" role="tablist">${RECIPE_TABS.map(([k, t]) => `<button type="button" role="tab" class="${k === recipeTab() ? 'on' : ''}" data-rtabbtn="${k}" title="${sub[k]}">${t}${n[k] ? `<span class="n">${n[k]}</span>` : ''}</button>`).join('')}</nav>`;
+// 配方页平时只放「看图、出图、打分」；别的收进右边的抽屉（样子和「问 AI」面板一样，从右边滑出来），一次开一个：
+//   use「改设置」：目标模型和给别的模型写一份、设置、字数和档案检查、提示词（复制、打开即梦）、模型档案、LoRA 和参数（出图条的完整一条）
+//   ver「版本详情」：角色、造型、风格、用途这些小标和版本说明，画面要求，这一版改了什么，和上一版对比
+//   lessons「经验」：从标题行的「⋯」菜单打开
+// 开着哪个记在页面上（recipeDrawer），打分、存东西这类原地重画还开着；换了配方就收起
+const DRAWERS = { use: '改设置', ver: '版本详情', lessons: '经验' };
+let recipeDrawer = '';
+// 抽屉挂在 body 上，不在 view 里：main 是 container（style.css 的 container-type），里面的 position: fixed 会跟着 main 走，不贴着窗口
+const recipeDrawerEl = Object.assign(document.createElement('aside'), { className: 'rdrawer' });
+recipeDrawerEl.setAttribute('aria-label', '配方的设置和详情');
+document.body.append(recipeDrawerEl);
+// 配方页上找元素：页面（view）和抽屉里都找
+const recipeEls = sel => [...view.querySelectorAll(sel), ...recipeDrawerEl.querySelectorAll(sel)];
+const recipeEl = sel => view.querySelector(sel) || recipeDrawerEl.querySelector(sel);
+function clearRecipeDrawer() { recipeDrawer = ''; delete recipeDrawerEl.dataset.open; recipeDrawerEl.innerHTML = ''; document.body.classList.remove('rdrawer-open'); }
+addEventListener('hashchange', () => { if (!location.hash.startsWith('#/recipe/')) clearRecipeDrawer(); });
+// 换内容：同一页重画（打分、存东西）时折叠块开着的照开、滚动位置留住（和 app.js 的 render 对页面做的一样）
+function fillRecipeDrawer(html, same) {
+  const body = recipeDrawerEl.querySelector('.rdrawer-body'), y = same && body ? body.scrollTop : 0;
+  const keys = () => { const seen = {}; return [...recipeDrawerEl.querySelectorAll('details')].map(d => { const n = (d.querySelector(':scope > summary')?.textContent || '').replace(/\d+/g, '#').trim(); seen[n] = (seen[n] || 0) + 1; return [d, `${n}#${seen[n]}`]; }); };
+  const open = same ? new Map(keys().map(([d, k]) => [k, d.open])) : new Map();
+  recipeDrawerEl.innerHTML = html;
+  for (const [d, k] of keys()) if (open.has(k)) d.open = open.get(k);
+  if (recipeDrawer) recipeDrawerEl.dataset.open = recipeDrawer; else delete recipeDrawerEl.dataset.open;
+  document.body.classList.toggle('rdrawer-open', !!recipeDrawer);
+  const nb = recipeDrawerEl.querySelector('.rdrawer-body');
+  if (nb) nb.scrollTop = y;
 }
-function bindRecipeTabs() {
-  view.querySelectorAll('[data-rtabbtn]').forEach(b => b.onclick = () => {
-    const k = b.dataset.rtabbtn;
-    localStorage.setItem('recipeTab', k);
-    view.querySelectorAll('[data-rtabbtn]').forEach(x => x.classList.toggle('on', x === b));
-    view.querySelectorAll('[data-rtab]').forEach(p => p.hidden = p.dataset.rtab !== k);
-    const col = view.querySelector('.col-text');
-    if (col) col.scrollTop = 0;
-  });
+function setRecipeDrawer(k) {
+  recipeDrawer = DRAWERS[k] && recipeDrawer !== k ? k : '';
+  const d = recipeDrawerEl;
+  if (recipeDrawer) d.dataset.open = recipeDrawer; else delete d.dataset.open;
+  document.body.classList.toggle('rdrawer-open', !!recipeDrawer);
+  const t = d.querySelector('[data-drawertitle]');
+  if (t && recipeDrawer) t.textContent = DRAWERS[recipeDrawer]; // 收起时标题留着，滑出去的时候不变空
+  d.querySelectorAll('[data-rtab]').forEach(p => { if (recipeDrawer) p.hidden = p.dataset.rtab !== recipeDrawer; });
+  view.querySelectorAll('[data-drawer]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.drawer === recipeDrawer)));
+  const body = d.querySelector('.rdrawer-body');
+  if (body && recipeDrawer) body.scrollTop = 0;
 }
-// 「这一版」页签里：上一版的问题 → 这一版的改法；还有和上一版对比的入口
+function bindRecipeDrawer() {
+  recipeDrawerEl.querySelector('[data-drawerclose]')?.addEventListener('click', () => setRecipeDrawer(''));
+  // 「⋯」里点了一项（弹窗、填进对话框的）就收起菜单
+  view.querySelectorAll('.rhead .head-menu-pop button').forEach(b => b.addEventListener('click', () => b.closest('.head-menu')?.removeAttribute('open')));
+  view.querySelectorAll('[data-drawer]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.drawer === recipeDrawer)));
+}
+// 打开抽屉的按钮：出图条（重画时换新的）和菜单里都有，挂在 view 上一次
+view.addEventListener('click', e => {
+  const b = e.target.closest('[data-drawer]');
+  if (!b || !view.contains(b)) return;
+  b.closest('.head-menu')?.removeAttribute('open');
+  setRecipeDrawer(b.dataset.drawer);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !recipeDrawer || modal.open || e.defaultPrevented) return;
+  if (recipeDrawerEl.dataset.open) setRecipeDrawer('');
+});
+// 标题悬停：角色 · 造型 · 风格 · 用途 · 状态（以前标题下面那串小标）
+function recipeInfo(r) {
+  const c = charOf(r), s = styleOf(r);
+  return [c && `角色：${c.name}`, c && r.look && `造型：${lookName(c, r.look)}`, s && `风格：${s.name}`, r.purpose && `用途：${r.purpose}`, r.status].filter(Boolean).join(' · ');
+}
+// 「版本详情」抽屉的第一块：小标（能点去角色、风格页）、这一版的说明
+function aboutPanel(r, v, vid, best) {
+  const c = charOf(r), s = styleOf(r);
+  return `<div class="panel"><h2>${esc(vid || '这个配方')}</h2>
+    <div class="tags" style="margin:0 0 8px">
+      ${c ? `<a class="tag" href="#/character/${encodeURIComponent(c.id)}">角色：${esc(c.name)}</a>` : ''}
+      ${c && r.look ? `<span class="tag">造型：${esc(lookName(c, r.look))}</span>` : ''}
+      ${s ? `<a class="tag" href="#/style/${encodeURIComponent(s.id)}">风格：${esc(s.name)}</a>` : ''}
+      ${r.purpose ? `<span class="tag">用途：${esc(r.purpose)}</span>` : ''}
+      ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
+    </div>
+    <p class="vsum" style="margin:0">${esc(v.summary || '没写这一版的说明。')}${v.basedOn ? `<span class="muted">（在 ${esc(v.basedOn)} 基础上改）</span>` : ''}</p>
+    ${best ? `<p class="muted small" style="margin:6px 0 0">★ 是出过最高分（${best.score} 分）的版本：${esc(best.version)}</p>` : ''}</div>`;
+}
+// 标题行的「⋯」：不常用的（经验、让 AI 改下一版、挑参考图、换造型、拆开）。样子和角色页的「⋯」一样（character.js 的 charMenu）
+function recipeMenu(r, v, vid) {
+  const c = charOf(r), n = (r.lessons || []).length;
+  const items = [
+    `<button type="button" data-drawer="lessons">经验${n ? `（${n} 条）` : ''}</button>`,
+    vid ? `<button type="button" data-nextround title="把这句话填进右边的 AI 对话框，你看过再发">让 AI 改下一版</button>` : '',
+    vid ? `<button type="button" data-askfresh data-askshow="让 AI 看看 ${esc(vid)} 的参考图要不要换" data-askclaude="看看这个配方当前这一版（${esc(vid)}）的参考图，结合角色卡（当前造型）、风格卡和最近的出图记录，建议要不要换、换哪几张，说明理由。先别改文件，等我同意再写成新的一版。">让 AI 挑参考图</button>` : '',
+    c && (c.looks || []).length > 1 ? `<button type="button" id="changelook" title="换衣服是新建一个配方，这个配方不动">换造型</button>` : '',
+    c && splitLooks(r, c) > 1 ? `<button type="button" id="splitlook" title="这个配方中途换过衣服：把一套拆成新配方">按造型拆开</button>` : '',
+  ].filter(Boolean).join('');
+  return `<details class="head-menu right"><summary class="btn" title="更多操作" aria-label="更多操作">⋯</summary><div class="head-menu-pop">${items}</div></details>`;
+}
+// 这一版现在看的是哪份提示词（主提示词，或「改设置」里点了的别的模型那份）：顶上的出图条和抽屉里的设置、提示词用同一份
+function curRender(r, v, vid) {
+  const renders = versionRenders(v);
+  return renders.find(x => x.model === ui.render[`${r.id}/${vid}`]) || renders[0] || { main: true, settings: {}, prompt: '', extras: [] };
+}
+// 「版本详情」里：上一版的问题 → 这一版的改法；还有和上一版对比的入口
 function changesPanel(r, v, vid) {
   const prev = vid && prevVersionOf(r, vid);
   const ch = v.changes || [];
@@ -193,10 +271,10 @@ function intentPanel(r, v, vid) {
   return `<div class="panel intent"><h2>画面要求 <span class="muted small" style="font-weight:400">这一版要画什么，不分模型；换模型时照着它写提示词</span></h2>
     <dl class="intent-list">${keys.map(k => `<dt>${esc(k)}</dt><dd>${val(it[k])}</dd>`).join('')}</dl></div>`;
 }
-// 提示词上面的模型标签；后面是「给别的模型写」，列出档案里同一个出图工具、还没写过的模型
+// 提示词上面的模型标签；后面是「给别的模型写」，列出能用的、还没写过的模型（配方默认的出图工具 r.target 的排前面，只是排序）
 function renderTabs(r, v, vid, renders, cur) {
   const have = new Set(renders.map(x => normName(x.model)));
-  const others = (LIB.models || []).filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
+  const others = recipeModels().filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
     .sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
   const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(x.model || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
   const more = others.length && v.intent ? `<details class="render-more"><summary>给别的模型写一份</summary><div class="render-more-list">${others.map(m =>
@@ -245,7 +323,7 @@ function modelProfileBody(m) {
 // 经验可以是一句话（旧的），也可以是 { text, scope, verifiedOn }
 // 一条经验：文字 + 现场算的依据（lessons.js）。分数不信文字里写的，按依据里的版本、出图现算
 function lessonHtml(l, r) {
-  const ev = Lessons.evidenceOf(l, r, LIB.recipes || []);
+  const ev = Lessons.evidenceOf(l, r, LIB.recipes || [], LIB.models || []);
   const text = typeof l === 'string' ? l : l.text;
   const on = typeof l === 'string' ? [] : (l.verifiedOn || []).filter(m => m !== l.scope);
   const num = (n, cnt) => n == null ? '<span class="muted">还没评</span>' : `${n}<span class="muted small">（${cnt} 张）</span>`;
@@ -309,15 +387,15 @@ const pixelTag = px => `<span class="pixel-tag small muted" title="原尺寸 ${e
     : px.bg?.skipped === 'busy' ? `<span class="warn-dot" title="要去背景，但图的四边不是一种纯色（场景、渐变，或角色贴着边），没去：提示词里要纯色背景"></span>` : '') + '</span>';
 function runCard(r, x, best, variants) {
   const src = dataUrl(`${r._dir}/${x.file}`);
-  return `<div class="run ${best && best.id === x.id ? 'best' : ''} ${ui.picked.includes(x.id) ? 'picked' : ''} ${x.from ? 'child' : ''}">
+  return `<div class="run ${best && best.id === x.id ? 'best' : ''} ${ui.picked.includes(x.id) ? 'picked' : ''} ${x.from ? 'child' : ''} ${x.pick === 'drop' ? 'dropped' : ''}">
     <div class="run-img"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date)}" alt="">
       ${hoverNotes(x)}</div>
     <div class="meta">
-      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id)}</span></div>
+      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id, x.pick)}</span></div>
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
-      ${modelSelect(r, x)}
+      ${x.how || x.comfy ? howTag(r, x) : modelSelect(r, x)}
       ${variants ? `<label class="small muted">分支 <select data-variant="${esc(x.id)}">${variants.map(vg => `<option value="${esc(vg.id)}" ${vg.id === (x.variant || '') ? 'selected' : ''}>${esc(vg.id || '主提示词')}</option>`).join('')}</select></label>` : ''}
       <div class="row"><span><button class="btn" data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '取消选择' : '选来对比'}</button>
         ${regionOps().length ? `<button class="btn" data-ops="${esc(x.id)}" title="${esc(regionOps().map(opName).join('、'))}：把那块裁出来修，修好贴回原图">修图</button>` : ''}
@@ -340,11 +418,11 @@ function runGroupHtml(r, g, best) {
     const k = n < list.length ? runPending.push({ later: list.slice(n), variants: g.variants }) - 1 : -1;
     return `<div class="runs"${k >= 0 ? ` data-runpend="${k}"` : ''}>${list.slice(0, n).map(x => runCard(r, x, best, g.variants)).join('')}</div>`;
   };
-  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}</span></div>${editedBatchesHtml(r, g)}`;
+  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}${howGroupMenu(r, g.id, g.primary || g.groups?.[0])}</span></div>${howGroupsHtml(g, g.id, x => howGroupMenu(r, g.id, x))}${editedBatchesHtml(r, g)}${pickGridHtml(r, latestBatchRuns(g), { ai: true })}`;
   if (!g.variants) return `<div class="look-group drop-target" data-dropversion="${esc(g.id)}">${head}${cards(g.runs)}
     <div class="drop-hint">把出图拖到这里，直接记成 ${esc(g.id)} 的出图（先不评分）；也可以直接放进它的文件夹</div></div>`;
   return `<div class="look-group">${head}${g.variants.map(vg => `<div class="look-group drop-target sub" data-dropversion="${esc(g.id)}" data-dropvariant="${esc(vg.id)}">
-      <div class="look-title"><b>${esc(vg.id || '主提示词')}</b> <span class="muted small" title="${esc(vg.label)}">${statsText(vg)}</span><span class="acts">${scoreBtn(r, g.id, vg, vg.id || '主提示词')}${openBtn(r, g.id, vg.id)}</span></div>
+      <div class="look-title"><b>${esc(vg.id || '主提示词')}</b> <span class="muted small" title="${esc(vg.label)}">${statsText(vg, g.id + '/' + vg.id)}</span><span class="acts">${scoreBtn(r, g.id, vg, vg.id || '主提示词')}${openBtn(r, g.id, vg.id)}</span></div>${howGroupsHtml(vg, g.id + '/' + vg.id, x => howGroupMenu(r, g.id, x))}
       ${cards(vg.runs)}
       <div class="drop-hint">拖到这里，记成 ${esc(g.id)} · ${esc(vg.id || '主提示词')} 的出图</div></div>`).join('')}</div>`;
 }
@@ -413,7 +491,7 @@ const SCORE_RULES = `评分细则：
 
 // 版本栏贴顶：量出它的高度，下面贴顶的出图筛选、右栏跟着往下让（窄屏换行时会变高）
 function fitVersionBar() {
-  const bar = view.querySelector('.versions'), split = view.querySelector('.split');
+  const bar = view.querySelector('.rhead') || view.querySelector('.versions'), split = view.querySelector('.recipe-body') || view.querySelector('.split');
   if (bar && split) split.style.setProperty('--vbar', bar.offsetHeight + 'px');
 }
 window.addEventListener('resize', fitVersionBar);
@@ -445,47 +523,23 @@ function rerenderRecipe() {
   window.scrollTo({ top, behavior: 'smooth' });
 }
 
-// 配方页上方的「下一步」：看这一版出到哪一步了，给一句话和一个按钮
-// 没出图 → 去出图；有我没打分的 → 从第一张开始打分（放大看图里按数字键）；都打完了 → 让 AI 改下一版（旧版本就提示换到最新版）
 const runZoom = (r, x) => ({ src: dataUrl(`${r._dir}/${x.file}`), caption: x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date, ctx: { recipe: r.id, run: x.id } });
-function nextStepHtml(r, vid) {
-  if (!vid) return '';
-  const rs = (r.runs || []).filter(x => x.version === vid).slice().reverse(); // 和出图记录一样，新的在前
-  const latest = (r.versions || []).at(-1)?.id;
-  const mine = rs.filter(x => x.score == null), st = runStats(rs);
-  const ai = st.aiUnscored ? scoreBtn(r, vid, { ...st, variants: null }) : '';
-  let text, acts = '';
-  if (!rs.length) {
-    text = `${esc(vid)} 还没有出图：复制右边的提示词去出图，出好的图拖进「出图记录」。`;
-    acts = '<button class="btn" data-gotodrop>去出图记录</button>';
-  } else if (mine.length) {
-    text = `${esc(vid)} 有 <b>${mine.length}</b> 张你还没评分${st.avg != null ? `（已评的平均 ${st.avg} 分）` : ''}。放大看图时按数字键评分，评完自动跳下一张。`;
-    acts = `<button class="btn primary" data-nextscore>开始评分</button>${ai}`;
-  } else if (vid !== latest) {
-    text = `${esc(vid)} 的 ${rs.length} 张都评完了（平均 ${st.avg} 分）。这是旧版本，最新的是 ${esc(latest)}。`;
-    acts = `<button class="btn" data-version="${esc(latest)}">换到 ${esc(latest)}</button>${ai}`;
-  } else {
-    text = `${esc(vid)} 的 ${rs.length} 张都评完了（平均 ${st.avg} 分）。可以让 AI 按出图记录改下一版。`;
-    acts = `<button class="btn primary" data-nextround title="把这句话填进右边的 AI 对话框，你看过再发">让 AI 改下一版</button>${ai}`;
-  }
-  return `<div class="nextstep"><span class="ns-label">下一步</span><span class="ns-text">${text}</span><span class="ns-acts">${acts}</span></div>`;
-}
+// 以前的「下一步」横条去掉了：「待打分 N」在出图区标题上，「让 AI 改下一版」在「⋯」里（对话面板的建议里也有），「让 AI 打分」在每一版出图的标题上
 function bindNextStep(r, vid) {
-  const go = view.querySelector('[data-gotodrop]');
-  if (go) go.onclick = () => document.getElementById('drop')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const sc = view.querySelector('[data-nextscore]');
   if (sc) sc.onclick = () => {
-    const items = (r.runs || []).filter(x => x.version === vid && x.score == null).reverse().map(x => runZoom(r, x));
+    const items = (r.runs || []).filter(x => x.version === vid && myScore(x) == null).reverse().map(x => runZoom(r, x));
     if (items.length) showImage(items[0].src, items[0].caption, items[0].ctx, { items, i: 0 });
   };
   const nr = view.querySelector('[data-nextround]');
-  if (nr) nr.onclick = () => prefillChat(`按配方 ${r.id} 的出图记录改下一版`);
+  if (nr) nr.onclick = () => { nr.closest('.head-menu')?.removeAttribute('open'); prefillChat(`按配方 ${r.id} 的出图记录改下一版`); };
 }
 
 function bindRecipe(r, vid) {
   fitVersionBar();
   bindEditedBatches(r);
   bindNextStep(r, vid);
+  bindHowMore(view); // 「另外 N 组」
   view.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => {
     const slot = b.dataset.swap;
     const v = byId(r.versions, vid), u = v.uploads.find(x => x.slot === slot);

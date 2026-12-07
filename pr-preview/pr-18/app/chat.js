@@ -263,7 +263,8 @@ function messageHtml(m, i) {
   const err = m.error ? `<div class="err">${esc(m.error)}</div>` : '';
   const body = m.text ? fmt(m.text) : (chatUi.busy && m === chatUi.messages.at(-1) ? '<span class="muted">正在想…</span>' : '');
   // 「展开全文」按钮先藏着，画完量过高度、确实长才露出来（applyFold）
-  return `<div class="msg bot" data-i="${i}">${tools}<div class="text">${body}</div><button type="button" class="fold" hidden></button>${changed}${err}${usageLine(m.usage)}</div>`;
+  // 出图提议：一份一张卡片（chat-draw.js），点了才出
+  return `<div class="msg bot" data-i="${i}">${tools}<div class="text">${body}</div><button type="button" class="fold" hidden></button>${chatPlansHtml(m)}${changed}${err}${usageLine(m.usage)}</div>`;
 }
 
 // 长回复默认只露开头几行。最后一条（刚说完、正在看的）默认展开，正在说的那条不动；用户点过的照用户的
@@ -319,22 +320,22 @@ function drawChat() {
   const ctx = chatUi.ctx;
   const empty = !chatUi.messages.length;
   panel.innerHTML = `
-    <div class="chat-head"><div><b>问 AI</b> <span class="muted small" title="在右上角的设置里换">· ${esc(chatProvider().name)}</span><div class="muted small">在聊：${esc(ctxLabel(ctx))}</div>
-      ${chatUi.totals ? `<div class="muted small" title="所有对话加起来，记在 data/.chat/usage.jsonl">${totalsLine(chatUi.totals)}</div>` : ''}</div>
+    <div class="chat-head"><div class="chat-who small muted" title="${esc([`在聊：${ctxLabel(ctx)}`, '回答的 AI 在右上角的设置里换', chatUi.totals ? `用量（所有对话加起来）：${totalsLine(chatUi.totals)}` : ''].filter(Boolean).join('\n'))}"><b>${esc(chatProvider().name)}</b> · 在聊：${esc(ctxLabel(ctx))}</div>
       <span><select id="chat-model" title="回答用的模型。${esc(chatProvider().modelTip || '')}">${MODEL_OPTS().map(([v, t]) => `<option value="${v}" ${v === chatModel() ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn" id="chat-new" title="清空这一页的对话，从头开始">新对话</button>
       <button class="btn" id="chat-close" aria-label="关闭">✕</button></span></div>
     <div class="chat-body" id="chat-body">
       ${!chatUi.ready && chatUi.hint ? `<div class="err">${esc(chatUi.hint)}</div>` : ''}
-      ${empty ? `<div class="muted small">AI 能看这里的图和卡片，帮你改卡片和配方；改过的文件可以一键撤销。它不能出图，也不能动你关联的参考图文件夹。</div>` : ''}
+      ${empty ? `<div class="muted small">AI 能看这里的图和卡片，帮你改卡片和配方；改过的文件可以一键撤销。说「出 4 张」它会写一张出图卡片，你点了「出图」才出。它不能动你关联的参考图文件夹。</div>` : ''}
       ${chatUi.messages.map((m, i) => messageHtml(m, i)).join('')}
     </div>
-    <div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    ${empty ? `<div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
     <form class="chat-input" id="chat-form">
       <textarea id="chat-text" rows="3" placeholder="想让 AI 做什么？Enter 发送，Shift+Enter 换行" ${chatUi.busy ? 'disabled' : ''}></textarea>
       ${chatUi.busy ? '<button type="button" class="btn danger" id="chat-stop">停下</button>' : '<button class="btn primary">发送</button>'}
     </form>`;
   applyFold();
+  cdBind(panel);
   const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight;
   const ta = document.getElementById('chat-text');
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(ta.value); } };
@@ -397,7 +398,7 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
         const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
         if (ev.type === 'text') { reply.text += ev.text; const el = textEl(); if (el) { el.innerHTML = fmt(reply.text); const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight; } }
         else if (ev.type === 'tool') { reply.tools.push(ev.text); const el = textEl(); if (el && !reply.text) el.innerHTML = `<span class="muted">${esc(ev.text)}…</span>`; }
-        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
+        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.plans) reply.plans = ev.plans; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
         else if (ev.type === 'error') reply.error = ev.message;
       }
     }

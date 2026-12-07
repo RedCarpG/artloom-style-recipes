@@ -45,8 +45,8 @@ function plugJobLine(p) {
 // 模型页的面板：一行一个插件，名字（悬停看仓库、管哪些节点、写在哪份档案）· 小标 · 仓库 ↗ · 按钮
 function pluginsPanelHtml() {
   const info = plugUi.info, list = info?.plugins || [];
-  const head = `<div class="panel-head"><h2 title="只列模型档案、工作流里写明的插件（可信名单），不从网上搜">ComfyUI 插件 <span class="muted small">${list.length ? `${list.filter(p => p.installed).length}/${list.length} 已装` : ''}</span></h2>
-    ${info?.reason ? `<span class="state-chip" data-state="bad" title="${esc(info.reason)}">装不了</span>` : ''}</div>`;
+  const head = `<div class="panel-head"><h2 title="只列模型档案、工作流里写明的插件（可信名单），不从网上搜">ComfyUI 插件 <span class="muted small">${list.length ? `${list.filter(p => p.installed).length}/${list.length} 已装` : ''}</span>
+    ${info?.reason ? `<span class="state-chip" data-state="bad" title="${esc(info.reason)}">装不了</span>` : ''}</h2></div>`;
   if (plugUi.err) return `${head}<p class="warn small">${esc(plugUi.err)}</p>`;
   if (!info) return `${head}<p class="muted small">读取中…</p>`;
   return `${head}${list.map(p => `<div class="plug-row">

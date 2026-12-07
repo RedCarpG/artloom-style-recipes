@@ -180,7 +180,7 @@ function sheetBody(c, l) {
       : slot.key === 'live2d' ? `<div class="sheet-needs">${needTag(have.has('fullbody-front') || have.has('body-turnaround'), '正面全身', '这个造型的正面全身或全身三视图')}${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}</div>`
       : slot.key === 'head' ? `<div class="sheet-needs">${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}${needTag(have.has('body-turnaround'), '全身三视图', '这个造型的全身三视图（看后脑的头发）')}</div>`
       : '';
-    const opBtn = slot.op && SHEET_OPS[slot.op] && (slot.where !== 'base' || baseLook) ? `<button class="btn ${items.length ? '' : 'primary'}" data-gensheet="${esc(slot.op)}" data-genlook="${esc(l.id)}" title="挑好参考图、填好提示词，报价后出图，出好了存进这一格">${items.length ? '再生成一张…' : '生成…'}</button>` : '';
+    const opBtn = slot.op && SHEET_OPS[slot.op] && (slot.where !== 'base' || baseLook) ? `<button class="btn ${items.length ? '' : 'primary'}" data-gensheet="${esc(slot.op)}" data-genlook="${esc(l.id)}" title="挑好参考图、填好提示词，出好了存进这一格。本地模型直接出，在线模型先报价">${items.length ? '再生成一张…' : '生成…'}</button>` : '';
     const newBase = slot.where === 'base' && !baseLook ? '<button class="btn primary" data-newbase>新建素体造型</button>' : '';
     return `<div class="sheet-slot ${items.length ? 'done' : 'empty'}${canDrop ? ' drop-target' : ''}" ${canDrop ? `data-droplook="${esc(dropLook || '')}" data-dropview="${slot.view}"` : ''}>
       <div class="sheet-title"><b title="${esc(slot.tip)}">${slot.title}</b> <span class="tag ${items.length ? 'ok' : 'miss'}">${items.length ? `有 ${items.length} 张` : '还没有'}</span></div>
@@ -200,7 +200,7 @@ function aiOpsPanel(c) {
   // 默认选这个角色最近出图用的模型（修过的图不算），没出过图就选第一个推荐的
   const recent = (LIB.recipes || []).filter(r => r.character === c.id).flatMap(r => rawRuns(r.runs || []).map(x => ({ d: x.date || '', m: runModel(r, x) }))).reverse().sort((a, b) => b.d.localeCompare(a.d));
   const def = models.length ? (recent.map(x => models.find(m => isModel(m, x.m))).find(Boolean) || models.find(m => isRecommended(m.status)) || models[0]).name : '';
-  return `<div class="panel" id="sec-ops"><h2 title="三视图、素体、表情差分是角色自己的设定图，以后换衣服、做 Live2D、3D 都照它们。点「生成…」会挑好参考图、填好提示词，先报价，同意了再出，出好了存进这一格；别处出的图直接拖进对应的格子，造型和图类自动记好。">设定图</h2>
+  return `<div class="panel" id="sec-ops"><h2 title="三视图、素体、表情差分是角色自己的设定图，以后换衣服、做 Live2D、3D 都照它们。点「生成…」会挑好参考图、填好提示词，本地模型直接出、在线模型先报价，出好了存进这一格；别处出的图直接拖进对应的格子，造型和图类自动记好。">设定图</h2>
     <div class="ops-ai">
       ${looks.length > 1 ? `<label class="small">造型 <select data-aioplook>${looks.map(l => `<option value="${esc(l.id)}" ${l.id === sheetLook[c.id] ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<span class="small">造型：${esc(looks[0].name)}</span>`}
       ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${models.map(m => `<option ${m.name === def ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
@@ -230,8 +230,25 @@ function bindAiOps(c) {
 }
 
 // ---------- 设定图「生成…」：挑好参考图、填好提示词（后台 app/sheets.mjs 按 character-design 的模板算），报价、出图、存进格子 ----------
-// 出图交给 tools/draw.mjs（/api/draw）：即梦先报价不扣分，点「出图」才按报的价出；出好的图先放草稿（数据文件夹的 drafts/，不进 git），点「存进」才复制进角色
+// 出图交给 tools/draw.mjs（/api/draw）：本地模型（ComfyUI，不花钱）点「出图」直接出，和配方页、局部重绘、转换配方一样；
+// 在线模型（即梦）先报价不扣分，点「出图」才按报的价出；出好的图先放草稿（数据文件夹的 drafts/，不进 git），点「存进」才复制进角色
 // outfit（新造型）也走这个窗口：写一句想要的衣服、可以加一两张衣服参考图，出正面全身，挑好的存成新造型（造型那块的「生成新造型…」）
+// 提示词按模型的写法（caps.promptStyle）填：换到写法不一样的模型（即梦 → NoobAI），没改过的提示词重新生成，改过的不动、提示一句是给谁写的。
+// 参考图按模型的上限（caps.maxRefs）预填，多的不带，说一句没带哪几张
+// 提示词写法：promptStyle（中文多图 / 英文标签）+ 引擎（即梦写「图1」、Qwen 写 <image1>）一样就能共用
+const sheetStyleKey = m => `${m?.caps?.promptStyle || ''}:${m?.engine || ''}`;
+const sheetModelName = m => String(m?.name || m?.id || '').replace(/[（(][^）)]*[）)]\s*$/, '');
+// 方案挑的参考图按模型上限截：{ refs: 带的, cut: 没带的 }；上限不知道（null）全带
+function sheetFitRefs(refs, max) {
+  const list = refs || [];
+  return max == null || list.length <= max ? { refs: list.map(r => ({ ...r })), cut: [] } : { refs: list.slice(0, max).map(r => ({ ...r })), cut: list.slice(max) };
+}
+// 主按钮：本地模型一次就出（不报价）；在线模型没报价先「报价」，报好了「出图（最多 N 积分）」
+function sheetMain(m, { quote = null, busy = false, why = '' } = {}) {
+  if (drawBarCaps(m).local) return { attr: 'data-go', label: busy ? '正在出图…' : '出图', disabled: busy || !!why, why: why || '本机 ComfyUI 出，不花钱' };
+  if (!quote) return { attr: 'data-quote', label: busy ? '正在报价…' : '报价', disabled: busy || !!why, why: why || '先问即梦要多少积分，还不扣' };
+  return { attr: 'data-go', label: busy ? '正在出图…' : `出图（最多 ${quote.quote?.credits ?? '?'} 积分）`, disabled: busy };
+}
 const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘', outfit: '新造型' };
 let drawModelsCache = null;
 // 出图模型列表：后台还在问即梦 CLI 时（第一次要 5 秒左右）先拿到的只有 Seedream 5.5，这时不记进缓存，下次再取
@@ -249,8 +266,8 @@ async function sheetDialog(c, op, lookId) {
   if (!usable(models).length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
   // 模型、LoRA、比例、分辨率、张数、改参数：出图条（draw-bar.js）
   const bar = drawBarState(usable(models), { ratio: op === 'outfit' ? '3:4' : '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
-  const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], prompt: '', edited: false, job: null, quote: null, files: [], saved: new Set(), busy: false, log: [],
-    outfit: '', planned: '', inspo: [], pick: new Set(), lookName: '', newLook: null };
+  const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], cut: [], refsEdited: false, prompt: '', edited: false, planFor: null,
+    job: null, quote: null, files: [], saved: new Set(), busy: false, log: [], outfit: '', planned: '', inspo: [], pick: new Set(), lookName: '', newLook: null };
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v || '其他';
   const refLabel = f => `${f.look ? lookName(c, f.look) : '共用'} · ${viewName(f._view)}${f.note ? ' · ' + f.note.slice(0, 24) : ''}`;
   const options = allRefs(c).map(f => [`${c._dir}/${f.file}`, refLabel(f)]);
@@ -263,20 +280,27 @@ async function sheetDialog(c, op, lookId) {
     st.planned = st.outfit.trim();
     try { st.plan = await api('GET', '/api/sheets/plan?' + q); }
     catch (e) { st.plan = { error: e.message, refs: [], prompt: '', missing: [] }; }
-    st.refs = (st.plan.refs || []).map(r => ({ ...r }));
+    fitRefs();
     st.prompt = st.plan.prompt || ''; bar.ratio = st.plan.ratio || bar.ratio; st.edited = false;
     // 方案要高分辨率（Live2D 立绘要拆图层）：选这个模型最高的一档
     drawBarFit(bar, { hiRes: !!st.plan.hiRes });
-    st.engine = curModel().engine;
+    st.planFor = { key: sheetStyleKey(curModel()), name: sheetModelName(curModel()) };
     st.quote = null; st.files = []; st.job = null;
     paint();
   }
+  // 参考图照方案、按这个模型的上限截（自己换过、加过、删过的不动）
+  function fitRefs() {
+    const f = sheetFitRefs(st.plan?.refs, drawBarCaps(curModel()).maxRefs);
+    st.refs = f.refs; st.cut = f.cut; st.refsEdited = false;
+  }
+  const editRefs = () => { st.refsEdited = true; st.cut = []; st.quote = null; paint(); };
   // 改了选项要重新算：提示词自己改过的先问一句
   const replan = async () => { if (st.edited && !confirm('提示词你改过了，要按新的选项重新生成吗？（改的会丢掉）')) return paint(); await loadPlan(); };
 
   function paint() {
     const p = st.plan || {};
     const m = curModel();
+    const stale = !!st.planFor && st.planFor.key !== sheetStyleKey(m);
     const quoteText = !st.quote ? '' : st.quote.quote?.engine === 'jimeng'
       ? quoteHtml(st.quote.quote)
       : esc(st.quote.message || '');
@@ -288,7 +312,8 @@ async function sheetDialog(c, op, lookId) {
       ${op === 'outfit' ? outfitOpts() : ''}
       ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
       ${(p.missing || []).length ? `<p class="warn small">缺：${p.missing.map(esc).join('；')}。也能出，只是这部分靠模型猜，最好先补上图。</p>` : ''}
-      <div class="label">参考图 <span class="muted small">按顺序是图1、图2……（提示词里的「图几」就是这个顺序）</span></div>
+      <div class="label">参考图 <span class="muted small">${m?.caps?.promptStyle === 'tags-en' ? '接 IP-Adapter，按顺序用' : '按顺序是图1、图2……（提示词里的「图几」就是这个顺序）'}</span></div>
+      ${st.cut.length ? `<p class="muted small" title="${esc(st.cut.map(r => r.role || r.file).join('\n'))}">${esc(sheetModelName(m))} 最多 ${st.refs.length} 张参考图，没带后面 ${st.cut.length} 张（${esc(st.cut.map(r => (r.role || '').split('：')[0] || '参考图').join('、'))}）；要换用下面的选框</p>` : ''}
       <div class="sheet-refs" data-zoomset>${st.refs.map((r, i) => `<div class="sheet-ref"><img src="${thumbUrl(r.file)}" data-zoom="${dataUrl(r.file)}" data-caption="图${i + 1}${r.role ? ' · ' + esc(r.role) : ''}" title="点开看大图" alt="">
           <div><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span>
             <select data-swap="${i}" title="换一张">${options.some(([v]) => v === r.file) ? '' : `<option value="${esc(r.file)}" selected>${esc(r.role || '这张')}</option>`}${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
@@ -296,6 +321,9 @@ async function sheetDialog(c, op, lookId) {
         <select data-addref><option value="">＋ 加一张参考图…</option>${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
       <div class="label">提示词 <span class="muted small">按 character-design 的模板和角色卡填的，可以直接改${st.edited ? '（改过了）' : ''}</span>
         <button type="button" class="btn" data-askprompt title="把这份提示词交给右边的 AI 对话，让它看图再改">让 AI 改</button></div>
+      ${stale ? `<p class="warn small">这份提示词是给 ${esc(st.planFor.name)} 写的，${esc(sheetModelName(m))} 的写法不一样，可能看不懂。
+        <button type="button" class="btn small-btn" data-replan title="按 ${esc(sheetModelName(m))} 的写法重新生成（你改的会丢掉）">换成给 ${esc(sheetModelName(m))} 的写法</button></p>`
+        : p.promptTodo ? `<p class="warn small" title="${esc(sheetModelName(m))} 只认英文标签，角色卡是中文写的">${esc(p.promptTodo)}：自己补上，或点「让 AI 改」</p>` : ''}
       <textarea data-prompt rows="7">${esc(st.prompt)}</textarea>
       <div class="sheet-run">${runRow(p, quoteText)}</div>
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1))}</div>` : ''}
@@ -327,15 +355,14 @@ async function sheetDialog(c, op, lookId) {
         <button type="button" class="btn primary" data-savelook ${st.pick.size && st.lookName.trim() ? '' : 'disabled'}>存成新造型</button></div>`;
   }
 
-  // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮先「报价」，报好了「出图」
+  // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮本地模型「出图」（一次就出），在线模型先「报价」，报好了「出图」
   function runRow(p, quoteText) {
     const m = curModel();
     const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
     const why = p.error ? p.error : op === 'outfit' && !st.outfit.trim() ? '先写想要的衣服' : !st.prompt.trim() ? '先写提示词' : '';
-    const opts = { refs: st.refs.length, note, busy: st.busy };
-    if (!st.quote) return drawBarHtml(bar, { ...opts, main: { attr: 'data-quote', label: st.busy ? '正在报价…' : '报价', disabled: st.busy || !!why, why } });
+    const opts = { refs: st.refs.length, note, busy: st.busy, main: sheetMain(m, { quote: st.quote, busy: st.busy, why }) };
+    if (!st.quote || drawBarCaps(m).local) return drawBarHtml(bar, opts);
     return drawBarHtml(bar, { ...opts, before: `<span class="small">${quoteText}</span>`,
-      main: { attr: 'data-go', label: st.busy ? '正在出图…' : m.engine === 'jimeng' ? `出图（最多 ${st.quote.quote?.credits ?? '?'} 积分）` : '出图', disabled: st.busy },
       after: `<button type="button" class="btn" data-requote ${st.busy ? 'disabled' : ''}>改了再报价</button>` });
   }
 
@@ -350,7 +377,7 @@ async function sheetDialog(c, op, lookId) {
       // 打字时只开关「报价」，离开输入框再按新的衣服重写提示词
       ow.oninput = () => {
         st.outfit = ow.value; st.quote = null;
-        const q = $('[data-quote]');
+        const q = $('[data-quote]') || (drawBarCaps(curModel()).local ? $('[data-go]') : null);
         if (q && !st.busy && !st.plan?.error) q.disabled = !st.outfit.trim();
       };
       ow.onchange = () => { if (st.outfit.trim() !== st.planned) replan(); };
@@ -385,26 +412,34 @@ async function sheetDialog(c, op, lookId) {
     if (om) om.onclick = () => openModelSettings();
     $('[data-prompt]').oninput = e => { st.prompt = e.target.value; st.edited = true; st.quote = null; };
     $('[data-prompt]').onchange = () => paint();
-    $$('[data-swap]').forEach(s => s.onchange = () => { st.refs[+s.dataset.swap] = { file: s.value, role: '换上的图' }; st.quote = null; paint(); });
-    $$('[data-dropref]').forEach(b => b.onclick = () => { st.refs.splice(+b.dataset.dropref, 1); st.quote = null; paint(); });
-    $('[data-addref]').onchange = e => { if (e.target.value) { st.refs.push({ file: e.target.value, role: '加的图' }); st.quote = null; paint(); } };
-    // 出图条改了什么报的价就不算了。换模型：图几的写法只在即梦和 ComfyUI 之间不一样，同一类里换不用重新生成提示词
+    $$('[data-swap]').forEach(s => s.onchange = () => { st.refs[+s.dataset.swap] = { file: s.value, role: '换上的图' }; editRefs(); });
+    $$('[data-dropref]').forEach(b => b.onclick = () => { st.refs.splice(+b.dataset.dropref, 1); editRefs(); });
+    $('[data-addref]').onchange = e => { if (e.target.value) { st.refs.push({ file: e.target.value, role: '加的图' }); editRefs(); } };
+    const rp = $('[data-replan]');
+    if (rp) rp.onclick = () => loadPlan();
+    // 出图条改了什么报的价就不算了。换模型：写法一样（sheetStyleKey）只按新模型的上限重截参考图；
+    // 写法不一样：提示词没改过就按新模型重新生成，改过的不动（上面提示一句「是给谁写的」，点了才换）
     drawBarBind(modal, bar, what => {
       if (what === 'view') return paint();
       st.quote = null;
-      if (what === 'model' && curModel().engine !== st.engine) { st.engine = curModel().engine; return replan(); }
+      if (what === 'model' && st.planFor && sheetStyleKey(curModel()) !== st.planFor.key && !st.edited) return loadPlan();
+      if (what === 'model' && !st.refsEdited) fitRefs();
       paint();
     });
     $('[data-askprompt]').onclick = () => {
       modal.close();
-      prefillChat(`帮我改一份给 ${curModel().name} 的${SHEET_OPS[op]}提示词（角色 ${c.name}，${lookTitle()}）。参考图按顺序：${st.refs.map((r, i) => `图${i + 1} ${r.file}（${r.role || ''}）`).join('；')}。现在的提示词：\n${st.prompt}\n先看图，照 character-design skill 的操作模板改，改好贴给我，先别改文件。`);
+      const m = curModel(), tags = m?.caps?.promptStyle === 'tags-en';
+      const how = tags ? `${sheetModelName(m)} 只认英文 danbooru 标签、不能用文字点名第几张图：照模型档案 models/${m.profile || m.id}.json 的 promptStyle，把角色卡（characters/${c.id}/character.json，${lookTitle()}）的发色、发型、眼睛、衣服这些写成英文标签，补进现在这份画面结构里`
+        : '照 character-design skill 的操作模板改';
+      prefillChat(`帮我改一份给 ${m.name} 的${SHEET_OPS[op]}提示词（角色 ${c.name}，${lookTitle()}）。参考图按顺序：${st.refs.map((r, i) => `图${i + 1} ${r.file}（${r.role || ''}）`).join('；') || '没有'}。现在的提示词：\n${st.prompt}\n先看图，${how}，改好贴给我，先别改文件。`);
     };
     const q = $('[data-quote]'), rq = $('[data-requote]'), go = $('[data-go]');
     // 新造型：写完衣服直接点「报价」时，提示词可能还是旧的（输入框的 change 和点击挤在一起），先按现在的衣服重写
     const fresh = async () => { if (op === 'outfit' && !st.edited && st.outfit.trim() !== st.planned) await loadPlan(); };
     if (q) q.onclick = async () => { await fresh(); run({ quote: true }); };
     if (rq) rq.onclick = () => { st.quote = null; run({ quote: true }); };
-    if (go) go.onclick = () => run(curModel().engine === 'jimeng' ? { resume: st.quote.resume, maxCredits: st.quote.quote?.credits } : {});
+    // 本地模型一次就出（新造型先按现在的衣服重写提示词）；在线模型按报好的价出
+    if (go) go.onclick = async () => { if (drawBarCaps(curModel()).local || !st.quote) { await fresh(); return run({}); } run({ resume: st.quote.resume, maxCredits: st.quote.quote?.credits }); };
     $$('[data-save]').forEach(b => b.onclick = async () => {
       const t = st.plan.target || {};
       try {

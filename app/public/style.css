@@ -1188,6 +1188,21 @@ body.comfy-on main { display: none; }
 body.comfy-on #comfy-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .comfy-frame { flex: 1; width: 100%; min-height: 0; border: 0; display: block; background: #202020; }
 .comfy-tab-off { margin: 20px 24px; max-width: 640px; }
+/* 「网页」标签（web-tabs.js）：ComfyUI 页上面一排，样子和顶栏摊开的「出图工具」一样；每个网页一个 .web-body，切走只是藏起来 */
+.web-tabs { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.web-tab-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; }
+.web-tabs-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.web-out { color: var(--muted); font-size: 12px; }
+.web-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.web-body[hidden] { display: none; }
+.web-dlg { min-width: min(560px, 90vw); }
+.web-row { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.web-host { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-row-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.web-row-acts select { min-height: 28px; }
+.web-add { margin-top: 12px; }
+.web-add input[name="url"] { flex: 2; min-width: 180px; }
+.web-add input[name="name"] { flex: 1; min-width: 100px; }
 
 /* 窗口够宽时顶栏的「出图工具」横着摊开（topbar.js 的 fitToolsStrip 加 .tools-wide），放不下收回成按钮 */
 .tools-strip { display: none; align-items: center; gap: 2px; padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }

@@ -16,6 +16,7 @@ import { QUICK_DIR } from './draw-jobs.mjs';
 import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { appBrowser, siteWins } from './app-window.mjs';
+import { listPages, webPageRoutes } from './web-pages.mjs';
 import { loraFiles, loraFor, splitPlan, splitRecipe } from './lora-split.mjs';
 
 export const routes = {
@@ -535,9 +536,12 @@ export const routes = {
   // app/open-site.ps1 再把它摆到 ArtLoom 旁边。这些网站都不让嵌进别的页面（X-Frame-Options: SAMEORIGIN），所以只能另开窗口。
   // refresh：这个工具上次开的窗口还开着，就带到前台按 F5（app/site-windows.mjs），返回 { refreshed, focused }；关了就照常另开一个（opened）。
   // 没有 Edge / Chrome（或不是 Windows）返回 { ok: false }，页面改用新标签页开。
+  // { page: 网页 id }：「网页」标签里嵌不进来的网页（app/web-pages.mjs），网址同样只认列表里的；窗口按 page:<id> 记
   'POST /api/open-site': async (req) => {
     const b = await body(req);
-    const t = listTools(DATA).find(t => t.id === b.tool);
+    const pg = b.page && listPages().find(p => p.id === b.page);
+    if (b.page && !pg) throw new Error('没有这个网页：' + b.page);
+    const t = pg ? { id: 'page:' + pg.id, name: pg.name, site: pg.url } : listTools(DATA).find(t => t.id === b.tool);
     if (!t) throw new Error('没有这个出图工具：' + (b.tool || ''));
     if (!/^https?:\/\//i.test(t.site || '')) throw new Error(`「${t.name}」没写网址（工具清单的 site）`);
     if (b.refresh) {
@@ -552,6 +556,8 @@ export const routes = {
   },
   // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「出图工具」菜单打开时问，开着的那行显示「刷新」
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),
+  // 「网页」标签的列表：加、删、改嵌入方式、重新检查（app/web-pages.mjs）
+  ...webPageRoutes({ body }),
 };
 
 // 新建造型（只有角色有）：{ name, kind: 'outfit'|'base', slug?, folder?（关联文件夹里的子文件夹）, outfit?（服装描述） }

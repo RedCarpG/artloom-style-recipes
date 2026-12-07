@@ -1,11 +1,11 @@
 // ArtLoom 前端 · 「ComfyUI」页：把本机 ComfyUI 的网页嵌进来（#/comfy），从顶栏「出图工具」进
 // 普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html（排在 topbar.js 前面，顶栏问到状态就调 comfyTabSync）。
-// 嵌的网页放在 #view 外面的 #comfy-pane 里：切到别的页只是藏起来，回来时画布、没存的工作流都还在，不重新加载；
+// 嵌的网页放在 #view 外面的 #comfy-pane 里（它的「ComfyUI」标签 #web-comfy；同一排还有自己加的网页，见 web-tabs.js）：切到别的页只是藏起来，回来时画布、没存的工作流都还在，不重新加载；
 // 切回窗口重读 ArtLoom（app.js 的 focus）也只重画 #view，碰不到它。
 // ComfyUI 没开：显示状态和「启动」；正在启动时每 4 秒问一次，开好了自动换成网页。ComfyUI 关了（闲着自动关、手动关）就拿掉网页。
 'use strict';
 
-const comfyPane = () => document.getElementById('comfy-pane');
+const comfyPane = () => document.getElementById('web-comfy');
 let comfyTabLast = null, comfyTabTimer = 0;
 const comfyTabOn = () => location.hash === '#/comfy';
 
@@ -14,6 +14,7 @@ function pageComfy() {
   setNav('comfy');
   document.body.classList.add('comfy-on');
   view.innerHTML = '';
+  showWebTab('comfy');
   paintComfyTab(comfyTabLast);
   checkComfyTab();
 }
@@ -34,6 +35,7 @@ function comfyTabSync(c) {
   // 关掉了：拿掉网页（不然留着一个连不上的 ComfyUI），下次开好了再嵌
   if (c && !c.status && !c.starting) comfyPane()?.querySelector('iframe')?.remove();
   if (comfyTabOn()) paintComfyTab(c);
+  paintWebTabs(); // ComfyUI 标签上的圆点
 }
 // 嵌的地址和 ArtLoom 用同一个主机名：ComfyUI 拒绝「跨站」请求（Sec-Fetch-Site: cross-site 回 403），
 // 而 localhost 和 127.0.0.1 算两个站（端口不算）。两边都是本机时，把 ComfyUI 地址的主机名换成 ArtLoom 页面的

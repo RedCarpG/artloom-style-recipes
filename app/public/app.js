@@ -11,6 +11,7 @@
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
 //   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
+//   web-tabs.js ComfyUI 页上面一排「网页」标签：自己加的外部网页（Civitai……）嵌在沙箱里，嵌不进来的开 Edge 窗口
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页
 //   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
 //   model-fit.js 模型页的「适合这台电脑」（按显卡、显存、内存推荐模型和量化）、Civitai 页也用的 fitChip
@@ -78,6 +79,7 @@ function renderPage() {
   else if (kind === 'model') pageModel(id);
   else if (kind === 'civitai') pageCivitai();
   else if (kind === 'comfy') pageComfy();
+  else if (kind === 'web') pageWeb(id);
   else pageHome();
 }
 

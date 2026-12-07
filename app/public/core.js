@@ -99,14 +99,17 @@ function toast(msg) {
 }
 // 带「撤销」的提示：删了东西不先问，提示条上留 8 秒撤销按钮
 function toastUndo(msg, token) {
-  const t = document.getElementById('toast');
   if (!token) return toast(msg);
-  t.innerHTML = `${esc(msg)} <button type="button" class="toast-act">撤销</button>`;
-  t.classList.add('show', 'has-act');
-  t.querySelector('button').onclick = async () => {
-    t.classList.remove('show');
+  toastAct(msg, '撤销', async () => {
     try { await api('POST', '/api/undo', { token }); await load(); render(); toast('已撤销'); } catch (e) { toast(e.message); }
-  };
+  });
+}
+// 带一个按钮的提示（撤销、「设成这一版的默认」这类）：留 8 秒
+function toastAct(msg, label, fn) {
+  const t = document.getElementById('toast');
+  t.innerHTML = `${esc(msg)} <button type="button" class="toast-act">${esc(label)}</button>`;
+  t.classList.add('show', 'has-act');
+  t.querySelector('button').onclick = () => { t.classList.remove('show'); fn(); };
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 8000);
 }
 

@@ -231,6 +231,12 @@ export function saveSchemeAs(modelId, b) {
   for (let n = 2; taken.has(id); n++) id = stem + '-' + n;
   const out = { name, tool: m.tool, ...(m.family ? { family: m.family } : {}), basedOn: modelId, status: '试验性：新方案，还没出过图',
     comfy: { ...(m.comfy || {}) }, ...(m.img2img ? { img2img: m.img2img } : {}), ...(m.operations ? { operations: m.operations } : {}) };
+  // loras：配方页出图组的「存成方案」给的那组 LoRA 和强度（[{ file: 模型文件 id, strength }]），换掉方案里写的
+  if (Array.isArray(b.loras)) {
+    out.comfy.loras = b.loras.filter(l => l && l.file && Number.isFinite(Number(l.strength))).map(l => ({ file: String(l.file), strength: Number(l.strength) }));
+    const base = listModels().find(x => x.id === modelId);
+    schemeStack({ ...base, ...out, id }, listModelFiles(DATA), { wf: loadWorkflow(out.comfy.workflow) }); // 写错了（LoRA 没登记）在这里抛
+  }
   const p = inside(path.join(DATA, 'models'), id + '.json');
   if (!p) throw new Error('方案名字不对');
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -367,6 +373,7 @@ export function saveComfyBatch(id, b) {
     (v.changes ||= []).push(change);
   } else {
     target = structuredClone(v);
+    delete target.draw; // 默认出法是挑这一版的图记的，新的一版重新挑
     Object.assign(target, { id: nextVersionId(r), date: today(), basedOn: v.id, summary: summary || `在 ${v.id} 基础上改了提示词`, changes: [change] });
     setPrompt(target);
     r.versions.push(target);

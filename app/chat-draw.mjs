@@ -10,7 +10,7 @@
 //           comfyUp: ComfyUI 开着没有（不知道 null）, refExists(数据文件夹里的路径) → bool }
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveModelRef, versionHowOf, howGroups } from './model-caps.mjs';
+import { resolveModelRef, versionHowOf, versionDrawOf, howGroups } from './model-caps.mjs';
 
 export const PLAN_FILE = path.join('.chat', 'draw-plan.json');
 export const OPTIONS_FILE = path.join('.chat', 'draw-options.json');
@@ -93,7 +93,7 @@ export function checkPlan(raw, env) {
     const miss = plan.refs.filter(x => !env.refExists(x));
     if (miss.length) block(`找不到参考图：${miss.join('、')}`);
   }
-  // 模型：没写就照这一版的默认出法（versionHowOf：这一版设置的模型 + 方案挂的 LoRA）
+  // 模型：没写就照这一版的默认出法（versionHowOf：记过默认出法 v.draw 就是它，不然是这一版设置的模型 + 方案挂的 LoRA）
   const dflt = v ? versionHowOf(v, env.profiles) : null;
   const ref = raw.model || dflt?.model || '';
   if (!ref) { block('提议里没写模型'); return plan; }
@@ -101,6 +101,8 @@ export function checkPlan(raw, env) {
   if (!m) { block(error); return plan; }
   plan.model = m.id; plan.profile = pidOf(m); plan.modelName = shortModel(m);
   plan.local = isLocal(m); plan.paid = !plan.local;
+  // 用的是默认出法的模型：没写的张数、比例、分辨率照它记的（「再来几张」只写版本和张数）；LoRA 由卡片的出图条照它预选
+  const dp = (d => d && d.model === plan.profile ? d.params : null)(v ? versionDrawOf(v, env.profiles) : null) || {};
   if (v) {
     const p = promptFor(v, m, env);
     if (!p) block(`这一版没有给 ${plan.modelName} 的提示词`);
@@ -110,19 +112,19 @@ export function checkPlan(raw, env) {
   } else if (m.caps?.maxRefs != null && plan.refs.length > m.caps.maxRefs) block(`${plan.modelName} 最多 ${m.caps.maxRefs} 张参考图`);
   // 张数、比例、分辨率按能力收拢（和出图条同一份 caps）
   const [lo, hi] = m.caps?.count || [1, 1];
-  const want = parseInt(raw.count, 10);
+  const want = parseInt(raw.count ?? dp.count, 10);
   plan.count = Number.isFinite(want) ? Math.min(hi, Math.max(lo, want)) : lo;
   if (Number.isFinite(want) && want !== plan.count) fixed.push(`张数超了：${plan.modelName} 一次 ${lo}～${hi} 张，按 ${plan.count} 张`);
   if (!plan.local) {
-    const ratios = m.caps?.ratios || null, r0 = ratioOf(raw.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
+    const ratios = m.caps?.ratios || null, r0 = ratioOf(raw.ratio) || ratioOf(dp.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
     plan.ratio = !ratios || ratios.includes(r0) ? r0 : ratios[0];
     if (raw.ratio && plan.ratio !== ratioOf(raw.ratio)) fixed.push(`${plan.modelName} 没有 ${str(raw.ratio, 20)} 这个比例，换成 ${plan.ratio}`);
-    const reses = m.caps?.resolutions || [], r1 = resOf(raw.resolution) || resOf(v?.settings?.['分辨率']);
+    const reses = m.caps?.resolutions || [], r1 = resOf(raw.resolution) || resOf(dp.resolution) || resOf(v?.settings?.['分辨率']);
     if (reses.length) {
       plan.resolution = reses.includes(r1) ? r1 : m.caps.defaultResolution || reses[0];
       if (raw.resolution && plan.resolution !== resOf(raw.resolution)) fixed.push(`${plan.modelName} 没有 ${str(raw.resolution, 20)} 这一档，换成 ${plan.resolution}`);
     }
-  } else plan.ratio = ratioOf(raw.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
+  } else plan.ratio = ratioOf(raw.ratio) || ratioOf(dp.ratio) || ratioOf(v?.settings?.['比例']) || '1:1';
   // LoRA：写了的照写的（只管这一批）；没写的照方案
   const loras = cleanLoras(raw.loras, m, env, fixed);
   if (loras) plan.loras = loras;
@@ -172,7 +174,7 @@ function recipeLine(r, env) {
     const runs = (r.runs || []).filter(x => x.version === v.id);
     const variants = (v.extras || []).filter(e => e.variant).map(variantId).filter(Boolean);
     return { id: v.id, ...(v.summary ? { summary: str(v.summary, 80) } : {}), promptsFor: [...new Set(prompts)], refs: (v.uploads || []).length,
-      ...(variants.length ? { variants } : {}), default: { model: def.model, loras: def.loras },
+      ...(variants.length ? { variants } : {}), default: { model: def.model, loras: def.loras, ...(v.draw ? { picked: true, ...(v.draw.params ? { params: v.draw.params } : {}) } : {}) },
       groups: runs.length ? howGroups(runs, v, env.profiles).slice(0, 4).map(g => groupLine(g, env)) : [] };
   });
   return { id: r.id, name: r.name || r.id, character: r.character || '', style: r.style || '', versions };

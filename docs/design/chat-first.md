@@ -48,7 +48,7 @@
 
 ### 5. 默认出法还没地方存
 
-`docs/design/version-model.md` 定了「设成这一版的默认」「存成方案」两个按钮，要新字段 `v.draw`，还没做。现在一版的默认 = `settings.模型` 的文字 + 这个模型的方案现在挂的 LoRA。
+`docs/design/version-model.md` 定了「设成这一版的默认」「存成方案」两个按钮，用新字段 `v.draw`（第 ③ 步做了）。一版的默认 = `v.draw`，没有就是 `settings.模型` 的文字 + 这个模型的方案现在挂的 LoRA。
 
 ---
 
@@ -337,6 +337,13 @@ AI 写 `.chat/draw-plan.json`（数据文件夹里，`.chat/` 已经是「问 AI
   - 测试：没有 `v.draw` 时分组和现在一样；有了主要那组换成它；自动记只在没有时发生；撤销能还原。
   - 本机：场景 2，「再来几张」不用选任何东西就能出。
   - 改 `version-model.md` 和 roadmap 里「还没做」那句。
+- **实际做法（和上面写的不一样、或上面没写到的）：**
+  - 自动记在后台做：`PATCH runs/:run` 挑了 `best` 时（`recipes.mjs` 的 `drawAfterBest`）。回的出图记录多一个 `_draw`：`{ set, undo }`（记上了）或 `{ other, from }`（已经有另一组的默认），页面照它弹「记成了这一版的默认 · 撤销」或「设成这一版的默认」。
+  - 从一张图推默认（`drawFromRun`）：模型 + LoRA 按它那组（`runGroupHow`，修过的按原图），`count` = 那一批出了几张，`ratio`、`resolution` 照它出图时记的。
+  - `PUT .../draw` 认 `{ from: 出图 id }`、`{ draw: {…} }`、`{ draw: null }`；撤销类型 `draw`，还原成改之前的。
+  - 出图后台不认 `v.draw`：出图条把它当这一版的 LoRA 默认（`loraDefaults`，提示里写「这一版默认是 0.7」），传给后台的 LoRA 和方案比（`draw-bar.js` 的 `loraBody: 'scheme'`），所以后台、出图记录都不用改。配方页和对话卡片同一个 `rdDrawDefaults`。
+  - 「⋯」放在版本标题（主要那组）和「另外 N 组」每一行；「设成这一版的默认」照那组挑过最好、分最高的一张记；「存成方案」只在那组 LoRA 和方案现在挂的不一样时出，另存时 LoRA 换成那组的（`save-as` 多认 `loras`），存好去模型页。
+  - 转换配方不记 `draw`（照这一版写的步骤）；新的一版（另存提示词、换参考图）不抄 `draw`。
 
 ### ④ 模型下载
 

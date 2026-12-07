@@ -4,7 +4,8 @@
 //   model-ref.js 模型的名字、旧写法（jimeng:xxx 等）→ 模型档案 id（后台 app/model-caps.mjs 读同一个文件）
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
 //   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
-//   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
+//   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· nav-history.js 顶栏的后退、前进，回到上一页时滚回原处
+//   lists.js 列表页、收藏页
 //   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
 //   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
@@ -80,7 +81,8 @@ function renderPage() {
   else pageHome();
 }
 
-window.addEventListener('hashchange', () => { ui.picked = []; render(); window.scrollTo(0, 0); });
+// 切页：新打开的页面从最上面开始；后退、前进回到的页面滚回离开时的位置（nav-history.js 记在那一条历史里）
+window.addEventListener('hashchange', () => { ui.picked = []; render(); window.scrollTo(0, savedScroll()); });
 // 回到窗口时重新读一次，Claude 改了配方也能马上看到。没变就什么都不做（不重画、图也不重新出现一遍）；
 // 变了才重画，并留在原来滚到的地方。正在页面上打字时先不重画，免得打了一半的字没了，下次回到窗口再看
 window.addEventListener('focus', async () => {

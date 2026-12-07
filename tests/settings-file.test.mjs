@@ -15,7 +15,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const file = text => { const f = path.join(tmp, `s${++n}.json`); fs.writeFileSync(f, text, 'utf8'); return f; };
 const BOM = '\uFEFF';
-const FULL = { dataDir: 'D:/data', models: ['qwen-image-2.1-turbo'], comfyHome: 'D:/ComfyUI', custom: { a: [1, 2] } };
+const FULL = { dataDir: 'D:/data', models: ['qwen-image-2.1-turbo'], comfyHome: 'Q:/comfy-portable', custom: { a: [1, 2] } };
 
 test('带 BOM 的设置照样读得出来（PowerShell 5 的 Set-Content -Encoding utf8 会写 BOM）', () => {
   const f = file(BOM + JSON.stringify(FULL, null, 2));

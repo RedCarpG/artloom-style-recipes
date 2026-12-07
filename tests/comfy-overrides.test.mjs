@@ -8,7 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { ROOT, FIXTURE, startServer, RECIPE, pageJs, waitFor } from './helpers.mjs';
 import { findWorkflow } from '../app/comfy.mjs';
-import { comfyDefaults, parseOverrides, editedFields, seedFor, tagDiff, promptChangeText, wfValue, runMismatch } from '../app/comfy-overrides.mjs';
+import { comfyDefaults, parseOverrides, editedFields, seedFor, tagDiff, promptChangeText, wfValue, runMismatch, settingSize } from '../app/comfy-overrides.mjs';
 
 const PX = 'noobai-xl-1.1-pixel-lora';
 const PNG = fs.readFileSync(path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png'));
@@ -106,6 +106,7 @@ test('出图框改参数：这一批按改的出（seed 固定往上加 1、负�
     const [g1, g2] = t.c.graphs.slice(-2);
     assert.deepEqual([node(g1, 'KSampler').inputs.seed, node(g2, 'KSampler').inputs.seed], [100, 101]);
     assert.deepEqual([node(g1, 'KSampler').inputs.steps, node(g1, 'KSampler').inputs.cfg], [20, 4]);
+    assert.deepEqual([node(g1, 'EmptyLatentImage').inputs.width, node(g1, 'EmptyLatentImage').inputs.height], [880, 1184], '照设置里的「尺寸」出，不是工作流默认的 832×1216');
     assert.ok(texts(g1).includes('pixelart, pixel, 1girl, chibi'));
     assert.ok(texts(g1).includes(' '), '负向清空了（传一个空格，不然照工作流原来的）');
     const runs = t.read().runs.filter(x => job.runs.includes(x.id));
@@ -236,4 +237,9 @@ test('页面脚本：平均分用 scoredRuns（去掉 _off 的），出图组、
   const js = pageJs();
   for (const s of ['const scoredRuns', 'scoredRuns(rs).map(f)', '张不算平均分', 'offNote(s.runs)', '和这一版不一样：', '!x._off?.length'])
     assert.ok(js.includes(s), s);
+});
+
+test('设置里的「尺寸」：880×1184、880 x 1184、880*1184 都认，写不出数就不管', () => {
+  for (const t of ['880×1184', '880 x 1184', '880X1184', '880 * 1184（3:4）']) assert.deepEqual(settingSize(t), { width: 880, height: 1184 }, t);
+  for (const t of ['', undefined, '3:4', '大概竖的']) assert.equal(settingSize(t), null, String(t));
 });

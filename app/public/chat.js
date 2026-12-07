@@ -212,6 +212,64 @@ const panel = document.createElement('aside');
 panel.id = 'chat';
 panel.setAttribute('aria-label', '问 AI');
 document.body.appendChild(panel);
+
+// 面板宽度：左边缘拖（键盘 ←→ 也行，双击回到默认），头部「放大」占窗口七成、「还原」回到拖出来的宽度。
+// 记在本机浏览器（chatWidth、chatMax）。设成 <html> 上的 --chat-w：面板、页面让位（main 的 margin-right）、配方抽屉的位置都跟着它（style.css）。
+// 让位不做动画（见 style.css），拖着时页面一步一步跟着变，不闪。
+const CHAT_W = { def: 460, min: 360, maxFrac: 0.7, step: 24 };
+const chatSize = { w: Number(aiPrefs.get('chatWidth')) || CHAT_W.def, max: aiPrefs.get('chatMax') === '1' };
+// 最宽：窗口的七成（窗口窄时至少照旧 460，再窄就是占满宽，CSS 管）
+const chatMaxW = () => Math.max(CHAT_W.def, Math.round(innerWidth * CHAT_W.maxFrac));
+const chatWidthNow = () => chatSize.max ? chatMaxW() : Math.min(Math.max(chatSize.w, CHAT_W.min), chatMaxW());
+function applyChatWidth() {
+  const w = chatWidthNow();
+  document.documentElement.style.setProperty('--chat-w', w + 'px');
+  const h = panel.querySelector('.chat-resize');
+  if (h) { h.setAttribute('aria-valuenow', w); h.setAttribute('aria-valuemax', chatMaxW()); }
+  const m = document.getElementById('chat-max');
+  if (m) {
+    m.textContent = chatSize.max ? '还原' : '放大';
+    m.title = chatSize.max ? '回到原来的宽度' : '占窗口的大半，看长回复、大表格用';
+    m.setAttribute('aria-pressed', String(chatSize.max));
+  }
+}
+function setChatWidth(w, save = true) {
+  chatSize.max = false;
+  chatSize.w = Math.round(Math.min(Math.max(w, CHAT_W.min), chatMaxW()));
+  applyChatWidth();
+  if (save) { aiPrefs.set('chatWidth', String(chatSize.w)); aiPrefs.set('chatMax', ''); }
+}
+function toggleChatMax() {
+  chatSize.max = !chatSize.max;
+  aiPrefs.set('chatMax', chatSize.max ? '1' : '');
+  applyChatWidth();
+}
+// 拖：监听整个窗口（拖到嵌着的网页上也不断，CSS 在拖着时让 iframe 不接鼠标）；面板重画把手被换掉也不影响
+panel.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.chat-resize');
+  if (!h || e.button !== 0) return;
+  e.preventDefault();
+  document.body.classList.add('chat-resizing');
+  let raf = 0, x = e.clientX;
+  const move = ev => { x = ev.clientX; raf ||= requestAnimationFrame(() => { raf = 0; setChatWidth(innerWidth - x, false); }); };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    cancelAnimationFrame(raf);
+    document.body.classList.remove('chat-resizing');
+    setChatWidth(innerWidth - x);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+panel.addEventListener('dblclick', e => { if (e.target.closest('.chat-resize')) setChatWidth(CHAT_W.def); });
+panel.addEventListener('keydown', e => {
+  if (!e.target.closest('.chat-resize')) return;
+  const d = { ArrowLeft: CHAT_W.step, ArrowRight: -CHAT_W.step }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  setChatWidth(chatWidthNow() + d);
+});
+addEventListener('resize', applyChatWidth);
+applyChatWidth();
 const fab = document.createElement('button');
 fab.id = 'chat-fab'; fab.className = 'btn primary'; fab.textContent = '问 AI';
 document.body.appendChild(fab);
@@ -323,7 +381,9 @@ function drawChat() {
     <div class="chat-head"><div class="chat-who small muted" title="${esc([`在聊：${ctxLabel(ctx)}`, '回答的 AI 在右上角的设置里换', chatUi.totals ? `用量（所有对话加起来）：${totalsLine(chatUi.totals)}` : ''].filter(Boolean).join('\n'))}"><b>${esc(chatProvider().name)}</b> · 在聊：${esc(ctxLabel(ctx))}</div>
       <span><select id="chat-model" title="回答用的模型。${esc(chatProvider().modelTip || '')}">${MODEL_OPTS().map(([v, t]) => `<option value="${v}" ${v === chatModel() ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn" id="chat-new" title="清空这一页的对话，从头开始">新对话</button>
+      <button class="btn" type="button" id="chat-max" aria-pressed="false">放大</button>
       <button class="btn" id="chat-close" aria-label="关闭">✕</button></span></div>
+    <div class="chat-resize" role="separator" aria-orientation="vertical" aria-label="面板宽度" aria-valuemin="${CHAT_W.min}" tabindex="0" title="拖动改宽度（←→ 也行），双击回到默认"></div>
     <div class="chat-body" id="chat-body">
       ${!chatUi.ready && chatUi.hint ? `<div class="err">${esc(chatUi.hint)}</div>` : ''}
       ${empty ? `<div class="muted small">AI 能看这里的图和卡片，帮你改卡片和配方；改过的文件可以一键撤销。说「出 4 张」它会写一张出图卡片，你点了「出图」才出。它不能动你关联的参考图文件夹。</div>` : ''}
@@ -341,6 +401,8 @@ function drawChat() {
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(ta.value); } };
   document.getElementById('chat-form').onsubmit = e => { e.preventDefault(); sendChat(ta.value); };
   document.getElementById('chat-close').onclick = () => setChatOpen(false);
+  document.getElementById('chat-max').onclick = toggleChatMax;
+  applyChatWidth();
   document.getElementById('chat-new').onclick = async () => {
     if (chatUi.busy || (chatUi.messages.length && !confirm('清空这一页的对话，从头开始？已经改好的文件不受影响。'))) return;
     await api('POST', '/api/chat/reset', { ctx });

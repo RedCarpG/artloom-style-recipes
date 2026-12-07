@@ -140,6 +140,7 @@ button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 .prompt pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 14px 64px 14px 16px; font: 14px/1.75 inherit; max-height: 420px; overflow: auto; } /* 右边让出「复制」按钮 */
 h2 .h2-copy { margin-left: 8px; display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; } /* 紧跟在标题后面，不贴右边：右下角有「问 AI」按钮，贴右边会被它挡住 */
+h2:has(> .h2-copy) { flex-wrap: wrap; row-gap: 6px; } /* 窄屏放不下就把按钮换到下一行，别把标题挤成一字一行 */
 .prompt pre:only-child { padding-right: 16px; } /* 主提示词的复制按钮在标题行，框里不用让 */
 .prompt .copy { position: absolute; top: 8px; right: 8px; }
 .extra { margin-top: 12px; }

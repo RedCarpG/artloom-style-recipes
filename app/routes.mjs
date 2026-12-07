@@ -6,7 +6,7 @@ import { normPixel } from './pixel.mjs';
 import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
-import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, DATA, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
 import { addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howProfiles, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
@@ -493,14 +493,12 @@ export const routes = {
   'POST /api/wallpaper/folder': async (req) => {
     const b = await body(req);
     const dir = String(b.folder || '').trim().replace(/^"(.*)"$/, '$1');
-    const s = readSettings();
-    if (!dir) delete s.wallpaperFolder;
-    else {
-      const abs = path.resolve(dir);
+    let abs = '';
+    if (dir) {
+      abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
-      s.wallpaperFolder = abs;
     }
-    writeJsonAtomic(SETTINGS, s);
+    updateSettings(s => { if (abs) s.wallpaperFolder = abs; else delete s.wallpaperFolder; });
     return wallpaperInfo();
   },
   'POST /api/wallpaper/open': async () => {

@@ -102,6 +102,9 @@ async function checkVersion() {
   try { v = await api('GET', '/api/version' + (pageCode != null ? '?page=' + pageCode : '')); } catch { return; }
   if (pageCode == null) pageCode = v.now.public;
   Object.assign(verInfo, { restart: !!v.restart, reload: !!v.reload });
+  // 本机设置文件读不出来（比如写坏了）：ArtLoom 不会去改它，这里提醒一句，细节在悬停提示里
+  const sh = document.getElementById('settings-hint');
+  if (sh) { sh.hidden = !v.settingsError; sh.textContent = v.settingsError ? '本机设置读不出来' : ''; sh.title = v.settingsError || ''; }
   const el = document.getElementById('update-hint');
   if (!el) return;
   el.hidden = !v.restart && !v.reload;

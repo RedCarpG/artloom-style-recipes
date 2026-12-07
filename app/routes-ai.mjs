@@ -14,7 +14,7 @@ import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
 import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
 import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
-import { APP_DIR, BOOT, DATA, IMAGE_EXT, SETTINGS, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
@@ -39,7 +39,8 @@ async function currentHardware(fresh = false) {
   if (!fresh && hwCache && Date.now() - hwCache.at < 30000) return hwCache.hw;
   const c = comfyConfig();
   const { hw, last } = await readHardware({ url: c.url, diskDir: c.home || DATA, settings: readSettings(), fresh });
-  if (last) { const s = readSettings(); s.hardwareLast = last; writeJsonAtomic(SETTINGS, s); }
+  // 设置文件读不出来就不存（updateSettings 会报错、不动原文件）：硬件照样能用，只是下次还要再读一遍
+  if (last) try { updateSettings(s => { s.hardwareLast = last; }); } catch (e) { console.log(e.message); }
   hwCache = { hw, at: Date.now() };
   return hw;
 }
@@ -155,15 +156,13 @@ Object.assign(routes, {
   // 「模型」页选 ComfyUI 的文件夹：{ home }，传空就是改回自动找。要选便携版那一层（里面有 ComfyUI 和 python_embeded）
   'POST /api/comfy/home': async req => {
     const dir = String((await body(req)).home || '').trim().replace(/^"(.*)"$/, '$1');
-    const s = readSettings();
-    if (!dir) delete s.comfyHome;
-    else {
-      const abs = path.resolve(dir);
+    let abs = '';
+    if (dir) {
+      abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
       if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
-      s.comfyHome = abs;
     }
-    writeJsonAtomic(SETTINGS, s);
+    const s = updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
     return { home: comfyConfig().home || '', setting: s.comfyHome || '' };
   },
   'GET /api/comfy/status': async () => {
@@ -226,7 +225,8 @@ Object.assign(routes, {
     if (url.searchParams.has('quick')) return { pid: process.pid, startedAt: STARTED_AT, port }; // 「正在重启…」每半秒问一次，只要 pid
     const boot = await BOOT, now = await codeVersion(APP_DIR);
     const changedFiles = boot.head && now.head && boot.head !== now.head ? await backendFilesChanged(path.join(APP_DIR, '..'), boot.head, now.head) : undefined;
-    return { pid: process.pid, startedAt: STARTED_AT, port, running: boot, now, ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
+    // settingsError：本机设置读不出来（顶栏提示，app/settings-file.mjs）
+    return { pid: process.pid, startedAt: STARTED_AT, port, running: boot, now, settingsError: settingsProblem(), ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
   },
   // 在页面里重启后台：页面先问过 /api/busy、用户点了确定才发。后台自己退出就没人拉起了，
   // 所以另开一个 tools/start.ps1 -Restart -NoWindow -NoPrompt（不弹「有图在出」的框，不再开窗口），由它关掉这个进程、起新的。
@@ -479,9 +479,7 @@ Object.assign(routes, {
   'POST /api/model-fit/hardware': async req => {
     const b = await body(req), v = Number(b.vramGB) || 0, r = Number(b.ramGB) || 0;
     if (v < 0 || v > 512 || r < 0 || r > 4096) throw new Error('数字不对');
-    const s = readSettings();
-    if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware;
-    writeJsonAtomic(SETTINGS, s);
+    const s = updateSettings(s => { if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware; });
     return { hw: await currentHardware(true), manual: !!s.hardware };
   },
   // ---- Civitai ----
@@ -494,9 +492,7 @@ Object.assign(routes, {
   'POST /api/civitai/key': async req => {
     const key = String((await body(req)).key || '').trim();
     if (/\s/.test(key)) throw new Error('Key 里不能有空格');
-    const s = readSettings();
-    if (key) s.civitaiKey = key; else delete s.civitaiKey;
-    writeJsonAtomic(SETTINGS, s);
+    updateSettings(s => { if (key) s.civitaiKey = key; else delete s.civitaiKey; });
     return { keySet: !!civitaiKey() };
   },
   // 搜：?q=&types=LORA,Checkpoint&base=SDXL 1.0,Pony&sort=downloads|new|liked|rating&period=&nsfw=1&page=&cursor=

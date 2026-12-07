@@ -234,6 +234,6 @@ test('读库时每张出图带上 _off：改过参数的有，照这一版出的
 
 test('页面脚本：平均分用 scoredRuns（去掉 _off 的），出图组、对比页、看图时标出来', () => {
   const js = pageJs();
-  for (const s of ['const scoredRuns', 'scoredRuns(rs).map(x => x[key])', '张不算平均分', 'offNote(s.runs)', '和这一版不一样：', '!x._off?.length'])
+  for (const s of ['const scoredRuns', 'scoredRuns(rs).map(f)', '张不算平均分', 'offNote(s.runs)', '和这一版不一样：', '!x._off?.length'])
     assert.ok(js.includes(s), s);
 });

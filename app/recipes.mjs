@@ -75,7 +75,7 @@ export function tidyRecipeOutputs(dir, r) {
       // 用户手动挪了：按文件名找回来；找不到、又没打分没写问题的，记录也删掉
       const hit = byBase.get(path.basename(f));
       if (hit && !used.has(hit) && !claimed.has(hit)) { x.file = f = hit; used.add(hit); dirty = true; }
-      else if (x.score != null || x.notes || x.aiNotes) return true; // 打过分、写过问题的留着，免得白打
+      else if (x.score != null || x.pick || x.notes || x.aiNotes) return true; // 打过分、挑过、写过问题的留着，免得白打
       else { dirty = true; return false; }
     }
     if (!found.has(f)) {
@@ -186,6 +186,24 @@ export function clampScore(s) {
   return Math.min(10, Math.max(0, Math.round(n))); // 满分 10 分，只打整数（很早的旧记录是 0～5、步长 0.5，已经乘 2 换算过）
 }
 
+// 挑图（chat-first ②）：一批出好的图里挑「最好」「不要」，没点的算「一般」。run.pick = best | ok | drop，不写 = 没挑过。
+// 平均分怎么折算在页面的 core.js（PICK_SCORE）；这里只管存
+export const PICKS = ['best', 'ok', 'drop'];
+// 一批：本地出图记在 run.comfy.batch，即梦（runs/from-drafts 那一次）记在 run.batch；拖进来、手放的图不算哪一批
+export const runBatch = x => x?.comfy?.batch || x?.batch || '';
+// 改一张的挑选：pick 是 null 就去掉。这一批第一次挑时，同一批没挑过的记成 ok（在一批里点了第一下，这一批就算挑过了）
+// 返回改了的出图（这张在前）
+export function setRunPick(r, x, pick) {
+  if (pick == null || pick === '') { delete x.pick; return [x]; }
+  if (!PICKS.includes(pick)) throw new Error('挑选只能是 best、ok、drop');
+  const b = runBatch(x), same = b ? (r.runs || []).filter(y => y !== x && runBatch(y) === b) : [];
+  const first = !x.pick && !same.some(y => y.pick);
+  x.pick = pick;
+  const also = first ? same.filter(y => !y.pick) : [];
+  for (const y of also) y.pick = 'ok';
+  return [x, ...also];
+}
+
 
 // 存一张出图进配方的出图记录：{ version, variant?, model?, score?, notes?, filename, data（Buffer）}。上传、即梦出好的图都走这里
 export function addRecipeRun(id, b) {
@@ -211,6 +229,7 @@ export function addRecipeRun(id, b) {
     score: clampScore(b.score), notes: String(b.notes || '') };
   if (b.model) run.model = String(b.model); // 实际用的模型；和这一版设置里的一样就不写
   if (b.variant) run.variant = String(b.variant); // 一版里用的哪个动作（extras 里的名字）；主提示词不写
+  if (b.batch) run.batch = String(b.batch); // 同一次记进来的（即梦出的一批）：挑图按它分批
   const how = cleanHow(b.how); // 出图条出的：模型、LoRA、参数（拖进来、手放的图没有）
   if (how) run.how = how;
   attachGen(r, run, data); // 文件里带着出图参数的（ComfyUI 等），记下来；切到的模型标签优先

@@ -32,7 +32,7 @@ function pageRecipe(id) {
   const branches = fv ? variantGroups(fv, (r.runs || []).filter(x => x.version === filter)) : null;
   const branch = branches && branches.some(b => b.id === ui.branch[id]) ? ui.branch[id] : null; // null = 全部分支
   const only = ui.only[id] || '';
-  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => x.score == null],
+  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => myScore(x) == null],
     ai: ['待 AI 评分', x => x.aiScore == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
   // 模型：这个范围里的出图用过不止一种模型 + LoRA 时才能按它筛，顺便看各组的平均分（分组和版本标题上的一样，model-ref.js 的 howGroups）
   const inScope = (r.runs || []).filter(x => (filter === 'all' || x.version === filter) && (branch == null || (x.variant || '') === branch));
@@ -65,8 +65,8 @@ function pageRecipe(id) {
   const samePage = keptFor === location.hash;
   if (!samePage) recipeDrawer = '';
   const cur = curRender(r, v, vid);
-  const vrs = (r.runs || []).filter(x => x.version === vid), vst = runStats(vrs, v), todo = vrs.filter(x => x.score == null).length;
-  const avgTip = [`${vid} 我的平均分：${vst.avg ?? '还没评'}`, `AI 平均分：${vst.aiAvg ?? '还没评'}`, vst.primary ? `只算 ${vst.primary.label} 出的图` : '', vst.fixed ? `不算修过的 ${vst.fixed} 张` : ''].filter(Boolean).join('\n');
+  const vrs = (r.runs || []).filter(x => x.version === vid), vst = runStats(vrs, v), todo = vrs.filter(x => myScore(x) == null).length;
+  const avgTip = [`${vid} 我的平均分：${vst.avg ?? '还没评'}`, mineTip(vst.primary || vst), `AI 平均分：${vst.aiAvg ?? '还没评'}`, vst.primary ? `只算 ${vst.primary.label} 出的图` : '', vst.fixed ? `不算修过的 ${vst.fixed} 张` : ''].filter(Boolean).join('\n');
   const vtip = x => [x.summary, x.basedOn ? `在 ${x.basedOn} 基础上改` : '', best && best.version === x.id ? `★ 出过最高分（${best.score} 分）` : ''].filter(Boolean).join('\n');
 
   view.innerHTML = `${backLink('#/', '所有配方')}
@@ -388,11 +388,11 @@ const pixelTag = px => `<span class="pixel-tag small muted" title="原尺寸 ${e
     : px.bg?.skipped === 'busy' ? `<span class="warn-dot" title="要去背景，但图的四边不是一种纯色（场景、渐变，或角色贴着边），没去：提示词里要纯色背景"></span>` : '') + '</span>';
 function runCard(r, x, best, variants) {
   const src = dataUrl(`${r._dir}/${x.file}`);
-  return `<div class="run ${best && best.id === x.id ? 'best' : ''} ${ui.picked.includes(x.id) ? 'picked' : ''} ${x.from ? 'child' : ''}">
+  return `<div class="run ${best && best.id === x.id ? 'best' : ''} ${ui.picked.includes(x.id) ? 'picked' : ''} ${x.from ? 'child' : ''} ${x.pick === 'drop' ? 'dropped' : ''}">
     <div class="run-img"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date)}" alt="">
       ${hoverNotes(x)}</div>
     <div class="meta">
-      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id)}</span></div>
+      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id, x.pick)}</span></div>
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
@@ -419,7 +419,7 @@ function runGroupHtml(r, g, best) {
     const k = n < list.length ? runPending.push({ later: list.slice(n), variants: g.variants }) - 1 : -1;
     return `<div class="runs"${k >= 0 ? ` data-runpend="${k}"` : ''}>${list.slice(0, n).map(x => runCard(r, x, best, g.variants)).join('')}</div>`;
   };
-  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}</span></div>${howGroupsHtml(g, g.id)}${editedBatchesHtml(r, g)}`;
+  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}</span></div>${howGroupsHtml(g, g.id)}${editedBatchesHtml(r, g)}${pickGridHtml(r, latestBatchRuns(g), { ai: true })}`;
   if (!g.variants) return `<div class="look-group drop-target" data-dropversion="${esc(g.id)}">${head}${cards(g.runs)}
     <div class="drop-hint">把出图拖到这里，直接记成 ${esc(g.id)} 的出图（先不评分）；也可以直接放进它的文件夹</div></div>`;
   return `<div class="look-group">${head}${g.variants.map(vg => `<div class="look-group drop-target sub" data-dropversion="${esc(g.id)}" data-dropvariant="${esc(vg.id)}">
@@ -529,7 +529,7 @@ const runZoom = (r, x) => ({ src: dataUrl(`${r._dir}/${x.file}`), caption: x.ver
 function bindNextStep(r, vid) {
   const sc = view.querySelector('[data-nextscore]');
   if (sc) sc.onclick = () => {
-    const items = (r.runs || []).filter(x => x.version === vid && x.score == null).reverse().map(x => runZoom(r, x));
+    const items = (r.runs || []).filter(x => x.version === vid && myScore(x) == null).reverse().map(x => runZoom(r, x));
     if (items.length) showImage(items[0].src, items[0].caption, items[0].ctx, { items, i: 0 });
   };
   const nr = view.querySelector('[data-nextround]');

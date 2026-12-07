@@ -5,7 +5,7 @@
 //   第二行左边「改设置 ▸」（展开是出图条 draw-bar.js，用提议预填），右边主按钮「出图」。在线模型卡片一出来就报价（不扣分），按钮上写积分。
 // 出图只由这里的点击发起：调 recipe-draw.js 的 startRecipeDraw（和配方页同一套），随手出图（kind: draft）调 POST /api/draw。
 // 卡片状态（proposed 提议 · running 在出 · done 出好了 · failed 没出成 · dropped 不要了 · stopped 停了）记进对话记录（POST /api/chat/plan），刷新页面接得上。
-// 出好了先只显示缩略图（挑图是下一步，挂在 [data-pickslot] 上）。
+// 出好了：配方出图换成挑图格子（pick-grid.js，和配方页同一个），随手出图只显示缩略图。
 // 普通脚本（不是模块），用 core.js 的 api、esc、LIB、toast、load，chat.js 的 chatUi、panel、sendChat，recipe-draw.js、draw-bar.js 的出图函数（运行时才调）。
 'use strict';
 
@@ -106,7 +106,9 @@ function cdBody(key, plan, live, bar) {
   if (st === 'done' || ((st === 'failed' || st === 'stopped') && (plan.runs?.length || plan.files?.length))) {
     const imgs = cdImages(plan);
     const note = st === 'done' ? (plan.kind === 'recipe' ? `记进了 ${plan.version}${plan.variant ? ' · ' + plan.variant : ''} 的出图记录` : '在「草稿」页') : '';
-    return `${st !== 'done' ? cdFailLine(plan) : ''}<div class="cd-thumbs" data-pickslot>${imgs.map(x => `<button type="button" class="cd-thumb" data-cdimg="${esc(x.src)}" title="${esc(x.label)}"><img src="${esc(dataUrl(x.src))}" alt="${esc(x.label)}" loading="lazy"></button>`).join('')}</div>
+    const pickRuns = plan.kind === 'recipe' ? cdRuns(plan) : [];
+    const grid = pickRuns.length ? pickGridHtml(cdRecipe(plan), pickRuns) : `<div class="cd-thumbs">${imgs.map(x => `<button type="button" class="cd-thumb" data-cdimg="${esc(x.src)}" title="${esc(x.label)}"><img src="${esc(dataUrl(x.src))}" alt="${esc(x.label)}" loading="lazy"></button>`).join('')}</div>`;
+    return `${st !== 'done' ? cdFailLine(plan) : ''}${grid}
       ${note ? `<div class="small muted">${note}${plan.kind === 'recipe' ? ` · <a href="#/recipe/${encodeURIComponent(plan.recipe)}" data-cdgo>去配方页</a>` : ' · <a href="#/drafts">去草稿页</a>'}</div>` : ''}`;
   }
   if (st === 'failed' || st === 'stopped') return `${cdFailLine(plan)}<div class="cd-acts"><button type="button" class="btn" data-cdretry title="回到提议，可以改设置再出">再试</button></div>`;
@@ -133,11 +135,12 @@ function cdBody(key, plan, live, bar) {
 }
 const cdFailLine = plan => { const head = plan.state === 'stopped' ? '停下了' : '没出成', e = String(plan.error || '');
   return `<div class="small ${plan.state === 'stopped' ? 'muted' : 'err'}">${e.startsWith(head) ? esc(e) : head + (e ? '：' + esc(e) : '')}</div>`; };
-// 出好的图：配方出图看 LIB 里这几条出图记录，随手出图看草稿里的文件
+// 出好的图：配方出图看 LIB 里这几条出图记录（挑图格子，pick-grid.js），随手出图看草稿里的文件
+const cdRuns = plan => { const r = cdRecipe(plan); return r ? (plan.runs || []).map(id => byId(r.runs || [], id)).filter(Boolean) : []; };
 function cdImages(plan) {
   if (plan.kind !== 'recipe') return (plan.files || []).map(f => ({ src: f, label: f.split('/').pop() }));
   const r = cdRecipe(plan);
-  return (plan.runs || []).map(id => (r?.runs || []).find(x => x.id === id)).filter(Boolean).map(x => ({ src: `${r._dir}/${x.file}`, label: `${x.version}${x.variant ? ' · ' + x.variant : ''} · ${x.id}` }));
+  return cdRuns(plan).map(x => ({ src: `${r._dir}/${x.file}`, label: `${x.version}${x.variant ? ' · ' + x.variant : ''} · ${x.id}` }));
 }
 
 // 记卡片状态（对话记录里），再重画这张卡片
@@ -156,6 +159,8 @@ function cdPaint(key) {
   el.innerHTML = cdInner(key);
   cdBindOne(el);
 }
+// 挑了图（pick-grid.js 重读了 ArtLoom）：对话里出好的卡片都重画
+function cdPaintAll() { panel.querySelectorAll('[data-cd]').forEach(el => cdPaint(el.dataset.cd)); }
 function cdBind(root) {
   const want = !drawModelsCache && root.querySelector('[data-cd]');
   root.querySelectorAll('[data-cd]').forEach(cdBindOne);

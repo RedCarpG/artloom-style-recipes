@@ -64,9 +64,11 @@ export function judge(e, q, hw, installed) {
   const copies = q.copies || 1;
   // 打包的底模（SDXL 的 checkpoint 自带文本编码器、VAE）：画图部分约占 72%，文本编码器约 25%，ComfyUI 分开放
   const bundled = !!(e.bundled ?? q.bundled);
-  const mainVram = bundled ? q.bytes * 0.72 : q.bytes;
-  const te = sum(extras, 'te') + (bundled ? q.bytes * 0.25 : 0), vae = sum(extras, 'vae'), lora = sum(extras, 'lora'), other = sum(extras, 'other');
-  const total = q.bytes * copies + (te - (bundled ? q.bytes * 0.25 : 0)) + vae + lora + other; // 都缓存在内存里时要多少（打包的不重复算）
+  // 加载后的大小：一般就是文件大小；FP32 的文件 ComfyUI 按半精度加载，q.loadBytes 写一半（fitCivitaiFile 填）。下载、占硬盘仍按 q.bytes
+  const load = q.loadBytes || q.bytes;
+  const mainVram = bundled ? load * 0.72 : load;
+  const te = sum(extras, 'te') + (bundled ? load * 0.25 : 0), vae = sum(extras, 'vae'), lora = sum(extras, 'lora'), other = sum(extras, 'other');
+  const total = load * copies + (te - (bundled ? load * 0.25 : 0)) + vae + lora + other; // 都缓存在内存里时要多少（打包的不重复算）
   const inVram = mainVram + lora + other + actOf(e); // 出图那一刻显卡里要有的
   const files = [q.bytes * copies, ...extras.map(x => Number(x.bytes) || 0)];
   const have = [installed?.main, ...(installed?.extras || [])];
@@ -89,6 +91,7 @@ export function judge(e, q, hw, installed) {
   if (te > vramU) slow.push('文本编码器放内存（换提示词时慢一些）');
   if (hw.ram && total > ramU) slow.push('内存放不下全部，每次要从硬盘重读');
   if (slow.length) { out.status = 'runs'; out.reasons.unshift(...slow); }
+  if (q.loadBytes && q.loadBytes < q.bytes) out.reasons.push('FP32 文件，按半精度加载算');
   if (hw.diskFree != null && download > hw.diskFree) out.reasons.push(`硬盘不够：要 ${gb(download)} GB，剩 ${gb(hw.diskFree)} GB`);
   return out;
 }
@@ -189,6 +192,8 @@ export function fitCivitaiFile({ type, base, file }, hw, catalog, opts = {}) {
   if (!bytes) return null;
   const e = { id: 'civitai', params: a.params, steps: a.steps, work: a.work, unit: a.unit, bundled: !!a.bundled, extras: a.extras || [], quants: [] };
   const q = { label: String(file?.fp || '').toUpperCase() || (bitsOf(file) === 16 ? 'FP16' : ''), bytes };
+  // FP32 底模：ComfyUI 默认按 FP16/BF16 加载，显卡、内存里只占一半；LoRA 上面已经按底模算了
+  if (!isLora && bitsOf(file) === 32) { q.loadBytes = bytes / 2; q.label ||= 'FP32'; }
   const fit = judge(e, q, hw, { main: false, extras: (a.extras || []).map(() => !!opts.extrasInstalled) });
   return { ...fit, label: q.label, arch: a.name, onBase: isLora ? a.name : '', unit: a.unit || '张', secs: estimate({ ...e, params: a.bundled ? a.params : Math.min(a.params, bytes * 8 / bitsOf(file) / 1e9) }, fit, hw?.gpu) };
 }

@@ -561,7 +561,8 @@ async function newConvertDialog() {
   try {
     const r = await api('POST', '/api/converts', { name: f.get('name'), template: f.get('template'), style: f.get('style') || undefined });
     await load();
-    location.hash = `#/recipe/${encodeURIComponent(r.id)}`;
+    // 从对话框、大图里（右键「送去转换」）新建的：留在原来的窗口，转好了提示条上有「去看」
+    if (!anyDialogOpen()) location.hash = `#/recipe/${encodeURIComponent(r.id)}`;
     return r.id;
   } catch (e) { toast(e.message); return null; }
 }

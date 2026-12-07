@@ -1171,6 +1171,8 @@ span.mf-toggle { cursor: default; }
 .how-more { border: 0; padding: 0 2px; background: none; color: var(--accent); font: inherit; cursor: pointer; white-space: nowrap; }
 .how-groups { margin: -2px 0 8px; padding-left: 2px; }
 .how-row { padding: 1px 0; }
+.how-row .how-menu { margin-left: 4px; }
+.how-row .how-menu > summary.btn { min-width: 24px; min-height: 20px; padding: 0 6px; font-size: 12px; }
 .kv span.off, .kv span.off b { color: var(--star); }
 details > summary.off { color: var(--star); }
 

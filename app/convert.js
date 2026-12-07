@@ -608,14 +608,7 @@ async function sendToConvert(id, rel) {
     toastAct(`转好了，记在「${recipeName(r)}」${convertNote(run)}`, '去看', () => { location.hash = `#/recipe/${encodeURIComponent(id)}`; });
   } catch (e) { toast(e.message); }
 }
-// 提示条上带一个按钮（像「撤销」那样），8 秒
-function toastAct(msg, label, fn) {
-  const t = document.getElementById('toast');
-  t.innerHTML = `${esc(msg)} <button type="button" class="toast-act">${esc(label)}</button>`;
-  t.classList.add('show', 'has-act');
-  t.querySelector('button').onclick = () => { t.classList.remove('show'); fn(); };
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 8000);
-}
+// 提示条上带按钮的是 core.js 的 toastAct
 
 // ---------- 批量重转：选几张原图用某一版再转一遍（后台 POST /api/recipes/:id/batch）----------
 // 本机步骤直接一张张跑；ComfyUI 排队跑；即梦先给每张报价，合计积分用户确认了才出。进度每 1.5 秒问一次，只重画「批量重转」那一块

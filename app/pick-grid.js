@@ -44,9 +44,31 @@ function pickItemHtml(r, x, top) {
 // 存一张的挑选：再点同一个就取消（回到一般；这一批第一次挑之前就是没挑）。存好重读 ArtLoom，配方页重画、对话里的出图卡重画
 async function savePick(r, x, val) {
   const pick = x.pick === val ? 'ok' : val;
-  const res = await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}`, { pick });
+  const { _draw, ...res } = await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}`, { pick });
   Object.assign(x, res);
+  // 挑了「最好」：这一版还没有默认出法，后台记成了这张那组；已经有了、这张是另一组，给个按钮
+  if (_draw?.set) { forgetDrawBars(r, x.version); drawUndoToast(r, x.version, '记成了这一版的默认', _draw.undo); }
+  else if (_draw?.other) toastAct('这张和这一版的默认不是一种出法', '设成这一版的默认', () => setVersionDraw(r, x.version, x.id));
   return x;
+}
+// 这一版的默认出法（v.draw）改了：配方页、对话卡片上那一版的出图条重新照它预选
+function forgetDrawBars(r, vid) {
+  if (typeof rdBars !== 'undefined') for (const k of [...rdBars.keys()]) if (k.startsWith(`${r.id}/${vid}/`)) rdBars.delete(k);
+}
+// 照一张图那组设成这一版的默认出法（出图组「⋯」、挑图后的提示用）
+async function setVersionDraw(r, vid, runId) {
+  try {
+    const { undo } = await api('PUT', `/api/recipes/${encodeURIComponent(r.id)}/versions/${encodeURIComponent(vid)}/draw`, { from: runId });
+    forgetDrawBars(r, vid);
+    await load();
+    if (location.hash.startsWith('#/recipe/')) render();
+    drawUndoToast(r, vid, '设成了这一版的默认', undo);
+  } catch (e) { toast(e.message); }
+}
+function drawUndoToast(r, vid, msg, token) {
+  toastAct(msg, '撤销', async () => {
+    try { await api('POST', '/api/undo', { token }); forgetDrawBars(r, vid); await load(); render(); toast('已撤销'); } catch (e) { toast(e.message); }
+  });
 }
 async function pickAndRefresh(r, x, val) {
   try { await savePick(r, x, val); } catch (e) { return toast(e.message); }

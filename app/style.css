@@ -39,6 +39,8 @@ h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; bo
 .brand::before { content: ""; width: 10px; height: 10px; border-radius: 3px; transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ff5c7c)); }
 .brand:hover { text-decoration: none; }
+/* 顶栏最左边的后退、前进（nav-history.js）：应用窗口没有浏览器的按钮 */
+.hist-btns { display: flex; gap: 4px; flex: none; margin-right: -12px; }
 .top nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .top nav::-webkit-scrollbar { display: none; }
 .top nav a { padding: 4px 12px; border-radius: 999px; color: var(--muted); white-space: nowrap; transition: color .15s, background .15s; }
@@ -408,7 +410,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
 @media (max-width: 640px) {
   main { padding: 16px 16px 80px; }
   .top { gap: 12px; padding: 10px 16px; }
-  .brand { font-size: 16px; }
+  .hist-btns { margin-right: 0; }
   .top nav a { padding: 4px 9px; }
   #wallpaper { display: none; }
   .back-link { margin-left: -6px; }
@@ -416,11 +418,13 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
   .compare { grid-template-columns: 1fr; }
   .runs { grid-template-columns: 1fr; }
 }
+/* 窗口不宽：顶栏左边有后退、前进，标题只留图标（点它照样回首页），把地方让给导航 */
+@media (max-width: 880px) { .brand { font-size: 0; gap: 0; padding: 6px 2px; } }
 /* 窗口窄了，顶栏的「刷新页面」让位给导航（F5 照样能刷新） */
 @media (max-width: 740px) { #reload-page { display: none; } }
-/* 手机宽度：标题只留图标（点它照样回首页），五个导航都放得下 */
+/* 手机宽度：不放后退、前进，五个导航都放得下 */
 @media (max-width: 430px) {
-  .brand { font-size: 0; gap: 0; padding: 6px 2px; }
+  .hist-btns { display: none; } /* 手机浏览器自己有后退 */
   .brand::before { width: 12px; height: 12px; }
   .top { gap: 8px; }
 }

@@ -282,14 +282,27 @@ function siteRowHtml(t) {
   }
   return toolRow({ id: t.id, name: t.name, state, act: open, more, warn });
 }
+// 「网页」那组（web-tabs.js 的列表）：能嵌的点「打开」去 ComfyUI 页旁边的标签，不让嵌的点「打开」开 Edge 窗口
+function webRowHtml(p) {
+  const win = p.openAs === 'window';
+  const host = p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  return toolRow({ id: 'web:' + p.id, name: p.name, label: p.name,
+    state: win ? `<span class="muted small" title="${esc(p.check?.why || '设成了在新窗口打开')}">新窗口 ↗</span>` : '',
+    act: win ? menuBtn(`data-webopen="${esc(p.id)}"`, '打开', `在 ArtLoom 旁边开一个${p.name}窗口（Edge，登录共用）`)
+      : `<a role="menuitem" class="tool-btn" href="#/web/${encodeURIComponent(p.id)}" data-toolsact="page" title="在 ArtLoom 里打开（ComfyUI 旁边的标签）">打开</a>`,
+    more: `<span class="muted">${esc(host)}${p.check?.why ? ` · ${esc(p.check.why)}` : ''}</span>` });
+}
 function fillToolsMenu() {
   const c = comfyDotLast;
   // 重画后焦点回到同一项：按它是哪一项认（重画时项数可能变了）
-  const itemKey = el => ['data-toolrow', 'data-toolsact', 'data-opensite', 'data-siterefresh', 'data-credits-refresh', 'data-notready', 'href'].map(a => el.getAttribute(a) || '').join('|');
+  const itemKey = el => ['data-toolrow', 'data-toolsact', 'data-opensite', 'data-webopen', 'data-webmanage', 'data-siterefresh', 'data-credits-refresh', 'data-notready', 'href'].map(a => el.getAttribute(a) || '').join('|');
   const keep = toolsMenu.contains(document.activeElement) ? itemKey(document.activeElement) : null;
   const sites = siteTools(), rows = sites.map(t => [t, siteRowHtml(t)]);
   const ready = rows.filter(([, h]) => h), notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
-  const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') +
+  const pages = typeof webPages !== 'undefined' ? webPages || [] : [];
+  const web = `<div class="tools-menu-head" title="自己加的网页：在 ArtLoom 里切着看，不让嵌的开新窗口">网页</div>${pages.map(webRowHtml).join('')}
+    ${menuBtn('data-webmanage', pages.length ? '加网页、管理…' : '加网页（Civitai……）', '加常用的网站，在 ArtLoom 里切着看')}<hr>`;
+  const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') + web +
     `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，出好的图拖回 ArtLoom">在线</div>
       ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都还没装好' : '工具清单里还没有在线工具'}</p>`}
     ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">还没装好：${esc(notReady.join('、'))}</a>` : ''}

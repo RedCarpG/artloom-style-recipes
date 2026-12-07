@@ -36,12 +36,17 @@ function variantGroups(v, rs) {
   for (const x of rs) if (x.variant && !ids.includes(x.variant)) ids.push(x.variant);
   return ids.map(id => ({ id, label: list.find(x => x.id === id)?.label || '', ...runStats(rs.filter(x => (x.variant || '') === id), v) }));
 }
-// 我打的分（score）和 AI 打的分（aiScore）分开统计
+// 我的分（打的星，没打就看挑的，core.js 的 myScore）和 AI 打的分（aiScore）分开统计。unscored：没挑过也没打分的
+// picked、starred：算进我的平均分的里头，几张是挑的、几张打了星（悬停里说）
 function plainStats(rs) {
-  const avgOf = key => { const v = scoredRuns(rs).map(x => x[key]).filter(n => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
-  return { runs: rs, fixed: rs.length - rawRuns(rs).length, unscored: rs.filter(x => x.score == null).length, avg: avgOf('score'),
-    aiUnscored: rs.filter(x => x.aiScore == null).length, aiAvg: avgOf('aiScore') };
+  const avgOf = f => { const v = scoredRuns(rs).map(f).filter(n => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
+  const mine = scoredRuns(rs).filter(x => myScore(x) != null);
+  return { runs: rs, fixed: rs.length - rawRuns(rs).length, unscored: rs.filter(x => myScore(x) == null).length, avg: avgOf(myScore),
+    picked: mine.filter(x => x.score == null).length, starred: mine.filter(x => x.score != null).length,
+    aiUnscored: rs.filter(x => x.aiScore == null).length, aiAvg: avgOf(x => x.aiScore) };
 }
+// 「我的平均分」的悬停：几张是挑的、几张打了星（都是打星的就不说）
+const mineTip = s => s.picked ? `${s.picked} 张是挑的（最好 8、一般 6、不要 3），${s.starred} 张打了分` : '';
 // 给了版本 v：平均分按模型 + LoRA 分组（model-ref.js 的 howGroups），avg / aiAvg 是主要那组的（这一版设置的那组；它还没出图就是图最多的那组）；
 // groups 是各组；primary 是主要那组（只有一组、又正好是这一版设置的那组时不给，页面照旧不写组名）。runs、unscored、aiUnscored 还是全部的（打分按钮用）
 function runStats(rs, v) {
@@ -63,7 +68,7 @@ const statsText = (g, open) => {
   const p = g.primary, s = p || g, more = p ? g.groups.length - 1 : 0;
   return `${g.runs.length} 张`
     + (p ? ` · <span class="how-name" title="${esc(p.main ? '平均分只算这一版设置的模型和 LoRA 出的图；换了模型、LoRA 或强度的分开算' : '这一版设置的模型和 LoRA 还没出过图：平均分先算图最多的这组')}">${esc(p.label)}</span>` : '')
-    + ` · 我的平均分：${scoreText(s.avg, s.unscored)}`
+    + ` · ${mineTip(s) ? `<span title="${esc(mineTip(s))}">我的平均分：${scoreText(s.avg, s.unscored)}</span>` : `我的平均分：${scoreText(s.avg, s.unscored)}`}`
     + ` · AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`
     + (g.fixed ? ` · 平均分不算修过的 ${g.fixed} 张` : '')
     + (offNote(g.runs) ? ` · ${offNote(g.runs)}` : '')

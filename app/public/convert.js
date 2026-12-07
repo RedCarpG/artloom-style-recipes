@@ -90,7 +90,7 @@ function pageConvert(r) {
   const blocked = convertBlocked(v.steps);
   const mode = convertView();
   const only = ui.only[r.id] || '';
-  const ONLY = { mine: ['待我评分', x => x.score == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
+  const ONLY = { mine: ['待我评分', x => myScore(x) == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
   const all = r.runs || [];
   const runs = all.filter(x => !only || ONLY[only][1](x));
   const chip = (attr, val, on, text) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(text)}</button>`;

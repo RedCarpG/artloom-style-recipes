@@ -58,7 +58,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   dlg.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
     <span class="viewer-mid"><span class="zoom-ctl"><button class="btn" data-zoomstep="-1" title="缩小（滚轮向下）">−</button><span class="zoom-pct muted small"></span><button class="btn" data-zoomstep="1" title="放大（滚轮向上）">+</button>
       <button class="btn" data-zoomfit title="整张显示">整张</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
-      <span class="muted small">滚轮缩放 · 拖动平移 · F 收藏 · 右键更多${run ? ' · 按数字键评分（0 是 10 分），评完跳下一张' : ''}</span></span>
+      <span class="muted small"${run ? ' title="数字键 1～9 评 1～9 分，0 是 10 分；B 挑最好、X 不要，再按一次取消。评完、挑完跳下一张"' : ''}>滚轮缩放 · 拖动平移 · F 收藏 · 右键更多${run ? ' · 数字键评分 · B 最好 · X 不要' : ''}</span></span>
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
@@ -136,6 +136,19 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
         if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到星星变了
         else toast(`评了 ${n} 分，这是最后一张`);
       });
+    }
+    // 挑图（pick-grid.js）：B 最好、X 不要，再按一次取消；挑完跳下一张
+    else if (run && /^[bx]$/i.test(e.key) && !e.repeat && !going) {
+      e.preventDefault();
+      const val = /^b$/i.test(e.key) ? 'best' : 'drop';
+      going = true;
+      savePick(rr, run, val).then(() => {
+        going = false; viewerDirty = true;
+        const sum = dlg.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(run);
+        if (sig.signal.aborted || run.pick !== val) return toast(`${run.id}：${PICK_WORD[run.pick] || '没挑'}`);
+        if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180);
+        else toast(`挑了${PICK_WORD[val]}，这是最后一张`);
+      }, err => { going = false; toast(err.message); });
     }
   }, sig);
   let s = 1, tx = 0, ty = 0, fit = 1;
@@ -232,9 +245,9 @@ let viewerDirty = false;
 for (const d of [modal, viewerLayer]) d.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
 // 大图右边的评价：我打的分和我的评价、AI 的分和 AI 的评价，分开写、分开存
 // 评价放在图下面、收起时显示的一行
-const sideSummary = x => `我的评分：${x.score != null ? `${x.score} 分` : '还没评'}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
+const sideSummary = x => `我的评分：${x.score != null ? `${x.score} 分` : x.pick ? `挑了${PICK_WORD[x.pick]}` : '还没评'}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
 function viewerSideHtml(x, favBtn = '') {
-  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row">${starsHtml(x.score, x.id)}</div>
+  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row">${starsHtml(x.score, x.id, x.pick)}</div>
       ${notesHtml('data-vnotes="notes"', splitNotes(x.notes))}</section>
     <section><h3>AI 的评价 ${x.aiScore != null ? `<span class="aibadge static">AI ${x.aiScore} 分</span>` : '<span class="muted small">还没评分</span>'}</h3>
       ${notesHtml('data-vnotes="aiNotes"', splitNotes(x.aiNotes))}
@@ -273,7 +286,7 @@ function bindViewerSide(r, x, root = modal) {
   }));
   // 星星：点的时候用事件委托挂在外层，换掉星星的 HTML 也不用重新绑
   const starRow = root.querySelector('.viewer-side .row');
-  const setScore = async n => { await save({ score: n }); if (starRow) starRow.innerHTML = starsHtml(x.score, x.id); };
+  const setScore = async n => { await save({ score: n }); if (starRow) starRow.innerHTML = starsHtml(x.score, x.id, x.pick); };
   starRow?.addEventListener('click', async e => {
     const btn = e.target.closest('.stars button'); if (!btn) return;
     await setScore(Number(btn.dataset.i));

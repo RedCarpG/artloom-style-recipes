@@ -155,11 +155,15 @@ export function clearDrawPlan(data) {
 }
 
 // ---- 给 AI 的出图参考 ----
-const scoreOf = x => x.score ?? x.aiScore ?? null;
+// 一张图的分：自己打的星 → 挑图折算（和页面 core.js 的 PICK_SCORE 一样）→ AI 打的
+const PICK_SCORE = { best: 8, ok: 6, drop: 3 };
+const scoreOf = x => x.score ?? PICK_SCORE[x.pick] ?? x.aiScore ?? null;
 function groupLine(g, env) {
   const own = g.runs.filter(x => !x.from), scored = own.map(scoreOf).filter(n => n != null);
+  const picked = own.filter(x => PICK_SCORE[x.pick] != null), count = k => own.filter(x => x.pick === k).length;
   return { model: g.how.model, ...(g.how.loras?.length ? { loras: g.how.loras.map(l => `${l.file}@${l.strength}`).join(',') } : {}),
-    n: own.length, ...(scored.length ? { avg: Math.round(scored.reduce((a, b) => a + b, 0) / scored.length * 10) / 10, scored: scored.length } : {}), ...(g.main ? { default: true } : {}) };
+    n: own.length, ...(scored.length ? { avg: Math.round(scored.reduce((a, b) => a + b, 0) / scored.length * 10) / 10, scored: scored.length } : {}),
+    ...(picked.length ? { picked: picked.length, best: count('best'), drop: count('drop') } : {}), ...(g.main ? { default: true } : {}) };
 }
 function recipeLine(r, env) {
   const versions = (r.versions || []).slice(-5).map(v => {

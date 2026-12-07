@@ -9,7 +9,7 @@ import { listTools } from './tools.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
-import { addRecipeRun, clampScore, library, moveInto, recipePath, runFolder } from './recipes.mjs';
+import { addRecipeRun, clampScore, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
@@ -33,8 +33,9 @@ export const routes = {
     const b = await body(req);
     const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
     if (!files.length) throw new Error('没有要记的图');
+    const batch = 'd' + Date.now().toString(36); // 这一次记进来的算一批（挑图用）
     return files.map(f => {
-      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, how: b.how, filename: path.basename(f), data: fs.readFileSync(f) });
+      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, how: b.how, batch, filename: path.basename(f), data: fs.readFileSync(f) });
       noteSaved(f, `recipes/${id}/${(r.run || r).id}`);
       return r;
     });
@@ -75,7 +76,8 @@ export const routes = {
     return { cover: r.cover || null };
   },
 
-  // 改打分、问题、用的哪个动作或模型：{ score?, aiScore?, notes?, aiNotes?, variant?, model? }（notes 是自己写的评价，aiNotes 是 AI 写的）（model 留空 = 跟这一版设置里的模型）（score 是自己打的，aiScore 是 AI 打的）
+  // 改打分、问题、用的哪个动作或模型：{ score?, aiScore?, pick?, notes?, aiNotes?, variant?, model? }
+  // pick：挑图（best 最好 / ok 一般 / drop 不要 / null 去掉）；这一批第一次挑时，同一批没挑过的一起记成 ok（recipes.mjs 的 setRunPick）（notes 是自己写的评价，aiNotes 是 AI 写的）（model 留空 = 跟这一版设置里的模型）（score 是自己打的，aiScore 是 AI 打的）
   'PATCH /api/recipes/:id/runs/:run': async (req, { id, run }) => {
     const b = await body(req);
     const p = recipePath(id);
@@ -84,6 +86,7 @@ export const routes = {
     if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
     if ('score' in b) x.score = clampScore(b.score);
     if ('aiScore' in b) { const v = clampScore(b.aiScore); if (v == null) delete x.aiScore; else x.aiScore = v; }
+    if ('pick' in b) setRunPick(r, x, b.pick);
     if ('notes' in b) x.notes = String(b.notes);
     if ('aiNotes' in b) { if (b.aiNotes) x.aiNotes = String(b.aiNotes); else delete x.aiNotes; }
     if ('model' in b) { if (b.model) x.model = String(b.model); else delete x.model; }

@@ -1363,3 +1363,30 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 @media (prefers-reduced-motion: reduce) { .rdrawer, .rdrawer[data-open] { transition: none; } }
 html[data-demo] .rhead { top: calc(53px + var(--demo-h, 0px)); }
 html[data-demo] .rdrawer { top: calc(49px + var(--demo-h, 0px)); }
+
+/* 挑图格子（pick-grid.js）：对话出图卡和配方页每一版最新那一批共用。点图放大；右上角 ★ 最好、左上角 ✕ 不要 */
+.pk-grid { display: grid; gap: 6px; margin: 4px 0 10px; }
+.pk-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.pk-head .acts { margin-left: auto; }
+.pk-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.look-group .pk-row { grid-template-columns: repeat(auto-fill, minmax(120px, 160px)); }
+.pk-item { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); aspect-ratio: 1; }
+.pk-item img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; cursor: zoom-in; }
+.pk-item:hover { border-color: var(--accent); }
+.pk-item[data-pick-state="best"] { border-color: var(--star); box-shadow: 0 0 0 2px var(--star); }
+.pk-item[data-pick-state="drop"] img { opacity: .45; }
+.pk-item[data-aitop]:not([data-pick-state="best"]) { outline: 2px dashed var(--star); outline-offset: -2px; }
+.pk-btn { position: absolute; top: 4px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; font-size: 15px; line-height: 28px; cursor: pointer;
+  color: #fff; background: rgba(0, 0, 0, .45); opacity: .85; transition: opacity .15s, background .15s; }
+.pk-btn:hover, .pk-btn:focus-visible { opacity: 1; background: rgba(0, 0, 0, .65); }
+.pk-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pk-btn:active { transform: translateY(1px); }
+.pk-btn:disabled { opacity: .4; cursor: default; }
+.pk-x { left: 4px; }
+.pk-best { right: 4px; }
+.pk-best[aria-pressed="true"] { color: var(--star); background: rgba(0, 0, 0, .7); opacity: 1; }
+.pk-x[aria-pressed="true"] { background: var(--danger); opacity: 1; }
+.pk-ai { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 4px; color: #fff; background: rgba(0, 0, 0, .55); }
+.pk-drop > summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; }
+.pk-drop .pk-row { margin-top: 6px; }
+.run.dropped img { opacity: .55; }

@@ -11,7 +11,7 @@ function recipeCard(r) {
   const b = bestRun(r);
   // 最新一版还有几张没打分、最近一次出图是哪天：一眼看出该先去哪个配方
   const latest = (r.versions || []).at(-1)?.id;
-  const todo = latest ? (r.runs || []).filter(x => x.version === latest && x.score == null).length : 0;
+  const todo = latest ? (r.runs || []).filter(x => x.version === latest && myScore(x) == null).length : 0;
   const last = (r.runs || []).map(x => x.date || '').sort().at(-1);
   return `<a class="card" href="#/recipe/${encodeURIComponent(r.id)}">
     <div class="cover" style="background-image:url('${thumbOf(recipeCover(r))}')"></div>

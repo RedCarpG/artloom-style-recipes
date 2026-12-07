@@ -34,6 +34,7 @@ function cdBar(key, plan) {
   bar.count = plan.count || 1;
   if (plan.resolution) bar.resolution = plan.resolution;
   drawBarFit(bar);
+  if (plan.kind === 'recipe') rdDrawDefaults(bar, versionDrawOf(cdVersion(plan), LIB.models || [])); // LoRA 先照这一版的默认出法
   const def = drawBarDefaultLoras(bar);
   for (const [id, s] of Object.entries(plan.loras || {})) {
     if (!def.some(l => l.id === id)) { const f = (LIB?.modelFiles || []).find(x => x.id === id); bar.added.push({ id, name: f?.short || f?.name || id, file: f?.file || id, strength: Number(s), trigger: f?.trigger || [] }); }

@@ -67,7 +67,7 @@ const statsText = (g, open) => {
   if (!g.runs.length) return '0 张';
   const p = g.primary, s = p || g, more = p ? g.groups.length - 1 : 0;
   return `${g.runs.length} 张`
-    + (p ? ` · <span class="how-name" title="${esc(p.main ? '平均分只算这一版设置的模型和 LoRA 出的图；换了模型、LoRA 或强度的分开算' : '这一版设置的模型和 LoRA 还没出过图：平均分先算图最多的这组')}">${esc(p.label)}</span>` : '')
+    + (p ? ` · <span class="how-name" title="${esc(p.main ? '平均分只算这一版默认的模型和 LoRA 出的图；换了模型、LoRA 或强度的分开算' : '这一版默认的模型和 LoRA 还没出过图：平均分先算图最多的这组')}">${esc(p.label)}</span>` : '')
     + ` · ${mineTip(s) ? `<span title="${esc(mineTip(s))}">我的平均分：${scoreText(s.avg, s.unscored)}</span>` : `我的平均分：${scoreText(s.avg, s.unscored)}`}`
     + ` · AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`
     + (g.fixed ? ` · 平均分不算修过的 ${g.fixed} 张` : '')
@@ -87,8 +87,36 @@ function bindHowMore(root) {
   });
 }
 // 「另外 N 组」展开的各组：一组一行「NoobAI-XL 1.1 + 像素 0.75 · 5 张 · 我的 7.2 · AI 6.8」
-const howGroupsHtml = (g, open) => !g.primary || g.groups.length < 2 ? '' : `<div class="how-groups small muted" data-howgroups="${esc(open)}" ${howOpen.has(open) ? '' : 'hidden'}>${g.groups.slice(1).map(x =>
-  `<div class="how-row"><span class="how-name" title="${esc(x.main ? '这一版设置的模型和 LoRA' : '')}">${esc(x.label)}</span> · ${x.runs.length} 张 · 我的 ${x.avg ?? '—'} · AI ${x.aiAvg ?? '—'}</div>`).join('')}</div>`;
+// menu：x => 这一组的「⋯」（配方页给 howGroupMenu；转换配方不给）
+const howGroupsHtml = (g, open, menu) => !g.primary || g.groups.length < 2 ? '' : `<div class="how-groups small muted" data-howgroups="${esc(open)}" ${howOpen.has(open) ? '' : 'hidden'}>${g.groups.slice(1).map(x =>
+  `<div class="how-row"><span class="how-name" title="${esc(x.main ? '这一版的默认出法' : '')}">${esc(x.label)}</span> · ${x.runs.length} 张 · 我的 ${x.avg ?? '—'} · AI ${x.aiAvg ?? '—'}${menu ? menu(x) : ''}</div>`).join('')}</div>`;
+// 一组出图的「⋯」（配方页版本标题上的是主要那组，「另外 N 组」每行一个）：
+//   设成这一版的默认：以后出图条、对话里的提议先照这组的模型和 LoRA（写 v.draw，照这组挑过最好、分最高的那张记）
+//   存成方案：这组的 LoRA 和方案现在挂的不一样时，另存成新方案（模型页），别的配方也能用
+function howGroupMenu(r, vid, x) {
+  const v = byId(r.versions || [], vid);
+  if (!v || Array.isArray(v.steps) || !x?.how?.model) return '';
+  const own = x.runs.filter(y => !y.from && y.version === vid);
+  const run = own.find(y => y.pick === 'best') || [...own].sort((a, b) => (runScore(b) ?? -1) - (runScore(a) ?? -1))[0];
+  const prof = byId(LIB.models || [], x.how.model), items = [];
+  if (!x.main && run) items.push(`<button type="button" data-drawset="${esc(run.id)}" data-drawrecipe="${esc(r.id)}" data-drawver="${esc(vid)}">设成这一版的默认</button>`);
+  if (prof?.comfy?.workflow && howKey(x.how) !== howKey(modelHowOf(prof.id, LIB.models || [])))
+    items.push(`<button type="button" data-schemesave="${esc(prof.id)}" data-schemeloras="${esc(JSON.stringify(x.how.loras))}" title="这组的 LoRA 和「${esc(prof.name)}」现在挂的不一样：另存成新方案，别的配方也能用">存成方案</button>`);
+  return items.length ? ` <details class="head-menu right how-menu"><summary class="btn" title="这组出法的更多操作" aria-label="这组出法的更多操作">⋯</summary><div class="head-menu-pop">${items.join('')}</div></details>` : '';
+}
+document.addEventListener('click', async e => {
+  const d = e.target.closest?.('[data-drawset]'), sv = !d && e.target.closest?.('[data-schemesave]');
+  if (!d && !sv) return;
+  e.target.closest('.head-menu')?.removeAttribute('open');
+  if (d) { const r = byId(LIB.recipes || [], d.dataset.drawrecipe); if (r) setVersionDraw(r, d.dataset.drawver, d.dataset.drawset); return; }
+  const m = byId(LIB.models || [], sv.dataset.schemesave);
+  if (!m) return;
+  const v = await askForm('存成方案', `<label>新方案的名字<input name="name" value="${esc(m.name.replace(/[（(]ComfyUI[）)]\s*$/, ''))} 副本" required></label>
+    <p class="muted small">照「${esc(m.name)}」另存，LoRA 换成这组的。存进数据文件夹的 models/，别的配方也能选。</p>`, null, '存');
+  if (!v) return;
+  try { const s = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, { ...Object.fromEntries(v), loras: JSON.parse(sv.dataset.schemeloras || '[]') }); await load(); toast('新方案存好了'); location.hash = '#/model/' + encodeURIComponent(s.id); }
+  catch (err) { toast(err.message); }
+});
 // 「让 AI 打分」：有 AI 还没打的就只打那几张，都打过了就全部重打
 const scoreShow = (ver, todo, variant) => todo.length === 1
   ? `让 AI 给 ${todo[0].version}${todo[0].variant ? ' · ' + todo[0].variant : ''} · ${todo[0].id} 打分`
@@ -324,19 +352,31 @@ const rdLocal = m => drawBarCaps(m).local;
 function rdBar(ctx) {
   let bar = rdBars.get(ctx.key);
   const models = rdModels();
+  // 这一版记过默认出法（v.draw，挑出最好的图时记的）：模型、张数、比例、分辨率、LoRA 都先照它
+  const vd = versionDrawOf(ctx.v, LIB.models || []);
   if (!bar) {
-    const pid = rdRefId(ctx.cur.settings?.['模型'] || ctx.cur.model);
+    const pid = vd?.model || rdRefId(ctx.cur.settings?.['模型'] || ctx.cur.model), dp = vd?.params || {};
     const def = models.find(m => rdPid(m) === pid) || models.find(m => rdPromptFor(ctx, m)) || models[0];
-    bar = drawBarState(models, { model: def?.id, ratio: String(ctx.cur.settings?.['比例'] || '').match(/\d+:\d+/)?.[0] || '1:1',
+    bar = drawBarState(models, { model: def?.id, ratio: dp.ratio || String(ctx.cur.settings?.['比例'] || '').match(/\d+:\d+/)?.[0] || '1:1',
       need: { ratio: true, count: true }, params: ['prompt', 'negative', 'seed', 'steps', 'cfg', 'refWeight', 'refStart'] });
     // 分辨率照这一版设置里写的（「1.5K（…）」），这个模型没有这一档就用它的默认
-    const res = String(ctx.cur.settings?.['分辨率'] || '').match(/\d(?:\.\d)?K/i)?.[0]?.toUpperCase();
+    const res = dp.resolution || String(ctx.cur.settings?.['分辨率'] || '').match(/\d(?:\.\d)?K/i)?.[0]?.toUpperCase();
     if (res && drawBarCaps(drawBarModel(bar) || {}).resolutions?.includes(res)) bar.resolution = res;
+    if (vd && dp.count && rdPid(drawBarModel(bar)) === vd.model) { bar.count = dp.count; drawBarFit(bar); }
     rdBars.set(ctx.key, bar);
   } else if (bar.models !== models) { bar.models = models; if (!drawBarModel(bar)) drawBarSetModel(bar, models[0]?.id || ''); drawBarFit(bar); }
   bar.opts.optNote = m => rdPromptFor(ctx, m) ? '' : '没提示词';
+  rdDrawDefaults(bar, vd);
   bar.opts.need.ratio = !rdLocal(drawBarModel(bar)); // 本地模型的尺寸照设置里的「尺寸」和工作流，不用比例
   return bar;
+}
+// 出图条的 LoRA 默认照这一版的默认出法（换到别的模型照那个模型的方案）；后台只认方案，所以传给后台的和方案比（loraBody）。
+// 配方页和对话里的出图卡片都用
+function rdDrawDefaults(bar, vd) {
+  const map = vd ? drawLoraMap(vd, LIB.models || []) : null;
+  bar.opts.loraDefaults = m => map && rdPid(m) === vd.model ? map : null;
+  bar.opts.loraWord = m => map && rdPid(m) === vd.model ? '这一版默认' : '方案里';
+  bar.opts.loraBody = 'scheme';
 }
 // mode：'' 一整条（「其他写法」里的替换段）· 'strip' 配方页顶上那一行（模型 · 张数 · 估时 · 改设置 · 出图，进度也在它下面）·
 // 'set' 「改设置」抽屉里的那条（LoRA、比例、分辨率、改参数；没有主按钮，出图在顶上那一行点）。strip 和 set 是同一份（同一个 key、同一个 bar）

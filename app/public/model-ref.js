@@ -73,7 +73,23 @@ function versionHowOf(version, profiles) {
     for (const [file, s] of Object.entries(ai.loras || {})) { const l = ls.find(y => y.file === file); if (l) l.strength = s; else ls.push({ file, strength: s }); }
     return { model: model || '', loras: howLoras(ls) };
   }
+  const d = versionDrawOf(version, profiles);
+  if (d) return { model: d.model, loras: howLoras(d.loras) };
   return modelHowOf(resolveModelRef(version?.settings?.['模型'] || '', profiles), profiles);
+}
+// 这一版的默认出法（v.draw = { model, loras: [{ file, strength }], params?: { count, ratio, resolution }, from? }，挑出最好的图时记的，
+// docs/design/chat-first.md 第三节 3）。转换配方不用它（照这一版写的步骤）。没有返回 null；model 翻成档案 id
+function versionDrawOf(version, profiles) {
+  const d = version?.draw;
+  if (!d || typeof d !== 'object' || !d.model || Array.isArray(version?.steps)) return null;
+  return { model: resolveModelRef(d.model, profiles) || String(d.model), loras: Array.isArray(d.loras) ? d.loras : [], params: d.params && typeof d.params === 'object' ? d.params : {}, from: d.from || '' };
+}
+// 照默认出法出图时各 LoRA 的强度：{ 模型文件 id: 强度 }，方案里有、默认里没有的写 0（不挂）。给出图条当这一版的默认（loraDefaults）
+function drawLoraMap(draw, profiles) {
+  if (!draw) return {};
+  const out = Object.fromEntries(defaultLorasOf(draw.model, profiles).map(l => [l.file, 0]));
+  for (const l of howLoras(draw.loras)) out[l.file] = l.strength;
+  return out;
 }
 // 一张图属于哪组。转换配方没记 LoRA 的（即梦，或很早以前的）：当作照这一版写的
 function runGroupHow(run, version, profiles) {

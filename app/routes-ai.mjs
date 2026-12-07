@@ -465,7 +465,7 @@ Object.assign(routes, {
   },
   // 出图方案的组成：{ checkpoint?, loras: [{ file, strength }] }，存进数据文件夹
   'PUT /api/models/:id/composition': async (req, { id }) => setComposition(id, await body(req)),
-  // 另存为新方案：{ name, id? } → { id, … }
+  // 另存为新方案：{ name, id?, loras?（配方页出图组「存成方案」：换成这组 LoRA） } → { id, … }
   'POST /api/models/:id/save-as': async (req, { id }) => saveSchemeAs(id, await body(req)),
   // 「模型文件」：登记过的在不在本机、本机有但没登记的。{ home, found, at, state: { 档案 id: { found, folder, rel, bytes } }, extra: [扫到的没登记文件] }
   // ---- 按这台电脑推荐模型（「模型」页）：硬件 + 精选清单里每个模型每个量化的判断 ----

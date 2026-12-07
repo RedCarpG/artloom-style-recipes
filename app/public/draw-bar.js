@@ -5,7 +5,8 @@
 // 能挂 LoRA 的本地模型才有 LoRA 小标，在线模型才有分辨率，张数、参考图上限、能改的参数都照 caps。
 // 页面只管提示词、参考图、出好的图存到哪，和报价 → 同意 → 出图的流程；选了什么用 drawBarBody 取，发给后台。
 //   const bar = drawBarState(models, { model, ratio, need: { ratio, count }, params: [页面能传的参数], defaults: { denoise: 0.9 }, slot, optNote: m => 下拉里模型名后面的小字,
-//     loraDefaults: m => { 模型文件 id: 强度 } | null（这个模型的 LoRA 默认不照方案时给：转换配方这一版写的；方案里没有的是加上的）, loraWord: '这一版'（提示里「方案里是 0.6」换成的说法） })
+//     loraDefaults: m => { 模型文件 id: 强度 } | null（这个模型的 LoRA 默认不照方案时给：转换配方这一版写的；方案里没有的是加上的）, loraWord: '这一版' 或 m => 说法（提示里「方案里是 0.6」换成的说法）,
+//     loraBody: 'scheme'（drawBarBody 的 loras 和方案比，不和 loraDefaults 比：后台不知道页面的默认时用，配方页照这一版的默认出法） })
 //   drawBarHtml(bar, { refs: 参考图张数（不显示写 null）, main: { attr, label, disabled, why }, before, after, note, busy })
 //   drawBarBind(root, bar, what => …)：what = 'model'（换了模型）| 'value'（改了比例、张数、LoRA、参数）| 'view'（只是展开收起）
 //   drawBarBody(bar) → { model, ratio, resolution, count, loras?: { 模型文件 id: 强度 }（方案里的只有改过的，0 = 这次不挂；「＋」加的都在）, params }
@@ -48,15 +49,15 @@ function drawBarCanLora(bar, m = drawBarModel(bar)) {
   const prof = (typeof LIB !== 'undefined' && LIB?.models || []).find(p => p.id === (m.profile || m.id));
   return !(bar.opts.slot && prof?.operations?.[bar.opts.slot]?.loras === false);
 }
-function drawBarDefaultLoras(bar, m = drawBarModel(bar)) {
+// own = false：只看方案的（不套页面给的 loraDefaults），loraBody: 'scheme' 时算「和方案比改了什么」用
+function drawBarDefaultLoras(bar, m = drawBarModel(bar), own = true) {
   if (!drawBarCanLora(bar, m)) return [];
   const prof = (typeof LIB !== 'undefined' && LIB?.models || []).find(p => p.id === (m.profile || m.id));
   if (!prof) return [];
   const ls = (prof._parts?.loras || []).filter(l => l.from !== 'workflow' && l.id)
     .map(l => ({ id: l.id, name: l.short || l.name || l.id, file: l.name || l.id, strength: Number(l.strength ?? 1) }));
   // 页面给了这个模型自己的默认（转换配方这一版写的 LoRA 强度）：方案里有的换强度，没有的接在后面
-  const own = bar.opts.loraDefaults?.(m);
-  for (const [id, v] of Object.entries(own || {})) {
+  for (const [id, v] of Object.entries((own && bar.opts.loraDefaults?.(m)) || {})) {
     const l = ls.find(x => x.id === id);
     if (l) l.strength = Number(v);
     else { const f = (typeof LIB !== 'undefined' && LIB?.modelFiles || []).find(x => x.id === id); ls.push({ id, name: f?.short || f?.name || id, file: f?.name || id, strength: Number(v) }); }
@@ -120,7 +121,10 @@ function drawBarBody(bar) {
   const out = { model: bar.model, ratio: bar.ratio, count: bar.count };
   if (!c.local && c.resolutions?.length) out.resolution = bar.resolution;
   const ls = drawBarDefaultLoras(bar, m), lo = {};
-  for (const l of ls) if (l.id in bar.loras && Number(bar.loras[l.id]) !== l.strength) lo[l.id] = Number(bar.loras[l.id]);
+  if (bar.opts.loraBody === 'scheme') { // 后台只认方案：页面给的默认（配方这一版记的默认出法）和方案不一样的也要传
+    const scheme = drawBarDefaultLoras(bar, m, false);
+    for (const l of ls) { const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength; if (v !== (scheme.find(x => x.id === l.id)?.strength ?? 0)) lo[l.id] = v; }
+  } else for (const l of ls) if (l.id in bar.loras && Number(bar.loras[l.id]) !== l.strength) lo[l.id] = Number(bar.loras[l.id]);
   if (drawBarCanLora(bar, m)) for (const l of bar.added) { const v = Number(bar.loras[l.id] ?? l.strength); if (v !== 0) lo[l.id] = v; }
   if (Object.keys(lo).length) out.loras = lo;
   const ps = {};
@@ -147,7 +151,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   // LoRA 小标：名字 强度 ×；方案里的去掉了留一个灰的「↺」挂回去，「＋」加的点 × 就拿掉；最后一个「＋」挑装好的 LoRA
   const canLora = drawBarCanLora(bar, m), ls = drawBarDefaultLoras(bar, m), added = canLora ? bar.added : [];
   const loraTag = (l, extra) => {
-    const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength, off = v === 0, changed = extra || v !== l.strength, word = bar.opts.loraWord || '方案里';
+    const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength, off = v === 0, changed = extra || v !== l.strength, word = (typeof bar.opts.loraWord === 'function' ? bar.opts.loraWord(m) : bar.opts.loraWord) || '方案里';
     if (off && !extra) return `<span class="db-lora off${l.strength !== 0 ? ' changed' : ''}" title="${esc(l.file)}：${l.strength !== 0 ? `这一批不挂（${word}是 ${l.strength}）` : `${word}不挂`}"><s>${esc(l.name)}</s><button type="button" class="db-x" data-dbloraon="${esc(l.id)}" title="${l.strength !== 0 ? `挂回去（${l.strength}）` : '挂上（强度 1）'}" ${dis}>↺</button></span>`;
     const tip = extra ? `${l.file}：${word}没有，这一批加上（LoRA 自带的强度是 ${l.strength}）${l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''}` : `${l.file}：${word}是 ${l.strength}，改了只管这一批（记进出图记录）`;
     return `<span class="db-lora${changed ? ' changed' : ''}" title="${esc(tip)}"><span>${esc(l.name)}</span><input type="number" step="0.05" min="-2" max="2" value="${esc(v)}" data-dblora="${esc(l.id)}" aria-label="${esc(l.name)} 强度" ${dis}><button type="button" class="db-x" ${extra ? 'data-dbloradrop' : 'data-dbloraoff'}="${esc(l.id)}" title="${extra ? '拿掉' : '这一批不挂'}" ${dis}>×</button></span>`;

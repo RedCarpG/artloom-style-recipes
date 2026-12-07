@@ -1,6 +1,6 @@
 // 配方：出图按文件夹整理、读整个库（library）、存一张出图、评分（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
-import { cleanHow } from './model-caps.mjs';
+import { cleanHow, runGroupHow, versionHowOf, howKey } from './model-caps.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { listModelFiles, FILE_TYPES } from './schemes.mjs';
@@ -202,6 +202,48 @@ export function setRunPick(r, x, pick) {
   const also = first ? same.filter(y => !y.pick) : [];
   for (const y of also) y.pick = 'ok';
   return [x, ...also];
+}
+
+// ---- 这一版的默认出法 v.draw（chat-first ③，docs/design/chat-first.md 第三节 3）----
+// { model: 档案 id, loras: [{ file, strength }]（空 = 不挂 LoRA）, params?: { count, ratio, resolution }, from?: 哪张图让它成了默认 }
+// 页面、出图提议读它的地方在 app/public/model-ref.js（versionHowOf、versionDrawOf）
+export function cleanDraw(d) {
+  if (!d || typeof d !== 'object' || !d.model) return null;
+  const out = { model: String(d.model).slice(0, 120), loras: [] };
+  for (const l of Array.isArray(d.loras) ? d.loras : []) {
+    const s = Number(l?.strength);
+    if (l?.file && Number.isFinite(s) && s !== 0) out.loras.push({ file: String(l.file).slice(0, 120), strength: Math.round(s * 100) / 100 });
+  }
+  const p = d.params && typeof d.params === 'object' ? d.params : {}, params = {};
+  const n = parseInt(p.count, 10);
+  if (n >= 1) params.count = Math.min(4, n);
+  if (/^\d{1,2}:\d{1,2}$/.test(String(p.ratio ?? ''))) params.ratio = String(p.ratio);
+  if (/^\d(\.\d)?K$/i.test(String(p.resolution ?? ''))) params.resolution = String(p.resolution).toUpperCase();
+  if (Object.keys(params).length) out.params = params;
+  if (d.from) out.from = String(d.from).slice(0, 40);
+  return out;
+}
+// 认出法分组要的模型档案（带方案现在挂的 LoRA，_loras），和 library() 给页面的一样
+export const howProfiles = () => (files => listModels().filter(m => !m._error).map(m => ({ ...m, _loras: defaultLoras(m, files) })))(listModelFiles(DATA));
+// 从一张出图推出默认出法：它那组的模型 + LoRA（修手修脸这类后续按原图），张数 = 那一批出了几张，比例、分辨率照它出图时的。
+// 转换配方的版本、认不出模型的图返回 null
+export function drawFromRun(r, x, profiles) {
+  const v = (r.versions || []).find(y => y.id === x?.version);
+  if (!v || Array.isArray(v.steps)) return null;
+  let root = x;
+  for (let i = 0; i < 8 && root.from; i++) { const up = (r.runs || []).find(y => y.id === root.from); if (!up) break; root = up; }
+  const how = runGroupHow(root, v, profiles);
+  if (!how.model) return null;
+  const b = runBatch(root), count = b ? (r.runs || []).filter(y => !y.from && runBatch(y) === b).length : 0;
+  const p = root.how?.params || {};
+  return cleanDraw({ model: how.model, loras: how.loras, params: { count, ratio: p.ratio, resolution: p.resolution }, from: x.id });
+}
+// 挑了「最好」之后：这一版还没有默认就记这张那组（{ set: true, prev: null }）；已经有了、这张是另一组，回 { other: true } 让页面给按钮
+export function drawAfterBest(r, x, profiles) {
+  const v = (r.versions || []).find(y => y.id === x.version), d = v && drawFromRun(r, x, profiles);
+  if (!d) return null;
+  if (!v.draw) { v.draw = d; return { set: true }; }
+  return howKey(versionHowOf(v, profiles)) === howKey(d) ? null : { other: true, from: x.id };
 }
 
 

@@ -9,7 +9,7 @@ import { listTools } from './tools.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
-import { addRecipeRun, clampScore, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
+import { addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howProfiles, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
@@ -86,7 +86,9 @@ export const routes = {
     if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
     if ('score' in b) x.score = clampScore(b.score);
     if ('aiScore' in b) { const v = clampScore(b.aiScore); if (v == null) delete x.aiScore; else x.aiScore = v; }
-    if ('pick' in b) setRunPick(r, x, b.pick);
+    // 挑了「最好」：这一版还没有默认出法就记成它那组（_draw.set，能撤销）；已经有了、这张是另一组就告诉页面（_draw.other，给按钮）
+    let draw = null;
+    if ('pick' in b) { setRunPick(r, x, b.pick); if (x.pick === 'best') draw = drawAfterBest(r, x, howProfiles()); }
     if ('notes' in b) x.notes = String(b.notes);
     if ('aiNotes' in b) { if (b.aiNotes) x.aiNotes = String(b.aiNotes); else delete x.aiNotes; }
     if ('model' in b) { if (b.model) x.model = String(b.model); else delete x.model; }
@@ -97,7 +99,33 @@ export const routes = {
       if (path.posix.dirname(x.file) !== folder && inside(path.dirname(p), x.file) && fs.existsSync(path.join(path.dirname(p), x.file))) x.file = moveInto(path.dirname(p), x.file, folder);
     }
     writeJsonAtomic(p, r);
-    return x;
+    if (draw?.set) draw.undo = rememberUndo({ type: 'draw', p, version: x.version, prev: null });
+    return draw ? { ...x, _draw: draw } : x;
+  },
+
+  // 这一版的默认出法（v.draw，chat-first ③）：{ from: 出图 id }（照那张图那组记）、{ draw: {…} }（直接写）或 { draw: null }（去掉）。
+  // 回 { draw, undo }；撤销还原成改之前的
+  'PUT /api/recipes/:id/versions/:vid/draw': async (req, { id, vid }) => {
+    const b = await body(req);
+    const p = recipePath(id);
+    const r = readJson(p);
+    const v = r.versions?.find(z => z.id === vid);
+    if (!v) throw Object.assign(new Error('找不到这一版'), { code: 404 });
+    if (Array.isArray(v.steps)) throw new Error('转换配方照这一版写的步骤出，不记默认出法');
+    let d = null;
+    if (b.from) {
+      const x = r.runs?.find(z => z.id === b.from);
+      if (!x || x.version !== vid) throw new Error('这张图不是这一版出的');
+      d = drawFromRun(r, x, howProfiles());
+      if (!d) throw new Error('认不出这张图是哪个模型出的，记不了');
+    } else if (b.draw != null) {
+      d = cleanDraw(b.draw);
+      if (!d) throw new Error('默认出法要写模型（model）');
+    }
+    const prev = v.draw || null;
+    if (d) v.draw = d; else delete v.draw;
+    writeJsonAtomic(p, r);
+    return { draw: v.draw || null, undo: rememberUndo({ type: 'draw', p, version: vid, prev }) };
   },
 
   // 删出图记录（图片移到 outputs/_deleted，不直接删）；回一个 undo，页面上点「撤销」时交回来
@@ -124,7 +152,11 @@ export const routes = {
     }
     if (u.moved && fs.existsSync(u.moved.from)) throw new Error('原来的位置已经有同名的图了，撤销不了');
     const c = readJson(u.p);
-    if (u.type === 'run') {
+    if (u.type === 'draw') { // 默认出法：还原成改之前的（之前没有就去掉）
+      const v = c.versions?.find(z => z.id === u.version);
+      if (!v) throw new Error('这一版已经没了，撤销不了');
+      if (u.prev) v.draw = u.prev; else delete v.draw;
+    } else if (u.type === 'run') {
       c.runs ||= [];
       if (c.runs.some(z => z.file === u.entry.file)) throw new Error('这张图已经又记进出图记录了');
       const x = { ...u.entry };
@@ -417,6 +449,7 @@ export const routes = {
     }
     const nums = r.versions.map(x => Number(/^v(\d+)/.exec(x.id)?.[1]) || 0);
     const nv = structuredClone(v);
+    delete nv.draw; // 默认出法是挑这一版的图记的，新的一版重新挑
     nv.id = 'v' + (Math.max(0, ...nums) + 1);
     nv.date = new Date().toISOString().slice(0, 10);
     nv.basedOn = v.id;

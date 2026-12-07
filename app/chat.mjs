@@ -439,7 +439,8 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
     const rel = cardFile(ctx);
     const card = rel && cardText(rel);
     const cardHash = card && hashOf(card);
-    const prompt = [
+    // 会话接不上、重开时（见 retryFresh）要用新的摘要再拼一次，所以写成函数
+    const promptOf = recap => [
       recap && `（附：这是接着之前的对话。之前说过的话如下，之前看过的图需要的话重新看。）
 
 ${recap}
@@ -449,6 +450,7 @@ ${recap}
 ${card}`,
       (recap || (card && cardHash !== thread.cardHash)) ? `用户现在说：${text}` : text,
     ].filter(Boolean).join('\n\n');
+    const prompt = promptOf(recap);
     const before = snapshot();
     turnRec = { before, after: null, edits: {} };
     snapshots.set(turn, turnRec);
@@ -490,12 +492,13 @@ ${card}`,
     // unsure：第二遍放低门槛补上的，常把冰链、冰棱当成手
     const what = c => c.unsure ? `可能是${c.name.replace(/\d+$/, '')}的地方（检测不太确定，不是就忽略）` : `的${c.name.replace(/\d+$/, '')}（从原图裁出放大）`;
     const cropLine = (x, i) => (x.crops || []).map(c => `\n  图${i + 1}·${c.name} = 图${i + 1} 里${what(c)}`).join('');
-    const content = [{ type: 'text', text: attached.length
-      ? `${prompt}
+    const textOf = p => attached.length
+      ? `${p}
 
 （附：下面按顺序附上了这些图（已缩小，看风格、构图够用），不用再 Read 它们：
 ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}）`
-      : prompt }];
+      : p;
+    const content = [{ type: 'text', text: textOf(prompt) }];
     const imgBlock = f => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(f).toString('base64') } });
     attached.forEach((x, i) => {
       content.push({ type: 'text', text: `图${i + 1}：${x.rel}` }, imgBlock(x.thumb));
@@ -505,39 +508,40 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
     if (cropNote) { reply.tools.push(cropNote); write({ type: 'tool', text: cropNote }); }
 
     const sdir = skillDir();
-    let child;
-    if (codex) {
-      // 系统提示词：Codex 没有「追加系统提示词」的参数，新会话时放在第一句话前面（接着聊时它在历史里）
-      const first = thread.sessionId ? '' : `${systemPrompt(ctx, sdir, 'codex')}\n\n——以上是 ArtLoom 的规矩，下面是用户的话——\n\n`;
-      const m = codexModelFor(model);
-      child = spawn(bin, codexArgs(m, attached.flatMap(x => [x.thumb, ...(x.crops || []).map(c => c.file)]), thread.sessionId), { cwd: DATA, env: codexEnv(), windowsHide: true });
-      busy = { child, ctx };
-      child.stdin.end(first + content[0].text);
-    } else {
-    const dirs = extraDirs();
-    const args = [
-      '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--model', MODELS[model] || MODELS.sonnet,
-      '--setting-sources', '', '--strict-mcp-config', '--settings', JSON.stringify({
-        disableClaudeAiConnectors: true,
-        // 钩子：Read / Glob / Grep 只能读数据文件夹和 --add-dir 那些文件夹（chat-hook.mjs 判路径），看图换缩略图，盲评拦 recipe.json
-        hooks: { PreToolUse: [{ matcher: 'Read|Glob|Grep', hooks: [{ type: 'command', command: hookCommand(dirs, blind) }] }] },
-      }),
-      '--tools', ALL_TOOLS.join(','),
-      '--allowedTools', ...READ_TOOLS.filter(t => !blind || t !== 'Grep'), 'Edit(./**)', 'Write(./**)',
-      // 盲评：搜内容（Grep）会把 recipe.json 里的分数搜出来，关掉；读 recipe.json 由钩子拦（chat-hook.mjs --blind）
-      ...(blind ? ['--disallowedTools', 'Grep'] : []),
-      '--max-turns', '40',
-      '--append-system-prompt', systemPrompt(ctx, sdir),
-    ];
-    if (dirs.length) args.push('--add-dir', ...dirs);
-    if (thread.sessionId) args.push('--resume', thread.sessionId);
-
-    child = spawn(bin, args, { cwd: DATA, env: scrubbedEnv(), windowsHide: true });
-    busy = { child, ctx };
-    child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
+    let child = null, buf = '', err = '', finished = false, retried = false;
+    // 起一个 AI 进程说这一句；接着聊（thread.sessionId 有值）就带上 --resume / resume <id>
+    function spawnChild() {
+      if (codex) {
+        // 系统提示词：Codex 没有「追加系统提示词」的参数，新会话时放在第一句话前面（接着聊时它在历史里）
+        const first = thread.sessionId ? '' : `${systemPrompt(ctx, sdir, 'codex')}\n\n——以上是 ArtLoom 的规矩，下面是用户的话——\n\n`;
+        const m = codexModelFor(model);
+        const c = spawn(bin, codexArgs(m, attached.flatMap(x => [x.thumb, ...(x.crops || []).map(c => c.file)]), thread.sessionId), { cwd: DATA, env: codexEnv(), windowsHide: true });
+        c.stdin.end(first + content[0].text);
+        return c;
+      }
+      const dirs = extraDirs();
+      const args = [
+        '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+        '--model', MODELS[model] || MODELS.sonnet,
+        '--setting-sources', '', '--strict-mcp-config', '--settings', JSON.stringify({
+          disableClaudeAiConnectors: true,
+          // 钩子：Read / Glob / Grep 只能读数据文件夹和 --add-dir 那些文件夹（chat-hook.mjs 判路径），看图换缩略图，盲评拦 recipe.json
+          hooks: { PreToolUse: [{ matcher: 'Read|Glob|Grep', hooks: [{ type: 'command', command: hookCommand(dirs, blind) }] }] },
+        }),
+        '--tools', ALL_TOOLS.join(','),
+        '--allowedTools', ...READ_TOOLS.filter(t => !blind || t !== 'Grep'), 'Edit(./**)', 'Write(./**)',
+        // 盲评：搜内容（Grep）会把 recipe.json 里的分数搜出来，关掉；读 recipe.json 由钩子拦（chat-hook.mjs --blind）
+        ...(blind ? ['--disallowedTools', 'Grep'] : []),
+        '--max-turns', '40',
+        '--append-system-prompt', systemPrompt(ctx, sdir),
+      ];
+      if (dirs.length) args.push('--add-dir', ...dirs);
+      if (thread.sessionId) args.push('--resume', thread.sessionId);
+      const c = spawn(bin, args, { cwd: DATA, env: scrubbedEnv(), windowsHide: true });
+      c.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
+      return c;
     }
-    let buf = '', err = '', finished = false;
+
 
     // 用量：正常说完用 result 里的合计；中途停下就把已经收到的每次调用加起来（同一次调用会收到好几条，按 id 只算一次）
     const calls = new Map();
@@ -582,46 +586,92 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => { if (!finished) { child.kill(); finish({ error: 'Codex 2 分钟没有动静，已经停下了（多半是它运行命令的环境卡住了）。可以再试一次，或者在设置里换成 Claude。' }); } }, 120000);
     };
-    kick();
-    child.on('close', () => clearTimeout(idleTimer));
-    child.stdout.on('data', chunk => {
+
+    // 接着聊的会话在 AI 那边找不到了（比如数据文件夹搬过家：Claude Code 的会话记录按文件夹路径存，旧路径下的记录新路径找不到）：
+    // 清掉会话 id，开新会话把这一句再发一次（只重发一次），前面聊过的话做成摘要放在这句前面
+    function retryFresh() {
+      retried = true;
+      const old = child;
+      child = null;
+      old.kill();
+      thread.sessionId = null;
+      thread.cardHash = null; // 新会话没见过卡片，重新附上
+      calls.clear(); usage = null; buf = ''; err = '';
+      content[0] = { type: 'text', text: textOf(promptOf(recapOf(thread.messages.slice(0, -2)))) }; // 去掉这一句和这句的回复
+      const note = '上次的对话接不上了，已经重新开始（前面聊的只带了摘要）';
+      reply.tools.push(note); write({ type: 'tool', text: note });
+      save();
+      start();
+    }
+    // 会话接不上的样子：Claude 报 No conversation found（result 的 errors 里，或 stderr），或者带着 --resume 却一轮都没跑就 error_during_execution；
+    // Codex 报 no rollout found for thread id（thread/resume failed）
+    const MISSING = /No conversation found|no rollout found|thread\/resume failed/i;
+    const missingSession = (resumed, m, text) => !!resumed && !reply.text && (MISSING.test(text || '')
+      || (!!m && (m.errors || []).some(e => MISSING.test(String(e))))
+      || (!!m && m.subtype === 'error_during_execution' && !m.num_turns));
+
+    function start() {
+      const resumed = thread.sessionId;
+      const me = child = spawnChild();
+      busy = { child: me, ctx };
       kick();
-      buf += chunk;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line) continue;
-        let m; try { m = JSON.parse(line); } catch { continue; }
-        if (codex) { onCodexEvent(m); continue; }
-        if (m.type === 'system' && m.subtype === 'init') {
-          if (m.session_id) thread.sessionId = m.session_id;
-          const extraTools = (m.tools || []).filter(t => !ALL_TOOLS.includes(t));
-          if (extraTools.length) console.warn('[chat] 会话里出现了名单外的工具：', extraTools.join(', '));
-        } else if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta') {
-          reply.text += m.event.delta.text;
-          write({ type: 'text', text: m.event.delta.text });
-        } else if (m.type === 'stream_event' && m.event?.type === 'content_block_start' && reply.text && !reply.text.endsWith('\n')) {
-          // 两段话之间（中间调了工具）空一行
-          reply.text += '\n\n'; write({ type: 'text', text: '\n\n' });
-        } else if (m.type === 'assistant') {
-          const u = m.message?.usage;
-          if (u) thread.ctxTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
-          if (u) calls.set(m.message?.id || calls.size, u);
-          for (const b of m.message?.content || []) if (b.type === 'tool_use') {
-            const line = toolLine(b.name, b.input);
-            reply.tools.push(line);
-            write({ type: 'tool', text: line });
+      me.on('close', () => clearTimeout(idleTimer));
+      me.stdout.on('data', chunk => {
+        if (me !== child) return; // 已经重开了：旧进程的输出不要
+        kick();
+        buf += chunk;
+        let i;
+        while (me === child && (i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line) continue;
+          let m; try { m = JSON.parse(line); } catch { continue; }
+          if (codex) { onCodexEvent(m); continue; }
+          if (m.type === 'system' && m.subtype === 'init') {
+            if (m.session_id) thread.sessionId = m.session_id;
+            const extraTools = (m.tools || []).filter(t => !ALL_TOOLS.includes(t));
+            if (extraTools.length) console.warn('[chat] 会话里出现了名单外的工具：', extraTools.join(', '));
+          } else if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta') {
+            reply.text += m.event.delta.text;
+            write({ type: 'text', text: m.event.delta.text });
+          } else if (m.type === 'stream_event' && m.event?.type === 'content_block_start' && reply.text && !reply.text.endsWith('\n')) {
+            // 两段话之间（中间调了工具）空一行
+            reply.text += '\n\n'; write({ type: 'text', text: '\n\n' });
+          } else if (m.type === 'assistant') {
+            const u = m.message?.usage;
+            if (u) thread.ctxTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+            if (u) calls.set(m.message?.id || calls.size, u);
+            for (const b of m.message?.content || []) if (b.type === 'tool_use') {
+              const line = toolLine(b.name, b.input);
+              reply.tools.push(line);
+              write({ type: 'tool', text: line });
+            }
+          } else if (m.type === 'result') {
+            const detail = [...(Array.isArray(m.errors) ? m.errors : []), m.result].filter(x => typeof x === 'string' && x.trim()).join('；');
+            if (m.is_error && missingSession(resumed, m, detail + '\n' + err)) {
+              if (!retried) return retryFresh();
+              thread.sessionId = null; // 重开过还是接不上：至少别让下一句接着失败
+              return finish({ error: friendlyError(detail || m.subtype, provider, m.subtype) });
+            }
+            if (m.session_id) thread.sessionId = m.session_id;
+            const u = m.usage;
+            if (u) usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0,
+              cost: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : null };
+            if (m.is_error) finish({ error: friendlyError(detail || err.trim() || m.subtype, provider, m.subtype) });
+            else finish();
           }
-        } else if (m.type === 'result') {
-          if (m.session_id) thread.sessionId = m.session_id;
-          const u = m.usage;
-          if (u) usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0,
-            cost: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : null };
-          if (m.is_error) finish({ error: friendlyError(m.result || m.subtype) });
-          else finish();
         }
-      }
-    });
+      });
+      me.stderr.on('data', c => { if (me === child) err += c; });
+      me.on('error', e => { if (me === child) finish({ error: `启动 ${codex ? 'Codex' : 'Claude Code'} 失败：` + e.message }); });
+      me.on('close', code => {
+        if (me !== child || finished) return;
+        if (code && missingSession(resumed, null, err)) {
+          if (!retried) return retryFresh();
+          thread.sessionId = null;
+        }
+        finish(code ? { error: friendlyError(err || `退出码 ${code}`, provider) } : {});
+      });
+    }
     // Codex 的事件：thread.started → item.started / item.completed（agent_message、command_execution、file_change）→ turn.completed / turn.failed
     function onCodexEvent(m) {
       const item = m.item || {};
@@ -643,15 +693,16 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       } else if (m.type === 'turn.failed') finish({ error: friendlyError(m.error?.message || 'Codex 没做完', provider) });
       else if (m.type === 'error' && m.message) err += m.message + '\n';
     }
-    child.stderr.on('data', c => { err += c; });
-    child.on('error', e => finish({ error: `启动 ${codex ? 'Codex' : 'Claude Code'} 失败：` + e.message }));
-    child.on('close', code => finish(code ? { error: friendlyError(err || `退出码 ${code}`, provider) } : {}));
+    start();
     // 页面关掉或点了停下：结束子进程
-    res.on('close', () => { if (!finished) { child.kill(); finish({ error: '已停下' }); } });
+    res.on('close', () => { if (!finished) { child?.kill(); finish({ error: '已停下' }); } });
   }
 
-  function friendlyError(s, provider = 'claude') {
+  // subtype：Claude 的 result 里的出错类型（error_during_execution、error_max_turns……），s 是具体原因（result 的 errors / result，或 stderr）
+  function friendlyError(s, provider = 'claude', subtype = '') {
     const t = String(s);
+    if (/No conversation found|no rollout found|thread\/resume failed/i.test(t))
+      return '上次的对话接不上了（AI 那边找不到这段对话的记录），重新开始也没成功。再发一次就会开新对话。';
     if (provider === 'codex' && /code-mode host|orchestrator_helper|Failed to create unified exec|sandbox setup/i.test(t))
       return 'Codex 运行命令的环境起不来（Windows 沙箱或 code mode 卡住了），看不了文件也改不了。先在右上角齿轮 →「设置」里换成 Claude。';
     if (/model_not_found|model is not supported/i.test(t)) return '你登录的账号用不了这个模型，在「问 AI」右上角换一个（选「默认」最稳）';
@@ -661,7 +712,12 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       return 'Claude 还没登录或登录过期了：点右上角齿轮，在「设置」里「登录 Claude」';
     }
     if (/rate|429|overloaded/i.test(t)) return 'AI 现在太忙或用量到了上限，过一会儿再试';
-    if (/max.?turns/i.test(t)) return '这件事步骤太多，做到一半停了。可以说「继续」';
+    if (/max.?turns/i.test(t + subtype)) return '这件事步骤太多，做到一半停了。可以说「继续」';
+    if (subtype === 'error_during_execution' || /error_during_execution/.test(t)) {
+      // 只剩代号没有原因时就不重复写代号；stderr 可能很长，取最后一行有字的
+      const why = t.replace(/error_during_execution/g, '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).pop() || '';
+      return 'AI 这一句没跑完，中途出错了' + (why ? `：${why.slice(0, 200)}` : '（它没说具体原因）') + '。可以再发一次试试；老是这样就点「新对话」从头开始。';
+    }
     return '出错了：' + t.slice(0, 300);
   }
 

@@ -30,6 +30,7 @@ const DEMO_STUBS = {
   // ComfyUI 插件：演示版没有本机 ComfyUI，按钮都是灰的（点了写操作也只会报「演示版不能用」）
   '/api/comfy/plugins': { home: '', reason: DEMO_MSG, git: '', plugins: [], bad: [], jobs: [] }, '/api/comfy/plugins/jobs': [],
   '/api/site-windows': { open: [] },
+  '/api/web-pages': { pages: [] }, // 「网页」标签的列表是每台电脑自己加的
   '/api/drafts': { groups: [], sources: {}, oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
   '/api/credits': { tools: [] },
   '/api/ai/status': {},

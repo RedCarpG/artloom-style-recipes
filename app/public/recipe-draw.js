@@ -196,13 +196,18 @@ function renderPanels(r, v, vid) {
   curRenderModel = cur.main ? '' : cur.model;
   const prof = modelProfile(cur.settings?.['模型'] || cur.model);
   const checks = modelChecks({ ...v, settings: cur.settings, prompt: cur.prompt }, prof);
+  // 出图条已经有下拉框的（模型、张数；在线模型还有比例、分辨率），下面的设置小标就不再列一遍
+  const draw = cur.prompt ? recipeDrawHtml(r, vid, cur, cur.prompt, '', 'set') : '';
+  const bar = draw.includes('data-rdbox') ? rdBars.get(rdKey(r, vid)) : null, bm = bar && drawBarModel(bar);
+  const shown = new Set(bm ? ['模型', '张数', ...(rdLocal(bm) ? [] : ['比例', '分辨率'])] : []);
+  const kv = Object.entries(cur.settings || {}).filter(([k]) => !shown.has(k));
   // 模型标签单独一块放在「设置」上面：它管下面的设置和提示词两块，不只是提示词
   return `
     <div class="panel model-pick">${renderTabs(r, v, vid, renders, cur)}</div>
 
     <div class="panel"><h2>设置</h2>
-      ${cur.prompt ? recipeDrawHtml(r, vid, cur, cur.prompt, '', 'set') : ''}
-      <div class="kv">${Object.entries(cur.settings || {}).map(([k, val]) => `<span><b>${esc(k)}</b>${esc(val)}</span>`).join('')}</div>
+      ${draw}
+      ${kv.length ? `<div class="kv">${kv.map(([k, val]) => `<span><b>${esc(k)}</b>${esc(val)}</span>`).join('')}</div>` : ''}
       ${checks.length ? `<ul class="checks">${checks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${prof ? modelProfileHtml(prof) : ''}
     </div>

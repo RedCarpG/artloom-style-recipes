@@ -1338,9 +1338,14 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .rd-strip .db-row .acts { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rd-strip .rd-status { margin-top: 8px; }
 .rd-strip select[data-dbmodel] { max-width: 22em; }
-/* 参考图：宽屏一行 4 张 */
-.recipe-refs .uploads { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1000px; }
-@container (max-width: 700px) { .recipe-refs .uploads { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 参考图：一排小缩略图（第一屏要看得到出图）；复制、换一张在右键菜单里 */
+.recipe-refs { padding-bottom: 12px; }
+.recipe-refs h2 { margin-bottom: 8px; }
+.recipe-refs .uploads { grid-template-columns: repeat(auto-fill, 96px); gap: 8px; }
+.recipe-refs .upload .meta { padding: 3px 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recipe-refs .upload .meta .small { font-size: 12px; }
+.recipe-refs .upload { position: relative; }
+.recipe-refs .imginfo { display: none; } /* 尺寸角标在 96px 的小图上太挤：放大看图时看 */
 .recipe-body .runs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .todo-chip { padding: 3px 10px; font-size: 13px; font-weight: 400; min-height: 28px; }
 /* 抽屉：样子和「问 AI」面板（#chat）一样，从右边滑进来；问 AI 开着时排在它左边 */

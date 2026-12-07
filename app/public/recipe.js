@@ -80,12 +80,11 @@ function pageRecipe(id) {
     <div class="panel rd-strip">${(cur.prompt && recipeDrawHtml(r, vid, cur, cur.prompt, '', 'strip'))
       || `<div class="db-row"><span class="muted small">${drawModelsCache ? '这一版没有能直接出图的提示词' : '正在读出图模型…'}</span><span class="acts"><button type="button" class="btn" data-drawer="use" title="复制提示词去别处出图、看设置和模型档案">改设置</button></span></div>`}</div>
 
-    <div class="panel recipe-refs"><h2>参考图 <span class="muted small" style="font-weight:400">${(v.uploads || []).length} 张</span></h2>
-      <div class="uploads">${(v.uploads || []).map(u => `<div class="upload">
+    <div class="panel recipe-refs"><h2>参考图 <span class="muted small" style="font-weight:400" title="点图放大；右键复制图片、换一张">${(v.uploads || []).length} 张</span></h2>
+      <div class="uploads">${(v.uploads || []).map(u => `<div class="upload" title="${esc([u.slot, u.use].filter(Boolean).join('：'))}">
         <img src="${thumbUrl(u.file)}" ${LAZY} data-zoom="${dataUrl(u.file)}" alt="">
         <div class="meta"><span class="slot">${esc(u.slot)}</span> <span class="muted small">${esc(u.use || '')}</span></div>
-        <div class="acts"><button class="btn" data-copyimg="${dataUrl(u.file)}">复制图片</button>
-          ${/^(characters|styles)\//.test(u.file) ? `<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响' : '换成角色卡、风格卡里的另一张'}">换一张</button>` : ''}</div></div>`).join('')}</div>
+        ${/^(characters|styles)\//.test(u.file) ? menuActs(`<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响' : '换成角色卡、风格卡里的另一张'}">换一张</button>`) : ''}</div>`).join('')}</div>
     </div>
 
     <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · 均分 ${vst.avg ?? (vst.aiAvg != null ? `AI ${vst.aiAvg}` : '—')}` : ' · 还没出图'}</span>

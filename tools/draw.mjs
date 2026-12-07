@@ -56,6 +56,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
+import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
@@ -409,25 +410,36 @@ function sizeFor(ratio, mp = 1) {
   const px = mp * 1024 * 1024, w = Math.sqrt(px * a / b), h = px / w, r16 = x => Math.max(256, Math.round(x / 16) * 16);
   return { width: r16(w), height: r16(h) };
 }
+// 和 ArtLoom（comfy-jobs.mjs 的 ensureComfy）一样：先查端口，被 Windows 预留就换一个、记进本机设置的 comfyPort。返回实际连的地址
 async function startComfy(url, home) {
-  if (await comfyStatus(url)) return;
+  if (await comfyStatus(url)) return url;
   if (!home) fail('ComfyUI 没开，也不知道装在哪：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
   const py = path.join(home, 'python_embeded', 'python.exe'), main = path.join(home, 'ComfyUI', 'main.py');
   if (!fs.existsSync(py) || !fs.existsSync(main)) fail(`在 ${home} 找不到 ComfyUI 便携版`);
+  try { url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => log(`端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`) }); } catch (e) { fail(e.message); }
+  if (await comfyStatus(url)) return url;
   log('ComfyUI 没开，正在后台启动（第一次要多等一会儿）……');
   progress({ stage: 'starting', label: '正在启动 ComfyUI', estimate: 90, startedAt: Date.now(), limit: '3 分钟' });
-  const logFd = fs.openSync(path.join(ROOT, 'app', 'comfyui.log'), 'w');
-  const child = spawn(py, ['-s', main, '--windows-standalone-build'], { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', logFd, logFd] });
+  const logFile = path.join(ROOT, 'app', 'comfyui.log'), logFd = fs.openSync(logFile, 'w');
+  const child = spawn(py, comfyLaunchArgs(main, url), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', logFd, logFd] });
+  let exited = null;
+  child.on('exit', code => { exited = code; });
   child.unref();
   fs.closeSync(logFd);
   for (const t0 = Date.now(); Date.now() - t0 < 180000;) {
     await new Promise(r => setTimeout(r, 2000));
-    if (await comfyStatus(url)) return;
+    if (await comfyStatus(url)) return url;
+    if (exited !== null) {
+      const tail = fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join(' / ');
+      fail((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 没启动起来：' + tail.slice(0, 300)) + '（完整的在 app\\comfyui.log）');
+    }
   }
   fail('ComfyUI 3 分钟还没开好，看 app\\comfyui.log');
 }
 async function drawComfy(o, job, prof) {
-  const comfy = prof.comfy || {}, url = comfy.url || prof.img2img?.url || DEFAULT_URL;
+  // 连哪个地址：本机设置的 comfyPort → 档案的 comfy.url → 默认 8188（app/comfy-port.mjs）
+  const comfy = prof.comfy || {};
+  let url = comfyUrl({ settings, profileUrl: comfy.url || prof.img2img?.url, defaultUrl: DEFAULT_URL });
   // 图生图（--img2img）：用档案的 img2img 工作流，第一张参考图是要改的原图
   // 文生图带了 --ref、档案写了 comfy.refWorkflow（接 IP-Adapter）就换用它
   const wfId = o.img2img ? prof.img2img?.workflow : (job.refs.length && comfy.refWorkflow) || comfy.workflow;
@@ -441,7 +453,7 @@ async function drawComfy(o, job, prof) {
     done('quote', msg, { quote: { engine: 'comfyui', model: prof.id, width, height, count, credits: 0, comfyRunning: running } });
   }
   // 和 ArtLoom 一样：本机设置 → 这个档案 → 第一个写了 comfy.home 的档案（如 NoobAI 只写了工作流）→ 到常见位置找
-  await startComfy(url, settings.comfyHome || comfy.home || comfyModels().find(m => m.comfy?.home)?.comfy.home || detectComfyHome());
+  url = await startComfy(url, settings.comfyHome || comfy.home || comfyModels().find(m => m.comfy?.home)?.comfy.home || detectComfyHome());
   const wf = loadWf(wfId);
   if (!wf) fail(`找不到工作流 ${wfId}（数据文件夹的 workflows/ 和 app/defaults/workflows 里都没有）`);
   // 出图方案的底模、LoRA（schemeStack）：出图时接进通用工作流

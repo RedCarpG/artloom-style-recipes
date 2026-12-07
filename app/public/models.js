@@ -44,9 +44,13 @@ function comfyHomePanelHtml(h) {
   const src = h.setting ? '本机设置里写的' : h.home ? '自动找到的' : '';
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>ComfyUI 位置 <span class="muted small">${src}</span></h2>
     <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 便携版的文件夹（里面有 ComfyUI 和 python_embeded）">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
-    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}</div>
+    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置里写的</span>' : ''} <button class="btn small-btn" data-comfyport>换端口…</button></span>` : ''}</div>
     <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">开没开、启动、释放显存、关闭，在顶栏「出图工具」里。</p></div>`;
 }
+// 端口那一项的悬停说明：为什么会换、换了什么时候生效
+const comfyPortTip = h => `ArtLoom 启动 ComfyUI 时用这个端口（--port），连的地址是 ${h.url}。`
+  + `Windows 有时会把一段端口预留掉（winnat），默认的 ${h.defaultPort} 被预留时 ArtLoom 会自动换一个并记下来。`
+  + '改了以后下次启动 ComfyUI 生效；现在开着的先在顶栏「出图工具」里关掉。';
 let comfyHomeInfo = null;
 async function paintComfyPanel() {
   const el = view.querySelector('.comfy-panel');
@@ -67,6 +71,17 @@ async function paintComfyPanel() {
     catch (e) { toast(e.message); }
     paintComfyPanel(); pollComfyDot();
   });
+  const pb = view.querySelector('[data-comfyport]');
+  if (pb) pb.onclick = async () => {
+    const h = comfyHomeInfo;
+    const fd = await askForm('ComfyUI 端口', `<label>端口<input name="port" type="number" min="1024" max="65535" value="${esc(String(h.portSetting || ''))}" placeholder="${esc(String(h.defaultPort))}"></label>`
+      + `<p class="muted small">空着就用默认的 ${esc(String(h.defaultPort))}。下次启动 ComfyUI 生效。</p>`);
+    if (!fd) return;
+    const port = String(fd.get('port') || '').trim();
+    try { comfyHomeInfo = await api('POST', '/api/comfy/port', { port }); toast(port ? `ComfyUI 端口改成 ${comfyHomeInfo.port}` : '改回默认端口了'); }
+    catch (e) { toast(e.message); }
+    paintComfyPanel(); pollComfyDot();
+  };
 }
 
 // 「模型」页和顶栏菜单里那段说明：没开会自动开、闲着会自动释放和关掉、在哪改

@@ -53,6 +53,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 ## 本机 ComfyUI
 
 - **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`）。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
+- **端口：** 默认 8188；`app/settings.local.json` 的 `comfyPort` 优先（「模型」页能换）。Windows 把端口预留掉（启动报 WinError 10013）时，ArtLoom 和出图命令启动前会查（`netsh int ipv4 show excludedportrange protocol=tcp`，只读），自动换一个能用的端口记进 `comfyPort`。
 - **启动和显存：** 出图命令、ArtLoom 出图时没开会自动在后台启动（日志 `app/comfyui.log`）。出完它还开着、占显存，提醒用户在 ArtLoom「模型」页「释放显存」或「关闭 ComfyUI」，打游戏前尤其要说。
 - **工作流：** 不在代码里写，是从 ComfyUI「工作流 → 导出 (API)」存的 JSON，拖进 ArtLoom「模型」页这个模型的详情，存成数据文件夹的 `workflows/<名字>.json` 加 `<名字>.map.json`（自带的在 `app/defaults/workflows/`）（哪个节点是提示词、参考图、seed、宽高……）。出图命令和 ArtLoom 都按映射填值（`app/comfy.mjs` 的 `buildGraph`）。
 - **插件（自定义节点）：** 工作流用到 ComfyUI 本身没有的节点（如 IP-Adapter 的 `IPAdapterAdvanced`），要装插件。ArtLoom 只装**可信名单**里的：模型文件档案、出图方案、工作流 `map.json` 里写明的 `plugins: [{ name, repo, nodes: [节点类型…], dir? }]`（`repo` 只认 `https://`；数据文件夹同名档案优先，自带的 `noob-ipadapter` 写了 ComfyUI_IPAdapter_plus）。「模型」页的「ComfyUI 插件」和工作流「检查本机」缺节点旁有「安装」「更新」「卸载」，每次都先弹确认框：`git clone` 进 `ComfyUI\custom_nodes`，有 `requirements.txt` 就用便携版自带的 `python_embeded\python.exe -m pip install -r`（不是系统 Python，也别用 comfy-cli 装，它会用自己的 Python）；装完要**重启 ComfyUI** 才生效，ComfyUI 正在出图时不装。名单外的插件 ArtLoom 不装：让用户自己判断能不能信，要常用就给它写进档案的 `plugins`（写之前给用户看）。不要替用户点「安装」，也不要自己跑 git clone、pip 装插件。

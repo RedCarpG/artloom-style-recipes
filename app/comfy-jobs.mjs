@@ -8,7 +8,8 @@ import { comfyDefaults, seedFor, promptChangeText, runMismatch } from './comfy-o
 import { OPERATIONS } from './operations.mjs';
 import { nextVersionId, today } from './convert.mjs';
 import { layeredPath, DEFAULTS } from './datadir.mjs';
-import { APP_DIR, DATA, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from './comfy-port.mjs';
 import { attachGen, listModels, safeName } from './cards.mjs';
 import { nextRunId, recipePath, runFolder } from './recipes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
@@ -142,10 +143,13 @@ export async function comfyIdleCheck(now = Date.now()) {
 export async function comfyQueueLen(url) {
   try { const q = await (await fetch(url + '/queue', { signal: AbortSignal.timeout(2000) })).json(); return (q.queue_running?.length || 0) + (q.queue_pending?.length || 0); } catch { return null; }
 }
+// 连哪个地址：本机设置的 comfyPort → 模型档案的 comfy.url → 默认 8188（优先级细节见 comfy-port.mjs 开头）
 export function comfyConfig() {
-  const p = listModels().find(m => m.comfy?.home);
-  return { url: p?.comfy?.url || listModels().find(m => m.comfy?.url)?.comfy?.url || COMFY_URL, home: readSettings().comfyHome || p?.comfy?.home || detectComfyHome() };
+  const ms = listModels(), p = ms.find(m => m.comfy?.home), s = readSettings();
+  return { url: comfyUrl({ settings: s, profileUrl: p?.comfy?.url || ms.find(m => m.comfy?.url)?.comfy?.url, defaultUrl: COMFY_URL }), home: s.comfyHome || p?.comfy?.home || detectComfyHome() };
 }
+// 某个模型档案出图连哪个地址（档案写了 comfy.url 就从它算，没写用 comfyConfig 的）
+export const comfyUrlFor = prof => prof?.comfy?.url ? comfyUrl({ settings: readSettings(), profileUrl: prof.comfy.url }) : comfyConfig().url;
 export const comfyHomeFor = prof => readSettings().comfyHome || prof?.comfy?.home || comfyConfig().home;
 export const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export function mustWorkflow(wid) {
@@ -261,16 +265,26 @@ export const scannedItem = async b => {
 };
 const COMFY_LOG = path.join(APP_DIR, 'comfyui.log');
 export let comfyStarting = null; // 正在启动时的 Promise，几个请求一起等它
-// 开着就直接返回；没开、又知道装在哪，就在后台（不留黑窗口）启动，等到网页能连上
+// 开着就直接返回；没开、又知道装在哪，就在后台（不留黑窗口）启动，等到网页能连上。
+// 返回实际连的地址：端口被 Windows 预留时会自动换一个（记进本机设置的 comfyPort，见 comfy-port.mjs），调用的地方之后要用返回的这个
 export async function ensureComfy(url, home, onStep) {
-  if (await comfyStatus(url)) return;
+  if (await comfyStatus(url)) return url;
   if (!home) throw new Error('ComfyUI 没开，也不知道装在哪（本机设置 comfyHome、模型档案 comfy.home 都没写，常见位置也没找到），没法自动启动：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
   if (!comfyStarting) comfyStarting = (async () => {
     const py = path.join(home, 'python_embeded', 'python.exe'), main = path.join(home, 'ComfyUI', 'main.py');
     if (!fs.existsSync(py) || !fs.existsSync(main)) throw new Error('在 ' + home + ' 找不到 ComfyUI 便携版（python_embeded、ComfyUI\\main.py）');
+    // 先查端口：被 Windows 预留就换一个（记进本机设置），被别的程序占着就等一会儿（可能是出图命令刚开的 ComfyUI 还没好），不行就报人话
+    try {
+      url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => { const t = `端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`; console.log(t); onStep?.(t); } });
+    } catch (e) {
+      if (!/占着/.test(e.message)) throw e;
+      for (const t0 = Date.now(); Date.now() - t0 < 15000;) { await new Promise(r => setTimeout(r, 1500)); if (await comfyStatus(url)) return url; }
+      throw e;
+    }
+    if (await comfyStatus(url)) return url; // 换过去的端口上已经开着
     onStep?.('正在启动 ComfyUI');
     const log = fs.openSync(COMFY_LOG, 'w');
-    const child = spawn(py, ['-s', main, '--windows-standalone-build'], { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', log, log] });
+    const child = spawn(py, comfyLaunchArgs(main, url), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', log, log] });
     let exited = null;
     child.on('exit', code => { exited = code; });
     child.unref();
@@ -278,16 +292,16 @@ export async function ensureComfy(url, home, onStep) {
     const t0 = Date.now();
     while (Date.now() - t0 < 180000) {
       await new Promise(res => setTimeout(res, 1500));
-      if (await comfyStatus(url)) return;
+      if (await comfyStatus(url)) return url;
       if (exited !== null) {
         const tail = fs.readFileSync(COMFY_LOG, 'utf8').trim().split('\n').slice(-3).join(' / ');
-        throw new Error('ComfyUI 没启动起来：' + tail.slice(0, 300) + '（完整的在 app/comfyui.log）');
+        throw new Error((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 没启动起来：' + tail.slice(0, 300)) + '（完整的在 app/comfyui.log）');
       }
       onStep?.(`正在启动 ComfyUI，已经 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     }
     throw new Error('ComfyUI 启动 3 分钟还没好，看看 app/comfyui.log');
   })().finally(() => { comfyStarting = null; });
-  await comfyStarting;
+  return (await comfyStarting) || url;
 }
 // 关掉 ComfyUI：只关监听这个端口、而且命令行里确实是 ComfyUI main.py 的那个进程（连带它的子进程）
 // 测试里设 RECIPE_COMFY_STOP_DRYRUN=1：不去杀进程，当作关掉了
@@ -407,11 +421,13 @@ export async function cancelComfyJob(id) {
 }
 const STOPPED = '停下了';
 export async function runComfyJob(job, ctx) {
-  const { url, wf, refs, prompt, negative, width, height, resolution, settings, stack = { loras: [] } } = ctx;
+  const { wf, refs, prompt, negative, width, height, resolution, settings, stack = { loras: [] } } = ctx;
+  let { url } = ctx;
   comfyUrls.set(job.id, url);
   const stopHere = () => { if (job.cancelled) throw new Error(STOPPED); };
   try {
-    await ensureComfy(url, ctx.home, comfyStartStep(job));
+    url = await ensureComfy(url, ctx.home, comfyStartStep(job)); // 端口被预留时会换
+    comfyUrls.set(job.id, url);
     stopHere();
     comfyStep(job, '检查节点和模型文件');
     const info = await preflight(url, wf, stack);

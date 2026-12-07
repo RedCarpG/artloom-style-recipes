@@ -7,7 +7,7 @@ import { createChat, PROVIDERS } from './chat.mjs';
 import { PLAN_STATES, clearDrawPlan, readDrawPlan, writeDrawOptions } from './chat-draw.mjs';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
 import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
-import { parseOverrides, editedFields, FIELD_NAMES } from './comfy-overrides.mjs';
+import { parseOverrides, editedFields, FIELD_NAMES, settingSize } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
 import { retryConvertRun } from './convert.mjs';
 import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
@@ -586,7 +586,7 @@ Object.assign(routes, {
     const refs = (v.uploads || []).map(u => resolveData(u.file));
     if (refs.some(p => !p || !fs.existsSync(p))) throw new Error('有参考图找不到，先在配方页看看是哪张');
     if (prof.maxRefs && refs.length > prof.maxRefs) throw new Error(`参考图 ${refs.length} 张，这个模型最多 ${prof.maxRefs} 张`);
-    const size = String(rd.settings['尺寸'] || '').match(/(d{3,4})s*[×xX*]s*(d{3,4})/);
+    const size = settingSize(rd.settings['尺寸']);
     const resolution = parseInt(rd.settings['参考图分辨率'], 10) || 1024;
     const count = Math.min(4, Math.max(1, parseInt(b.count, 10) || 1));
     // 出图框里临时改的 LoRA 强度（loras: { 模型文件 id: 强度 }，0 = 这次不挂）：只这一批用，记进出图记录，方案不改
@@ -601,7 +601,7 @@ Object.assign(routes, {
     comfyJobs.push(job);
     setComfyBusy(job);
     runComfyJob(job, { url, home, wf, stack: used, record: { ...comfyRecord(prof, wf, used), batch: job.id, ...(job.edited ? { edited: job.edited } : {}) }, refs,
-      prompt: over.prompt ?? rd.prompt, negative: over.negative ?? rd.negative, settings: rd.settings, width: size ? +size[1] : undefined, height: size ? +size[2] : undefined, resolution, main: rd.main, how,
+      prompt: over.prompt ?? rd.prompt, negative: over.negative ?? rd.negative, settings: rd.settings, width: size?.width, height: size?.height, resolution, main: rd.main, how,
       // 记的模型名：用的是给它写的那份就照那份的写法（和标签、出图筛选对得上），不然写档案的名字
       modelName: isMain ? '' : !rd.main && resolveModelRef(rd.model, listModels()) === prof.id ? rd.model : (prof.name || prof.id),
       seed: over.seed, gen: { ...defaults, ...over, withRef } });

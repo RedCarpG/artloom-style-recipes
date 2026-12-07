@@ -106,3 +106,9 @@ export function runMismatch(x, v) {
     if (g[k] != null && sv != null && sv !== '' && numDiff(g[k], sv)) out.push({ field: name, run: g[k], version: num(sv) });
   return out;
 }
+
+// 设置里的「尺寸」（如 880×1184、880 x 1184）→ { width, height }；写不出数就是 null，出图用工作流的默认尺寸
+export const settingSize = text => {
+  const m = String(text ?? '').match(/(\d{3,4})\s*[×xX*]\s*(\d{3,4})/);
+  return m ? { width: +m[1], height: +m[2] } : null;
+};

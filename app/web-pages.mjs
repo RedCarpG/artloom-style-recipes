@@ -5,7 +5,7 @@
 // 检查（checkFrame）：后台请求一次网址，看响应头的 X-Frame-Options 和 CSP 的 frame-ancestors。只看得出「网站明说不让嵌」，
 // 页面里的防嵌脚本、登录要第三方 Cookie 这类看不出来，所以用户随时能切成「新窗口」。
 // 只开列表里的网址：页面只传 id，不传网址（和 /api/open-site 一样）。
-import { readSettings, writeJsonAtomic, SETTINGS } from './paths.mjs';
+import { readSettings, updateSettings } from './paths.mjs';
 
 const MODES = new Set(['auto', 'frame', 'window']);
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
@@ -13,9 +13,7 @@ const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/i;
 
 export const listPages = () => (Array.isArray(readSettings().webPages) ? readSettings().webPages : []).filter(p => p && p.id && p.url);
 function savePages(pages) {
-  const s = readSettings();
-  s.webPages = pages;
-  writeJsonAtomic(SETTINGS, s);
+  updateSettings(s => { s.webPages = pages; });
 }
 // 这一页现在怎么开：'frame' 嵌进来，'window' 新窗口
 export const pageOpenAs = p => p.mode === 'frame' || p.mode === 'window' ? p.mode : p.check?.frame === false ? 'window' : 'frame';

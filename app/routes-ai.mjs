@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createChat, PROVIDERS } from './chat.mjs';
 import { PLAN_STATES, clearDrawPlan, readDrawPlan, writeDrawOptions } from './chat-draw.mjs';
-import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
+import { DEFAULT_COMFY_PORT, FALLBACK_PORTS, excludedRanges, rangeOf, urlPort, validPort } from './comfy-port.mjs';
+import { FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
 import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES, settingSize } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
@@ -14,7 +15,7 @@ import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
 import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
 import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
-import { APP_DIR, BOOT, DATA, IMAGE_EXT, SETTINGS, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
@@ -26,7 +27,7 @@ import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { routes } from './routes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
-import { WF_DIR, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { WF_DIR, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
@@ -39,9 +40,15 @@ async function currentHardware(fresh = false) {
   if (!fresh && hwCache && Date.now() - hwCache.at < 30000) return hwCache.hw;
   const c = comfyConfig();
   const { hw, last } = await readHardware({ url: c.url, diskDir: c.home || DATA, settings: readSettings(), fresh });
-  if (last) { const s = readSettings(); s.hardwareLast = last; writeJsonAtomic(SETTINGS, s); }
+  // 设置文件读不出来就不存（updateSettings 会报错、不动原文件）：硬件照样能用，只是下次还要再读一遍
+  if (last) try { updateSettings(s => { s.hardwareLast = last; }); } catch (e) { console.log(e.message); }
   hwCache = { hw, at: Date.now() };
   return hw;
+}
+// 「模型」页的 ComfyUI 位置和端口（GET /api/comfy/home）
+function comfyHomeView() {
+  const c = comfyConfig(), s = readSettings(), port = Number(s.comfyPort);
+  return { home: c.home || '', setting: s.comfyHome || '', url: c.url, port: urlPort(c.url), portSetting: validPort(port) ? port : null, defaultPort: DEFAULT_COMFY_PORT };
 }
 // 本机 ComfyUI models 里有哪些文件（小写文件名）；没找到 ComfyUI 返回 null
 async function installedNames() {
@@ -151,20 +158,30 @@ Object.assign(routes, {
   // ComfyUI 开着没有（模型档案里写了 comfy.url 就用那个，默认本机 8188）
   // local：这台电脑选了带 ComfyUI 工作流的模型（顶栏的小圆点只在这时显示）；idleSince：从什么时候开始闲着（后台每分钟看一次时记的）
   // 本机 ComfyUI 装在哪（不去问 ComfyUI）：setting 是本机设置里写的，auto 是自动找到的
-  'GET /api/comfy/home': () => ({ home: comfyConfig().home || '', setting: readSettings().comfyHome || '' }),
+  // url、port：现在连的地址和端口；portSetting：本机设置的 comfyPort（没写是 null，用档案或默认 8188）
+  'GET /api/comfy/home': () => comfyHomeView(),
+  // 「模型」页换 ComfyUI 的端口：{ port }，传空或 0 就是改回默认（档案写的或 8188）。
+  // 下次启动 ComfyUI 时用（加 --port）；Windows 预留了的、和 ArtLoom 自己一样的端口不让存
+  'POST /api/comfy/port': async req => {
+    const raw = (await body(req)).port, port = raw === '' || raw == null ? 0 : Number(raw);
+    if (port && !validPort(port)) throw new Error('端口要是 1024～65535 的整数');
+    if (port && port === req.socket.localPort) throw new Error('这是 ArtLoom 自己的端口，换一个');
+    const r = port && rangeOf(port, await excludedRanges());
+    if (r) throw new Error(`${port} 在 Windows 现在预留的 ${r.start}–${r.end} 里，ComfyUI 用不了，换一个（比如 ${FALLBACK_PORTS[0]}）`);
+    updateSettings(s => { if (port) s.comfyPort = port; else delete s.comfyPort; });
+    return comfyHomeView();
+  },
   // 「模型」页选 ComfyUI 的文件夹：{ home }，传空就是改回自动找。要选便携版那一层（里面有 ComfyUI 和 python_embeded）
   'POST /api/comfy/home': async req => {
     const dir = String((await body(req)).home || '').trim().replace(/^"(.*)"$/, '$1');
-    const s = readSettings();
-    if (!dir) delete s.comfyHome;
-    else {
-      const abs = path.resolve(dir);
+    let abs = '';
+    if (dir) {
+      abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
       if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
-      s.comfyHome = abs;
     }
-    writeJsonAtomic(SETTINGS, s);
-    return { home: comfyConfig().home || '', setting: s.comfyHome || '' };
+    updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
+    return comfyHomeView();
   },
   'GET /api/comfy/status': async () => {
     const c = comfyConfig(), status = await comfyStatus(c.url), queue = status ? await comfyQueueLen(c.url) : null;
@@ -174,7 +191,7 @@ Object.assign(routes, {
   },
   // 测试用：马上按「现在」或给的时间（now）检查一次闲置释放
   'POST /api/comfy/idle-check': async req => { const b = await body(req); return comfyIdleCheck(b.now ? Number(b.now) : undefined); },
-  'POST /api/comfy/start': async () => { const c = comfyConfig(); await ensureComfy(c.url, c.home); return { status: await comfyStatus(c.url) }; },
+  'POST /api/comfy/start': async () => { const c = comfyConfig(); const url = await ensureComfy(c.url, c.home); return { status: await comfyStatus(url), url }; },
   // 释放显存：让 ComfyUI 把模型从显卡和内存里卸掉（不关程序，下次出图重新读，第一张会慢）
   'POST /api/comfy/free': async () => {
     const c = comfyConfig();
@@ -226,7 +243,8 @@ Object.assign(routes, {
     if (url.searchParams.has('quick')) return { pid: process.pid, startedAt: STARTED_AT, port }; // 「正在重启…」每半秒问一次，只要 pid
     const boot = await BOOT, now = await codeVersion(APP_DIR);
     const changedFiles = boot.head && now.head && boot.head !== now.head ? await backendFilesChanged(path.join(APP_DIR, '..'), boot.head, now.head) : undefined;
-    return { pid: process.pid, startedAt: STARTED_AT, port, running: boot, now, ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
+    // settingsError：本机设置读不出来（顶栏提示，app/settings-file.mjs）
+    return { pid: process.pid, startedAt: STARTED_AT, port, running: boot, now, settingsError: settingsProblem(), ...compareVersions(boot, now, { pageVersion: url.searchParams.get('page'), changedFiles }) };
   },
   // 在页面里重启后台：页面先问过 /api/busy、用户点了确定才发。后台自己退出就没人拉起了，
   // 所以另开一个 tools/start.ps1 -Restart -NoWindow -NoPrompt（不弹「有图在出」的框，不再开窗口），由它关掉这个进程、起新的。
@@ -426,14 +444,14 @@ Object.assign(routes, {
     if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
     const w = mustWorkflow(wid);
     const imgs = Array.isArray(b.images) ? b.images : [];
-    const { url, home } = comfyConfig();
+    let { url, home } = comfyConfig();
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
     const job = { id: Date.now().toString(36), try: wid, model: w.name || wid, count: 1, done: 0, state: 'running', runs: [], files: [], startedAt: Date.now(), step: '准备' };
     comfyJobs.push(job);
     setComfyBusy(job);
     (async () => {
       try {
-        await ensureComfy(url, home, comfyStartStep(job));
+        url = await ensureComfy(url, home, comfyStartStep(job)); // 端口被预留时会换
         comfyStep(job, '检查节点和模型文件');
         const info = await objectInfo(url);
         const c = checkWorkflow(w.graph, w.mapping, info, home);
@@ -481,9 +499,7 @@ Object.assign(routes, {
   'POST /api/model-fit/hardware': async req => {
     const b = await body(req), v = Number(b.vramGB) || 0, r = Number(b.ramGB) || 0;
     if (v < 0 || v > 512 || r < 0 || r > 4096) throw new Error('数字不对');
-    const s = readSettings();
-    if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware;
-    writeJsonAtomic(SETTINGS, s);
+    const s = updateSettings(s => { if (v || r) s.hardware = { ...(v ? { vramGB: v } : {}), ...(r ? { ramGB: r } : {}) }; else delete s.hardware; });
     return { hw: await currentHardware(true), manual: !!s.hardware };
   },
   // ---- Civitai ----
@@ -496,9 +512,7 @@ Object.assign(routes, {
   'POST /api/civitai/key': async req => {
     const key = String((await body(req)).key || '').trim();
     if (/\s/.test(key)) throw new Error('Key 里不能有空格');
-    const s = readSettings();
-    if (key) s.civitaiKey = key; else delete s.civitaiKey;
-    writeJsonAtomic(SETTINGS, s);
+    updateSettings(s => { if (key) s.civitaiKey = key; else delete s.civitaiKey; });
     return { keySet: !!civitaiKey() };
   },
   // 搜：?q=&types=LORA,Checkpoint&base=SDXL 1.0,Pony&sort=downloads|new|liked|rating&period=&nsfw=1&page=&cursor=
@@ -582,7 +596,7 @@ Object.assign(routes, {
     const over = parseOverrides(b, { withRef });
     // 这一版设置里写的就是这个模型：出图记录不另写 model（和以前一样）
     const isMain = resolveModelRef(v.settings?.['模型'], listModels()) === prof.id;
-    const url = prof.comfy.url || COMFY_URL;
+    const url = comfyUrlFor(prof); // 本机设置的 comfyPort → 档案的 comfy.url → 默认 8188
     const home = comfyHomeFor(prof);
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
     const refs = (v.uploads || []).map(u => resolveData(u.file));
@@ -698,14 +712,14 @@ Object.assign(routes, {
     const refs = [crop, ...(Array.isArray(b.refs) ? b.refs : []).map(f => resolveData(String(f)))];
     if (refs.some(f => !f || !fs.existsSync(f))) throw new Error('参考图找不到');
     if (!String(b.prompt || '').trim()) throw new Error('提示词是空的');
-    const url = prof.comfy?.url || comfyConfig().url, home = comfyHomeFor(prof);
+    let url = comfyUrlFor(prof); const home = comfyHomeFor(prof);
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
     const job = { id: Date.now().toString(36), recipe: id, version: x.version, model: prof.name, op: op.name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备' };
     comfyJobs.push(job);
     setComfyBusy(job);
     (async () => {
       try {
-        await ensureComfy(url, home, comfyStartStep(job));
+        url = await ensureComfy(url, home, comfyStartStep(job)); // 端口被预留时会换
         comfyStep(job, '检查节点和模型文件');
         const info = await preflight(url, wf, stack);
         comfyStep(job, '上传裁块');

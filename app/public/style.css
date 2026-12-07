@@ -531,6 +531,7 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 /* 只有图标的按钮（删除用垃圾桶） */
 .update-hint { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
 .update-hint[hidden] { display: none; }
+.update-hint.warn { margin: 0; font-size: 13px; color: var(--danger); }
 .restarting { min-width: 320px; }
 .btn.icon-btn { display: inline-grid; place-items: center; padding: 4px 7px; line-height: 0; }
 /* 顶栏的按钮、链接都不矮于 28px（可点区域下限，见 docs/DESIGN.md） */

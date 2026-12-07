@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listModelFiles, schemeParts, FILE_TYPES } from './schemes.mjs';
-import { APP_DIR, DATA, SETTINGS, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, DATA, readSettings, updateSettings } from './paths.mjs';
 import { listModels } from './cards.mjs';
 import { listTools, MODEL_KINDS } from './tools.mjs';
 import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
@@ -79,19 +79,15 @@ export function drawChoices({ status = true } = {}) {
 // 列表里没有的 id（比如数据文件夹里暂时删掉的模型档案）本来选着的继续留着，免得一存就丢
 export function saveDrawChoices(ids) {
   if (!Array.isArray(ids) || ids.some(x => typeof x !== 'string')) throw new Error('models 要是模型 id 的列表');
-  let s = {};
-  if (fs.existsSync(SETTINGS)) {
-    try { s = readJson(SETTINGS); } catch (e) { throw new Error('读不出 app/settings.local.json，先修好它再存（没动它）：' + e.message); }
-    if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('app/settings.local.json 不是一个 JSON 对象，没动它');
-  }
   const { choices } = drawChoices({ status: false });
   const known = new Set(choices.map(c => c.id)), want = new Set(ids);
   const bad = ids.filter(id => !known.has(id));
-  const kept = (Array.isArray(s.models) ? s.models : []).filter(id => !known.has(id));
-  if (bad.some(id => !kept.includes(id))) throw new Error('没有这个出图模型：' + bad.filter(id => !kept.includes(id)).join('、'));
-  s.models = [...choices.filter(c => want.has(c.id)).map(c => c.id), ...kept];
-  fs.mkdirSync(path.dirname(SETTINGS), { recursive: true });
-  writeJsonAtomic(SETTINGS, s);
+  // 设置文件读不出来时 updateSettings 报错、不动它（以前这里自己查，现在所有改设置的地方都一样）
+  const s = updateSettings(s => {
+    const kept = (Array.isArray(s.models) ? s.models : []).filter(id => !known.has(id));
+    if (bad.some(id => !kept.includes(id))) throw new Error('没有这个出图模型：' + bad.filter(id => !kept.includes(id)).join('、'));
+    s.models = [...choices.filter(c => want.has(c.id)).map(c => c.id), ...kept];
+  });
   // 选了即梦：马上在后台问一遍即梦有哪些模型（没问过的话），出图对话框不用等、不用重启（测试用 RECIPE_JIMENG_MODELS，不去问 CLI）
   if (s.models.includes('jimeng') && !process.env.RECIPE_JIMENG_MODELS) jimengModels(path.join(APP_DIR, '..'));
   return drawChoices();

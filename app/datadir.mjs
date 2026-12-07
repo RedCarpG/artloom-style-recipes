@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadSettingsFile, updateSettingsFile } from './settings-file.mjs';
 
 export const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(APP_DIR, '..');
@@ -19,7 +20,6 @@ export const DEFAULTS = path.join(APP_DIR, 'defaults');
 export const SETTINGS_FILE = path.join(APP_DIR, 'settings.local.json');
 export const EXAMPLE_DATA = path.join(ROOT, 'examples', 'data');
 
-const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''));
 
 // 默认的数据文件夹：项目的 data/
 export const defaultDataDir = (root = ROOT) => path.join(root, 'data');
@@ -29,8 +29,9 @@ export const defaultDataDir = (root = ROOT) => path.join(root, 'data');
 export function resolveDataDir({ env = process.env, settingsFile = env.RECIPE_SETTINGS || SETTINGS_FILE, root = ROOT, create = false } = {}) {
   let dir = env.RECIPE_DATA, from = '环境变量 RECIPE_DATA';
   if (!dir) {
-    let s = {};
-    try { s = readJson(settingsFile); } catch { /* 没有本机设置 */ }
+    // 设置文件在、却读不出来：报错，不悄悄落回 data/（那样会建一个空的示例数据文件夹，看着像数据丢了）
+    const { settings: s, error } = loadSettingsFile(settingsFile);
+    if (error) throw new Error(`本机设置读不出来：${settingsFile}（${error}）。修好它再启动；里面的 dataDir 指到数据文件夹`);
     if (s.dataDir) { dir = path.resolve(root, s.dataDir); from = `${path.relative(root, settingsFile) || settingsFile} 的 dataDir`; }
   }
   if (!dir) {
@@ -88,11 +89,7 @@ export function createDataDir(dir, { example = true } = {}) {
 
 // 把 dataDir 写进本机设置（别的设置原样留着）
 export function saveDataDirSetting(dir, settingsFile = SETTINGS_FILE) {
-  let s = {};
-  try { s = readJson(settingsFile); } catch { /* 还没有 */ }
-  s.dataDir = path.resolve(ROOT, dir);
-  fs.writeFileSync(settingsFile, JSON.stringify(s, null, 2) + '\n');
-  return s.dataDir;
+  return updateSettingsFile(settingsFile, s => { s.dataDir = path.resolve(ROOT, dir); }).dataDir;
 }
 
 // 命令行：tools/setup.ps1 用。node app/datadir.mjs --create <文件夹> [--empty] [--save]

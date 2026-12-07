@@ -67,12 +67,16 @@ function Set-UserEnv($name, $value) {
 }
 
 # ---------- 本机设置（app\settings.local.json） ----------
-function Read-Settings {
-    if (Test-Path $Settings) { try { return (Get-Content $Settings -Raw -Encoding UTF8 | ConvertFrom-Json) } catch {} }
+# 读不出来时：只读的地方当作没设置；要写回的（-ForWrite）直接停下，不能把整个设置冲掉（dataDir、models、comfyHome 全丢）
+function Read-Settings([switch]$ForWrite) {
+    if (Test-Path $Settings) {
+        try { $s = Get-Content $Settings -Raw -Encoding UTF8 | ConvertFrom-Json; if ($s -is [pscustomobject]) { return $s }; throw '不是一个 JSON 对象' }
+        catch { if ($ForWrite) { throw "本机设置 $Settings 读不出来（$($_.Exception.Message)），没有改它。先修好它再运行" } }
+    }
     return [pscustomobject]@{}
 }
 function Save-Setting($name, $value) {
-    $s = Read-Settings
+    $s = Read-Settings -ForWrite
     $s | Add-Member -NotePropertyName $name -NotePropertyValue $value -Force
     Write-Utf8NoBom $Settings ($s | ConvertTo-Json -Depth 10)
 }

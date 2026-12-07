@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveDataDir } from './datadir.mjs';
 import { codeVersion } from './version.mjs';
 import { DEFAULT_PORT } from './listen-error.mjs';
+import { parseJsonText, readSettingsFile, settingsProblem as settingsProblemOf, updateSettingsFile } from './settings-file.mjs';
 
 export const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 // 用户数据在数据文件夹里（app/datadir.mjs：RECIPE_DATA → settings.local.json 的 dataDir → 项目的 data/）；默认的 data/ 没有就建好，写了的找不到就报错退出
@@ -37,7 +38,8 @@ export function within(base, rel) {
   return p;
 }
 
-export function readJson(p) { return JSON.parse(fs.readFileSync(p, 'utf8')); }
+// 开头的 UTF-8 BOM 去掉（PowerShell 5、记事本另存为会写），不然 JSON.parse 报错
+export function readJson(p) { return parseJsonText(fs.readFileSync(p, 'utf8')); }
 
 // 先写临时文件再改名，写到一半断电也不会留下半个 JSON
 export function writeJsonAtomic(p, obj) {
@@ -53,4 +55,7 @@ export let onJsonWrite = null;
 export const setOnJsonWrite = f => { onJsonWrite = f; };
 
 export const SETTINGS = process.env.RECIPE_SETTINGS || path.join(APP_DIR, 'settings.local.json'); // 测试换成临时文件（和 datadir.mjs、draw.mjs 一样）
-export const readSettings = () => { try { return readJson(SETTINGS); } catch { return {}; } };
+// 只读：读不出来当作没设置（{}）。改设置别 readSettings → 改 → writeJsonAtomic，一律用 updateSettings（app/settings-file.mjs 说了为什么）
+export const readSettings = () => readSettingsFile(SETTINGS);
+export const updateSettings = fn => updateSettingsFile(SETTINGS, fn);
+export const settingsProblem = () => settingsProblemOf(SETTINGS);

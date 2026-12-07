@@ -18,7 +18,7 @@ import { PATCH_DIR, PATCH_PY, findRun, runPy, saveChildRun } from './ops.mjs';
 import { capsContext, drawModels, modelChosen } from './draw-jobs.mjs';
 import { localParams, profileCaps } from './model-caps.mjs';
 import { comfyStatus, comfyUpload, comfyRun, buildGraph, samplerChoices } from './comfy.mjs';
-import { comfyBusy, setComfyBusy, comfyConfig, comfyRecord, comfyHomeFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
+import { comfyBusy, setComfyBusy, comfyRecord, comfyHomeFor, comfyUrlFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
 import { routes } from './routes.mjs';
 
 const OP = 'inpaint';
@@ -186,7 +186,7 @@ Object.assign(routes, {
     if (!prompt) throw new Error('写一句这块改成什么');
     const denoise = b.denoise == null || b.denoise === '' ? undefined : Math.min(1, Math.max(0.05, Number(b.denoise)));
     if (denoise !== undefined && !Number.isFinite(denoise)) throw new Error('强度要是 0～1 的数');
-    const url = prof.comfy?.url || comfyConfig().url, home = comfyHomeFor(prof);
+    let url = comfyUrlFor(prof); const home = comfyHomeFor(prof);
     if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
     const name = OPERATIONS[OP].name;
     const job = { id: Date.now().toString(36), kind: 'region', model: prof.name, op: name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备',
@@ -195,7 +195,7 @@ Object.assign(routes, {
     setComfyBusy(job);
     (async () => {
       try {
-        await ensureComfy(url, home, comfyStartStep(job));
+        url = await ensureComfy(url, home, comfyStartStep(job)); // 端口被预留时会换
         comfyStep(job, '检查节点和模型文件');
         const info = await preflight(url, wf, stack);
         comfyStep(job, '上传裁块');

@@ -139,7 +139,7 @@ async function restartApp() {
   }
   modal.oncancel = null;
   modal.innerHTML = `<div class="dlg form restarting"><b>30 秒了，新的后台还没连上</b>
-    <p>看一下 <code>app\server-error.log</code> 里写了什么；没写的话，双击 <code>重启 ArtLoom.cmd</code> 再试一次。</p>
+    <p>看一下 <code>app\\server-error.log</code> 里写了什么；没写的话，双击 <code>重启 ArtLoom.cmd</code> 再试一次。</p>
     <div class="acts"><button type="button" class="btn" data-close>关闭</button><button type="button" class="btn primary" id="restart-retry">刷新页面</button></div></div>`;
   document.getElementById('restart-retry').onclick = () => location.reload();
 }

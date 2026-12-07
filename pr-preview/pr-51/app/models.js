@@ -36,13 +36,15 @@ function modelCard(m) {
 
 // 「模型」页的 ComfyUI 位置：开没开、显卡、启动关闭都在顶栏「出图工具」里，这里只管 ComfyUI 装在哪（模型文件就在它下面的 ComfyUI\models）。
 // 不去问 ComfyUI 开没开，只读本机设置（GET /api/comfy/home）；选好文件夹存进 app/settings.local.json 的 comfyHome
+// ComfyUI 文件夹下的 ComfyUI\models：按 home 里用的分隔符拼（Windows 是 \，别的系统是 /），末尾的分隔符不重复
+const comfyModelsDir = home => { const sep = /\\/.test(home) || !home.includes('/') ? '\\' : '/'; return home.replace(/[\\/]+$/, '') + sep + 'ComfyUI' + sep + 'models'; };
 function comfyHomePanelHtml(h) {
   if (!h) return '<div class="panel comfy-panel"><div class="panel-head"><h2>ComfyUI 位置</h2></div><p class="muted small">读取中…</p></div>';
   const where = h.home ? esc(h.home) : '<span class="warn">没找到</span>';
   const src = h.setting ? '本机设置里写的' : h.home ? '自动找到的' : '';
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>ComfyUI 位置 <span class="muted small">${src}</span></h2>
     <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 便携版的文件夹（里面有 ComfyUI 和 python_embeded）">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
-    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(h.home)}\ComfyUI\models</span>` : ''}</div>
+    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}</div>
     <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">开没开、启动、释放显存、关闭，在顶栏「出图工具」里。</p></div>`;
 }
 let comfyHomeInfo = null;

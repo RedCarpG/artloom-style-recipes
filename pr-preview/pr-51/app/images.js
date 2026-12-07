@@ -122,7 +122,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     b.addEventListener('dblclick', e => e.stopPropagation());
   });
   addEventListener('keydown', e => {
-    if (!dlg.open || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('textarea, input, select, [contenteditable]')) return;
+    if (!dlg.open || formLayerOpen() || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('textarea, input, select, [contenteditable]')) return;
     if (e.key === 'ArrowLeft' && prev) { e.preventDefault(); go(-1); }
     else if (e.key === 'ArrowRight' && next) { e.preventDefault(); go(1); }
     // 出图：数字键打分（1～9，0 是 10 分），打完跳到下一张；最后一张就停在这
@@ -220,7 +220,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     drawFav(fb);
     fb.onclick = () => setFav(fb.dataset.rel, !FAV.has(fb.dataset.rel));
     addEventListener('keydown', e => {
-      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('textarea, input, select, [contenteditable]')) { e.preventDefault(); fb.click(); }
+      if ((e.key === 'f' || e.key === 'F') && !formLayerOpen() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('textarea, input, select, [contenteditable]')) { e.preventDefault(); fb.click(); }
     }, sig);
   }
   const ob = dlg.querySelector('[data-orig]');
@@ -236,7 +236,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       cap.textContent = showOrig ? o.label : `${where}${caption}`;
     };
     ob.onclick = flip;
-    addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'C') && !e.target.closest?.('textarea, input, select')) flip(); }, sig);
+    addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'C') && !formLayerOpen() && !e.target.closest?.('textarea, input, select')) flip(); }, sig);
   }
 }
 for (const d of [modal, viewerLayer]) d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });

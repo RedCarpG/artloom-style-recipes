@@ -10,6 +10,10 @@
 </head>
 <body>
   <header class="top">
+    <span class="hist-btns" role="group" aria-label="后退、前进">
+      <button type="button" class="btn icon-btn" id="hist-back" title="后退（Alt+←）" aria-label="后退"></button>
+      <button type="button" class="btn icon-btn" id="hist-fwd" title="前进（Alt+→）" aria-label="前进"></button>
+    </span>
     <a class="brand" href="#/" aria-label="ArtLoom（回首页）">ArtLoom</a>
     <nav>
       <a href="#/" data-nav="recipes">配方</a>
@@ -43,6 +47,7 @@
   <script src="comfy-tab.js"></script>
   <script src="settings.js"></script>
   <script src="topbar.js"></script>
+  <script src="nav-history.js"></script>
   <script src="lists.js"></script>
   <script src="drafts.js"></script>
   <script src="character.js"></script>

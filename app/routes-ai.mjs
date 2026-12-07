@@ -19,7 +19,7 @@ import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, rea
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
-import { drawJobs, drawModels, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
+import { drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -264,14 +264,16 @@ Object.assign(routes, {
   },
 
   // ---- 角色页「设定图」的「生成…」：按 character-design 的模板挑参考图、写提示词（app/sheets.mjs），出图交给 tools/draw.mjs ----
-  // 方案：?character&op&look&variant&expression&model（新造型 op=outfit 加 outfit、inspo 可以写两次）→ { refs, prompt, ratio, target, note, missing, expressions }
+  // 方案：?character&op&look&variant&expression&model（新造型 op=outfit 加 outfit、inspo 可以写两次）→ { refs, prompt, ratio, target, note, missing, style, promptTodo?, expressions }
   'GET /api/sheets/plan': (req, p, url) => {
     const q = { ...Object.fromEntries(url.searchParams), inspo: url.searchParams.getAll('inspo') };
     const c = listKind('characters', 'character.json').find(x => x.id === q.character);
     if (!c) throw Object.assign(new Error('找不到这个角色'), { code: 404 });
-    const plan = sheetPlan(c, { ...q, dims: rel => { const f = resolveData(rel); try { return f ? imageDims(f, fs.statSync(f)) : null; } catch { return null; } } });
+    // 提示词写法照模型能力的 promptStyle：英文标签的（NoobAI 这类）换成标签版
+    const caps = q.model ? modelCaps(q.model) : null;
+    const plan = sheetPlan(c, { ...q, style: caps?.promptStyle || '', dims: rel => { const f = resolveData(rel); try { return f ? imageDims(f, fs.statSync(f)) : null; } catch { return null; } } });
     if (plan.error) throw new Error(plan.error);
-    const prof = listModels().find(m => m.id === q.model);
+    const prof = listModels().find(m => m.id === (caps?.id || q.model));
     return { ...plan, prompt: toRefSyntax(plan.prompt, prof?.refSyntax), expressions: EXPRESSIONS.map(e => e[0]) };
   },
   // 能出图的模型，只列这台电脑选了的（设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 settings.local.json 的 models）：

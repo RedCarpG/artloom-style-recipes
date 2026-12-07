@@ -125,6 +125,29 @@ test('Live2D 立绘：没有正面全身用三视图（服装照最左边的正�
   assert.match(sheetPlan({ ...card, looks: card.looks.slice(1) }, { op: 'live2d' }).error, /服装造型/);
 });
 
+test('英文标签的模型（NoobAI 这类）：提示词换成英文标签的画面结构，参考图、比例、存到哪不变，说一句角色的样子还要补', () => {
+  const ascii = s => /^[\x20-\x7e]+$/.test(s);
+  for (const [op, extra, want] of [['turnaround', {}, /multiple views.*front view.*back view.*full body/], ['head-turnaround', {}, /head and shoulders.*profile/],
+    ['live2d', {}, /a-pose.*arms away from body/], ['base-body', {}, /grey shorts/], ['base-body', { variant: 'mannequin' }, /mannequin/],
+    ['expression', { expression: '闭眼' }, /portrait.*closed eyes/], ['outfit', { outfit: '和服' }, /full body.*front view/]]) {
+    const zh = sheetPlan(card, { op, look: 'daily', ...extra });
+    const p = sheetPlan(card, { op, look: 'daily', ...extra, style: 'tags-en' });
+    assert.ok(ascii(p.prompt), `${op}：${p.prompt}`);
+    assert.match(p.prompt, /^masterpiece, best quality, newest, safe, solo, /);
+    assert.match(p.prompt, want, op);
+    assert.match(p.prompt, /white background/);
+    assert.equal(p.style, 'tags-en');
+    assert.equal(zh.style, 'multi-ref');
+    assert.match(p.promptTodo, /角色的样子.*英文标签/);
+    assert.equal(zh.promptTodo, undefined);
+    assert.deepEqual([p.refs, p.ratio, p.target, p.missing], [zh.refs, zh.ratio, zh.target, zh.missing], `${op}：只换提示词`);
+  }
+  assert.match(sheetPlan(card, { op: 'outfit', outfit: '和服', style: 'tags-en' }).promptTodo, /衣服还没写成英文标签/);
+  const custom = sheetPlan(card, { op: 'expression', expression: '无奈地叹气', style: 'tags-en' });
+  assert.ok(/^[\x20-\x7e]+$/.test(custom.prompt), '自己写的表情不塞中文进标签');
+  assert.match(custom.promptTodo, /表情「无奈地叹气」还没写成英文标签/);
+});
+
 test('图几的写法跟模型走；比例取最接近的常用比例', () => {
   assert.equal(toRefSyntax('照图1，脸照图2', '<image1>'), '照<image1>，脸照<image2>');
   assert.equal(toRefSyntax('照图1', ''), '照图1');
@@ -204,6 +227,16 @@ test('接口：方案按角色卡挑图；即梦不报价不能出；报价 → 
   assert.ok(plan.json.expressions.includes('闭眼'));
   const turn = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=turnaround&look=daily&model=jimeng');
   assert.ok(turn.json.missing.some(m => /正面全身/.test(m)), '夹具里日常装没有正面全身：要说出来');
+  // 写法跟模型走：即梦是「图1」的中文，NoobAI（英文标签）是标签版，带上要补什么
+  const jmTurn = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=turnaround&look=daily&model=jimeng:seedream_5.5');
+  assert.equal(jmTurn.json.style, 'multi-ref');
+  assert.match(jmTurn.json.prompt, /图1/);
+  const noob = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=turnaround&look=daily&model=noobai-xl-1.1-pixel-lora');
+  assert.equal(noob.status, 200, noob.text);
+  assert.equal(noob.json.style, 'tags-en');
+  assert.match(noob.json.prompt, /^masterpiece, .*multiple views/);
+  assert.doesNotMatch(noob.json.prompt, /图\d|<image/);
+  assert.match(noob.json.promptTodo, /英文标签/);
   const head = await srv.api('GET', '/api/sheets/plan?character=Cirra&op=head-turnaround&look=daily&model=jimeng');
   assert.equal(head.status, 200, head.text);
   assert.deepEqual(head.json.target, { look: 'daily', view: 'head-turnaround' });

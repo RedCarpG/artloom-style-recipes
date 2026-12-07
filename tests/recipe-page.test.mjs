@@ -61,7 +61,7 @@ test('配方页：标题行一行（名字、版本、版本详情、⋯），�
   assert.doesNotMatch(h, /class="split"/, '不再左右两栏');
 });
 
-test('出图区标题：当前版本的均分和「待打分 N」（点了从第一张开始评分）；参考图 4 张一行', () => {
+test('出图区标题：当前版本的均分和「待打分 N」（点了从第一张开始评分）；参考图一排小缩略图', () => {
   const r = recipe(), p = page({ ...LIB0, recipes: [r] });
   p.run('pageRecipe("c__s")');
   const h = p.view.innerHTML;
@@ -69,7 +69,7 @@ test('出图区标题：当前版本的均分和「待打分 N」（点了从第
   assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>待打分 2<\/button>/);
   assert.equal((h.match(/class="upload"/g) || []).length, 4);
   assert.match(h, /class="panel recipe-refs"/);
-  assert.match(read('style.css'), /\.recipe-refs \.uploads \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(read('style.css'), /\.recipe-refs \.uploads \{ grid-template-columns: repeat\(auto-fill, 96px\)/, '参考图缩成小图，第一屏看得到出图');
   // 都打完了就不显示
   r.runs.forEach(x => { x.score ??= 6; });
   p.run('pageRecipe("c__s")');
@@ -139,4 +139,13 @@ test('「⋯」菜单：经验、让 AI 改下一版、让 AI 挑参考图、换
   assert.match(menu, /id="changelook"[^>]*>换造型/);
   // 让 AI 打分还在每一版出图的标题上
   assert.match(h, /data-aiscore=[^>]*>让 AI 打分（2 张）/);
+});
+
+test('参考图是一排小缩略图：「复制图片」「换一张」在图片的右键菜单里，不常显', () => {
+  const r = recipe(), p = page({ ...LIB0, recipes: [r] });
+  p.run('pageRecipe("c__s")');
+  const h = p.view.innerHTML, refs = h.slice(h.indexOf('class="panel recipe-refs"'), h.indexOf('<h2>出图'));
+  assert.equal((refs.match(/class="upload"/g) || []).length, 4);
+  assert.doesNotMatch(refs, /data-copyimg/, '复制图片用右键菜单里的');
+  assert.match(refs, /<span class="menu-acts" hidden><button class="btn" data-swap="图1"[^>]*>换一张/, '换一张收进右键菜单');
 });

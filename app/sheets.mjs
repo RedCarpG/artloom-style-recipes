@@ -2,9 +2,11 @@
 // 挑参考图、填提示词。只算方案，不出图；出图走 tools/draw.mjs（server.mjs 的 /api/draw）。
 // 模板改了要和 operations.md 一起改。
 //
-// sheetPlan(card, { op, look, variant, expression, outfit, inspo, dims }) → {
+// sheetPlan(card, { op, look, variant, expression, outfit, inspo, dims, style }) → {
 //   refs: [{ file（数据文件夹里的相对路径）, role（这张管什么）, view }], prompt（用「图N」写）, ratio, hiRes（要高分辨率：页面选模型最大的一档）,
-//   target: { look, view }（存进哪个造型、记成什么图类；新造型 look 是空的、newLook: true）, note（存进去时的说明）, missing: [缺的图] }
+//   target: { look, view }（存进哪个造型、记成什么图类；新造型 look 是空的、newLook: true）, note（存进去时的说明）, missing: [缺的图],
+//   style（提示词是哪种写法：multi-ref 中文多图 / tags-en 英文标签）, promptTodo?（英文标签版还缺什么要补，页面提示一句） }
+// style = 'tags-en'（模型能力的 promptStyle，NoobAI 这类）：提示词换成英文标签的画面结构，见下面 tagPrompt
 // op = 'outfit'（新造型）：outfit 是一句想要的衣服，inspo 是用户给的衣服参考图（数据文件夹里的相对路径，只学款式）
 // card 是 /api/library 里的角色（refs 带 _view，_dir 是 characters/<id>）。dims(rel) → [宽, 高] 或 null。
 
@@ -30,12 +32,35 @@ export function toRefSyntax(prompt, refSyntax) {
   return /<image/i.test(refSyntax || '') ? prompt.replace(/图(\d+)/g, '<image$1>') : prompt;
 }
 
+// 只认英文 danbooru 标签的本地模型（NoobAI 这类 SDXL，模型能力的 promptStyle 是 tags-en）：
+// 不能用文字点名「图1、图2」，角色卡又是中文写的，这里只填画面结构（几个视图、站姿、背景、表情），
+// 角色的样子（发色、眼睛、衣服）留给用户或「让 AI 改」补成英文标签（promptTodo 说一句）。参考图有就接 IP-Adapter。
+const TAG_HEAD = 'masterpiece, best quality, newest, safe, solo';
+const TAG_EXPR = { 闭眼: 'closed eyes', 张嘴说话: 'open mouth, talking, upper teeth', 微笑: 'smile', 生气: 'angry, frown, closed mouth', 惊讶: 'surprised, wide-eyed, open mouth', 害羞: 'blush, embarrassed, looking down' };
+const TAG_BODY = {
+  turnaround: 'character sheet, reference sheet, multiple views, turnaround, front view, side view, from side, back view, from behind, full body, standing, arms at sides, same height, orthographic',
+  'head-turnaround': 'character sheet, multiple views, turnaround, head and shoulders, portrait, front view, three-quarter view, profile, from side, from behind, expressionless, closed mouth',
+  live2d: 'full body, standing, front view, straight-on, looking at viewer, a-pose, arms away from body, feet apart, hair behind back, expressionless, closed mouth, no shadow',
+  'base-body': 'character sheet, multiple views, turnaround, front view, side view, back view, full body, standing, grey shirt, short sleeves, grey shorts, tight clothes, grey footwear',
+  'base-body:mannequin': 'character sheet, multiple views, turnaround, front view, side view, back view, full body, standing, mannequin, grey skin, featureless body, matte, barefoot',
+  outfit: 'full body, standing, front view, looking at viewer, arms at sides, character sheet',
+};
+function tagPrompt(op, { variant, expression } = {}) {
+  if (op === 'expression') {
+    const e = TAG_EXPR[expression];
+    return { prompt: `${TAG_HEAD}, portrait, upper body, looking at viewer${e ? ', ' + e : ''}, white background, simple background`,
+      todo: e ? '' : `表情「${expression || ''}」还没写成英文标签` };
+  }
+  const body = TAG_BODY[op === 'base-body' && variant === 'mannequin' ? 'base-body:mannequin' : op];
+  return body ? { prompt: `${TAG_HEAD}, ${body}, white background, simple background`, todo: op === 'outfit' ? '想要的衣服还没写成英文标签' : '' } : null;
+}
+
 const clean = s => String(s || '').trim().replace(/[。；;，,\s]+$/, '');
 // 按句号、分号切开，逗号不切（「发型：长发在右耳下扎成粗的低马尾，黑色发圈，……」整句留住）
 const sentences = t => String(t || '').split(/[。；;\n]/).map(x => x.trim()).filter(Boolean);
 const isMannequin = f => /mannequin|人台/i.test(`${f.file} ${f.note || ''}`);
 
-export function sheetPlan(card, { op, look: lookId, variant, expression, outfit, inspo = [], dims = () => null } = {}) {
+export function sheetPlan(card, { op, look: lookId, variant, expression, outfit, inspo = [], dims = () => null, style = '' } = {}) {
   const refs = [...(card.refs || []), ...(card._folderRefs || [])].map(f => ({ ...f, rel: `${card._dir}/${f.file}` }));
   const looks = card.looks || [];
   const look = looks.find(l => l.id === lookId && l.kind !== 'base') || looks.find(l => l.kind !== 'base');
@@ -162,5 +187,11 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, outfit,
     note = `正面全身（新造型）：${want}`;
   } else return { error: '没有这种设定图：' + op };
 
-  return { refs: out, prompt, ratio, hiRes, target, note, missing };
+  // 英文标签的模型：参考图、比例、存到哪照上面的，提示词换成标签；角色的样子写不进去，说一句
+  if (style === 'tags-en') {
+    const t = tagPrompt(op, { variant, expression });
+    const todo = ['角色的样子（发色、发型、眼睛、衣服）还没写成英文标签', t.todo].filter(Boolean).join('；');
+    return { refs: out, prompt: t.prompt, ratio, hiRes, target, note, missing, style, promptTodo: todo };
+  }
+  return { refs: out, prompt, ratio, hiRes, target, note, missing, style: 'multi-ref' };
 }

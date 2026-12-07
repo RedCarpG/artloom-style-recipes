@@ -275,20 +275,36 @@ function askConfirm(title, text, { ok = '确定', cancel = '取消', danger = fa
   return new Promise(resolve => { dlg.onclose = () => resolve(dlg.returnValue === 'ok'); });
 }
 
+// 已经开着对话框（生成设定图的窗口、大图……）时，表单开在叠上去的一层（form-layer），关掉就回到下面那个，内容和进度不动；
+// 没开着的时候照旧用 modal。那一层第一次要用时才建
+let formLayer = null;
+const formLayerOpen = () => !!formLayer?.open;
+function getFormLayer() {
+  if (formLayer) return formLayer;
+  formLayer = document.createElement('dialog');
+  formLayer.id = 'form-layer';
+  document.body.append(formLayer);
+  formLayer.addEventListener('click', e => { if (e.target === formLayer || e.target.closest('[data-close]')) formLayer.close(); });
+  return formLayer;
+}
+const anyDialogOpen = () => [...document.querySelectorAll('dialog')].some(d => d.open && d !== formLayer);
 function askForm(title, inner, setup, okText = '保存') {
   return new Promise(resolve => {
-    modal.innerHTML = `<form class="dlg form" method="dialog"><b>${esc(title)}</b>${inner}
+    const dlg = formLayerOpen() || anyDialogOpen() ? getFormLayer() : modal;
+    // 叠的那层已经有一张表单（表单里又问表单）：换掉，上一张当取消
+    if (dlg !== modal && dlg.open) { const prev = dlg.onclose; dlg.onclose = null; dlg.returnValue = ''; prev?.(); }
+    dlg.innerHTML = `<form class="dlg form" method="dialog"><b>${esc(title)}</b>${inner}
       <div class="acts"><button type="button" class="btn" data-close>取消</button><button class="btn primary" value="ok">${esc(okText)}</button></div></form>`;
-    const form = modal.querySelector('form');
+    const form = dlg.querySelector('form');
     setup?.(form);
-    modal.returnValue = '';
-    modal.showModal();
-    modal.querySelector('input,textarea')?.focus();
+    dlg.returnValue = '';
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector('input,textarea')?.focus();
     // 点「保存」时在提交那一刻就拿结果，不等 close 事件（页面在后台时 close 事件可能迟迟不来）
     let settled = false;
-    const done = v => { if (!settled) { settled = true; modal.onclose = null; resolve(v); } };
+    const done = v => { if (!settled) { settled = true; dlg.onclose = null; resolve(v); } };
     form.addEventListener('submit', e => { if (e.submitter?.value === 'ok' || !e.submitter) done(new FormData(form)); });
-    modal.onclose = () => done(modal.returnValue === 'ok' ? new FormData(form) : null);
+    dlg.onclose = () => done(dlg.returnValue === 'ok' ? new FormData(form) : null);
   });
 }
 

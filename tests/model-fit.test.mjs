@@ -139,6 +139,25 @@ test('Civitai：底模按文件大小判断，LoRA 按它的底模，挑最合�
   assert.equal(fitCivitaiFile({ type: 'Checkpoint', base: 'SDXL 1.0', file: { bytes: 6.9e9 } }, PC['8g'], cat).status, 'smooth');
 });
 
+test('Civitai：FP32 底模按半精度加载算显存，下载仍按原文件大小', () => {
+  // 12.9 GB 的 SDXL FP32：按原大小 8 GB 卡要大半放内存；ComfyUI 按 FP16 加载，实际和 6.5 GB 的 FP16 一样
+  const hw = { ...PC['8g'], diskFree: 10 * G };
+  const fp32 = fitCivitaiFile({ type: 'Checkpoint', base: 'SDXL 1.0', file: { bytes: 12.9e9, fp: 'fp32', name: 'x-fp32.safetensors' } }, hw, cat);
+  const fp16 = fitCivitaiFile({ type: 'Checkpoint', base: 'SDXL 1.0', file: { bytes: 6.45e9, fp: 'fp16', name: 'x-fp16.safetensors' } }, hw, cat);
+  assert.equal(fp32.label, 'FP32');
+  assert.equal(fp32.status, fp16.status); assert.equal(fp32.offload, fp16.offload);
+  assert.ok(Math.abs(fp32.need.vram - fp16.need.vram) < 1e6);
+  assert.ok(fp32.reasons.includes('FP32 文件，按半精度加载算'));
+  assert.ok(fp32.download > 12e9); // 硬盘照原文件算
+  assert.ok(fp32.reasons.some(r => r.startsWith('硬盘不够')));
+  // 只从文件名看出是 FP32 也算
+  const byName = fitCivitaiFile({ type: 'Checkpoint', base: 'SDXL 1.0', file: { bytes: 12.9e9, name: 'model_fp32.safetensors' } }, hw, cat);
+  assert.equal(byName.offload, fp16.offload);
+  // 精选清单（没有 loadBytes）照旧按文件大小
+  const sdxl = byId('noobai-xl-1.1');
+  assert.equal(judge(sdxl, { ...sdxl.quants[0], bytes: 12.9e9 }, hw).need.vram > fp32.need.vram, true);
+});
+
 test('读硬件：手填 > 系统 > ComfyUI > 上次存的；一天内不重读，fresh 重读；和 ComfyUI 不一致以系统为准', async () => {
   const stats = { system: { ram_total: 32 * G }, devices: [{ name: 'cuda:0 NVIDIA GeForce RTX 2080 : cudaMallocAsync', type: 'cuda', vram_total: 8 * G }] };
   let asked = 0, probed = 0;

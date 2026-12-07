@@ -36,8 +36,9 @@ var Lessons = (() => {
     return base.filter(x => !s.model || norm(x.model || s.versionObj.settings?.['模型']) === norm(s.model));
   }
   function stats(runs) {
-    const avg = k => { const v = runs.map(x => x[k]).filter(n => typeof n === 'number'); return v.length ? { n: v.length, avg: round1(v.reduce((a, b) => a + b, 0) / v.length) } : { n: 0, avg: null }; };
-    const mine = avg('score'), ai = avg('aiScore');
+    const avg = f => { const v = runs.map(f).filter(n => typeof n === 'number'); return v.length ? { n: v.length, avg: round1(v.reduce((a, b) => a + b, 0) / v.length) } : { n: 0, avg: null }; };
+    // 我的分：打了星看星，没打看挑的（和 core.js 的 myScore 一样折算）
+    const mine = avg(x => x.score ?? { best: 8, ok: 6, drop: 3 }[x.pick]), ai = avg(x => x.aiScore);
     return { n: runs.length, mineN: mine.n, mineAvg: mine.avg, aiN: ai.n, aiAvg: ai.avg };
   }
   // 文字里写死了分数（「AI 平均 3.6 → 3.75」「4.25 分」）：分数会变（评分规则改过、又评了新图），提醒以现算的为准

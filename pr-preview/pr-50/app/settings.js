@@ -52,7 +52,7 @@ async function settingsDialog(tab = 'settings', { focus } = {}) {
       <div class="about-name">ArtLoom <span class="muted small">版本 ${APP_VERSION}</span></div>
       <p>把自己的角色画成想要的画风：角色卡、风格卡、提示词配方和每次出图、打分都存下来，按出图记录一版版改；出过好图的配方，下次直接复制提示词就能用。</p>
       <dl>
-        <dt>数据</dt><dd>都在本机的数据文件夹里（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；想放别处（比如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\setup.ps1 -DataDir</code>。</dd>
+        <dt>数据</dt><dd>都在本机的数据文件夹里（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；想放别处（比如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\\setup.ps1 -DataDir</code>。</dd>
         <dt>本地链接</dt><dd class="about-url" id="about-url">${aboutUrlHtml(aboutPortLast)}</dd>
         <dt>源代码</dt><dd><a href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">github.com/RedCarpG/artloom-style-recipes</a>（MIT 许可）</dd>
         <dt>问 AI</dt><dd>${esc(cur.name)}：${esc(cur.how)}。它能看图、改卡片和配方，改过的文件可以一键撤销；${cur.id === 'codex' ? '只能改 data 文件夹，不能上网' : '不能运行命令、不能上网'}。</dd>

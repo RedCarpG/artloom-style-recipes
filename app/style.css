@@ -287,15 +287,26 @@ dialog .viewer { width: min(96vw, 1600px); }
   transition: opacity .2s ease .12s, transform .2s ease .12s, visibility 0s; }
 body.chat-open #chat-fab { opacity: 0; transform: scale(.85) translateY(10px); visibility: hidden; pointer-events: none;
   transition: opacity .15s ease, transform .15s ease, visibility 0s linear .15s; }
+/* 宽度 --chat-w：chat.js 按拖出来的宽度（或「放大」）设在 <html> 上，没设是 460px；页面让位、抽屉排在它左边都跟着它 */
 #chat { display: flex; flex-direction: column; position: fixed; z-index: 15; top: 49px; right: 0; bottom: 0;
-  width: min(460px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: none;
+  width: min(var(--chat-w, 460px), 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: none;
   transform: translateX(100%); visibility: hidden;
   transition: transform .22s cubic-bezier(.4, 0, 1, 1), box-shadow .22s, visibility 0s linear .22s; }
 body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 16px rgba(0,0,0,.15);
   transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, visibility 0s; }
 /* 页面让位、收回不做动画，一步到位：宽度慢慢变的话，卡片网格每一帧都在减列、900px 断点中途切换，看着像在缩放闪烁 */
-@media (min-width: 1200px) { body.chat-open main { margin-right: 460px; } }
+@media (min-width: 1200px) { body.chat-open main { margin-right: var(--chat-w, 460px); } }
 @media (prefers-reduced-motion: reduce) { #chat, body.chat-open #chat, #chat-fab, body.chat-open #chat-fab { transition: none; } }
+/* 左边缘拖宽：一条 8px 的把手，悬停、拖着、键盘选中时亮一条强调色的线 */
+.chat-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
+.chat-resize::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .15s; }
+.chat-resize:hover::after, .chat-resize:focus-visible::after, body.chat-resizing .chat-resize::after { background: var(--accent); }
+.chat-resize:focus-visible { outline: none; }
+/* 拖着的时候：别选中文字，嵌着的网页（ComfyUI 这类 iframe）别抢鼠标 */
+body.chat-resizing { cursor: col-resize; user-select: none; }
+body.chat-resizing iframe { pointer-events: none; }
+/* 窄窗口、手机：面板占满宽，不拖、不放大 */
+@media (max-width: 600px) { #chat { width: 100vw; } .chat-resize, #chat-max { display: none; } }
 /* 「出图中」小卡（draw-card.js）：左下角，和右下角的「问 AI」浮钮各占一角；窄窗口里给浮钮留出 150px */
 .draw-card { position: fixed; left: 20px; bottom: 20px; z-index: 15; width: max-content; max-width: min(360px, calc(100vw - 150px)); padding: 4px;
   background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-hover); }
@@ -1195,6 +1206,9 @@ body.comfy-on #comfy-pane { display: flex; flex-direction: column; flex: 1; min-
 .web-tab-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; }
 .web-tabs-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .web-out { color: var(--muted); font-size: 12px; }
+/* 嵌着的网页上面一行：「要登录的话在窗口里打开」 */
+.web-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.web-bar > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .web-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .web-body[hidden] { display: none; }
 .web-dlg { min-width: min(560px, 90vw); }
@@ -1381,8 +1395,8 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 /* 宽屏时和「问 AI」一样把页面往左让，出图条的「出图」不被挡住；两个都开着就排在问 AI 左边 */
 @media (min-width: 1200px) {
   body.rdrawer-open main { margin-right: 520px; }
-  body.chat-open .rdrawer { right: 460px; }
-  body.chat-open.rdrawer-open main { margin-right: 980px; }
+  body.chat-open .rdrawer { right: var(--chat-w, 460px); }
+  body.chat-open.rdrawer-open main { margin-right: min(calc(var(--chat-w, 460px) + 520px), calc(100vw - 320px)); }
 }
 .rdrawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .rdrawer-head b { font-size: 16px; }

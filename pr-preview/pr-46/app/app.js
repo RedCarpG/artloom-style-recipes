@@ -1,0 +1,101 @@
+// ArtLoom 前端：无框架，按地址栏 # 后面的路径切页面。
+// 这里只剩入口：全局点击、按地址画页面（render）、切回窗口重读、启动。别的按页面和功能分在几个普通脚本里（不是模块），
+// 共用全局变量和函数，index.html 按顺序加载：
+//   model-ref.js 模型的名字、旧写法（jimeng:xxx 等）→ 模型档案 id（后台 app/model-caps.mjs 读同一个文件）
+//   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
+//   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
+//   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· lists.js 列表页、收藏页
+//   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
+//   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
+//   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
+//   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
+//   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
+//   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页
+//   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
+//   model-fit.js 模型页的「适合这台电脑」（按显卡、显存、内存推荐模型和量化）、Civitai 页也用的 fitChip
+//   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）
+//   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
+//   chat-draw.js「问 AI」里的出图提议卡片（AI 写提议，用户点「出图」才出；chat.js 画消息时带上；排在 app.js 前，只放函数）
+//   draw-card.js 左下角「出图中」小卡：出图时去了别的页面，显示在出什么、进度，点了跳回发起的地方（GET /api/jobs）
+// 加载时就要跑的语句只能用到排在前面的文件里的东西；函数里互相调用不受顺序限制。
+'use strict';
+
+// ---------- 全局点击 ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-copy],[data-copyimg],[data-reveal],[data-zoom]');
+  if (!t) return;
+  // 对话框里的按钮各自绑了事件；只有对话框里的图（[data-zoom]，大图本身除外）在这里管：大图叠在对话框上面开（images.js 的 viewerLayer）
+  if (modal.contains(t) || viewerLayer.contains(t)) {
+    if (t.dataset.zoom && !t.closest('.viewer')) { e.preventDefault(); const z = zoomItem(t); showImage(z.src, z.caption, z.ctx, zoomList(t)); }
+    return;
+  }
+  if (t.dataset.copy != null) copyText(t.dataset.copy);
+  else if (t.dataset.copyimg) copyImage(t.dataset.copyimg);
+  else if (t.dataset.reveal) reveal(t.dataset.reveal);
+  else if (t.dataset.zoom) { const z = zoomItem(t); showImage(z.src, z.caption, z.ctx, zoomList(t)); }
+});
+
+// 重画同一页时，把展开、收起的折叠块（<details>）照原样留着：保存、打分、切回窗口后不会全部收回去。
+// 按「第几个同名的折叠块」认，名字里的数字不算（「改了什么（3 处）」变成 4 处也认得出）
+let keptFor = '', keptOpen = new Map();
+const detailsKeys = () => { const seen = {}; return [...view.querySelectorAll('details')].map(d => {
+  const name = (d.querySelector(':scope > summary')?.textContent || '').replace(/\d+/g, '#').trim();
+  seen[name] = (seen[name] || 0) + 1;
+  return [d, `${name}#${seen[name]}`];
+}); };
+let libError = ''; // 第一次读资料失败的原因
+function render() {
+  // 资料（LIB）还没读完：先说一句，读完了 load().then 会再画（刚打开页面就点了别的页、或直接打开角色页地址时）
+  if (!LIB) { view.innerHTML = libError ? `<p>读不到 ArtLoom：${esc(libError)}</p>` : '<p class="muted">读取中…</p>'; return; }
+  // 同一页重画（新建造型、存了评分……）：整页和右栏的滚动位置都留住，不跳回最上面
+  const same = keptFor === location.hash;
+  const y = scrollY, colY = view.querySelector('.col-text')?.scrollTop || 0;
+  if (same) for (const [d, k] of detailsKeys()) keptOpen.set(k, d.open);
+  else keptOpen = new Map();
+  // 地址里的百分号编码解不开（比如 #/recipe/%E0%A4%A）：显示一句话，不让页面卡在上一页
+  try { renderPage(); } catch (e) { if (!(e instanceof URIError)) throw e; view.innerHTML = `${backLink('#/', '首页')}<p>找不到这个页面：地址写坏了。</p>`; }
+  keptFor = location.hash;
+  for (const [d, k] of detailsKeys()) if (keptOpen.has(k)) d.open = keptOpen.get(k);
+  if (same) {
+    const col = view.querySelector('.col-text');
+    if (col) col.scrollTop = colY;
+    scrollTo(0, y);
+  }
+}
+function renderPage() {
+  document.onpaste = null;
+  leaveComfy();
+  const [, kind, id, sub, a, b] = (location.hash.slice(1) || '/').split('/').map(decodeURIComponent);
+  if (kind === 'recipe' && sub === 'diff') pageVersionDiff(id, a, b);
+  else if (kind === 'recipe') pageRecipe(id);
+  else if (kind === 'character') pageCharacter(id);
+  else if (kind === 'style') pageStyle(id);
+  else if (kind === 'characters' || kind === 'styles') pageList(kind);
+  else if (kind === 'favorites') pageFavorites();
+  else if (kind === 'drafts') pageDrafts();
+  else if (kind === 'models') pageModels();
+  else if (kind === 'model') pageModel(id);
+  else if (kind === 'civitai') pageCivitai();
+  else if (kind === 'comfy') pageComfy();
+  else pageHome();
+}
+
+window.addEventListener('hashchange', () => { ui.picked = []; render(); window.scrollTo(0, 0); });
+// 回到窗口时重新读一次，Claude 改了配方也能马上看到。没变就什么都不做（不重画、图也不重新出现一遍）；
+// 变了才重画，并留在原来滚到的地方。正在页面上打字时先不重画，免得打了一半的字没了，下次回到窗口再看
+window.addEventListener('focus', async () => {
+  if (modal.open) return;
+  let t;
+  try { t = await libraryText(); } catch { return; }
+  if (t === libText || modal.open) return;
+  const a = document.activeElement;
+  if (a && view.contains(a) && (a.matches('input:not([type=checkbox], [type=radio], [type=button], [type=range]), textarea') || a.isContentEditable)) return;
+  const y = scrollY;
+  useLibrary(t);
+  render();
+  scrollTo(0, y);
+});
+
+view.innerHTML = '<p class="muted">读取中…</p>';
+load().then(() => { render(); paintToolsStrip(); if (toolsMenu.matches(':popover-open')) fillToolsMenu(); })
+  .catch(e => { libError = e.message; render(); });

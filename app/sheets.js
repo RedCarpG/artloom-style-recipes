@@ -274,7 +274,13 @@ async function sheetDialog(c, op, lookId) {
   const curModel = () => drawBarModel(bar) || bar.models[0];
   const lookTitle = () => op === 'outfit' ? (st.newLook?.name || '新造型') : op === 'expression' ? '共用' : op === 'base-body' ? (looksOf(c).find(l => l.kind === 'base')?.name || '素体') : lookName(c, st.look);
 
-  async function loadPlan() {
+  // 正在算的提示词（离开输入框时开始算的，紧跟着点「报价」要等它算完）
+  let planning = null;
+  function loadPlan() {
+    const p = planning = loadPlanNow().finally(() => { if (planning === p) planning = null; });
+    return p;
+  }
+  async function loadPlanNow() {
     const q = new URLSearchParams({ character: c.id, op, look: st.look || '', variant: st.variant, expression: st.expression, model: bar.model, outfit: st.outfit });
     for (const f of st.inspo) q.append('inspo', f);
     st.planned = st.outfit.trim();
@@ -435,7 +441,12 @@ async function sheetDialog(c, op, lookId) {
     };
     const q = $('[data-quote]'), rq = $('[data-requote]'), go = $('[data-go]');
     // 新造型：写完衣服直接点「报价」时，提示词可能还是旧的（输入框的 change 和点击挤在一起），先按现在的衣服重写
-    const fresh = async () => { if (op === 'outfit' && !st.edited && st.outfit.trim() !== st.planned) await loadPlan(); };
+    // 离开输入框已经开始重写的，等它写完再报价，不然报价用的还是旧提示词
+    const fresh = async () => {
+      if (op !== 'outfit') return;
+      if (planning) await planning;
+      if (!st.edited && st.outfit.trim() !== st.planned) await loadPlan();
+    };
     if (q) q.onclick = async () => { await fresh(); run({ quote: true }); };
     if (rq) rq.onclick = () => { st.quote = null; run({ quote: true }); };
     // 本地模型一次就出（新造型先按现在的衣服重写提示词）；在线模型按报好的价出

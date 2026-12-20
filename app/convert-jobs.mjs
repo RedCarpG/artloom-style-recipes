@@ -14,7 +14,7 @@ import { credits } from './jimeng.mjs';
 import { PATCH_DIR, PYTHON } from './ops.mjs';
 
 // ---- 转换配方：一串固定步骤，每次放进一张原图出一张结果（app/convert.mjs）----
-// 转像素（app/pixel.py 调可选的 image-inspection skill 的 look.py，见 app/pixel.mjs）以前挂在每张出图上（记成原图的后续 op: 'pixel'），
+// 转像素（app/pixel.py 调可选的 img-inspect skill 的 look.py，见 app/pixel.mjs）以前挂在每张出图上（记成原图的后续 op: 'pixel'），
 // 现在是转换配方的一步；旧记录照常显示。AI 改图那一步在后台跑 tools/draw.mjs --convert（和配方页出图一样有进度、即梦先报价）
 export const lookPy = () => findLookPy({ settings: readSettings() });
 export const localOpts = () => ({ lookPy: lookPy(), missing: LOOK_MISSING, cutTol: CUT_BG_TOL, python: PYTHON });

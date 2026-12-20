@@ -32,7 +32,7 @@
 | 在线出图工具（如即梦 CLI） | 用命令或配方页直接出图。**即梦只是在线工具之一**，Midjourney 这类没接命令的在它的网站出图，再把图拖回 ArtLoom | 在 `安装作图环境.cmd` 里选即梦就会装即梦 CLI，并打开登录网页（要即梦账号，出图花积分） |
 | ComfyUI Windows 便携版 + N 卡 | 本机出图，不花钱（Qwen-Image 等，看「模型」页） | 到 [ComfyUI 发布页](https://github.com/comfyanonymous/ComfyUI/releases) 下载便携版解压；放在某个盘的根目录或用户文件夹里叫 `ComfyUI` 会被自动找到，放别处就运行 `tools\setup.ps1 -ComfyHome <文件夹>`。大模型文件不自动下载，`安装作图环境.cmd` 会列出缺哪些、去哪下 |
 | Claude Code 或 Codex | 右下角「问 AI」：看图、写卡片和提示词、打分 | `npm install -g @anthropic-ai/claude-code`，再运行一次 `claude` 登录；Codex 在 ArtLoom 的设置里登录 |
-| 像素画转换器 `look.py`（image-inspection skill） | 转换配方的「转像素」（图上右键「送去转换…」） | 没有就「转换」按钮变灰；有的话放进 `~/.claude/skills`，或在 `app/settings.local.json` 里写 `"lookPy"` |
+| 像素画转换器 `look.py`（img-inspect skill） | 转换配方的「转像素」（图上右键「送去转换…」） | 没有就「转换」按钮变灰；有的话放进 `~/.claude/skills`，或在 `app/settings.local.json` 里写 `"lookPy"` |
 
 **提醒**：风格参考图多半是别人的作品，数据文件夹要备份到 git 的话请用**私有**仓库，别公开。
 

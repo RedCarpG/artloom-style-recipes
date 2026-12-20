@@ -160,7 +160,7 @@ export function library() {
     // 操作（修手、修脸……）的名字和说明；每个模型能做哪些写在模型档案的 operations 里
     operations: Object.fromEntries(Object.entries(OPERATIONS).map(([id, o]) => [id, { name: o.name, input: o.input, region: o.region || null, hint: o.hint }])),
     favorites: readFavs().filter(f => { const a = resolveData(f.path); return a && fs.existsSync(a); }),
-    // 转像素用的转换器（可选的 image-inspection skill 的 look.py）找没找到：没找到时转换配方的「转换」变灰，悬停说怎么装
+    // 转像素用的转换器（可选的 img-inspect skill 的 look.py）找没找到：没找到时转换配方的「转换」变灰，悬停说怎么装
     pixelTool: (({ path: p }) => ({ found: !!p, ...(p ? {} : { hint: LOOK_MISSING }) }))(lookPy()),
     // 转换配方：新建时的模板、步骤类型（app/convert.mjs）
     convertTemplates: listTemplates().map(({ id, name, hint, summary, steps }) => ({ id, name, hint, summary, steps })),

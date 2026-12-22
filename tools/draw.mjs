@@ -19,7 +19,7 @@
 //   --count 2             出几张（即梦一次最多 8，ComfyUI 一张一张跑，默认 1）
 //   --quote               只报价、不出图：即梦给出要花多少积分和账户余额（建好节点但不扣分，之后 --resume 接着出），
 //                         ComfyUI 给出尺寸和大概要多久
-//   --out <文件夹>        另外复制一份到这里（草稿里总会留一份）
+//   --out <文件夹>        另外复制一份到这里（草稿里总会留一份；报价时写了，--resume 接着出时不用再写）
 //   --name <名字>         文件名开头（默认按时间起）
 //   --from <名字>         谁要的图（别的项目、工具名）：草稿按它分文件夹（drafts/<来源>/），也记进出图记录；不写就用当前目录名
 //   --json                最后一行输出 JSON 结果，给程序读
@@ -58,7 +58,7 @@ import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome } from '../app/comfy.mjs';
-import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
+import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
 import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
@@ -77,6 +77,9 @@ const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; 
 
 // ---------- 参数 ----------
 const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick']);
+// 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
+const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -84,13 +87,15 @@ function parseArgs(argv) {
     if (!a.startsWith('--')) { o.prompt = o.prompt ? o.prompt + ' ' + a : a; continue; }
     const k = a.slice(2);
     if (FLAGS.has(k)) { o[k] = true; continue; }
+    if (!VALUES.has(k)) fail(`没有 ${a} 这个选项（--help 看全部选项）`);
     const v = argv[++i];
-    if (v === undefined) fail(`${a} 后面要跟一个值`);
+    // 忘了写值、后面直接是下一个选项（--name --quote）：不把选项当成值吃掉
+    if (v === undefined || (v.startsWith('--') && (FLAGS.has(v.slice(2)) || VALUES.has(v.slice(2))))) fail(`${a} 后面要跟一个值`);
     if (k === 'ref') o.ref.push(v); else if (k === 'lora') (o.lora ||= []).push(v); else o[k] = v;
   }
   return o;
 }
-let asJson = false;
+let asJson = process.argv.includes('--json'); // 先看一眼：参数写错时也按 JSON 报
 function log(...m) { (asJson ? console.error : console.log)(...m); }
 
 // 出图记录：每一单（报价、出好、出错）一行记进数据文件夹的 drafts/log.jsonl，别的项目要的图也在这里查（--history）。
@@ -119,6 +124,38 @@ function done(status, msg, extra = {}) {
   process.exit(0);
 }
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return { day: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` }; };
+
+// 数字选项写错了就停下，不当成别的数照样出（--seed abc 以前成了 NaN，--max-credits 6x 成了 6）。没写返回 null
+function numOpt(o, key, lo, hi, { int = false } = {}) {
+  if (o[key] == null) return null;
+  const n = String(o[key]).trim() === '' ? NaN : Number(o[key]);
+  if (!Number.isFinite(n) || n < lo || n > hi || (int && !Number.isInteger(n))) fail(`--${key} 要写 ${hi > 1e6 ? `${lo} 以上` : `${lo}～${hi}`}的${int ? '整数' : '数'}（现在是 ${o[key]}）`);
+  return n;
+}
+const countOf = o => numOpt(o, 'count', 1, 8, { int: true }) ?? 1;
+// 读提示词文件：Windows PowerShell 的 > 默认写 UTF-16，按 UTF-8 读会变成乱码
+function readText(p) {
+  let b;
+  try { b = fs.readFileSync(p); } catch (e) { fail(e.code === 'ENOENT' ? '找不到提示词文件：' + p : `读不了提示词文件 ${p}：${e.message}`); }
+  return b.toString(b[0] === 0xff && b[1] === 0xfe ? 'utf16le' : 'utf8').trim();
+}
+// 占一个没人用的文件名：时间只到秒，同时跑的几单（别的项目一次要好几张）会撞上同一个名字、互相盖掉。
+// 用「独占新建」写同名 .json 来占（两个进程同时来也只有一个成功），被占了就在后面加 -2、-3……返回不带扩展名的完整路径
+const claimed = [];
+function claimName(dir, base) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (let k = 1; ; k++) {
+    const stem = path.join(dir, k > 1 ? `${base}-${k}` : base);
+    if (['.png', '.jpg', '.jpeg', '.webp'].some(x => fs.existsSync(stem + x))) continue;
+    try { fs.writeFileSync(stem + '.json', '{}', { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    claimed.push(stem);
+    return stem;
+  }
+}
+// 占了名字却没出成图（下载失败、中途出错）：把占位的 .json 删掉
+process.on('exit', () => {
+  for (const s of claimed) if (!['.png', '.jpg', '.jpeg', '.webp'].some(x => fs.existsSync(s + x))) try { fs.rmSync(s + '.json', { force: true }); } catch { /* 删不掉就算了 */ }
+});
 
 // ---------- 模型 ----------
 // 本地出图方案（模型档案，写了 basedOn 的沿用那个方案没写的栏）；底模、LoRA 在模型文件档案（app/schemes.mjs）
@@ -274,11 +311,10 @@ function uploadRef(canvas, f) {
 }
 
 async function drawJimeng(o, job) {
-  const count = Math.max(1, Math.min(8, parseInt(o.count || '1', 10) || 1));
+  const count = countOf(o);
   // 没写 --max-credits（或 --quote）就只报价：上限 0，CLI 报完价停在扣分前
   const quoteOnly = !!o.quote || o['max-credits'] == null;
-  const ceiling = quoteOnly ? 0 : parseInt(o['max-credits'], 10);
-  if (!Number.isFinite(ceiling) || ceiling < 0) fail('--max-credits 写一个整数');
+  const ceiling = quoteOnly ? 0 : numOpt(o, 'max-credits', 0, Infinity, { int: true });
   let pend;
   if (o.resume) {
     try { pend = readJson(pendingFile(o.resume)); } catch { fail('没找到这一单：' + o.resume); }
@@ -287,6 +323,8 @@ async function drawJimeng(o, job) {
     // 报价单里记的文件夹可能是以前的 tmp/quick/<日期>：普通出图一律放草稿（报价那天的日期、报价时的来源），转换配方的照旧
     if (!job.convert) { const d = path.basename(job.out || ''); job.out = path.join(draftsDir(DATA), sourceFolder(job.from || pend.record?.from || from), /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : stamp().day); ensureDrafts(DATA); }
     current = { ...(pend.record || current), credits: pend.need };
+    if (!o.out && pend.outDir) o.out = pend.outDir; // 报价时写了 --out：续跑命令里没有它，照报价时的放
+    checkOut(o);
     log(`接着出报过价的那一单（要 ${pend.need ?? '?'} 积分，同意的上限 ${ceiling}）`);
     const c = jimeng(['node', 'confirm', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--credit-ceiling', String(ceiling)]);
     const token = findKey(c.json?.data, 'creditConfirmationToken') || findKey(c.json?.data, 'token');
@@ -332,7 +370,7 @@ async function drawJimeng(o, job) {
       step('balance', '查账户还剩多少积分');
       const bal =balanceLater ? await balanceLater : jimengBalance();
       fs.mkdirSync(path.dirname(pendingFile(ids.submitId)), { recursive: true });
-      fs.writeFileSync(pendingFile(ids.submitId), JSON.stringify({ ...ids, need, job, record: current }, null, 2));
+      fs.writeFileSync(pendingFile(ids.submitId), JSON.stringify({ ...ids, need, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) }, null, 2));
       const what = `即梦 ${model} · ${job.resolution} · ${job.ratio} · ${count} 张`;
       const head = quoteOnly ? `报价：${what}，要 ${need ?? '（算不出）'} 积分` : `${what} 要 ${need ?? '（算不出）'} 积分，超过同意的上限 ${ceiling}`;
       const msg = `${head}（账户剩余 ${bal?.available ?? '查不到'}）。还没扣分。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${ids.submitId} --max-credits ${need ?? '<积分>'}`;
@@ -347,10 +385,11 @@ async function drawJimeng(o, job) {
   const w = await waitJimeng(pend, job);
   if (!w.json?.ok || w.json.data?.state !== 'succeeded') fail(`还没出好或失败了（${w.json?.data?.state || jimengError(w)}）。之后可以运行：dreamina-canvas operation wait ${pend.submitId} --project-id ${pend.projectId}`);
   const files = [];
-  // --resume 时 job.out 是报价那天的文件夹：报价只问价不建文件夹，隔天（过了半夜）才点出图时它还不存在，下载会失败
-  fs.mkdirSync(job.out, { recursive: true });
-  for (const [i, res] of (w.json.data.resources || []).filter(x => x.state === 'succeeded').entries()) {
-    const file = path.join(job.out, `${job.base}${i ? '_' + (i + 1) : ''}.${res.format || 'png'}`);
+  const ready = (w.json.data.resources || []).filter(x => x.state === 'succeeded');
+  if (!ready.length) fail(`即梦说出完了，但没有一张成功的图。到画布上看看：${pend.webUrl || pend.projectId}`);
+  for (const [i, res] of ready.entries()) {
+    // --resume 时 job.out 是报价那天的文件夹，可能还不存在：claimName 会建
+    const file = `${claimName(job.out, `${job.base}${i ? '_' + (i + 1) : ''}`)}.${res.format || 'png'}`;
     // 下载偶尔超时：图已经生成好了，只重下，不重新提交
     let d;
     for (let i = 1; i <= 3; i++) {
@@ -446,7 +485,7 @@ async function drawComfy(o, job, prof) {
   if (!wfId) fail(o.img2img ? `「${prof.name || prof.id}」没有图生图工作流（模型档案的 img2img.workflow）` : `「${prof.name || prof.id}」只有图生图工作流：加上 --img2img，第一张 --ref 是原图`);
   if (o.img2img && !job.refs.length) fail('图生图要用 --ref 给原图');
   if (o.quote) {
-    const count = Math.max(1, Math.min(8, parseInt(o.count || '1', 10) || 1)), { width, height } = sizeFor(job.ratio);
+    const count = countOf(o), { width, height } = sizeFor(job.ratio);
     const running = !!(await comfyStatus(url));
     const msg = `报价：本机 ComfyUI · ${prof.name || prof.id} · ${width}×${height}（${job.ratio}）· ${count} 张，不花积分。` +
       `本机出图，不花钱${running ? '' : '；ComfyUI 没开，要先在后台启动（第一次要多等一会儿）'}，出图时占显存。`;
@@ -464,14 +503,14 @@ async function drawComfy(o, job, prof) {
   const info = await objectInfo(url);
   const names = [];
   for (const [i, f] of job.refs.entries()) names.push(await comfyUpload(url, fs.readFileSync(f), `quick_${i + 1}_${path.basename(f).replace(/[^\w.-]/g, '_')}`));
-  const count = Math.max(1, Math.min(8, parseInt(o.count || '1', 10) || 1));
+  const count = countOf(o);
   const { width, height } = sizeFor(job.ratio);
   Object.assign(job, { width, height, negative: o.negative || '' });
   const files = [];
   // 一张多少秒：按以前出好的（每单秒数 ÷ 张数）估。读模型的时候 ComfyUI 不报进度，先按时间走；收到采样步数就按真实步数走
   const perImage = typicalSeconds(job, { perImage: true, fallback: 60 });
   for (let i = 0; i < count; i++) {
-    const seed = o.seed != null ? parseInt(o.seed, 10) + i : crypto.randomInt(1, 2 ** 31);
+    const seed = o.seed != null ? Number(o.seed) + i : crypto.randomInt(1, 2 ** 31);
     log(`ComfyUI 出第 ${i + 1}/${count} 张（seed ${seed}）……`);
     const label = count > 1 ? `ComfyUI 出第 ${i + 1}/${count} 张` : 'ComfyUI 出图';
     const base = { label, estimate: perImage, startedAt: Date.now(), done: i, total: count };
@@ -484,7 +523,7 @@ async function drawComfy(o, job, prof) {
       progress({ ...base, stage: 'steps', value, max, stepsAt });
     } });
     for (const im of outs) {
-      const file = path.join(job.out, `${job.base}${files.length ? '_' + (files.length + 1) : ''}${path.extname(im.filename) || '.png'}`);
+      const file = claimName(job.out, `${job.base}${files.length ? '_' + (files.length + 1) : ''}`) + (path.extname(im.filename) || '.png');
       fs.writeFileSync(file, im.buf);
       files.push({ file, seed });
     }
@@ -496,7 +535,6 @@ async function drawComfy(o, job, prof) {
 
 // ---------- 主流程 ----------
 const o = parseArgs(process.argv.slice(2));
-asJson = !!o.json;
 if (o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\nimport ')[0].replace(/^#!.*\n/, '').replace(/^\/\/ ?/gm, '')); process.exit(0); }
 if (o.list) { listModels(); process.exit(0); }
 if (o.credits) {
@@ -519,8 +557,9 @@ if (o['migrate-quick']) {
 }
 if (o.history) {
   let lines = [];
-  try { lines = fs.readFileSync(LOG || '', 'utf8').trim().split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l)); } catch {}
-  const n = parseInt(o.last || '20', 10);
+  // 一行坏了（写到一半断电）只跳过那一行，不把整份记录当成没有
+  try { lines = fs.readFileSync(LOG || '', 'utf8').split(/\r?\n/).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch {}
+  const n = numOpt(o, 'last', 1, Infinity, { int: true }) ?? 20;
   lines = lines.filter(e => !o.from || e.from === o.from).slice(-n);
   if (asJson) { console.log(JSON.stringify({ ok: true, entries: lines })); process.exit(0); }
   if (!lines.length) log('还没有出图记录');
@@ -534,7 +573,22 @@ if (o.history) {
   }
   process.exit(0);
 }
-if (o['prompt-file']) o.prompt = fs.readFileSync(o['prompt-file'], 'utf8').trim();
+if (o['prompt-file']) o.prompt = readText(o['prompt-file']);
+// 数字写错的先说，不等 ComfyUI 启动、不等上传参考图
+numOpt(o, 'max-credits', 0, Infinity, { int: true });
+numOpt(o, 'seed', 0, Number.MAX_SAFE_INTEGER, { int: true });
+numOpt(o, 'denoise', 0.05, 1);
+numOpt(o, 'ref-weight', 0, 2);
+numOpt(o, 'ref-start', 0, 1);
+countOf(o);
+// --out 指的地方放不了图：出图、花积分之前就说
+function checkOut(o) {
+  if (!o.out) return;
+  const dir = path.resolve(o.out);
+  try { if (o.quote) { if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Error('那是一个文件'); } else fs.mkdirSync(dir, { recursive: true }); }
+  catch (e) { fail(`--out 的文件夹用不了：${dir}（${e.code === 'EEXIST' ? '那是一个文件' : e.message}）`); }
+}
+checkOut(o);
 
 // 谁要的图：--from 写明；没写就看从哪个目录调的（在 ArtLoom 里调就是「ArtLoom」）
 const cwd = process.cwd();
@@ -572,7 +626,7 @@ if (o.resume) {
   if (prof?.maxRefs && o.ref.length > prof.maxRefs) fail(`参考图 ${o.ref.length} 张，这个模型最多 ${prof.maxRefs} 张`);
   Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
     out: draftOut(), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
-  current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: parseInt(o.count || '1', 10) || 1, refs: job.refs };
+  current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: countOf(o), refs: job.refs };
 }
 
 T0 = Date.now();
@@ -586,15 +640,23 @@ fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报
 const meta = { createdAt: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), ...job, files };
 delete meta.out; delete meta.base;
 for (const f of files) fs.writeFileSync(f.file.replace(/\.[^.]+$/, '.json'), JSON.stringify(meta, null, 2));
+// 复制到 dir，不盖掉已经有的同名文件（不同来源同一秒出的图名字一样）
+function copyNew(f, dir) {
+  const { name, ext } = path.parse(f);
+  for (let k = 1; ; k++) {
+    const d = path.join(dir, k > 1 ? `${name}-${k}${ext}` : name + ext);
+    try { fs.copyFileSync(f, d, fs.constants.COPYFILE_EXCL); return d; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
 // 调用方要的位置（--out）另外复制一份；草稿里的那份留着，ArtLoom 的「草稿」页和出图记录里查得到
 const kept = files.map(f => f.file);
 let delivered = kept;
 if (o.out) {
   const dir = path.resolve(o.out);
   fs.mkdirSync(dir, { recursive: true });
-  delivered = kept.map(f => { const d = path.join(dir, path.basename(f)); fs.copyFileSync(f, d); return d; });
+  delivered = kept.map(f => copyNew(f, dir));
 }
-const credits = job.jimeng ? (o['max-credits'] != null ? parseInt(o['max-credits'], 10) : null) : 0;
+const credits = job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : 0;
 record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
 if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
 else {
@@ -613,7 +675,8 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   if (!fs.existsSync(input) || !fs.statSync(input).isFile()) fail('找不到要转的图：' + o.input);
   let c;
   try { c = readConvert(DATA, o.convert); } catch (e) { fail(e.message); }
-  const { p, r, dir } = c;
+  let { r } = c;
+  const { p, dir } = c;
   const v = o.version ? r.versions.find(x => x.id === o.version) : r.versions.at(-1);
   if (!v) fail(`转换配方 ${o.convert} 没有${o.version ? '这个版本：' + o.version : '版本'}`);
   let steps;
@@ -622,9 +685,16 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   const rel = path.relative(DATA, input);
   const inData = !rel.startsWith('..') && !path.isAbsolute(rel);
   let src;
-  try { src = addSourceTo(dir, r, fs.readFileSync(input), path.basename(input), inData ? (rel.startsWith(`recipes${path.sep}${o.convert}${path.sep}inputs`) ? null : { path: rel.split(path.sep).join('/') }) : { project: from }); }
-  catch (e) { fail(e.message); }
-  if (!src.existed) writeJsonAtomic(p, r);
+  const origin = inData ? (rel.startsWith(`recipes${path.sep}${o.convert}${path.sep}inputs`) ? null : { path: rel.split(path.sep).join('/') }) : { project: from };
+  // 同时转好几张时排队登记（重新读一次再写），不把别人刚登记的原图盖掉
+  try {
+    src = withRecipeLock(p, () => {
+      ({ r } = readConvert(DATA, o.convert));
+      const s = addSourceTo(dir, r, fs.readFileSync(input), path.basename(input), origin);
+      if (!s.existed) writeJsonAtomic(p, r);
+      return s;
+    });
+  } catch (e) { fail(e.message); }
   const ai0 = aiStepOf(steps);
   let ov = null;
   if (o.override) { try { ov = aiOverride(ai0, JSON.parse(o.override)); } catch (e) { fail('--override 写得不对：' + e.message); } }
@@ -721,7 +791,7 @@ async function finishConvert(o, job, aiFile) {
   }
   const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」没成功：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
     : `转好了，记成 ${cv.id} 的 ${run.id}（${cv.version}）：${delivered[0]}`;
-  record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? parseInt(o['max-credits'], 10) : null) : undefined, jimeng: job.jimeng });
+  record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : undefined, jimeng: job.jimeng });
   if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
   else log(msg);
   process.exit(0);

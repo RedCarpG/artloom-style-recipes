@@ -12,6 +12,7 @@
 // 这里放 server.mjs 和 tools/draw.mjs --convert 共用的东西：理参数、登记原图、跑本机步骤、把结果记进配方。
 // AI 改图那一步（要出图模型、即梦要报价）只在 tools/draw.mjs 里跑：ArtLoom 页面上转换带 AI 步骤的配方时，也是在后台跑它。
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -227,7 +228,9 @@ export const sha1 = buf => crypto.createHash('sha1').update(buf).digest('hex');
 // 下一版的 id：v + 最大的数字 + 1
 export const nextVersionId = r => 'v' + (1 + (r.versions || []).reduce((m, v) => Math.max(m, Number(String(v.id).replace(/\D/g, '')) || 0), 0));
 const nextRunId = r => 'r' + (1 + (r.runs || []).reduce((m, x) => Math.max(m, Number(String(x.id).replace(/\D/g, '')) || 0), 0));
-export const today = () => new Date().toISOString().slice(0, 10);
+// 日期按这台电脑的时区写（以前按 UTC：欧洲、国内过了半夜出的图会记成前一天）
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const today = () => localDay();
 
 // ---------- 读写文件（server.mjs 和 draw.mjs 共用） ----------
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
@@ -237,6 +240,22 @@ export function writeJsonAtomic(p, obj) {
   fs.renameSync(tmp, p);
 }
 const inside = (base, rel) => { const p = path.resolve(base, rel); return p === base || p.startsWith(base + path.sep) ? p : null; };
+// 改一个配方的 recipe.json 时排队：出图命令可能同时跑好几个（别的项目一次转一批图），各自「读 → 加一条 → 写回」会把别人刚加的盖掉。
+// 锁是系统临时文件夹里的一个文件（不放数据文件夹，免得进 git）；fn 要是同步的、很快。锁超过 10 秒没人放（进程被杀）就当作废
+export function withRecipeLock(p, fn) {
+  const lock = path.join(os.tmpdir(), `artloom-${crypto.createHash('sha1').update(path.resolve(p)).digest('hex').slice(0, 16)}.lock`);
+  const until = Date.now() + 15000, nap = new Int32Array(new SharedArrayBuffer(4));
+  let mine = false;
+  while (!mine && Date.now() < until) {
+    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); mine = true; }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM' && e.code !== 'EBUSY') break; // 临时文件夹写不了：不排队，照旧直接写
+      try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmSync(lock, { force: true }); } catch { /* 刚好放开了 */ }
+      Atomics.wait(nap, 0, 0, 15);
+    }
+  }
+  try { return fn(); } finally { if (mine) try { fs.rmSync(lock, { force: true }); } catch { /* 10 秒后自己作废 */ } }
+}
 export function recipeFile(DATA, id) {
   const p = inside(path.join(DATA, 'recipes'), path.join(String(id), 'recipe.json'));
   if (!p || !fs.existsSync(p)) throw Object.assign(new Error('找不到这个配方：' + id), { code: 404 });
@@ -396,7 +415,8 @@ export async function runLocalSteps(steps, input, tmpDir, opts) {
 // 本机步骤出错（failed）：没有最后的图，记录指向中间图，带 failed，之后能只重跑本机步骤（重试）。
 // 重新读一次配方再写（转的这段时间里可能打过分）；挪文件和写 JSON 挨着做，读库不会把它当成手放进来的新图
 // how：这张图是怎么出的（模型、LoRA、参数，格式同配方页的 run.how，model-ref.js 的 runHowOf）；只有本机步骤的没有
-export function saveConvertRun(DATA, id, { version, key, final, ai, aiRecord, localDone = [], failed, refs, reused, how }) {
+export function saveConvertRun(DATA, id, rec) { return withRecipeLock(recipeFile(DATA, id), () => saveRunLocked(DATA, id, rec)); }
+function saveRunLocked(DATA, id, { version, key, final, ai, aiRecord, localDone = [], failed, refs, reused, how }) {
   const { p, r, dir } = readConvert(DATA, id);
   if (!r.versions.some(x => x.id === version)) throw new Error('这一版不见了：' + version);
   const folder = `outputs/${version.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}`;
@@ -441,15 +461,17 @@ export async function retryConvertRun(DATA, id, runId, tmpDir, opts) {
   const res = await runLocalSteps(local, mid, tmpDir, opts);
   try {
     if (res.error) throw new Error(res.error.message);
-    ({ r } = readConvert(DATA, id));
-    const y = r.runs.find(z => z.id === runId);
-    if (!y) throw new Error('这条出图记录不见了');
-    const n = (/-(\d+)-ai\.png$/.exec(ai.file) || [])[1] || '1';
-    let rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}.png`);
-    for (let k = 2; fs.existsSync(path.join(dir, rel)); k++) rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}-${k}.png`);
-    fs.copyFileSync(res.file, path.join(dir, rel));
-    y.file = rel; y.steps = [ai, ...res.done]; delete y.failed;
-    writeJsonAtomic(recipeFile(DATA, id), r);
-    return y;
+    return withRecipeLock(recipeFile(DATA, id), () => {
+      ({ r } = readConvert(DATA, id));
+      const y = r.runs.find(z => z.id === runId);
+      if (!y) throw new Error('这条出图记录不见了');
+      const n = (/-(\d+)-ai\.png$/.exec(ai.file) || [])[1] || '1';
+      let rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}.png`);
+      for (let k = 2; fs.existsSync(path.join(dir, rel)); k++) rel = ai.file.replace(/\/_steps\/[^/]+$/, `/${y.source}-${n}-${k}.png`);
+      fs.copyFileSync(res.file, path.join(dir, rel));
+      y.file = rel; y.steps = [ai, ...res.done]; delete y.failed;
+      writeJsonAtomic(recipeFile(DATA, id), r);
+      return y;
+    });
   } finally { for (const t of res.tmps) fs.rmSync(t, { force: true }); }
 }

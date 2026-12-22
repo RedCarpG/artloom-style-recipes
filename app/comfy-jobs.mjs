@@ -452,10 +452,10 @@ export async function runComfyJob(job, ctx) {
       const outDir = path.join(path.dirname(p), folder);
       fs.mkdirSync(outDir, { recursive: true });
       for (const o of outs) {
-        let fname = `comfy-${new Date().toISOString().slice(0, 10)}-${seed}.png`;
-        for (let k = 2; fs.existsSync(path.join(outDir, fname)); k++) fname = `comfy-${new Date().toISOString().slice(0, 10)}-${seed}-${k}.png`;
+        let fname = `comfy-${today()}-${seed}.png`;
+        for (let k = 2; fs.existsSync(path.join(outDir, fname)); k++) fname = `comfy-${today()}-${seed}-${k}.png`;
         fs.writeFileSync(path.join(outDir, fname), o.buf);
-        const run = { id: nextRunId(r), version: job.version, date: new Date().toISOString().slice(0, 10), file: `${folder}/${fname}`, score: null, notes: '' };
+        const run = { id: nextRunId(r), version: job.version, date: today(), file: `${folder}/${fname}`, score: null, notes: '' };
         // 不是这一版设置里的模型（或用的是给别的模型写的那份）：记上模型名，和以前一样
         if (ctx.modelName != null ? ctx.modelName : !ctx.main) run.model = ctx.modelName || job.model;
         if (job.variant) run.variant = job.variant;

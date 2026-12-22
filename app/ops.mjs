@@ -7,6 +7,7 @@ import { OPERATIONS } from './operations.mjs';
 import { APP_DIR, DATA, inside, readJson, writeJsonAtomic } from './paths.mjs';
 import { cardPath, safeName } from './cards.mjs';
 import { nextRunId, recipePath } from './recipes.mjs';
+import { today } from './convert.mjs';
 import { findProfile, normModel } from './comfy-jobs.mjs';
 
 
@@ -65,7 +66,7 @@ export function saveChildRun(id, runId, tmpOut, { op, model, gen, ...extra }) {
   let fname = stem + '.png';
   for (let k = 2; fs.existsSync(path.join(dir, fname)); k++) fname = `${stem}-${k}.png`;
   fs.renameSync(tmpOut, path.join(dir, fname));
-  const run = { id: nextRunId(r), version: x.version, date: new Date().toISOString().slice(0, 10),
+  const run = { id: nextRunId(r), version: x.version, date: today(),
     file: path.posix.join(path.posix.dirname(x.file), fname), score: null, notes: '', from: x.id, op, ...extra };
   if (x.variant) run.variant = x.variant;
   if (model) {

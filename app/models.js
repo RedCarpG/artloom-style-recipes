@@ -29,7 +29,7 @@ function comfyHomePanelHtml(h) {
   const where = h.home ? esc(h.home) : '<span class="warn">没找到</span>';
   const src = h.setting ? '本机设置里写的' : h.home ? '自动找到的' : '';
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>位置和端口 <span class="muted small">${src}</span></h2>
-    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 便携版的文件夹（里面有 ComfyUI 和 python_embeded）">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
+    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 的文件夹：便携版选里面有 ComfyUI 和 python_embeded 的那一层；自己克隆的、Stability Matrix 装的选有 main.py 和 venv 的那一层">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
     <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置里写的</span>' : ''} <button class="btn small-btn" data-comfyport>换端口…</button></span>` : ''}</div>
     <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">开没开、启动、释放显存、关闭，在顶栏「出图工具」里。</p></div>`;
 }

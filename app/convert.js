@@ -30,14 +30,14 @@ function aiModelLoras(s, mid) {
   }
   return [name, mid, loraText(rest)];
 }
-// 一步做法的短标签：「转像素 · 8 像素一格 · 16 色 · 去背景」「AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 强度 0.5」
+// 一步做法的短标签：「转像素 · 8 像素一格 · 16 色 · 去背景」「AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 改动幅度 0.5」
 function stepLabel(s) {
   if (s.type === 'pixel') return ['转像素', s.cell ? `${s.cell} 像素一格` : '自动找格子', `${s.colors} 色`, s.cutBg ? '去背景' : ''].filter(Boolean).join(' · ');
   if (s.type === 'cut-bg') return `去背景 · 色差 ${s.tol}${s.edge ? ` · 收边 ${s.edge} 圈` : ''}${s.holes ? ` · 去被围住的（≥ ${s.holes} 像素）` : ''}`;
   if (s.type === 'trim') return ['裁边', s.margin ? `留 ${s.margin} 像素` : ''].filter(Boolean).join(' · ');
   if (s.type === 'pad') return ['补边', s.px ? `每边 ${s.px} 像素` : '', s.ratio ? `补成 ${s.ratio}` : '', s.color || '透明'].filter(Boolean).join(' · ');
   if (s.type === 'resize') return ['缩放', s.long ? `长边 ${s.long}` : `×${s.scale}`, s.nearest ? '最近邻' : ''].filter(Boolean).join(' · ');
-  if (s.type === 'ai') return ['AI 改图', ...aiModelLoras(s, s.model !== 'jimeng' ? `强度 ${s.denoise}` : ''), s.model === 'jimeng' && Array.isArray(s.refs) ? (s.refs.length ? `${s.refs.length} 张参考图` : '不用参考图') : ''].filter(Boolean).join(' · ');
+  if (s.type === 'ai') return ['AI 改图', ...aiModelLoras(s, s.model !== 'jimeng' ? `改动幅度 ${s.denoise}` : ''), s.model === 'jimeng' && Array.isArray(s.refs) ? (s.refs.length ? `${s.refs.length} 张参考图` : '不用参考图') : ''].filter(Boolean).join(' · ');
   return LIB.convertSteps?.[s.type]?.name || s.type;
 }
 const stepTitle = s => [LIB.convertSteps?.[s.type]?.hint, s.prompt && `提示词：${s.prompt}`, s.negative && `负向：${s.negative}`].filter(Boolean).join('\n');
@@ -727,7 +727,7 @@ async function batchDialog(r, preVersion, preSources) {
 function convertDiffHtml(r, A, B) {
   const sa = A.steps || [], sb = B.steps || [];
   const val = x => x == null || x === '' ? '<span class="muted">—</span>' : esc(Array.isArray(x) ? (x.length ? x.join('、') : '不用') : x === true ? '是' : typeof x === 'object' ? loraText(x) : x);
-  const FIELDS = { model: '模型', jimengModel: '即梦模型', resolution: '分辨率', denoise: '强度', loras: 'LoRA 强度', refs: '参考图', negative: '负向提示词', colors: '颜色数', cell: '几像素一格', cutBg: '去背景' };
+  const FIELDS = { model: '模型', jimengModel: '即梦模型', resolution: '分辨率', denoise: '改动幅度', loras: 'LoRA 强度', refs: '参考图', negative: '负向提示词', colors: '颜色数', cell: '几像素一格', cutBg: '去背景' };
   const stepRows = [...Array(Math.max(sa.length, sb.length)).keys()].map(i => {
     const x = sa[i] || {}, y = sb[i] || {};
     const name = `${CIRCLED[i] || i + 1} ${esc(STEP_NAMES[y.type || x.type] || y.type || x.type)}`;

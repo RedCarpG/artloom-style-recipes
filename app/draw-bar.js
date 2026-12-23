@@ -7,6 +7,7 @@
 //   const bar = drawBarState(models, { model, ratio, need: { ratio, count }, params: [页面能传的参数], defaults: { denoise: 0.9 }, slot, optNote: m => 下拉里模型名后面的小字,
 //     loraDefaults: m => { 模型文件 id: 强度 } | null（这个模型的 LoRA 默认不照方案时给：转换配方这一版写的；方案里没有的是加上的）, loraWord: '这一版' 或 m => 说法（提示里「方案里是 0.6」换成的说法）,
 //     loraBody: 'scheme'（drawBarBody 的 loras 和方案比，不和 loraDefaults 比：后台不知道页面的默认时用，配方页照这一版的默认出法） })
+//     inline: ['denoise']（这几个参数不收进「改参数」，直接放第一行、写着默认值：局部重绘的改动幅度）
 //   drawBarHtml(bar, { refs: 参考图张数（不显示写 null）, main: { attr, label, disabled, why }, before, after, note, busy })
 //   drawBarBind(root, bar, what => …)：what = 'model'（换了模型）| 'value'（改了比例、张数、LoRA、参数）| 'view'（只是展开收起）
 //   drawBarBody(bar) → { model, ratio, resolution, count, loras?: { 模型文件 id: 强度 }（方案里的只有改过的，0 = 这次不挂；「＋」加的都在）, params }
@@ -25,7 +26,7 @@ const DB_PARAMS = {
   seed: { name: 'seed', min: 0, step: 1, tip: '不填 = 每张随机；固定了张数多于 1 张时往上加 1' },
   steps: { name: '步数', min: 1, max: 150, step: 1, tip: '不填照工作流' },
   cfg: { name: 'CFG', min: 0, max: 30, step: 0.5, tip: '不填照工作流' },
-  denoise: { name: '强度', min: 0.05, max: 1, step: 0.05, tip: '0.9 几乎整块重画；想保留原来的形状、只改细节调到 0.5～0.7' },
+  denoise: { name: '改动幅度', min: 0.05, max: 1, step: 0.05, tip: '0.9 几乎整块重画；想保留原来的形状、只改细节调到 0.5～0.7' },
   refWeight: { name: '参考图强度', min: 0, max: 2, step: 0.05, tip: '0.5～0.8 常用；越大越像参考图。没有参考图时不起作用' },
   refStart: { name: '参考图起始', min: 0, max: 1, step: 0.05, tip: '从第几成步数起接参考图；参考图比例和要出的图一样时写 0' },
 };
@@ -200,9 +201,9 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
     <div class="db-row"><label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>${ratioHtml}${resHtml}
       ${bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : m ? `<span class="small muted">${bar.count} 张</span>` : ''}${note}${diffHtml}
       <span class="acts">${before}${mainBtn}${after}</span></div></div>`;
-  const keys = drawBarParamKeys(bar);
+  const allKeys = drawBarParamKeys(bar), inl = bar.opts.inline || [], keys = allKeys.filter(k => !inl.includes(k));
   const field = k => {
-    const p = DB_PARAMS[k], v = bar.params[k] ?? '', d = dbParamDefault(bar, k), cls = dbParamChanged(bar, k) ? 'changed' : '';
+    const p = DB_PARAMS[k], v = bar.params[k] ?? (inl.includes(k) ? dbParamDefault(bar, k) : null) ?? '', d = dbParamDefault(bar, k), cls = dbParamChanged(bar, k) ? 'changed' : '';
     if (p.text) return `<label class="db-prow"><span>${p.name}</span><textarea rows="${p.rows || 2}" data-dbparam="${k}" class="${cls}" placeholder="${esc(d ?? '不填照工作流')}" title="${esc(p.tip)}" ${dis}>${esc(v)}</textarea></label>`;
     return `<label class="small" title="${esc(p.tip)}">${p.name} <input type="number" data-dbparam="${k}" class="${cls}" ${p.min != null ? `min="${p.min}"` : ''} ${p.max != null ? `max="${p.max}"` : ''} step="${p.step}" value="${esc(v)}" placeholder="${esc(d ?? '默认')}" ${dis}></label>`;
   };
@@ -210,7 +211,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const body = keys.length && bar.open ? `<div class="db-params">${keys.filter(k => DB_PARAMS[k].text).map(field).join('')}
     <div class="db-nums">${keys.filter(k => !DB_PARAMS[k].text).map(field).join('')}</div></div>` : '';
   return `<div class="draw-bar" data-drawbar>
-    <div class="db-row">${hide.includes('model') ? '' : `<label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>`}${note}${loraHtml}
+    <div class="db-row">${hide.includes('model') ? '' : `<label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>`}${note}${allKeys.filter(k => inl.includes(k)).map(field).join('')}${loraHtml}
       ${ratioHtml}${resHtml}
       ${!hide.includes('count') && bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : ''}
       <span class="acts">${before}${mainBtn}${after}</span></div>

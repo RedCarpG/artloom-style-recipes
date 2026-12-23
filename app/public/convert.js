@@ -247,7 +247,7 @@ function goAiHtml(r, v, vid, pick, ai) {
   // 参考图：即梦是原图 + 这次用的参考图；本地图生图只接原图，不显示
   const refs = jimeng ? 1 + (convertUi.refs[r.id] || defaultRefs(r, { ...ai, model: 'jimeng' })).length : null;
   const px = (v.steps || []).some(s => s.type === 'pixel') && !LIB.pixelTool?.found ? LIB.pixelTool?.hint || '找不到像素画转换器' : '';
-  const stop = m?.missing ? `这台电脑用不了「${aiModelName(ai)}」：在设置 → 出图模型里勾上，或换一个模型` : px;
+  const stop = m?.missing ? `这台电脑用不了「${aiModelName(ai)}」：在「模型」页勾上，或换一个模型` : px;
   const busy = !!job && (job.phase === 'quoting' || job.phase === 'drawing');
   let opts;
   if (busy) opts = { busy: true, main: { attr: 'id="doconvert"', label: job.phase === 'quoting' ? '报价中…' : '转换中…', disabled: true } };

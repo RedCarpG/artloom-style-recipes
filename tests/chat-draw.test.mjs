@@ -59,7 +59,7 @@ test('校验提议：默认用最新一版和它的模型；张数超了按上�
 test('校验提议：模型没勾、没有这个模型、版本不存在、没给这个模型的提示词，都挡着不能出', () => {
   const env = fakeEnv();
   const one = raw => checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, ...raw }, env);
-  assert.match(one({ model: PX }).blocked, /没在设置里勾上（设置 → 出图模型）/);
+  assert.match(one({ model: PX }).blocked, /没勾上（在「模型」页勾）/);
   assert.match(one({ model: '没有的模型' }).blocked, /没有这个出图模型：没有的模型/);
   assert.match(one({ version: 'v9' }).blocked, /配方里没有版本 v9/);
   assert.match(checkPlan({ recipe: 'nope' }, env).blocked, /没有这个配方：nope/);
@@ -271,7 +271,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false
     assert.deepEqual(a.problems, []);
     assert.ok(!('maxCredits' in a));
     assert.equal(a.startComfy, true, 'ComfyUI 没开：点出图会先启动');
-    assert.match(b.blocked, /没在设置里勾上/);
+    assert.match(b.blocked, /没勾上/);
     assert.match(c.blocked, /配方里没有版本 v404/);
     // 存进对话记录：刷新页面卡片还在；状态由页面点了以后改
     const h = await s.api('GET', `/api/chat?ctx=${encodeURIComponent(`recipe:${RECIPE}`)}`);

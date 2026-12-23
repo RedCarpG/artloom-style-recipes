@@ -87,7 +87,7 @@ function pageRecipe(id) {
         ${/^(characters|styles)\//.test(u.file) ? menuActs(`<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响' : '换成角色卡、风格卡里的另一张'}">换一张</button>`) : ''}</div>`).join('')}</div>
     </div>
 
-    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · 均分 ${vst.avg ?? (vst.aiAvg != null ? `AI ${vst.aiAvg}` : '—')}` : ' · 还没出图'}</span>
+    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · ${vst.avg != null ? `均分 ${vst.avg}` : vst.aiAvg != null ? `AI 均分 ${vst.aiAvg}` : '还没评'}` : ' · 还没出图'}</span>
       ${todo ? `<button type="button" class="chip todo-chip" data-nextscore title="从第一张开始评分：放大看图时按数字键，评完自动跳下一张">待打分 ${todo}</button>` : ''}</h2>
       <label class="drop" id="drop">把出好的图拖到这里，或者点这里选文件，也可以直接 Ctrl+V 粘贴
         <input type="file" id="file" accept="image/*" multiple hidden></label>
@@ -99,7 +99,7 @@ function pageRecipe(id) {
           ${models.map(g => opt(g.key, modelSel, `${howGroupLabel(g.how)}${modelAvg(g) ? ` · 均分 ${modelAvg(g)}` : ''}（${g.runs.length}）`)).join('')}</select></label>` : ''}
         <span class="seg">${chip('data-only', '', !only, '不限')}${Object.entries(ONLY).map(([k, [t]]) => chip('data-only', k, only === k, t)).join('')}</span>
         <span class="muted small fcount">${filter === 'all' && !narrowed ? `共 ${total} 张` : `${runs.length} / ${total} 张`}</span>
-        <button class="btn" id="compare" style="margin-left:auto" title="在出图上点「选来对比」选两张" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button>
+        ${ui.picked.length ? `<span class="fcompare"><button class="btn" id="compare" title="${ui.picked.length === 2 ? '两张并排看' : '再选一张：图上的「⋯」→「选来对比」'}" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button><button type="button" class="btn" id="uncompare" title="不对比了" aria-label="不对比了">✕</button></span>` : ''}
       </div></div>
       ${narrowed && !runs.length ? '<p class="muted">没有符合条件的出图。</p>' : ''}
       ${runGroups.map(g => runGroupHtml(r, g, best)).join('')}
@@ -395,14 +395,14 @@ function runCard(r, x, best, variants) {
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
-      ${x.how || x.comfy ? howTag(r, x) : modelSelect(r, x)}
-      ${variants ? `<label class="small muted">分支 <select data-variant="${esc(x.id)}">${variants.map(vg => `<option value="${esc(vg.id)}" ${vg.id === (x.variant || '') ? 'selected' : ''}>${esc(vg.id || '主提示词')}</option>`).join('')}</select></label>` : ''}
-      <div class="row"><span><button class="btn" data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '取消选择' : '选来对比'}</button>
-        ${regionOps().length ? `<button class="btn" data-ops="${esc(x.id)}" title="${esc(regionOps().map(opName).join('、'))}：把那块裁出来修，修好贴回原图">修图</button>` : ''}
-        ${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>
-        ${menuActs((r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
-          + aiScoreBtn(r, x.version, [x], x.variant || '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分'))}
-        ${trashBtn('del', x.id, '删除这条出图记录')}</div>
+      <div class="row"><span class="run-how">${howTag(r, x)}${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>${cardMenuBtn()}
+        ${menuActs((regionOps().length ? `<button data-ops="${esc(x.id)}">修图…</button>` : '')
+          + `<button data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '不选来对比' : '选来对比'}</button>`
+          + aiScoreBtn(r, x.version, [x], x.variant || '', x.aiScore != null ? '让 AI 重新打分' : '让 AI 打分')
+          + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
+          + (variants ? `<button data-setvariant="${esc(x.id)}">改分支…</button>` : '')
+          + (x.how || x.comfy ? '' : `<button data-setmodel="${esc(x.id)}">改模型…</button>`)
+          + `<button data-del="${esc(x.id)}">删除</button>`)}</div>
     </div></div>`;
 }
 // 出图放在哪个文件夹：outputs/<版本>/，动作的放 outputs/<版本>/<动作>/（和服务器的 safeName 一样替换掉不能做文件名的字符）
@@ -537,6 +537,9 @@ function bindNextStep(r, vid) {
 
 function bindRecipe(r, vid) {
   fitVersionBar();
+  // 窄窗口版本小标排一行、左右滑：当前这版滑到看得见
+  const vs = view.querySelector('.rhead .versions'), von = vs?.querySelector('.on');
+  if (von && vs.scrollWidth > vs.clientWidth) vs.scrollLeft = von.offsetLeft - vs.offsetLeft - vs.clientWidth / 2 + von.offsetWidth / 2;
   bindEditedBatches(r);
   bindNextStep(r, vid);
   bindHowMore(view); // 「另外 N 组」
@@ -598,6 +601,8 @@ function bindRecipe(r, vid) {
   const ms = view.querySelector('[data-modelsel]');
   if (ms) ms.onchange = () => { ui.model[r.id] = ms.value; refilter(); };
   bindRenderTabs(r, byId(r.versions || [], vid) || {}, vid);
+  const uncmp = document.getElementById('uncompare');
+  if (uncmp) uncmp.onclick = () => { ui.picked = []; render(); };
   const cmp = document.getElementById('compare');
   if (cmp) cmp.onclick = () => {
     const [a, b] = ui.picked.map(id => byId(r.runs, id));
@@ -653,8 +658,16 @@ function bindRunCards(root, r) {
     }
     catch (e) { toast(e.message); }
   });
-  root.querySelectorAll('[data-variant]').forEach(sel => sel.onchange = () => saveRun(r, sel.dataset.variant, { variant: sel.value }));
-  root.querySelectorAll('[data-runmodel]').forEach(sel => sel.onchange = () => saveRun(r, sel.dataset.runmodel, { model: sel.value }));
+  // 记错了分支、模型时改（以前每张卡上各有一个下拉框）。模型只有旧图和拖进来的能改：出图条出的自己记着
+  root.querySelectorAll('[data-setvariant]').forEach(b => b.onclick = async () => {
+    const x = byId(r.runs, b.dataset.setvariant), ids = (variantGroups(byId(r.versions, x.version), (r.runs || []).filter(y => y.version === x.version)) || []).map(vg => vg.id);
+    const f = await askForm(`${x.id} 是哪个分支出的`, `<label>分支 <select name="v">${ids.map(id => `<option value="${esc(id)}" ${id === (x.variant || '') ? 'selected' : ''}>${esc(id || '主提示词')}</option>`).join('')}</select></label>`);
+    if (f) saveRun(r, x.id, { variant: f.get('v') });
+  });
+  root.querySelectorAll('[data-setmodel]').forEach(b => b.onclick = async () => {
+    const x = byId(r.runs, b.dataset.setmodel), f = await askForm(`${x.id} 是用哪个模型出的`, modelSelect(r, x));
+    if (f) saveRun(r, x.id, { model: f.get('model') });
+  });
 }
 
 // 把一组元素都变成拖图上传的地方：拖过子元素时 dragenter/dragleave 会成对触发，用计数判断真正离开

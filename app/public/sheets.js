@@ -4,7 +4,7 @@
 
 // ---------- 操作：修手、修脸（裁出来修、贴回去，在出图上点）；生成三视图、素体、表情差分（交给 AI 写提示词） ----------
 // 能做哪些操作写在模型档案的 operations 里（见 app/operations.mjs）：这里只按档案列，不写死哪个模型能做什么
-const opName = id => LIB.operations?.[id]?.name || id;
+const opName = id => LIB.operations?.[id]?.name || { 'cut-at': '点掉背景' }[id] || id; // cut-at：转换结果上点掉背景（cut-at.js）
 const opModels = opId => (LIB.models || []).filter(m => m.operations && opId in m.operations);
 const regionOps = () => Object.entries(LIB.operations || {}).filter(([id, o]) => o.input === 'region' && opModels(id).length).map(([id]) => id);
 // 出图的后续（修手、修脸的结果）排在原图后面，一层层往下挂

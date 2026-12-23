@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import vm from 'node:vm';
 import { ROOT, FIXTURE, startServer, RECIPE, waitFor } from './helpers.mjs';
 import { listModelFiles, loraChoices } from '../app/schemes.mjs';
 import { runHowOf, cleanHow } from '../app/model-caps.mjs';
@@ -129,4 +130,17 @@ test('配方页出图条用本地模型出图：记 run.how（模型 id、实际
     assert.deepEqual((await s.api('GET', '/api/draw/loras?model=seedream-5.5')).json.loras, [], '在线模型不能挂');
     assert.equal((await s.api('GET', '/api/draw/loras?model=nope')).status, 400);
   } finally { await s.stop(); c.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('模型叫法：短名、长名各一种，名字、id、即梦的旧写法都一样；没建档案的即梦模型整理成人看的名字', () => {
+  const c = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\nthis.f = modelLabel;', c);
+  const P = [{ id: 'seedream-5.5', name: 'Seedream 5.5', tool: '即梦', aliases: ['即梦 5.5'] }, { id: 'qwen', name: 'Qwen-Image-2.1 Turbo（ComfyUI）', tool: 'ComfyUI' }];
+  for (const ref of ['seedream-5.5', '即梦 5.5', 'jimeng:seedream_5.5', { jimengModel: 'seedream_5.5' }, { id: 'jimeng:seedream_5.5', name: '即梦 · Seedream 5.5（花积分）', profile: 'seedream-5.5' }]) {
+    assert.equal(c.f(ref, 'short', P), 'Seedream 5.5'); assert.equal(c.f(ref, 'long', P), '即梦 · Seedream 5.5');
+  }
+  assert.equal(c.f('qwen', 'long', P), 'Qwen-Image-2.1 Turbo');
+  assert.equal(c.f('jimeng:seedream_9.0_flash', 'long', P), '即梦 · Seedream 9.0 flash');
+  assert.equal(c.f('某个没档案的模型', 'long', P), '某个没档案的模型');
+  assert.equal(c.f({ id: 'jimeng:seedream_3.1', name: '即梦 · 3.1（花积分）', engine: 'jimeng' }, 'short', P), '即梦 3.1');
+  assert.equal(c.f('', 'long', P), '');
 });

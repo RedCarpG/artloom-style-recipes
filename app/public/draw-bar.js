@@ -29,6 +29,14 @@ const DB_PARAMS = {
   refWeight: { name: '参考图强度', min: 0, max: 2, step: 0.05, tip: '0.5～0.8 常用；越大越像参考图。没有参考图时不起作用' },
   refStart: { name: '参考图起始', min: 0, max: 1, step: 0.05, tip: '从第几成步数起接参考图；参考图比例和要出的图一样时写 0' },
 };
+// 选模型的下拉框（出图条、新建配方、修图、写提示词都用它）：分「本地模型（不花钱）」「在线模型（花积分）」，没建档案的即梦模型另放一组「其它即梦模型」。
+// value：选项的值；selected(m)；note(m)：名字后面的小字
+const modelKindOf = m => m.kind || (m.engine === 'comfyui' || m.comfy?.workflow || m.img2img?.workflow ? 'local' : 'online');
+function modelOptions(models, { value = m => m.id, selected = () => false, note } = {}) {
+  const other = m => modelKindOf(m) === 'online' && /^jimeng:/.test(m.id || '') && !m.profile;
+  const groups = [['本地模型（不花钱）', m => modelKindOf(m) === 'local'], ['在线模型（花积分）', m => modelKindOf(m) === 'online' && !other(m)], ['其它即梦模型', other]];
+  return groups.map(([label, is]) => { const g = models.filter(is); return g.length ? `<optgroup label="${label}">${g.map(m => `<option value="${esc(value(m))}" ${selected(m) ? 'selected' : ''}>${esc(modelLabel(m, 'long'))}${(n => n ? '　' + esc(n) : '')(note?.(m))}</option>`).join('')}</optgroup>` : ''; }).join('');
+}
 const dbRatioVal = r => { const [a, b] = String(r).split(':').map(Number); return Math.log(a / b); };
 const dbNear = (list, r) => list.reduce((x, y) => Math.abs(dbRatioVal(y) - dbRatioVal(r)) < Math.abs(dbRatioVal(x) - dbRatioVal(r)) ? y : x);
 
@@ -113,7 +121,7 @@ const drawBarEdited = bar => drawBarParamKeys(bar).filter(k => dbParamChanged(ba
 // 参考图超了：返回原因（主按钮变灰、title 写它），没超 ''
 function drawBarBlocked(bar, refs) {
   const m = drawBarModel(bar), max = m ? drawBarCaps(m).maxRefs : null;
-  return refs != null && max != null && refs > max ? `${(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, '')} 最多 ${max} 张参考图，现在 ${refs} 张` : '';
+  return refs != null && max != null && refs > max ? `${modelLabel(m)} 最多 ${max} 张参考图，现在 ${refs} 张` : '';
 }
 // 发给后台的：只放这个模型能用的
 function drawBarBody(bar) {
@@ -137,16 +145,14 @@ function drawBarLabel(bar) {
   const m = drawBarModel(bar);
   if (!m) return '';
   const ls = [...drawBarDefaultLoras(bar, m), ...(drawBarCanLora(bar, m) ? bar.added : [])].map(l => ({ ...l, strength: l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength })).filter(l => l.strength !== 0);
-  return [String(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, ''), ...ls.map(l => `${l.name} ${l.strength}`)].join(' + ');
+  return [modelLabel(m), ...ls.map(l => `${l.name} ${l.strength}`)].join(' + ');
 }
 
 // compact：只画一行「模型 · 张数 · note · before 主按钮 after」（配方页顶上的出图条），LoRA、比例、分辨率、改参数在完整的那条里改；
 // 两条用同一个 bar 状态，一边改了另一边重画就跟上。不给 compact 时和以前一样
 function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', note = '', busy = false, compact = false } = {}) {
   const m = drawBarModel(bar), c = drawBarCaps(m), dis = busy ? 'disabled' : '';
-  const kindOf = x => x.kind || (x.engine === 'comfyui' ? 'local' : 'online');
-  const kindLabel = k => typeof kindName === 'function' ? kindName(k) : (k === 'local' ? '本地模型' : '在线模型');
-  const groups = ['local', 'online'].map(k => { const g = bar.models.filter(x => kindOf(x) === k); return g.length ? `<optgroup label="${esc(kindLabel(k))}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === bar.model ? 'selected' : ''}>${esc(x.name)}${(n => n ? '　' + esc(n) : '')(bar.opts.optNote?.(x))}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const groups = modelOptions(bar.models, { selected: x => x.id === bar.model, note: bar.opts.optNote });
   const sel = (attr, name, list, cur, tip = '') => `<label class="small"${tip ? ` title="${esc(tip)}"` : ''}>${name} <select ${attr} ${dis}>${list.map(v => `<option ${String(v) === String(cur) ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
   // LoRA 小标：名字 强度 ×；方案里的去掉了留一个灰的「↺」挂回去，「＋」加的点 × 就拿掉；最后一个「＋」挑装好的 LoRA
   const canLora = drawBarCanLora(bar, m), ls = drawBarDefaultLoras(bar, m), added = canLora ? bar.added : [];

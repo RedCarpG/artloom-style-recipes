@@ -296,7 +296,7 @@ function loadCards(plans, { ctx = `recipe:${RECIPE}` } = {}) {
     toast: () => {}, sendChat: (text, o) => calls.chat.push({ text, ...o }),
     panel: { querySelectorAll: () => [] },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'chat-draw.js'), 'utf8') + '\nthis.T = { cdInner, cdBindOne, cdKey };', c);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'chat-draw.js'), 'utf8') + '\nthis.T = { cdInner, cdBindOne, cdKey };', c);
   // 只认 [data-xxx] 的假元素：innerHTML 里有这个属性就给一个按钮，点它 = 调 onclick
   const card = i => {
     const key = c.T.cdKey('t1', i), btns = {};

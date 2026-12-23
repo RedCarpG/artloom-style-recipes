@@ -16,7 +16,7 @@ const ctx = {
     { id: 'noob', _parts: { loras: [] } },
   ] },
 };
-vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8')
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8')
   + '\nthis.api = { drawBarState, drawBarHtml, drawBarBody, drawBarFit, drawBarSetModel, drawBarBlocked, drawBarLabel, drawBarBind, CHOICES: DB_LORA_CHOICES };', ctx);
 const { drawBarState, drawBarHtml, drawBarBody, drawBarSetModel, drawBarBlocked, drawBarLabel, CHOICES } = ctx.api;
 
@@ -32,7 +32,7 @@ test('本地模型能挂 LoRA：LoRA 小标「名字 强度 ×」，取出图方
   const bar = drawBarState(MODELS, { ...SHEET, model: 'noob-pixel', ratio: '16:9' });
   const h = drawBarHtml(bar, { refs: 1, main });
   assert.match(h, /data-dbmodel/);
-  assert.match(h, /<optgroup label="本地模型">.*<optgroup label="在线模型">/s, '按本地 / 在线分组');
+  assert.match(h, /<optgroup label="本地模型（不花钱）">.*<optgroup label="在线模型（花积分）">/s, '按本地 / 在线分组');
   assert.match(h, /class="db-lora"[^>]*><span>像素<\/span><input type="number"[^>]*value="0.6" data-dblora="pixel-art-xl-1.5"/);
   assert.match(h, /data-dbloraoff="pixel-art-xl-1.5"/);
   assert.doesNotMatch(h, /baked/, '工作流里写死的 LoRA 不列');
@@ -155,8 +155,8 @@ test('配方页「改参数」里的正向提示词：只给本地模型，页�
 test('模型下拉里模型名后面的小字（配方页标「没提示词」）', () => {
   const bar = drawBarState(MODELS, { ...SHEET, model: 'noob', optNote: m => m.id === 'noob' ? '' : '没提示词' });
   const h = drawBarHtml(bar, { main });
-  assert.match(h, /<option value="noob-pixel" >noob-pixel（本机 ComfyUI，不花积分）　没提示词<\/option>/);
-  assert.match(h, /<option value="noob" selected>noob（本机 ComfyUI，不花积分）<\/option>/);
+  assert.match(h, /<option value="noob-pixel" >noob-pixel　没提示词<\/option>/);
+  assert.match(h, /<option value="noob" selected>noob<\/option>/);
 });
 
 // 转换配方的 AI 一步（convert.js）：出图条默认照这一版的做法；改了的才发给后台（override）
@@ -164,7 +164,7 @@ test('转换配方的 AI 一步：LoRA 默认取这一版写的强度（不标�
   const c = { ...ctx, drawModelsCache: [{ ...local('noob-pixel', { img2imgParams: ['negative', 'seed', 'denoise'] }), img2img: true }, jimeng, { id: 'x2', engine: 'comfyui', kind: 'local', caps: { kind: 'local' } }],
     loadDrawModels: async () => ({}), byId: (l, id) => (l || []).find(x => x.id === id), toast: () => {} };
   c.LIB = { ...ctx.LIB, models: [...ctx.LIB.models], convertSteps: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8')
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8')
     + '\nthis.cv = { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml, drawBarSetModel, drawBarModel };', c);
   const { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml: html, drawBarSetModel: setModel } = c.cv;
   assert.deepEqual(cvModels().map(m => m.id), ['noob-pixel', 'jimeng:seedream_5.5'], '只列能图生图的（即梦、写了 img2img 的本地模型）');

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = { esc: s => String(s ?? ''), LIB: { models: [] }, localStorage: { getItem: () => null, setItem: () => {} } };
 const src = f => fs.readFileSync(path.join(ROOT, 'app', 'public', f), 'utf8');
-vm.runInNewContext(src('draw-bar.js') + '\n' + src('sheets.js') + '\nthis.api = { sheetMain, sheetStyleKey, sheetFitRefs, sheetModelName, drawBarState, drawBarHtml };', ctx);
+vm.runInNewContext(src('model-ref.js') + '\n' + src('draw-bar.js') + '\n' + src('sheets.js') + '\nthis.api = { sheetMain, sheetStyleKey, sheetFitRefs, sheetModelName, drawBarState, drawBarHtml };', ctx);
 const { sheetMain, sheetStyleKey, sheetFitRefs, sheetModelName, drawBarState, drawBarHtml } = ctx.api;
 
 const local = (id, caps = {}) => ({ id, name: `${id}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', profile: id,
@@ -42,7 +42,7 @@ test('提示词写法：即梦 → NoobAI 不一样（要换）；两个 NoobAI 
   assert.equal(sheetStyleKey(noob), sheetStyleKey(noobPlain));
   assert.notEqual(sheetStyleKey(jimeng), sheetStyleKey(qwen));
   assert.equal(sheetModelName(noob), 'noobai-xl-1.1-pixel-lora');
-  assert.equal(sheetModelName(jimeng), '即梦 · Seedream 5.5');
+  assert.equal(sheetModelName(jimeng), 'Seedream 5.5');
 });
 
 test('参考图按模型上限预填：多的不带、说没带哪几张；上限不知道全带', () => {

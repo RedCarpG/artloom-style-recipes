@@ -192,16 +192,15 @@ function modelSelect(r, x) {
   const ms = recipeModels().sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
   const names = [...new Set([def, x.model, ...ms.map(m => m.name)].filter(Boolean))];
   if (!names.length) return '';
-  return `<label class="small muted">模型 <select data-runmodel="${esc(x.id)}">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(n)}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
+  return `<label class="small muted">模型 <select data-runmodel="${esc(x.id)}">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(modelLabel(n, 'long'))}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
 }
 // 出图卡上这张图怎么出的：「NoobAI-XL 1.1 + 像素 LoRA 0.6」这样一行小字，模型、LoRA 和强度、改过的参数在悬停里。
 // 出图条出的图记着 run.how；以前 ComfyUI 出的按 run.comfy 推出来（model-ref.js 的 runHowOf）；别的旧图没有，照旧给「模型」下拉
 const loraShort = id => (LIB.modelFiles || []).find(f => f.id === id)?.short || id;
 function howLabel(how) {
   const prof = byId(LIB.models || [], how.model);
-  const strip = t => String(t || '').replace(/[（(][^）)]*[）)]\s*$/, '').trim();
   // 方案名常带着 LoRA（「NoobAI-XL 1.1 + 像素 LoRA」）：有 LoRA 时写底模，免得写两遍
-  const base = how.loras?.length && prof?._parts?.base ? (prof._parts.base.short || prof._parts.base.name) : strip(prof?.name) || how.model.replace(/^jimeng:/, '即梦 · ');
+  const base = how.loras?.length && prof?._parts?.base ? (prof._parts.base.short || prof._parts.base.name) : modelLabel(how.model);
   return [base, ...(how.loras || []).map(l => `${loraShort(l.file)} ${l.strength}`)].join(' + ');
 }
 const HOW_PICKED = new Set(['ratio', 'resolution', 'seed']);
@@ -213,7 +212,7 @@ function howTag(r, x) {
   // 比例、分辨率、固定的 seed 是这一批的选择，不算「改过参数」（改过的不算平均分）
   const txt = ([k, v]) => `${HOW_PARAM[k] || k} ${String(v).length > 40 ? String(v).slice(0, 40) + '…' : v}`;
   const all = Object.entries(how.params || {}), picked = all.filter(([k]) => HOW_PICKED.has(k)), changed = all.filter(([k]) => !HOW_PICKED.has(k));
-  const tip = [`模型：${prof?.name || how.model}`, how.loras.length ? `LoRA：${how.loras.map(l => `${loraShort(l.file)} ${l.strength}`).join('、')}` : prof?.comfy?.workflow ? 'LoRA：没挂' : '',
+  const tip = [`模型：${modelLabel(how.model, 'long')}`, how.loras.length ? `LoRA：${how.loras.map(l => `${loraShort(l.file)} ${l.strength}`).join('、')}` : prof?.comfy?.workflow ? 'LoRA：没挂' : '',
     picked.map(txt).join('、'), changed.length ? `这一批改过：${changed.map(txt).join('、')}` : '', how.derived ? '（以前出的图，按当时记下的推出来的）' : ''].filter(Boolean).join('\n');
   return `<span class="how-tag small muted" title="${esc(tip)}">${esc(howLabel(how))}${changed.length ? ' · 改过参数' : ''}</span>`;
 }

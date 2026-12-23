@@ -17,9 +17,7 @@ const CONVERT_NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2 }, trim: { type: 
 const aiOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : null;
 // AI 改图用的模型叫什么：即梦写即梦里的模型，本地写模型档案的名字
 function aiModelName(s) {
-  if (s.model === 'jimeng') return `即梦 ${s.jimengModel || 'seedream_5.5'}`;
-  const m = (LIB.models || []).find(x => x.id === s.model);
-  return String(m?.name || s.model).replace(/[（(]ComfyUI[）)]\s*$/, '');
+  return modelLabel(s.model === 'jimeng' ? { jimengModel: s.jimengModel || 'seedream_5.5' } : s.model); // model-ref.js
 }
 // 模型名和这一步写的 LoRA 强度：模型名里已经带着这个 LoRA 的（「NoobAI-XL 1.1 + 像素 LoRA」），强度直接写在它后面，不再列一遍。
 // 返回 [模型名, mid, 别的 LoRA]
@@ -169,12 +167,12 @@ function cvModelsFor(ai) {
   if (list.some(m => m.id === id)) return list;
   const k = id + '|' + cvModelsSrc?.length;
   if (!cvMissing.has(k)) { const jm = ai.model === 'jimeng';
-    cvMissing.set(k, [...list, { id, name: `${aiModelName(ai)}（这台电脑用不了）`, kind: jm ? 'online' : 'local', engine: jm ? 'jimeng' : 'comfyui', missing: true, caps: { kind: jm ? 'online' : 'local', params: [], count: null } }]); }
+    cvMissing.set(k, [...list, { id, name: aiModelName(ai), kind: jm ? 'online' : 'local', engine: jm ? 'jimeng' : 'comfyui', missing: true, caps: { kind: jm ? 'online' : 'local', params: [], count: null } }]); }
   return cvMissing.get(k);
 }
 function cvBarNew(ai, params = CV_PARAMS) {
   const sid = cvStepModelId(ai);
-  const bar = drawBarState(cvModelsFor(ai), { model: sid, params, slot: 'img2img', loraWord: '这一版',
+  const bar = drawBarState(cvModelsFor(ai), { model: sid, params, slot: 'img2img', optNote: m => m.missing ? '这台电脑用不了' : '', loraWord: '这一版',
     loraDefaults: m => (m.profile || m.id) === ai.model ? ai.loras || null : null,
     defaults: { denoise: ai.denoise ?? 0.55, negative: ai.negative || '' } });
   bar.params.negative = ai.negative || '';

@@ -32,7 +32,7 @@ function opsDialog(r, x, opId = null) {
   const seg = modal.querySelector('[data-opseg]'), sel = modal.querySelector('[data-opmodel]'), bodyEl = modal.querySelector('.ops-body');
   const paintHead = () => {
     seg.innerHTML = regionOps().map(id => `<button class="chip ${id === st.op ? 'on' : ''}" data-op="${esc(id)}" title="${esc(LIB.operations[id].hint || '')}">${esc(opName(id))}</button>`).join('');
-    sel.innerHTML = models().map(m => `<option ${m.name === st.model ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+    sel.innerHTML = modelOptions(models(), { value: m => m.name, selected: m => m.name === st.model });
     sel.closest('label').hidden = !st.op;
     seg.querySelectorAll('[data-op]').forEach(b => b.onclick = () => {
       if (b.dataset.op === st.op) return;
@@ -203,7 +203,7 @@ function aiOpsPanel(c) {
   return `<div class="panel" id="sec-ops"><h2 title="三视图、素体、表情差分是角色自己的设定图，以后换衣服、做 Live2D、3D 都照它们。点「生成…」会挑好参考图、填好提示词，本地模型直接出、在线模型先报价，出好了存进这一格；别处出的图直接拖进对应的格子，造型和图类自动记好。">设定图</h2>
     <div class="ops-ai">
       ${looks.length > 1 ? `<label class="small">造型 <select data-aioplook>${looks.map(l => `<option value="${esc(l.id)}" ${l.id === sheetLook[c.id] ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<span class="small">造型：${esc(looks[0].name)}</span>`}
-      ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${models.map(m => `<option ${m.name === def ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
+      ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${modelOptions(models, { value: m => m.name, selected: m => m.name === def })}</select></label>` : ''}
       <button class="btn" data-composesheet title="把这个造型已有的头部三视图、全身三视图、素体、Live2D 立绘、表情差分和色板拼成一张设定表 PNG，不用 AI、不花钱">拼设定表</button></div>
     ${looks.map(l => sheetBody(c, l)).join('')}</div>`;
 }
@@ -237,7 +237,7 @@ function bindAiOps(c) {
 // 参考图按模型的上限（caps.maxRefs）预填，多的不带，说一句没带哪几张
 // 提示词写法：promptStyle（中文多图 / 英文标签）+ 引擎（即梦写「图1」、Qwen 写 <image1>）一样就能共用
 const sheetStyleKey = m => `${m?.caps?.promptStyle || ''}:${m?.engine || ''}`;
-const sheetModelName = m => String(m?.name || m?.id || '').replace(/[（(][^）)]*[）)]\s*$/, '');
+const sheetModelName = m => m ? modelLabel(m) : '';
 // 方案挑的参考图按模型上限截：{ refs: 带的, cut: 没带的 }；上限不知道（null）全带
 function sheetFitRefs(refs, max) {
   const list = refs || [];

@@ -201,7 +201,7 @@ function modelsSectionHtml(d) {
       if (c.status.state !== 'on') act = '<a class="small" href="#/models" data-close title="在「模型」页看这个方案缺什么、去哪下">去模型页</a>';
     } else chip = '';
     return `<div class="model-pick"><label><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}>
-      <span class="model-pick-name">${esc(c.name)}</span></label>${chip}<span class="model-pick-act">${act}</span></div>`;
+      <span class="model-pick-name">${esc(modelLabel(c))}</span></label>${chip}<span class="model-pick-act">${act}</span></div>`;
   };
   const groups = ['local', 'online'].map(k => {
     const g = d.choices.filter(c => c.kind === k);

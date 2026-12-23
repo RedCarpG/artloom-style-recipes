@@ -6,7 +6,7 @@
 const DRAFT_PAGE = 24; // 每组先显示几张
 const draftUi = { shown: {}, data: null };
 const draftTime = at => { const d = new Date(at); return isNaN(d) ? '' : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const draftModel = it => it.jimengModel ? `即梦 ${it.jimengModel}` : it.model;
+const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model); // model-ref.js
 
 async function pageDrafts() {
   setNav('drafts');
@@ -92,7 +92,7 @@ function draftInfo(file) {
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b><button type="button" class="btn" data-close>关闭</button></div>
     <img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">
-    ${row('模型', esc(draftModel(it)))}${row('比例', esc(it.ratio))}${row('来源', esc(it.from || g.id))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
+    ${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('来源', esc(it.from || g.id))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
     ${it.savedTo.length ? row('收进了', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}

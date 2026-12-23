@@ -244,7 +244,7 @@ function diffPromptPanel(r, A, B) {
   }
   return `<div class="panel" id="diff-prompts"><h2>提示词和设置
       <span class="h2-acts"><span class="seg">${[['side', '左右分开'], ['merge', '合在一起']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-diffmode="${k}">${t}</button>`).join('')}</span></span></h2>
-    <div class="render-tabs"><span class="flabel">目标模型</span>${tabs}</div>
+    <div class="render-tabs"><span class="flabel">提示词写给</span>${tabs}</div>
     <p class="muted small">绿底是 ${esc(B.id)} 加的，红底删除线是 ${esc(A.id)} 有、${esc(B.id)} 删掉的。中文按字比，英文按词比。</p>
     ${body}</div>`;
 }

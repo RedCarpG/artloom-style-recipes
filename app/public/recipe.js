@@ -492,7 +492,7 @@ const SCORE_RULES = `评分细则：
 
 // 版本栏贴顶：量出它的高度，下面贴顶的出图筛选、右栏跟着往下让（窄屏换行时会变高）
 function fitVersionBar() {
-  const bar = view.querySelector('.rhead') || view.querySelector('.versions'), split = view.querySelector('.recipe-body') || view.querySelector('.split');
+  const bar = view.querySelector('.page-toc') || view.querySelector('.rhead') || view.querySelector('.versions'), split = view.querySelector('.recipe-body') || view.querySelector('.split');
   if (bar && split) split.style.setProperty('--vbar', bar.offsetHeight + 'px');
 }
 window.addEventListener('resize', fitVersionBar);

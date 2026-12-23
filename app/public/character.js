@@ -21,13 +21,11 @@ function refsPanel(kind, x) {
   const fig = (f, folder) => refFigure(x, { ...f, folder }, fresh.has(f.file));
   const card = kind === 'characters' ? '角色卡里的特征和提示词' : '风格卡里的风格要点';
   return `<div class="panel" id="sec-refs"><h2>参考图${kind === 'characters' ? ' <span class="h2-acts"><button class="btn" id="tidynames" title="按规则统一文件夹名和文件名，先看清单再确认">整理文件名</button></span>' : ''}</h2>
-    ${fresh.size ? `<div class="analyze">
-      <div><b>有 ${fresh.size} 张参考图 AI 还没分析过</b>（标了「新」）。分析之后，${card}才会用上这些图里的信息。
-        <div class="small muted">点「让 AI 分析」就在右边的对话框里开始；也可以把下面这句话复制到别的 AI 对话里。它会对照现有卡片只补充和修正，有出入的地方先问你。</div>
-        <code>${esc(analyzeAsk(kind, x))}</code></div>
-      <div class="acts"><button class="btn primary" data-askfresh data-askimages="${esc(JSON.stringify([...fresh].map(f => `${x._dir}/${f}`)))}" data-askshow="让 AI 分析${kind === 'characters' ? '角色' : '风格'}「${esc(x.name)}」新加的 ${fresh.size} 张参考图" data-askclaude="分析这张卡片还没分析过的参考图（附在后面了，不用再 Read），更新卡片">让 AI 分析</button>
-        <button class="btn" data-copy="${esc(analyzeAsk(kind, x))}">复制这句话</button>
-        <button class="btn" id="skipall">都不用分析</button></div></div>` : ''}
+    ${fresh.size ? `<div class="analyze"><span title="图上标了「新」的就是。分析之后，${card}才会用上这些图里的信息；它只补充和修正，有出入的先问你">${fresh.size} 张新图还没分析</span>
+      <span class="acts"><button class="btn primary" data-askfresh data-askimages="${esc(JSON.stringify([...fresh].map(f => `${x._dir}/${f}`)))}" data-askshow="让 AI 分析${kind === 'characters' ? '角色' : '风格'}「${esc(x.name)}」新加的 ${fresh.size} 张参考图" data-askclaude="分析这张卡片还没分析过的参考图（附在后面了，不用再 Read），更新卡片">让 AI 分析</button>
+        <details class="head-menu right"><summary class="btn" title="更多操作" aria-label="更多操作">⋯</summary><div class="head-menu-pop">
+          <button type="button" data-copy="${esc(analyzeAsk(kind, x))}" title="${esc(analyzeAsk(kind, x))}">复制这句话，去别的 AI 对话里用</button>
+          <button type="button" id="skipall" title="去掉「新」标记，卡片不变">都不用分析</button></div></details></span></div>` : ''}
     <label class="drop" id="refdrop" ${kind === 'characters' ? 'title="拖进下面某个造型，图直接归过去；拖到这里、选文件或粘贴的，会一张张问你属于哪个造型"' : ''}>拖图到这里、点这里选文件，或 Ctrl+V 粘贴
       <input type="file" id="reffile" accept="image/*" multiple hidden></label>
     ${kind === 'characters' ? lookGroups(x, fig) : `<div class="look-group drop-target" data-droplook="">${up.length ? `<div class="refs">${up.map(f => fig(f, false)).join('')}</div>` : ''}
@@ -156,9 +154,11 @@ function pageToc(items) {
     } else el.scrollIntoView({ behavior: smooth, block: 'start' });
   });
 }
-function cardHead(x, sub, extra = '') {
-  return `<div class="head"><div><h1>${esc(x.name)} <button class="btn" id="rename">改名字和说明</button>${extra}</h1>
-    ${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div></div>`;
+// 标题行：名字 · 状态小标 …… 操作 ⋯（和配方页、转换配方一个排法，样子是 style.css 的 .rhead）；下面一行是说明，再下面是「跳到」
+function cardHead(x, sub, { tags = '', acts = '', menu = '' } = {}) {
+  return `<div class="head rhead rhead-card"><h1>${esc(x.name)}</h1>${tags}
+      <span class="rhead-acts">${acts}<button class="btn" id="rename">改名字和说明</button>${menu}</span>
+    ${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div>`;
 }
 
 function usedBy(field, id) {
@@ -171,7 +171,7 @@ function pageCharacter(id) {
   const c = byId(LIB.characters, id);
   if (!c) return view.innerHTML = '<p>找不到这个角色。</p>';
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
-  view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, charMenu(c))}
+  view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
     <div class="split"><div class="col-img">${refsPanel('characters', c)}
     <p class="section-title" id="sec-recipes">用到这个角色的配方</p>${usedBy('character', c.id)}</div><div class="col-text">
     ${charOverview(c)}
@@ -192,18 +192,17 @@ function pageCharacter(id) {
   });
 }
 
-// 右栏最上面的概况：设定图齐不齐、几个造型、几个配方、有没有没分析的参考图，点哪项跳到哪块
+// 右栏最上面的概况：设定图齐不齐、几个造型、几个配方，点哪项跳到哪块
 function charOverview(c) {
   const outfits = looksOf(c).filter(l => l.kind !== 'base');
   const slot = k => SHEET_SLOTS.find(s => s.key === k);
   const withTurn = outfits.filter(l => sheetItems(c, slot('turnaround'), l.id).length).length;
   const any = k => outfits.some(l => sheetItems(c, slot(k), l.id).length);
   const hasBase = looksOf(c).some(l => l.kind === 'base') && any('base');
-  const fresh = newRefs(c).length, recipes = LIB.recipes.filter(r => r.character === c.id).length;
+  const recipes = LIB.recipes.filter(r => r.character === c.id).length;
   const item = (ok, label, value, to, title = '') => `<button type="button" class="ov-item ${ok === true ? 'ok' : ok === false ? 'miss' : ''}" data-jumpto="${to}" title="${esc(title)}">
       <span class="ov-mark">${ok === true ? '✓' : ok === false ? '✗' : ''}</span><span class="ov-label">${label}</span><b>${value}</b></button>`;
   return `<div class="panel ov" id="sec-overview">
-    ${fresh ? `<button type="button" class="ov-alert" data-jumpto="sec-refs">有 ${fresh} 张参考图 AI 还没分析过，点这里去看</button>` : ''}
     <div class="ov-grid">
       ${item(outfits.length ? withTurn === outfits.length : false, '全身三视图', `${withTurn}/${outfits.length} 个造型`, 'sec-ops', '每个造型都要有一张')}
       ${item(hasBase, '素体', hasBase ? '有' : '还没有', 'sec-ops')}
@@ -234,7 +233,7 @@ function aiSpecPanel(c) {
 // 标题旁的「⋯」：不常用的操作（导出训练集，按造型）
 function charMenu(c) {
   const looks = looksOf(c);
-  return `<details class="head-menu"><summary class="btn" title="更多操作">⋯</summary><div class="head-menu-pop">
+  return `<details class="head-menu right"><summary class="btn" title="更多操作" aria-label="更多操作">⋯</summary><div class="head-menu-pop">
     <p class="muted small">导出训练集（LoRA）：按造型挑参考图和 8 分以上的出图，每张配英文标注。只导出，不训练。</p>
     ${looks.map(l => `<button type="button" data-loraopen="${esc(l.id)}">导出训练集：${esc(l.name)}${l.kind === 'base' && l.name !== '素体' ? '（素体）' : ''}</button>`).join('') || '<p class="muted small">先建一个造型。</p>'}
   </div></details>`;
@@ -276,7 +275,7 @@ function pageStyle(id) {
   if (!s) return view.innerHTML = '<p>找不到这个风格。</p>';
   if (s._builtin) return pageBuiltinStyle(s);
   const prompt = stylePromptPanel(s);
-  view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, (s._builtinCopy ? ' ' + builtinChip(s) : '') + (s.pixel ? '' : ' <button class="btn" id="pixeledit" title="画布多大、几种颜色、怎么描边；配方提示词里的像素画要求按它写">设成像素画</button>'))}
+  view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布多大、几种颜色、怎么描边；配方提示词里的像素画要求按它写">设成像素画</button>' })}
     <div class="split"><div class="col-img">${refsPanel('styles', s)}
     <p class="section-title" id="sec-recipes">用到这个风格的配方</p>${usedBy('style', s.id)}</div><div class="col-text">
     ${s.pixel ? pixelPanel(s) : ''}${prompt}${aspectsPanel(s)}
@@ -288,9 +287,9 @@ function pageStyle(id) {
 // 内置风格页：只读，没有参考图；「复制一份来改」把它复制进数据文件夹（id 不变），之后就是普通风格页
 function pageBuiltinStyle(s) {
   const prompt = stylePromptPanel(s);
-  view.innerHTML = `${backLink('#/styles', '所有风格')}<div class="head"><div><h1>${esc(s.name)} ${builtinChip(s)}
-      <button class="btn primary" id="copystyle" title="复制到你的数据文件夹的 styles/${esc(s.id)}/，id 不变，用到它的配方跟着用这份；复制后就能改名字、加参考图、改要点">复制一份来改</button></h1>
-    ${s.summary ? `<p class="muted">${esc(s.summary)}</p>` : ''}</div></div>
+  view.innerHTML = `${backLink('#/styles', '所有风格')}<div class="head rhead rhead-card"><h1>${esc(s.name)}</h1>${builtinChip(s)}
+      <span class="rhead-acts"><button class="btn primary" id="copystyle" title="复制到你的数据文件夹的 styles/${esc(s.id)}/，id 不变，用到它的配方跟着用这份；复制后就能改名字、加参考图、改要点">复制一份来改</button></span>
+    ${s.summary ? `<p class="muted">${esc(s.summary)}</p>` : ''}</div>
     <div class="split"><div class="col-img"><div class="panel" id="sec-refs"><h2>参考图</h2>
       <div class="empty" title="想更像某张画：点上面的「复制一份来改」，再把你自己的参考图拖进复制出来的那份">内置风格，没有参考图：出图时只靠文字。<br>想更像，就复制一份，往里加你自己的参考图。</div></div>
     <p class="section-title" id="sec-recipes">用到这个风格的配方</p>${usedBy('style', s.id)}</div><div class="col-text">

@@ -7,7 +7,6 @@
 const opName = id => LIB.operations?.[id]?.name || id;
 const opModels = opId => (LIB.models || []).filter(m => m.operations && opId in m.operations);
 const regionOps = () => Object.entries(LIB.operations || {}).filter(([id, o]) => o.input === 'region' && opModels(id).length).map(([id]) => id);
-const aiOps = () => Object.entries(LIB.operations || {}).filter(([id, o]) => o.input === 'ai' && opModels(id).length).map(([id]) => id);
 // 出图的后续（修手、修脸的结果）排在原图后面，一层层往下挂
 function withChildren(rs) {
   const ids = new Set(rs.map(x => x.id));
@@ -193,15 +192,9 @@ function aiOpsPanel(c) {
   const looks = looksOf(c).filter(l => l.kind !== 'base');
   if (!looks.length) return '';
   if (!looks.some(l => l.id === sheetLook[c.id])) sheetLook[c.id] = looks[0].id;
-  const ids = aiOps();
-  const models = [...new Map(ids.flatMap(opModels).map(m => [m.name, m])).values()];
-  // 默认选这个角色最近出图用的模型（修过的图不算），没出过图就选第一个推荐的
-  const recent = (LIB.recipes || []).filter(r => r.character === c.id).flatMap(r => rawRuns(r.runs || []).map(x => ({ d: x.date || '', m: runModel(r, x) }))).reverse().sort((a, b) => b.d.localeCompare(a.d));
-  const def = models.length ? (recent.map(x => models.find(m => isModel(m, x.m))).find(Boolean) || models.find(m => isRecommended(m.status)) || models[0]).name : '';
   return `<div class="panel" id="sec-ops"><h2 title="三视图、素体、表情差分是角色自己的设定图，以后换衣服、做 Live2D、3D 都照它们。点「生成…」会挑好参考图、填好提示词，本地模型直接出、在线模型先报价，出好了存进这一格；别处出的图直接拖进对应的格子，造型和图类自动记好。">设定图</h2>
     <div class="ops-ai">
       ${looks.length > 1 ? `<label class="small">造型 <select data-aioplook>${looks.map(l => `<option value="${esc(l.id)}" ${l.id === sheetLook[c.id] ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<span class="small">造型：${esc(looks[0].name)}</span>`}
-      ${models.length ? `<label class="small">目标模型 <select data-aiopmodel>${modelOptions(models, { value: m => m.name, selected: m => m.name === def })}</select></label>` : ''}
       <button class="btn" data-composesheet title="把这个造型已有的头部三视图、全身三视图、素体、Live2D 立绘、表情差分和色板拼成一张设定表 PNG，不用 AI、不花钱">拼设定表</button></div>
     ${looks.map(l => sheetBody(c, l)).join('')}</div>`;
 }
@@ -213,12 +206,6 @@ function bindAiOps(c) {
     sheetLook[c.id] = sel.value;
     view.querySelectorAll('[data-sheetlook]').forEach(g => g.hidden = g.dataset.sheetlook !== sel.value);
   };
-  view.querySelectorAll('[data-aiop]').forEach(b => b.onclick = () => {
-    const id = b.dataset.aiop, model = view.querySelector('[data-aiopmodel]')?.value || '';
-    if (!opModels(id).some(m => m.name === model)) return toast(`「${model}」还不能做「${opName(id)}」（模型档案里没写）`);
-    const lookId = b.dataset.aioplookid || sel?.value, look = lookId ? `（${lookName(c, lookId)}造型）` : '';
-    prefillChat(`按 character-design skill「操作模板」（references/operations.md）里的「${opName(id)}」，给角色 ${c.name}${look}写一份 ${model} 的提示词：从这个角色的参考图里挑图（共用的、这个造型的、素体），按上传顺序列出来、写清每张管什么，再写提示词。这个造型缺哪个角度的图先告诉我。先别改文件，等我看过。`);
-  });
   view.querySelectorAll('[data-newbase]').forEach(b => b.onclick = async () => {
     try {
       await api('POST', `/api/characters/${encodeURIComponent(c.id)}/looks`, { name: '素体', kind: 'base', slug: 'base' });
@@ -317,12 +304,12 @@ async function sheetDialog(c, op, lookId) {
       ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
       ${(p.missing || []).length ? `<p class="warn small">缺：${p.missing.map(esc).join('；')}。也能出，只是这部分靠模型猜，最好先补上图。</p>` : ''}
       <div class="label">参考图 <span class="muted small">${m?.caps?.promptStyle === 'tags-en' ? '接 IP-Adapter，按顺序用' : '按顺序是图1、图2……（提示词里的「图几」就是这个顺序）'}</span></div>
-      ${st.cut.length ? `<p class="muted small" title="${esc(st.cut.map(r => r.role || r.file).join('\n'))}">${esc(sheetModelName(m))} 最多 ${st.refs.length} 张参考图，没带后面 ${st.cut.length} 张（${esc(st.cut.map(r => (r.role || '').split('：')[0] || '参考图').join('、'))}）；要换用下面的选框</p>` : ''}
+      ${st.cut.length ? `<p class="muted small" title="${esc(st.cut.map(r => r.role || r.file).join('\n'))}">${esc(sheetModelName(m))} 最多 ${st.refs.length} 张参考图，没带后面 ${st.cut.length} 张（${esc(st.cut.map(r => (r.role || '').split('：')[0] || '参考图').join('、'))}）；要换就点图下面的选框</p>` : ''}
       <div class="sheet-refs" data-zoomset>${st.refs.map((r, i) => `<div class="sheet-ref"><img src="${thumbUrl(r.file)}" data-zoom="${dataUrl(r.file)}" data-caption="图${i + 1}${r.role ? ' · ' + esc(r.role) : ''}" title="点开看大图" alt="">
-          <div><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span>
-            <select data-swap="${i}" title="换一张">${options.some(([v]) => v === r.file) ? '' : `<option value="${esc(r.file)}" selected>${esc(r.role || '这张')}</option>`}${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-          <button type="button" class="btn icon-btn" data-dropref="${i}" title="不用这张">×</button></div>`).join('') || '<p class="muted small">还没有参考图。</p>'}
-        <select data-addref><option value="">＋ 加一张参考图…</option>${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
+          <div class="sr-name" title="${esc(r.role || '')}"><b>图${i + 1}</b> <span class="small">${esc(r.role || '')}</span></div>
+          <div class="sr-acts"><select data-swap="${i}" title="换一张">${options.some(([v]) => v === r.file) ? '' : `<option value="${esc(r.file)}" selected>${esc(r.role || '这张')}</option>`}${options.map(([v, t]) => `<option value="${esc(v)}" ${v === r.file ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+          <button type="button" class="btn icon-btn" data-dropref="${i}" title="不用这张" aria-label="不用这张">×</button></div></div>`).join('') || '<p class="muted small">还没有参考图。</p>'}
+        <select data-addref title="加一张参考图"><option value="">＋ 加一张…</option>${options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
       <div class="label">提示词 <span class="muted small">按 character-design 的模板和角色卡填的，可以直接改${st.edited ? '（改过了）' : ''}</span>
         <button type="button" class="btn" data-askprompt title="把这份提示词交给右边的 AI 对话，让它看图再改">让 AI 改</button></div>
       ${stale ? `<p class="warn small">这份提示词是给 ${esc(st.planFor.name)} 写的，${esc(sheetModelName(m))} 的写法不一样，可能看不懂。

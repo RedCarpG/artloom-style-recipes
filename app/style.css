@@ -256,10 +256,8 @@ button.btn.small-btn { font-size: 12px; padding: 1px 8px; border-radius: 999px; 
 .pick span { font-size: 12px; padding: 4px 6px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag.new { color: var(--warn-ink); border-color: var(--star); }
 .refs figure.is-new { border-color: var(--star); }
-.analyze { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--star); border-radius: 8px; background: var(--bg); font-size: 14px; }
-.analyze code { display: inline-block; margin-top: 4px; background: var(--panel); padding: 2px 8px; border-radius: 4px; word-break: break-all; }
-.analyze .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.analyze { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 14px; color: var(--warn-ink); }
+.analyze .acts { display: inline-flex; gap: 6px; }
 .warn { color: var(--danger); font-size: 14px; margin: 0 0 12px; }
 h1 .btn { vertical-align: middle; margin-left: 6px; font-weight: 400; }
 .row-input { display: flex; gap: 6px; }
@@ -896,8 +894,6 @@ details.d-only summary { color: var(--ink); }
 .ov-item.ok .ov-mark { color: #2e9b57; }
 .ov-item.miss { border-style: dashed; }
 .ov-item.miss .ov-mark { color: var(--muted); }
-.ov-alert { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--star); border-radius: 8px;
-  background: transparent; color: var(--warn-ink); font: inherit; text-align: left; cursor: pointer; }
 
 /* 造型列表：一行一套，代表图在左，详情折起来 */
 .look-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: start; }
@@ -949,14 +945,18 @@ ul.lessons details.lesson[open] { padding-bottom: 4px; }
 
 /* 设定图「生成…」对话框 */
 .sheet-dlg { width: min(900px, 94vw); display: flex; flex-direction: column; gap: 8px; }
+.sheet-dlg > * { flex-shrink: 0; }
 .sheet-dlg .label { font-size: 13px; font-weight: 600; margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sheet-opts { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
 .sheet-opts input:not([type=radio]) { flex: 1; min-width: 200px; }
-.sheet-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-.sheet-ref { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
-.sheet-ref img { width: 72px; height: 72px; object-fit: contain; background: var(--bg); border-radius: 4px; cursor: zoom-in; }
-.sheet-ref select { width: 100%; margin-top: 4px; font-size: 12px; }
-.sheet-refs > select { align-self: center; }
+/* 参考图条：小图、图几、管什么；图下面的选框换一张，最后一格加一张 */
+.sheet-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.sheet-ref { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.sheet-ref img { width: 100%; height: 96px; object-fit: contain; background: var(--bg); border-radius: 4px; cursor: zoom-in; }
+.sheet-ref .sr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.sheet-ref .sr-acts { display: flex; gap: 4px; }
+.sheet-ref select { flex: 1; min-width: 0; font-size: 12px; }
+.sheet-refs > select { align-self: center; min-width: 0; min-height: 36px; }
 .sheet-dlg textarea { width: 100%; font: inherit; font-size: 13px; line-height: 1.5; }
 .sheet-run { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .sheet-run .acts { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1414,6 +1414,10 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .rhead h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; cursor: default; }
 .rhead .versions { position: static; margin: 0; padding: 0; background: none; flex: 1 1 auto; }
 .rhead-acts { display: inline-flex; gap: 8px; margin-left: auto; }
+/* 角色页、风格页：不贴顶（下面的「跳到」那行贴顶），说明另起一行 */
+.rhead.rhead-card { position: static; flex-wrap: wrap; }
+.rhead-card > p { flex-basis: 100%; margin: 0; order: 1; }
+.rhead + .tags { margin: 4px 0 0; }
 /* 窄窗口：标题、版本、按钮挤成一行（名字太长截断，版本左右滑），筛选条不贴顶，图能多占点地方 */
 @container (max-width: 900px) {
   .rhead { flex-wrap: nowrap; }

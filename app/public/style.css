@@ -48,30 +48,29 @@ h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; bo
 .top nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .top nav a:hover { text-decoration: none; color: var(--ink); }
 .top nav a.on:hover { color: var(--accent); }
-/* 收藏不是做图的步骤，放右边和桌面壁纸挨着；在收藏页时和左边导航一样亮起来 */
+/* 收藏不是做图的步骤，放右边；在收藏页时和左边导航一样亮起来 */
 .top .fav-link { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   padding: 4px 10px; border-radius: 7px; font-size: 13px; line-height: inherit; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
 .top .fav-link:hover { text-decoration: none; border-color: var(--accent); color: var(--accent); }
 .top .fav-link.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
 
-main { margin: 0; padding: 20px 24px 80px; }
+main { margin: 0; padding: 20px 24px 32px; }
+/* 左下角有「出图中」小卡时底部多留一截，滚到底小卡不盖住最后一行 */
+body:has(.draw-card:not([hidden])) main { padding-bottom: 80px; }
 
 /* 左右结构：左边图片，右边文字。窄屏上下排 */
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .split .col-img, .split .col-text { min-width: 0; }
 /* 两栏是页面最后一块时（角色页、风格页）伸进 main 的底部留白：贴顶的右栏到页底也不会被往上顶、藏到顶栏下面 */
-.split:last-child { margin-bottom: -68px; }
-/* 左栏也在底部留 56px（和右栏一样）：页面最下面一行不被右下角的「问 AI」浮钮盖住 */
-.split:last-child > .col-img { padding-bottom: 56px; }
-.split .col-text { padding-bottom: 56px; position: sticky; top: calc(64px + var(--vbar, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px)); overflow-y: auto; scrollbar-gutter: stable; }
+.split:last-child { margin-bottom: -20px; }
+.split .col-text { padding-bottom: 12px; position: sticky; top: calc(64px + var(--vbar, 0px)); max-height: calc(100vh - 76px - var(--vbar, 0px)); overflow-y: auto; scrollbar-gutter: stable; }
 .split .runs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 main { container-type: inline-size; }
 @container (max-width: 900px) {
   .split { grid-template-columns: 1fr; }
   .split .col-text { position: static; max-height: none; overflow: visible; padding-bottom: 0; }
-  /* 上下排时右栏不贴顶，不用伸进底部留白：留着 main 的 80px，最下面一行不被「问 AI」浮钮盖住 */
+  /* 上下排时右栏不贴顶，不用伸进底部留白 */
   .split:last-child { margin-bottom: 0; }
-  .split:last-child > .col-img { padding-bottom: 0; }
 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
@@ -294,10 +293,6 @@ dialog .viewer { width: min(96vw, 1600px); }
 
 /* 「问 Claude」面板：右侧抽屉；宽屏时把页面往左让，不挡内容 */
 /* 展开：从右边滑进来；收起：滑出去，滑完才藏起来（visibility 晚一步变），页面跟着让位、收回 */
-#chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: 15; padding: 8px 16px; font-size: 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.25);
-  transition: opacity .2s ease .12s, transform .2s ease .12s, visibility 0s; }
-body.chat-open #chat-fab { opacity: 0; transform: scale(.85) translateY(10px); visibility: hidden; pointer-events: none;
-  transition: opacity .15s ease, transform .15s ease, visibility 0s linear .15s; }
 /* 宽度 --chat-w：chat.js 按拖出来的宽度（或「放大」）设在 <html> 上，没设是 460px；页面让位、抽屉排在它左边都跟着它 */
 #chat { display: flex; flex-direction: column; position: fixed; z-index: 15; top: 49px; right: 0; bottom: 0;
   width: min(var(--chat-w, 460px), 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: none;
@@ -307,7 +302,7 @@ body.chat-open #chat { transform: none; visibility: visible; box-shadow: -4px 0 
   transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, visibility 0s; }
 /* 页面让位、收回不做动画，一步到位：宽度慢慢变的话，卡片网格每一帧都在减列、900px 断点中途切换，看着像在缩放闪烁 */
 @media (min-width: 1200px) { body.chat-open main { margin-right: var(--chat-w, 460px); } }
-@media (prefers-reduced-motion: reduce) { #chat, body.chat-open #chat, #chat-fab, body.chat-open #chat-fab { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #chat, body.chat-open #chat { transition: none; } }
 /* 左边缘拖宽：一条 8px 的把手，悬停、拖着、键盘选中时亮一条强调色的线 */
 .chat-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
 .chat-resize::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .15s; }
@@ -318,8 +313,8 @@ body.chat-resizing { cursor: col-resize; user-select: none; }
 body.chat-resizing iframe { pointer-events: none; }
 /* 窄窗口、手机：面板占满宽，不拖、不放大 */
 @media (max-width: 600px) { #chat { width: 100vw; } .chat-resize, #chat-max { display: none; } }
-/* 「出图中」小卡（draw-card.js）：左下角，和右下角的「问 AI」浮钮各占一角；窄窗口里给浮钮留出 150px */
-.draw-card { position: fixed; left: 20px; bottom: 20px; z-index: 15; width: max-content; max-width: min(360px, calc(100vw - 150px)); padding: 4px;
+/* 「出图中」小卡（draw-card.js）：左下角 */
+.draw-card { position: fixed; left: 20px; bottom: 20px; z-index: 15; width: max-content; max-width: min(360px, calc(100vw - 40px)); padding: 4px;
   background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-hover); }
 .draw-card[hidden] { display: none; }
 .draw-card .dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
@@ -336,7 +331,7 @@ body.chat-resizing iframe { pointer-events: none; }
 .draw-card .dc-x:hover { background: var(--accent-soft); color: var(--ink); }
 .draw-card .dc-err { order: 3; flex-basis: 100%; min-width: 0; padding: 0 8px 4px; color: var(--danger); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draw-card .dc-list { max-height: 50vh; overflow-y: auto; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-@media (max-width: 600px) { .draw-card { left: 8px; bottom: 16px; max-width: calc(100vw - 130px); } }
+@media (max-width: 600px) { .draw-card { left: 8px; bottom: 16px; max-width: calc(100vw - 16px); } }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .chat-head span { display: flex; gap: 6px; }
 .chat-who { flex: 1; min-width: 0; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -431,11 +426,10 @@ body.chat-resizing iframe { pointer-events: none; }
 .chat-input textarea { flex: 1; resize: none; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 
 @media (max-width: 640px) {
-  main { padding: 16px 16px 80px; }
+  main { padding: 16px 16px 32px; }
   .top { gap: 12px; padding: 10px 16px; }
   .hist-btns { margin-right: 0; }
   .top nav a { padding: 4px 9px; }
-  #wallpaper { display: none; }
   .back-link { margin-left: -6px; }
   .look-title .acts .btn { white-space: normal; text-align: left; } /* 「让 AI 重新打分（这次先打前 16 张）」这种长按钮折行，不把页面撑宽 */
   .compare { grid-template-columns: 1fr; }
@@ -443,6 +437,10 @@ body.chat-resizing iframe { pointer-events: none; }
 }
 /* 窗口不宽：顶栏左边有后退、前进，标题只留图标（点它照样回首页），把地方让给导航 */
 @media (max-width: 880px) { .brand { font-size: 0; gap: 0; padding: 6px 2px; } }
+/* 窗口不宽：「有更新」只留按钮（悬停看说明），再窄「问 AI」「收藏」只留图标，把地方让给导航 */
+@media (max-width: 1080px) { .update-hint .uh-text { display: none; } }
+@media (max-width: 880px) { #ask-ai span { display: none; } }
+@media (max-width: 640px) { .top .fl-text { display: none; } .top .fav-link { min-width: 32px; justify-content: center; } }
 /* 窗口窄了，顶栏的「刷新页面」让位给导航（F5 照样能刷新） */
 @media (max-width: 740px) { #reload-page { display: none; } }
 /* 手机宽度：不放后退、前进，五个导航都放得下 */
@@ -462,7 +460,7 @@ body.chat-resizing iframe { pointer-events: none; }
 .look-group.sub { margin: 8px 0 0; border: 1px solid var(--line); }
 .run .meta label select { margin-left: 4px; }
 
-/* 顶栏右边的「桌面壁纸」 */
+/* 顶栏右边一组 */
 .top .top-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 #settings svg { transition: transform .4s ease; }
 #settings:hover svg { transform: rotate(60deg); }
@@ -553,7 +551,10 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 
 /* 只有图标的按钮（删除用垃圾桶） */
 .update-hint { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.update-hint { white-space: nowrap; }
 .update-hint[hidden] { display: none; }
+#ask-ai { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; padding: 4px 8px; }
+#ask-ai.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
 .update-hint.warn { margin: 0; font-size: 13px; color: var(--danger); }
 .restarting { min-width: 320px; }
 .btn.icon-btn { display: inline-grid; place-items: center; padding: 4px 7px; line-height: 0; }

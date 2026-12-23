@@ -61,19 +61,19 @@ test('配方页：标题行一行（名字、版本、版本详情、⋯），�
   assert.doesNotMatch(h, /class="split"/, '不再左右两栏');
 });
 
-test('出图区标题：当前版本的均分和「待打分 N」（点了从第一张开始评分）；参考图一排小缩略图', () => {
+test('出图区标题：当前版本的均分和「没挑的 N」（点了从第一张开始挑）；参考图一排小缩略图', () => {
   const r = recipe(), p = page({ ...LIB0, recipes: [r] });
   p.run('pageRecipe("c__s")');
   const h = p.view.innerHTML;
   assert.match(h, /<h2>出图 <span class="muted small rd-avg"[^>]*>v2 · 均分 8</);
-  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>待打分 2<\/button>/);
+  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>没挑的 2<\/button>/);
   assert.equal((h.match(/class="upload"/g) || []).length, 4);
   assert.match(h, /class="panel recipe-refs"/);
   assert.match(read('style.css'), /\.recipe-refs \.uploads \{ grid-template-columns: repeat\(auto-fill, 96px\)/, '参考图缩成小图，第一屏看得到出图');
   // 都打完了就不显示
   r.runs.forEach(x => { x.score ??= 6; });
   p.run('pageRecipe("c__s")');
-  assert.doesNotMatch(p.view.innerHTML, /待打分/);
+  assert.doesNotMatch(p.view.innerHTML, /没挑的 \d/);
 });
 
 test('出图条：顶上一行「模型 · 比例 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {

@@ -221,9 +221,9 @@ test('做法那一行：模型名里已经带着的 LoRA 只写一遍，强度�
   ctx.LIB.models = [{ id: 'px', name: 'NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）' }];
   ctx.LIB.modelFiles = [{ id: 'pixel', short: '像素 LoRA' }, { id: 'c', short: 'Cirra' }];
   const label = loras => vm.runInContext(`stepLabel(${JSON.stringify({ type: 'ai', model: 'px', denoise: 0.6, loras })})`, ctx);
-  assert.equal(label({ pixel: 0.5 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 强度 0.6');
-  assert.equal(label({ pixel: 0.5, c: 0.8 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 强度 0.6 · LoRA Cirra 0.8');
-  assert.equal(label(undefined), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA · 强度 0.6');
+  assert.equal(label({ pixel: 0.5 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 改动幅度 0.6');
+  assert.equal(label({ pixel: 0.5, c: 0.8 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 改动幅度 0.6 · LoRA Cirra 0.8');
+  assert.equal(label(undefined), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA · 改动幅度 0.6');
 });
 
 test('日期按本机时区写：巴黎半夜 0 点半是当天，不是前一天', () => {

@@ -397,8 +397,7 @@ function runCard(r, x, best, variants) {
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
       <div class="row"><span class="run-how">${howTag(r, x)}${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>${cardMenuBtn()}
-        ${menuActs((regionOps().length ? `<button data-ops="${esc(x.id)}">修图…</button>` : '')
-          + `<button data-setscore="${esc(x.id)}">打分…</button>`
+        ${menuActs(`<button data-setscore="${esc(x.id)}">打分…</button>`
           + `<button data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '不选来对比' : '选来对比'}</button>`
           + aiScoreBtn(r, x.version, [x], x.variant || '', x.aiScore != null ? '让 AI 重新打分' : '让 AI 打分')
           + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
@@ -636,7 +635,6 @@ function bindRecipe(r, vid) {
 }
 // 出图卡上的按钮：整页画完绑一遍，分批补上的卡（drainRuns）补上时再各绑各的
 function bindRunCards(root, r) {
-  root.querySelectorAll('[data-ops]').forEach(b => b.onclick = () => { const x = byId(r.runs, b.dataset.ops); if (x) opsDialog(r, x); });
   root.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
     const id = b.dataset.pick;
     ui.picked = ui.picked.includes(id) ? ui.picked.filter(x => x !== id) : [...ui.picked, id].slice(-2);

@@ -1,6 +1,6 @@
-// ArtLoom 前端 · 局部重绘（regionDialog）：在出图或角色参考图上自己圈一块（框、画笔、橡皮），写这块改成什么，选模型重画，
+// ArtLoom 前端 · 修图（fixDialog 一个入口：修手、修脸在 sheets.js 的 opsDialog，自己圈在这里）和「自己圈」这一页（regionDialog，局部重绘）：在出图或角色参考图上自己圈一块（框、画笔、橡皮），写这块改成什么，选模型重画，
 // 只在圈的范围里贴回原图，记成原图的后续。后台在 app/region.mjs（裁块、遮罩、贴回用 app/patch.py）。
-// 入口：图片右键菜单（和「⋯」）的「局部重绘…」，修图对话框里没找到手、脸时的「自己圈」。
+// 入口：图片右键菜单（和「⋯」）的「修图…」；角色参考图只能自己圈。
 // 本地模型（ComfyUI）一键重画、自动贴回；在线模型（即梦）先报价，同意了才出，出好挑一张「贴回」。
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
@@ -22,23 +22,46 @@ function regionTargetOf(img) {
   return ref ? { target: { character: c.id, file: ref.file }, src: dataUrl(rel), title: `${c.name} · ${ref.file.split('/').pop()}` } : null;
 }
 
-const REGION_DENOISE = 0.9; // 本地模型重画的强度默认值：圈的范围里几乎整块重画
+// 「修图」：顶上三个小标「修手 / 修脸 / 自己圈」，点了换到那一页；上次用的记着，头一回是修手
+const FIX_KEY = 'fixOp';
+const fixRun = t => { const r = t.target.recipe && byId(LIB.recipes || [], t.target.recipe), x = r && byId(r.runs || [], t.target.run); return x ? { r, x } : null; };
+function fixTabsHtml(t, cur) {
+  if (!fixRun(t)) return ''; // 角色参考图：只有自己圈
+  const tab = (id, name, tip) => `<button type="button" class="chip ${id === cur ? 'on' : ''}" data-fixtab="${esc(id)}" aria-pressed="${id === cur}" title="${esc(tip)}">${esc(name)}</button>`;
+  return `<div class="fix-tabs"><span class="seg">${regionOps().map(id => tab(id, opName(id), LIB.operations[id].hint || '')).join('')}${tab('mask', '自己圈', '在图上框一块或涂一块，写这块改成什么，只重画那块')}</span></div>`;
+}
+function bindFixTabs(t, cur) {
+  modal.querySelectorAll('[data-fixtab]').forEach(b => b.onclick = () => { if (b.dataset.fixtab !== cur) fixDialog(t, b.dataset.fixtab); });
+}
+function fixDialog(t, op = null) {
+  const run = fixRun(t), can = run ? regionOps() : [];
+  if (op) try { localStorage.setItem(FIX_KEY, op); } catch { /* 存不了就算了 */ }
+  else try { op = localStorage.getItem(FIX_KEY); } catch { /* 同上 */ }
+  if (op !== 'mask' && !can.includes(op)) op = can[0] || 'mask';
+  if (viewerLayer.open) viewerLayer.close(); // 看图的方向键、数字键挂在窗口上，不关会接着响应
+  return op === 'mask' ? regionDialog(t) : opsDialog(run.r, run.x, op, t); // sheets.js
+}
+
+const REGION_DENOISE = 0.9; // 本地模型重画的改动幅度默认值：圈的范围里几乎整块重画
 const REGION_TOOLS = [['rect', '框', '拖一个矩形'], ['brush', '画笔', '涂出不规则的范围'], ['erase', '橡皮', '擦掉多圈的']];
-async function regionDialog({ target, src, title }) {
-  // bar：出图条（draw-bar.js）管模型、LoRA、分辨率、改参数（强度、负向、seed），模型列表读到了才建
+async function regionDialog(t) {
+  const { target, src, title } = t;
+  // bar：出图条（draw-bar.js）管模型、LoRA、分辨率、改动幅度、改参数（负向、seed），模型列表读到了才建
   const st = { tool: 'rect', size: 0, models: null, modelsErr: '', bar: null, text: '', crop: null, busy: false,
     quote: null, resume: null, files: [], pasted: new Set(), log: [], progress: null, msg: '', painted: false, usedBrush: false, done: null };
   // 从放大看图里点进来的：先把看图关掉（它的方向键、数字键打分都挂在窗口上，不关会接着响应）
   if (viewerLayer.open) viewerLayer.close();
-  if (modal.open) modal.close();
-  modal.innerHTML = `<div class="dlg form region-dlg"><div class="dlg-head"><b>局部重绘 · ${esc(title)}</b><button class="btn" data-close>关闭</button></div>
+  if (modal.open && !modal.querySelector('.fix-tabs')) modal.close(); // 从修手、修脸换过来的接着用这个窗口
+  modal.innerHTML = `<div class="dlg form region-dlg"><div class="dlg-head"><b>修图 · ${esc(title)}</b><button class="btn" data-close>关闭</button></div>
+    ${fixTabsHtml(t, 'mask')}
     <div class="region-tools"><span class="seg">${REGION_TOOLS.map(([id, n, tip]) => `<button type="button" class="chip" data-rtool="${id}" title="${tip}">${n}</button>`).join('')}</span>
       <label class="small" data-rsizebox title="画笔、橡皮的粗细（原图像素）">粗细 <input type="range" data-rsize min="4" max="400" step="2"> <span data-rsizenum class="muted"></span></label>
       <button type="button" class="btn" data-rundo title="撤销上一笔（Ctrl+Z）">撤销</button><button type="button" class="btn" data-rclear>清空</button>
       <span class="small muted" data-rinfo></span></div>
     <div class="region-stage"><div class="region-wrap"><img alt="" draggable="false"><canvas></canvas></div></div>
     <div class="region-form"></div></div>`;
-  modal.showModal();
+  if (!modal.open) modal.showModal();
+  bindFixTabs(t, 'mask');
   const $ = q => modal.querySelector(q);
   const img = $('.region-wrap img'), cv = $('.region-wrap canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
   const form = $('.region-form'), dlg = $('.region-dlg');
@@ -133,7 +156,7 @@ async function regionDialog({ target, src, title }) {
     const why = !st.painted ? '先在图上圈一块' : !st.text.trim() ? '先写这块改成什么' : !m ? '没有能用的模型' : '';
     const main = (attr, label) => ({ attr, label, disabled: !ready, why });
     let row = '';
-    if (m && local()) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rgo', st.busy ? '正在重画…' : '重画') });
+    if (m && local()) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rgo', st.busy ? '正在出图…' : '出图') });
     else if (m && !st.quote) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rquote', st.busy ? '正在报价…' : '报价') });
     else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : `出图（最多 ${st.quote?.credits ?? '?'} 积分）`),
       after: `<button type="button" class="btn" data-rquote ${ready ? '' : 'disabled'} title="${esc(why)}">改了再报价</button>` });
@@ -249,7 +272,7 @@ async function regionDialog({ target, src, title }) {
       }
       st.busy = false; st.msg = '';
       if (alive()) paintForm();
-      else if (st.files.length && !quote) toast('局部重绘出好了，在「草稿」页；再点一次「局部重绘…」不会自动贴回，要贴回请别关窗口');
+      else if (st.files.length && !quote) toast('局部重绘出好了，在「草稿」页；再点一次「修图…」不会自动贴回，要贴回请别关窗口');
       if (!quote && st.files.length) tell(true, '局部重绘出好了，挑一张贴回');
     } catch (e) { fail(e); }
   }
@@ -285,7 +308,7 @@ async function regionDialog({ target, src, title }) {
     const cur = target.recipe ? (() => { const r = byId(LIB.recipes, target.recipe), x = r && byId(r.runs, target.run); return r && x ? runModel(r, x) : ''; })() : '';
     // 默认：这张图用的模型能做就用它，不然第一个本地模型（不花钱），再不然第一个
     const model = (st.models.find(m => m.kind === 'local' && normName(m.name).startsWith(normName(cur).replace(/[（(].*$/, ''))) || st.models.find(m => m.kind === 'local') || st.models[0])?.id || '';
-    st.bar = drawBarState(st.models, { model, slot: 'inpaint', params: ['denoise', 'negative', 'seed'], defaults: { denoise: REGION_DENOISE } });
+    st.bar = drawBarState(st.models, { model, slot: 'inpaint', params: ['denoise', 'negative', 'seed'], defaults: { denoise: REGION_DENOISE }, inline: ['denoise'] });
     fitModel();
   } catch (e) { st.modelsErr = e.message; }
   paintForm();

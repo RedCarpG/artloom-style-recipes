@@ -431,11 +431,11 @@ function openImgMenu(img, x, y) {
   wallInfoQuiet().catch(() => {}); // 先在后台读，点菜单项时多半已经读好
   const item = (act, text, hint = '') => `<button type="button" role="menuitem" data-menu="${act}">${text}${hint ? `<span class="muted small">${hint}</span>` : ''}</button>`;
   const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
-  imgMenu.innerHTML = main + (main ? '<hr>' : '')
+  const fix = regionTargetOf(img); // region.js：配方出图、角色参考图能修
+  imgMenu.innerHTML = (fix ? item('fix', '修图…', fixRun(fix) && regionOps().length ? '修手、修脸，或自己圈一块重画' : '自己圈一块重画') : '') + main + (main || fix ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
     + item('convert', '送去转换…', '转像素这类，每次换一张图')
-    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : '') // region.js
     + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
@@ -443,7 +443,7 @@ function openImgMenu(img, x, y) {
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y), inpaint: () => { const t = regionTargetOf(img); if (t) regionDialog(t); } })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), fix: () => fixDialog(fix) })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;

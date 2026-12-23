@@ -17,48 +17,47 @@ function withChildren(rs) {
 const NEAR_RATIOS = [[1, 1], [4, 3], [3, 4], [3, 2], [2, 3], [16, 9], [9, 16], [21, 9]];
 const nearRatio = (w, h) => NEAR_RATIOS.reduce((b, r) => Math.abs(Math.log(w / h) - Math.log(r[0] / r[1])) < Math.abs(Math.log(w / h) - Math.log(b[0] / b[1])) ? r : b).join(':');
 
-// 「修图」对话框：选操作和目标模型 → 找手或脸、裁好 → 即梦：给裁块和提示词，修好拖回来；ComfyUI：一键跑
-function opsDialog(r, x, opId = null) {
+// 「修图」的修手、修脸两页（入口是 region.js 的 fixDialog，顶上的小标也在那边）：选目标模型 → 找手或脸、裁好 → 即梦：给裁块和提示词，修好拖回来；ComfyUI：一键跑
+function opsDialog(r, x, opId, t) {
   const run = x;
-  const st = { op: opId, model: '', data: null, pick: 0 };
-  const models = () => st.op ? opModels(st.op) : [];
+  const st = { op: opId, model: '', data: null, pick: 0, prompt: null, busy: false };
+  const models = () => opModels(st.op);
   const cur = runModel(r, run);
   const pickModel = () => (models().find(m => isModel(m, cur)) || models().find(m => isRecommended(m.status)) || models()[0])?.name || '';
   st.model = pickModel();
   modal.innerHTML = `<div class="dlg ops-dlg"><div class="dlg-head"><b>修图 · ${esc(run.version)} · ${esc(run.id)}</b><button class="btn" data-close>关闭</button></div>
-    <div class="ops-head"><span class="seg" data-opseg></span><label class="small">用哪个模型修 <select data-opmodel></select></label></div>
-    <div class="ops-body"></div></div>`;
-  modal.showModal();
-  const seg = modal.querySelector('[data-opseg]'), sel = modal.querySelector('[data-opmodel]'), bodyEl = modal.querySelector('.ops-body');
-  const paintHead = () => {
-    seg.innerHTML = regionOps().map(id => `<button class="chip ${id === st.op ? 'on' : ''}" data-op="${esc(id)}" title="${esc(LIB.operations[id].hint || '')}">${esc(opName(id))}</button>`).join('');
-    sel.innerHTML = modelOptions(models(), { value: m => m.name, selected: m => m.name === st.model });
-    sel.closest('label').hidden = !st.op;
-    seg.querySelectorAll('[data-op]').forEach(b => b.onclick = () => {
-      if (b.dataset.op === st.op) return;
-      st.op = b.dataset.op;
-      if (!models().some(m => m.name === st.model)) st.model = pickModel();
-      paintHead(); fetchRegions();
-    });
+    ${fixTabsHtml(t, st.op)}
+    <div class="ops-bar"></div><div class="ops-body"></div></div>`;
+  if (!modal.open) modal.showModal();
+  bindFixTabs(t, st.op);
+  const bodyEl = modal.querySelector('.ops-body'), barEl = modal.querySelector('.ops-bar');
+  // 出图条（draw-bar.js）：和自己圈那页同一个。能在本机修的有「出图」；在线模型要自己去它那边修，修好拖回来，没有主按钮
+  const bar = drawBarState(models().map(m => ({ ...m, id: m.name, profile: m.id, kind: modelKindOf(m), caps: null, resolutions: null })), { model: st.model, params: [] });
+  const paintBar = () => {
+    const local = !!st.data?.workflow && !!st.data.regions.length;
+    barEl.innerHTML = drawBarHtml(bar, { busy: st.busy, main: st.data && !local ? null : { attr: 'data-oprun', label: st.busy ? '正在交给 ComfyUI…' : '出图', disabled: !local || st.busy, why: local ? '交给本机 ComfyUI，修好自动贴回' : `正在找${what()}` } });
+    drawBarBind(barEl, bar, w => { if (w === 'model') { st.model = bar.model; st.prompt = null; fetchRegions(); } paintBar(); });
+    const go = barEl.querySelector('[data-oprun]');
+    if (go) go.onclick = runLocal;
   };
-  sel.onchange = () => { st.model = sel.value; fetchRegions(); };
   const what = () => LIB.operations[st.op].region === 'face' ? '脸' : '手';
   let seq = 0;
   const fetchRegions = async () => {
     const my = ++seq;
+    st.data = null; paintBar();
     bodyEl.innerHTML = `<p class="muted">正在找${what()}、裁图……</p>`;
     try {
       const d = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/regions`, { op: st.op, model: st.model });
-      if (my !== seq || !modal.open) return;
-      st.data = d; st.pick = 0; paintBody();
-    } catch (e) { if (my === seq) bodyEl.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      if (my !== seq || !modal.contains(bodyEl)) return;
+      st.data = d; st.pick = 0; st.prompt ??= d.prompt; paintBody(); paintBar();
+    } catch (e) { if (my === seq) { st.data = { regions: [] }; bodyEl.innerHTML = `<p class="err">${esc(e.message)}</p>`; paintBar(); } }
   };
   const paintBody = () => {
     const d = st.data, prof = models().find(m => m.name === st.model);
     if (!d.regions.length) {
       bodyEl.innerHTML = `<p class="muted">这张图里没找到${what()}。太小、被挡住或者画得太怪时检测会漏。</p>
         <div class="acts"><button class="btn primary" data-opregion title="在图上自己框出或涂出要修的地方，只重画那块">自己圈</button></div>`;
-      bodyEl.querySelector('[data-opregion]').onclick = () => regionDialog({ target: { recipe: r.id, run: run.id }, src: dataUrl(`${r._dir}/${run.file}`), title: `${run.version} · ${run.id}` }); // region.js
+      bodyEl.querySelector('[data-opregion]').onclick = () => fixDialog(t, 'mask'); // region.js
       return;
     }
     const g = d.regions[st.pick];
@@ -69,12 +68,11 @@ function opsDialog(r, x, opId = null) {
     const figs = [[g.file, `图1：裁好的${what()}（${w}×${h}）`], ...d.refs.map((f, i) => [f, `图${i + 2}：定稿头像`])];
     const figHtml = figs.map(([f, cap]) => `<figure><img src="${dataUrl(f)}" alt=""><figcaption class="small">${esc(cap)}
       <span><button class="btn" data-opcopyimg="${dataUrl(f)}">复制图片</button> <button class="btn" data-opreveal="${esc(f)}">在文件夹中显示</button></span></figcaption></figure>`).join('');
-    const promptBox = `<textarea class="ops-prompt" rows="5">${esc(d.prompt)}</textarea>`;
+    const promptBox = `<textarea class="ops-prompt" rows="5">${esc(st.prompt)}</textarea>`;
     if (d.workflow) {
       bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
-        <p class="small">ArtLoom 把${figs.length > 1 ? '这几张图' : '裁块'}和下面的提示词交给本机 ComfyUI（${esc(prof.name)}），修好自动贴回原图，记在 ${esc(run.id)} 下面。ComfyUI 没开会先启动它。</p>
-        <label class="small">提示词（可以改）${promptBox}</label>
-        <div class="acts"><button class="btn primary" data-oprun>用 ComfyUI 修</button></div>`;
+        <p class="small">ArtLoom 把${figs.length > 1 ? '这几张图' : '裁块'}和下面的提示词交给本机 ComfyUI（${esc(modelLabel(prof))}），修好自动贴回原图，记在 ${esc(run.id)} 下面。ComfyUI 没开会先启动它。</p>
+        <label class="small">提示词（可以改）${promptBox}</label>`;
     } else {
       bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
         <ol class="ops-steps small">
@@ -96,18 +94,20 @@ function opsDialog(r, x, opId = null) {
     bodyEl.querySelectorAll('[data-opreveal]').forEach(b => b.onclick = () => reveal(b.dataset.opreveal));
     const cp = bodyEl.querySelector('[data-opcopyprompt]');
     if (cp) cp.onclick = () => copyText(bodyEl.querySelector('.ops-prompt').value);
-    const go = bodyEl.querySelector('[data-oprun]');
-    if (go) go.onclick = async () => {
-      go.disabled = true;
-      try {
-        const job = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/op-comfy`,
-          { op: st.op, model: st.model, cropBox: g.cropBox, crop: g.file, refs: d.refs, prompt: bodyEl.querySelector('.ops-prompt').value });
-        modal.close();
-        toast(`ComfyUI 开始${opName(st.op)}，修好会挂在 ${run.id} 下面`);
-        comfyWatch(job);
-      } catch (e) { go.disabled = false; toast(e.message); }
-    };
+    bodyEl.querySelector('.ops-prompt').oninput = e => { st.prompt = e.target.value; };
   };
+  async function runLocal() {
+    const d = st.data, g = d?.regions[st.pick];
+    if (!g || st.busy) return;
+    st.busy = true; paintBar();
+    try {
+      const job = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/op-comfy`,
+        { op: st.op, model: st.model, cropBox: g.cropBox, crop: g.file, refs: d.refs, prompt: st.prompt });
+      if (modal.contains(bodyEl)) modal.close();
+      toast(`ComfyUI 开始${opName(st.op)}，修好会挂在 ${run.id} 下面`);
+      comfyWatch(job);
+    } catch (e) { st.busy = false; paintBar(); toast(e.message); }
+  }
   const sendFixed = async f => {
     const g = st.data?.regions[st.pick];
     if (!g) return;
@@ -124,16 +124,14 @@ function opsDialog(r, x, opId = null) {
   };
   // 对话框开着时 Ctrl+V 粘贴修好的图
   const onPaste = e => {
-    if (!modal.open || !modal.querySelector('.ops-dlg') || !bodyEl.querySelector('#opsdrop')) return;
+    if (!modal.open || !modal.contains(bodyEl) || !bodyEl.querySelector('#opsdrop')) return;
     const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
     if (f) { e.preventDefault(); e.stopImmediatePropagation(); sendFixed(f); }
   };
   document.addEventListener('paste', onPaste, true);
   modal.addEventListener('close', () => document.removeEventListener('paste', onPaste, true), { once: true });
-  paintHead();
-  // 先选修哪里，选了才去找（找手、找脸要跑检测模型，大图要几秒）
-  if (st.op) fetchRegions();
-  else bodyEl.innerHTML = '<p class="muted">要修哪里？点上面的「修手」或「修脸」。</p>';
+  paintBar();
+  fetchRegions(); // 打开就找（找手、找脸要跑检测模型，大图要几秒）
 }
 
 // 角色页的「设定图」：三视图、素体、表情差分、Live2D 立绘是角色自己的设定图。
@@ -180,7 +178,7 @@ function sheetBody(c, l) {
       : slot.key === 'live2d' ? `<div class="sheet-needs">${needTag(have.has('fullbody-front') || have.has('body-turnaround'), '正面全身', '这个造型的正面全身或全身三视图')}${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}</div>`
       : slot.key === 'head' ? `<div class="sheet-needs">${needTag(allRefs(c).some(f => f._view === 'portrait-front' && (!f.look || f.look === l.id)), '正脸', '定稿的正脸头像')}${needTag(have.has('body-turnaround'), '全身三视图', '这个造型的全身三视图（看后脑的头发）')}</div>`
       : '';
-    const opBtn = slot.op && SHEET_OPS[slot.op] && (slot.where !== 'base' || baseLook) ? `<button class="btn ${items.length ? '' : 'primary'}" data-gensheet="${esc(slot.op)}" data-genlook="${esc(l.id)}" title="挑好参考图、填好提示词，出好了存进这一格。本地模型直接出，在线模型先报价">${items.length ? '再生成一张…' : '生成…'}</button>` : '';
+    const opBtn = slot.op && SHEET_OPS[slot.op] && (slot.where !== 'base' || baseLook) ? `<button class="btn ${items.length ? '' : 'primary'}" data-gensheet="${esc(slot.op)}" data-genlook="${esc(l.id)}" title="挑好参考图、填好提示词，出好了存进这一格。本地模型直接出，在线模型先报价">生成…</button>` : '';
     const newBase = slot.where === 'base' && !baseLook ? '<button class="btn primary" data-newbase>新建素体造型</button>' : '';
     return `<div class="sheet-slot ${items.length ? 'done' : 'empty'}${canDrop ? ' drop-target' : ''}" ${canDrop ? `data-droplook="${esc(dropLook || '')}" data-dropview="${slot.view}"` : ''}>
       <div class="sheet-title"><b title="${esc(slot.tip)}">${slot.title}</b> <span class="tag ${items.length ? 'ok' : 'miss'}">${items.length ? `有 ${items.length} 张` : '还没有'}</span></div>

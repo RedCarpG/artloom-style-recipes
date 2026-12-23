@@ -99,7 +99,7 @@ function pageConvert(r) {
   const blocked = convertBlocked(v.steps);
   const mode = convertView();
   const only = ui.only[r.id] || '';
-  const ONLY = { mine: ['待我评分', x => myScore(x) == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
+  const ONLY = { mine: ['还没挑', x => myScore(x) == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
   const all = r.runs || [];
   const runs = all.filter(x => !only || ONLY[only][1](x));
   const chip = (attr, val, on, text) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(text)}</button>`;
@@ -334,7 +334,8 @@ function convertCard(r, x, best, withSrc = false) {
     <div class="run-img"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(`${x.version} · ${x.id} · ${x.date}`)}" alt="">
       ${srel ? `<img class="mini-src" src="${thumbUrl(srel)}" alt="" title="原图 ${esc(x.source)}">` : ''}${hoverNotes(x)}</div>
     <div class="meta">
-      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id)}</span></div>
+      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span></div>
+      <div class="row picks">${pickSegHtml(r, x)}</div>
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${px ? pixelTag(px) : ''}
       ${aiOf(byId(r.versions || [], x.version)?.steps) || x.how ? howTag(r, x) : ''}
@@ -342,7 +343,7 @@ function convertCard(r, x, best, withSrc = false) {
         <button class="btn" data-retry="${esc(x.id)}" title="AI 那一步的图留着，只重跑后面的本机步骤，不再花钱">重试</button></span>` : ''}
       ${x.reused || x.refs ? `<span class="small">${x.reused ? `<span class="tag" title="AI 那一步没重出，用的是 ${esc(x.reused.run)} 那次的图">沿用 ${esc(x.reused.run)} 的 AI 结果</span>` : ''}${x.refs ? `<span class="tag" title="${esc(x.refs.join('\n'))}">换了参考图</span>` : ''}</span>` : ''}
       <div class="row"><span>${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>
-        ${menuActs((r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
+        ${menuActs(`<button data-setscore="${esc(x.id)}">打分…</button>` + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
           + (x.steps?.[0]?.type === 'ai' && x.steps[0].file && x.steps[0].file !== x.file ? `<button data-aistep="${esc(x.id)}">看 AI 那一步的图</button>` : '')
           + (x.failed ? '' : aiScoreBtn(r, x.version, [x], '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分')))}
         ${trashBtn('del', x.id, '删除这条结果')}</div>

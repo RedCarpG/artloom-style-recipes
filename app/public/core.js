@@ -151,10 +151,10 @@ const decodeSafe = s => { try { return decodeURIComponent(s); } catch { return s
 async function load() { useLibrary(await libraryText()); }
 
 // ---------- 小工具 ----------
-// 挑图（pick-grid.js）折算成分：最好 8、一般 6、不要 3（挑出来的是「这一批里最好的」，不等于满分；要更准就打星）
+// 挑图（pick-grid.js）折算成分：最好 8、一般 6、不要 3（挑出来的是「这一批里最好的」，不等于满分；要更准就打具体的分）
 const PICK_SCORE = Object.freeze(Object.assign(Object.create(null), { best: 8, ok: 6, drop: 3 }));
 const PICK_WORD = { best: '最好', ok: '一般', drop: '不要' };
-// 我的分：打了星看星，没打看挑的；runScore 再没有就用 AI 打的
+// 我的分：打了分看分，没打看挑的；runScore 再没有就用 AI 打的
 const myScore = x => x.score ?? PICK_SCORE[x.pick] ?? null;
 const runScore = x => myScore(x) ?? x.aiScore ?? null;
 // 一批：本地出图记在 run.comfy.batch，即梦那次记进来的记在 run.batch（和后台 recipes.mjs 的 runBatch 一样）
@@ -228,16 +228,8 @@ function allRefs(x) {
   return [...(x.refs || []).map(f => ({ ...f, folder: false })), ...(x._folderRefs || []).map(f => ({ ...f, folder: true }))];
 }
 
-// pick：没打星时写挑的（pick-grid.js），「我的评分：挑了最好」
-function starsHtml(score, runId, pick) {
-  let h = `<span class="stars" data-run="${esc(runId)}" title="满分 10 分，点第几颗就是几分">`;
-  for (let i = 1; i <= 10; i++) {
-    const cls = score >= i ? 'full' : '';
-    h += `<button type="button" class="${cls}" data-i="${i}" aria-label="${i} 分">★</button>`;
-  }
-  const picked = score == null && pick in PICK_SCORE ? `挑了${PICK_WORD[pick]}` : '';
-  return h + `</span><span class="score-num"${picked ? ` title="按 ${PICK_SCORE[pick]} 分算；打了星就按星算"` : ''}>我的评分：${score != null ? score + ' 分' : picked || '还没评'}</span>`;
-}
+// 我的评分写成字：打了分写分，没打写挑的
+const myScoreText = x => x.score != null ? `${x.score} 分` : x.pick in PICK_SCORE ? PICK_WORD[x.pick] : '还没挑';
 
 async function copyText(text) {
   await navigator.clipboard.writeText(text);

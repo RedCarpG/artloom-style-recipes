@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { ROOT } from './helpers.mjs';
 import { PROTOCOLS, listProviders, findModel, providerKey, sizeFor, quoteJob, livePrice, jobProblem, runProvider, extOf } from '../app/providers.mjs';
@@ -175,7 +176,7 @@ test('出错说人话：没 key、那家不接（带原话）、回答里没图�
 });
 
 test('数据文件夹里能加自己的接口、盖过自带的；说法不认识的不列', t => {
-  const d = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'artloom-prov-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'artloom-prov-'));
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   fs.mkdirSync(path.join(d, 'providers'));
   fs.writeFileSync(path.join(d, 'providers', 'mine.json'), JSON.stringify({ name: '我的中转', protocol: 'openai-images', baseUrl: 'https://my.example/v1', keyEnv: 'MY_KEY', models: [{ id: 'm1' }] }));

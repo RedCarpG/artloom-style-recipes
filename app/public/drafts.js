@@ -20,14 +20,14 @@ function paintDrafts() {
   const { groups = [], oldQuick = 0 } = draftUi.data || {};
   const total = groups.reduce((n, g) => n + g.count, 0);
   const fig = (g, it) => {
-    const src = dataUrl(it.file), cap = `${g.name} · ${draftTime(it.at)}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
+    const src = dataUrl(it.file), cap = `${g.name} · ${draftTime(it.at)}${it.model ? ' · ' + draftModel(it) : ''} · ${it.file.split('/').pop()}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
     return `<figure data-draft="${esc(it.file)}">
       <img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">
       <figcaption><span title="${esc(it.prompt)}">${esc(draftTime(it.at))}${it.model ? ' · ' + esc(draftModel(it)) : ''}</span>
         ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收进</span>` : ''}
-        <div class="acts"><button type="button" class="btn" data-draftinfo="${esc(it.file)}" title="提示词、模型、参考图">详情</button>
-          <button type="button" class="btn" data-draftkeep="${esc(it.file)}" title="复制一份记进某个配方这一版的出图记录（草稿留着）">收进配方</button>
-          <button type="button" class="btn danger" data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button></div></figcaption></figure>`;
+        <div class="acts"><button type="button" class="btn" data-draftkeep="${esc(it.file)}" title="复制一份记进某个配方这一版的出图记录（草稿留着）">收进配方</button>${cardMenuBtn()}
+          ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
+          <button type="button" data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div></figcaption></figure>`;
   };
   const groupHtml = g => {
     const n = Math.max(draftUi.shown[g.id] || 0, DRAFT_PAGE), more = g.count - n;
@@ -91,7 +91,7 @@ function draftInfo(file) {
   const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}</span>`).filter(Boolean).join('、');
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b><button type="button" class="btn" data-close>关闭</button></div>
-    <img class="draft-big" src="${dataUrl(it.file)}" alt="">
+    <img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">
     ${row('模型', esc(draftModel(it)))}${row('比例', esc(it.ratio))}${row('来源', esc(it.from || g.id))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
     ${it.savedTo.length ? row('收进了', it.savedTo.map(s => esc(s)).join('<br>')) : ''}

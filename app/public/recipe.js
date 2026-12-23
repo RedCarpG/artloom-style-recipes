@@ -404,7 +404,7 @@ function runCard(r, x, best, variants) {
           + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
           + (variants ? `<button data-setvariant="${esc(x.id)}">改分支…</button>` : '')
           + (x.how || x.comfy ? '' : `<button data-setmodel="${esc(x.id)}">改模型…</button>`)
-          + `<button data-del="${esc(x.id)}">删除</button>`)}</div>
+          + `<button data-danger data-del="${esc(x.id)}">删除</button>`)}</div>
     </div></div>`;
 }
 // 出图放在哪个文件夹：outputs/<版本>/，动作的放 outputs/<版本>/<动作>/（和服务器的 safeName 一样替换掉不能做文件名的字符）

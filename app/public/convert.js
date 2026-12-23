@@ -131,11 +131,11 @@ function pageConvert(r) {
           <div id="convert-go">${goHtml(r, v, vid, pick, blocked)}</div>
         </div></div></div>
 
-    <div class="panel"><div class="panel-head"><h2>结果</h2>
-      <span class="seg">${chip('data-cview', 'source', mode === 'source', '按原图')}${chip('data-cview', 'version', mode === 'version', '按版本')}</span>
+    <div class="panel"><h2>结果</h2>
+      <div class="filter"><div class="frow"><span class="seg">${chip('data-cview', 'source', mode === 'source', '按原图')}${chip('data-cview', 'version', mode === 'version', '按版本')}</span>
       <span class="seg">${chip('data-only', '', !only, '不限')}${Object.entries(ONLY).map(([k, [t]]) => chip('data-only', k, only === k, t)).join('')}</span>
-      <span class="muted small">${only ? `${runs.length} / ${all.length}` : `共 ${all.length}`} 张</span>
-      <button class="btn" id="batchbtn" title="选几张原图（或全部），用某一版再转一遍；即梦先合计报价">批量重转</button></div>
+      <span class="muted small fcount">${only ? `${runs.length} / ${all.length}` : `共 ${all.length}`} 张</span>
+      <button class="btn" id="batchbtn" style="margin-left:auto" title="选几张原图（或全部），用某一版再转一遍；即梦先合计报价">批量重转</button></div></div>
       <div id="convert-batch">${batchHtml(r)}</div>
       ${mode === 'source' ? bySourceHtml(r, runs, vid, best, !!only, blocked) : byVersionHtml(r, runs, best)}
     </div>
@@ -342,11 +342,11 @@ function convertCard(r, x, best, withSrc = false) {
       ${x.failed ? `<span class="row"><span class="tag warn-tag" title="${esc(x.failed.error || '')}">${esc(STEP_NAMES[byId(r.versions || [], x.version)?.steps?.[x.failed.step]?.type] || '本机步骤')}没成功</span>
         <button class="btn" data-retry="${esc(x.id)}" title="AI 那一步的图留着，只重跑后面的本机步骤，不再花钱">重试</button></span>` : ''}
       ${x.reused || x.refs ? `<span class="small">${x.reused ? `<span class="tag" title="AI 那一步没重出，用的是 ${esc(x.reused.run)} 那次的图">沿用 ${esc(x.reused.run)} 的 AI 结果</span>` : ''}${x.refs ? `<span class="tag" title="${esc(x.refs.join('\n'))}">换了参考图</span>` : ''}</span>` : ''}
-      <div class="row"><span>${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>
+      <div class="row"><span>${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>${cardMenuBtn()}
         ${menuActs(`<button data-setscore="${esc(x.id)}">打分…</button>` + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
           + (x.steps?.[0]?.type === 'ai' && x.steps[0].file && x.steps[0].file !== x.file ? `<button data-aistep="${esc(x.id)}">看 AI 那一步的图</button>` : '')
-          + (x.failed ? '' : aiScoreBtn(r, x.version, [x], '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分')))}
-        ${trashBtn('del', x.id, '删除这条结果')}</div>
+          + (x.failed ? '' : aiScoreBtn(r, x.version, [x], '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分'))
+          + `<button data-danger data-del="${esc(x.id)}">删除</button>`)}</div>
     </div></div>`;
 }
 

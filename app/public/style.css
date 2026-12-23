@@ -1,6 +1,7 @@
 :root {
   --bg: #f4f4f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de;
   --accent: #2f5bd3; --accent-ink: #ffffff; --accent-soft: #e8eefc; --star: #e0a100; --danger: #c0392b;
+  --warn-ink: #8a5a00; /* 黄色提醒的字：--star 当字在浅底上对比度只有 2.1:1，只给边框、圆点、星星用 */
   --radius: 12px; --shadow: 0 1px 2px rgba(20,20,30,.05), 0 4px 14px rgba(20,20,30,.05);
   --shadow-hover: 0 2px 4px rgba(20,20,30,.06), 0 10px 28px rgba(20,20,30,.10);
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -9,7 +10,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141416; --panel: #1e1e21; --ink: #ececee; --muted: #9a9aa2; --line: #2e2e33;
-    --accent: #7c9cff; --accent-ink: #0d0d10; --accent-soft: #23293d; --star: #f2b92b; --danger: #ff7a6b;
+    --accent: #7c9cff; --accent-ink: #0d0d10; --accent-soft: #23293d; --star: #f2b92b; --danger: #ff7a6b; --warn-ink: #f2b92b;
     --shadow: 0 1px 2px rgba(0,0,0,.35);
     --shadow-hover: 0 2px 6px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.35);
     color-scheme: dark;
@@ -80,7 +81,7 @@ main { container-type: inline-size; }
   overflow: hidden; color: var(--ink); box-shadow: var(--shadow); display: block;
   transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s; }
 .card:hover { text-decoration: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); transform: translateY(-2px); box-shadow: var(--shadow-hover); }
-.card .cover { aspect-ratio: 16/9; background: var(--line) center/cover no-repeat; transition: transform .4s var(--ease); }
+.card .cover { aspect-ratio: 16/9; background: var(--line) 50% 20%/cover no-repeat; transition: transform .4s var(--ease); }
 .card:hover .cover { transform: scale(1.03); }
 .card .body { position: relative; background: var(--panel); } /* 封面放大时不盖住下面的字 */
 .card .cover.portrait { aspect-ratio: 4/3; background-position: top; }
@@ -92,8 +93,8 @@ main { container-type: inline-size; }
 .empty { padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
 .section-title { margin: 26px 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
 /* 模型页：大类（本地 / 在线）和下面按工具分的小组 */
-.kind-title { margin: 30px 0 4px; font-size: 18px; }
-.kind-title .muted { font-weight: 400; margin-left: 6px; }
+.kind-title { margin: 30px 0 4px; font-size: 16px; }
+.kind-title .muted { font-size: 13px; font-weight: 400; margin-left: 6px; }
 /* 工具一行：名字、余额、登录状态、「打开」按钮 */
 .tool-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 26px 0 10px; }
 .tool-title > b { font-size: 15px; cursor: default; }
@@ -181,7 +182,8 @@ details summary { cursor: pointer; color: var(--muted); }
 .run:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .run.best { border-color: var(--star); box-shadow: 0 0 0 1px var(--star); }
 .run.picked { outline: 3px solid var(--accent); }
-.run img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; cursor: zoom-in; background: var(--line); }
+/* 图框跟着图本身的比例（没读好时先按 4:3 占位），太高的才裁，裁的时候留上面（脸多半在上面） */
+.run img { display: block; width: 100%; aspect-ratio: auto 4/3; max-height: 420px; object-fit: cover; object-position: 50% 20%; cursor: zoom-in; background: var(--line); }
 .run .meta { padding: 8px 10px; display: grid; gap: 6px; }
 .run .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .notes2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -241,7 +243,7 @@ button.btn.small-btn { font-size: 12px; padding: 1px 8px; border-radius: 999px; 
 .pick.cur { border-color: var(--star); }
 .pick img { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; display: block; }
 .pick span { font-size: 12px; padding: 4px 6px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag.new { color: var(--star); border-color: var(--star); }
+.tag.new { color: var(--warn-ink); border-color: var(--star); }
 .refs figure.is-new { border-color: var(--star); }
 .analyze { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--star); border-radius: 8px; background: var(--bg); font-size: 14px; }
@@ -565,7 +567,7 @@ ul.lessons li { margin: 8px 0; }
 .lesson-runs img.lesson-run { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); cursor: zoom-in; }
 .lesson-warn { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
 .lesson-runs .imgfav, .lesson-runs .imgmenu, .lesson-runs .imginfo { display: none; } /* 缩略图太小，放不下角上的按钮；点开大图里有 */
-.tag.warn-tag { color: var(--star); border-color: currentColor; }
+.tag.warn-tag { color: var(--warn-ink); border-color: var(--star); }
 
 /* 出图卡片：评价不占地方，鼠标移到图上才显示 */
 .run-img { position: relative; }
@@ -619,8 +621,8 @@ dialog.viewer-dlg .viewer-side { height: auto; }
 dialog .viewer-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 24px; }
 .viewer-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-mid { display: inline-flex; align-items: center; gap: 12px; }
+.viewer-help { min-width: 28px; cursor: help; }
 .viewer-right { justify-self: end; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-@media (max-width: 900px) { .viewer-mid > .muted { display: none; } }
 /* 大图右上角的关闭：比别的按钮显眼 */
 .btn.close-x { font-weight: 600; padding: 5px 14px; border-color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
 .btn.close-x:hover { background: #d9534f; border-color: #d9534f; color: #fff; }
@@ -886,7 +888,7 @@ details.d-only summary { color: var(--ink); }
 .ov-item.miss { border-style: dashed; }
 .ov-item.miss .ov-mark { color: var(--muted); }
 .ov-alert { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--star); border-radius: 8px;
-  background: transparent; color: var(--star); font: inherit; text-align: left; cursor: pointer; }
+  background: transparent; color: var(--warn-ink); font: inherit; text-align: left; cursor: pointer; }
 
 /* 造型列表：一行一套，代表图在左，详情折起来 */
 .look-card { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: start; }
@@ -1000,12 +1002,12 @@ ul.lessons details.lesson[open] { padding-bottom: 4px; }
 /* 状态小标：颜色说开没开（灰 没开、绿 开着、黄 在忙） */
 .state-chip { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); cursor: default; }
 .state-chip[data-state="on"] { color: #2e9b57; border-color: currentColor; }
-.state-chip[data-state="busy"], .state-chip[data-state="starting"] { color: var(--star); border-color: currentColor; }
+.state-chip[data-state="busy"], .state-chip[data-state="starting"] { color: var(--warn-ink); border-color: var(--star); }
 .state-chip[data-state="bad"] { color: var(--danger); border-color: currentColor; }
 /* 在线工具还剩多少积分：「出图工具」菜单里那一行，「模型」页工具标题下面一行 */
 .credit-num b { font-size: 15px; }
 .credit-bad { color: var(--danger); cursor: help; }
-.credit-soon { color: var(--star); font-size: 12px; cursor: help; }
+.credit-soon { color: var(--warn-ink); font-size: 12px; cursor: help; }
 /* 只有一个符号的小按钮（↻ 重新查）：长得像链接色的图标，悬停有底色 */
 .icon-link, .imgmenu-pop button.icon-link { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--accent); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .icon-link:hover, .icon-link:focus-visible, .imgmenu-pop button.icon-link:hover, .imgmenu-pop button.icon-link:focus-visible { background: var(--accent-soft); outline: none; }
@@ -1182,7 +1184,7 @@ span.mf-toggle { cursor: default; }
 }
 /* 配方页 ComfyUI 出图框：改这一批的参数（recipe-draw.js 的 comfyParamsInner） */
 .batch-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
-.off-note { color: var(--star); cursor: default; }
+.off-note { color: var(--warn-ink); cursor: default; }
 /* 平均分按模型 + LoRA 分组：主要那组的名字、「另外 N 组」、展开的各组（recipe-draw.js 的 statsText / howGroupsHtml） */
 .how-name { color: var(--ink); cursor: default; }
 .how-more { border: 0; padding: 0 2px; background: none; color: var(--accent); font: inherit; cursor: pointer; white-space: nowrap; }
@@ -1190,8 +1192,8 @@ span.mf-toggle { cursor: default; }
 .how-row { padding: 1px 0; }
 .how-row .how-menu { margin-left: 4px; }
 .how-row .how-menu > summary.btn { min-width: 24px; min-height: 20px; padding: 0 6px; font-size: 12px; }
-.kv span.off, .kv span.off b { color: var(--star); }
-details > summary.off { color: var(--star); }
+.kv span.off, .kv span.off b { color: var(--warn-ink); }
+details > summary.off { color: var(--warn-ink); }
 
 /* 顶栏的「ComfyUI」页（comfy-tab.js）：嵌的网页铺满顶栏下面整个窗口；切走时只藏起来，回来不重新加载 */
 #comfy-pane { display: none; }
@@ -1283,11 +1285,15 @@ html[data-demo] .split .panel, html[data-demo] .split .section-title { scroll-ma
 html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 
 /* 草稿页（drafts.js） */
+.head + .grid { margin-top: 12px; }
+.card-menu { min-width: 28px; padding-inline: 8px; }
 .draft-group { margin-top: 22px; }
+.draft-group .refs { align-items: start; }
+.draft-group .refs img { aspect-ratio: auto 4/3; max-height: 320px; object-position: 50% 20%; }
 .draft-group .refs figcaption > .state-chip { margin-left: 6px; }
 .draft-old { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .draft-info { max-width: min(760px, 92vw); }
-.draft-info .draft-big { display: block; max-width: 100%; max-height: 50vh; margin: 8px auto 12px; border-radius: 8px; }
+.draft-info .draft-big { cursor: zoom-in; display: block; max-width: 100%; max-height: 50vh; margin: 8px auto 12px; border-radius: 8px; }
 .draft-info .set-row { padding: 3px 0; }
 .draft-info .set-row > .muted { min-width: 4em; }
 .draft-prompt { white-space: pre-wrap; word-break: break-word; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); max-height: 30vh; overflow: auto; }

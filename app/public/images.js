@@ -45,6 +45,8 @@ function origOf(rr, run) {
 // nav：{ items, i }，有前后的图时左右两边有箭头，点画面最左、最右一条或按 ← → 切换
 // 评价默认在右边；横图在宽屏上放到下面不会让图变小时，放到图下面：收成一条半透明的栏，鼠标移上去才往上展开，盖在图上
 // swap：左右切图时带过来的 { dir, ghost（上一张的 img）, below（上一张评价在不在下面） }，用来做滑动、免得版面先跳一下
+const VIEWER_TIP = '滚轮：缩放\n拖动：平移\n双击：整张 / 放大\n← →：上一张、下一张\nF：收藏\n右键：更多';
+const RUN_TIP = '\n数字键：1～9 分，0 是 10 分\nB 最好、X 不要，再按一次取消（评完跳下一张）';
 function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const dlg = viewerDialog();
   viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
@@ -58,7 +60,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   dlg.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
     <span class="viewer-mid"><span class="zoom-ctl"><button class="btn" data-zoomstep="-1" title="缩小（滚轮向下）">−</button><span class="zoom-pct muted small"></span><button class="btn" data-zoomstep="1" title="放大（滚轮向上）">+</button>
       <button class="btn" data-zoomfit title="整张显示">整张</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
-      <span class="muted small"${run ? ' title="数字键 1～9 评 1～9 分，0 是 10 分；B 挑最好、X 不要，再按一次取消。评完、挑完跳下一张"' : ''}>滚轮缩放 · 拖动平移 · F 收藏 · 右键更多${run ? ' · 数字键评分 · B 最好 · X 不要' : ''}</span></span>
+      <button type="button" class="btn viewer-help" aria-label="快捷操作" title="${esc(VIEWER_TIP + (run ? RUN_TIP : ''))}">?</button></span>
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
@@ -214,6 +216,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   dlg.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
   dlg.querySelector('[data-zoomfit]').onclick = fitNow;
   dlg.querySelector('[data-zoom1]').onclick = () => zoomTo(1);
+  dlg.querySelector('.viewer-help').onclick = e => toast(e.currentTarget.title.replace(/\n/g, ' · ')); // 触屏没有悬停，点一下也能看
   // 收藏：标题栏的 ♥/♡，按 F 也能切换；收藏了的图外面一圈粉色框，和格子里一样
   const fb = dlg.querySelector('.viewer-fav');
   if (fb) {
@@ -397,6 +400,13 @@ imgMenu.setAttribute('role', 'menu');
 document.body.append(imgMenu);
 // 图片卡片上不常用的操作（写说明、设为封面…）：按钮照常写、照常绑事件，只是藏起来，放进这张图的菜单里
 const menuActs = html => `<span class="menu-acts" hidden>${html}</span>`;
+// 卡片上看得见的「⋯」：点开和图右上角的「⋯」、右键是同一个菜单
+const cardMenuBtn = () => '<button type="button" class="btn card-menu" data-cardmenu title="更多" aria-label="更多">⋯</button>';
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cardmenu]'); if (!b) return;
+  const img = b.closest('figure, .run, .upload')?.querySelector('img[data-zoom]'), r = b.getBoundingClientRect();
+  if (img) openImgMenu(img, r.left, r.bottom + 2);
+});
 const TRASH_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
 const trashBtn = (key, val, title) => `<button class="btn danger icon-btn" data-${key}="${esc(val)}" title="${esc(title)}" aria-label="${esc(title)}">${TRASH_SVG}</button>`;
 
@@ -441,7 +451,7 @@ document.addEventListener('contextmenu', e => {
   if (img && openImgMenu(img, e.clientX, e.clientY)) e.preventDefault();
   else closeImgMenu();
 });
-document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu')) closeImgMenu(); }, true);
+document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu, [data-cardmenu]')) closeImgMenu(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && imgMenu.matches(':popover-open')) { e.preventDefault(); closeImgMenu(); } }, true);
 addEventListener('scroll', closeImgMenu, true);
 addEventListener('blur', closeImgMenu);

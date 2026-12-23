@@ -12,8 +12,10 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 |---|---|---|
 | 出的图带出图参数，别的看图、管图软件（Image MetaHub、Infinite Image Browsing……）读得到 | A1111 的 `parameters` 格式；ComfyUI 出的图本来就带节点图 | 做完：在线模型出的 PNG 写进去（`genmeta.mjs`、`tools/draw.mjs`），旧图不动；真软件里读不读得到待本机看 |
 | 装 ComfyUI、管模型文件 | Stability Matrix、自己克隆的 ComfyUI | 做完：认 `main.py` + `venv` 的装法，读 `extra_model_paths.yaml` 里放在别处共用的模型（`comfy.mjs` 的 `comfyLayout`、`modelFolderDirs`）；真 Stability Matrix 待本机试 |
-| 出图引擎收成一个接口（报价、出图、查余额、能力） | — | 没做：等 PR 61–72 在本机真出过图再动 |
-| 更多在线模型 | OpenRouter 的图像接口（一个 key 多家模型，单价能先查） | 没做，排在引擎接口后面。Midjourney 没有接口，还是网站出图再拖回来 |
+| 在线出图不绑一家（2026-12-23 用户定：通用化 = 多家接口都照顾到） | 每家一份档案（`app/defaults/providers`，数据文件夹的 `providers/` 能加、能盖），按「说法」翻成那家的请求：OpenAI 那种（OpenAI、火山方舟，别的照它写的中转也行）、OpenRouter、谷歌 Gemini（Nano Banana）、fal、Replicate | 第一半做完：`app/providers.mjs` + 假 fetch 的测试 + `tools/provider-try.mjs`（先报价、`--yes` 才出，和出图命令分开）。**都没有真调过**，等用户拿自己的 key 各试一张 |
+| 把这些接口接进出图命令、出图条（和即梦、ComfyUI 一样选模型、先报价再出、记草稿和出图记录） | — | 没做：要改现在的出图路径，等 PR 61–72 在本机真出过图再动 |
+| OpenAI 带参考图（它要另一个传文件的地址） | — | 没做，先走 OpenRouter |
+| Midjourney | 没有官方接口，也不许自动操作 | 不接：网站出图再拖回来 |
 | 画布修图 | Krita、系统的图片软件 | 没做：图的「⋯」里加「用外部软件打开」，存回来记成原图的后续 |
 
 装模型这一类（Civitai 页、插件安装、「适合这台电脑」）和 Stability Matrix 重复最多，要不要只修 bug、不再加功能，等用户定。跨平台启动、英文界面先不做。

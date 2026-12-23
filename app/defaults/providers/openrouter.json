@@ -1,0 +1,24 @@
+{
+  "name": "OpenRouter",
+  "protocol": "openrouter-images",
+  "baseUrl": "https://openrouter.ai/api/v1",
+  "keyEnv": "OPENROUTER_API_KEY",
+  "site": "https://openrouter.ai",
+  "keyPage": "https://openrouter.ai/settings/keys",
+  "pricePage": "https://openrouter.ai/models",
+  "checked": "2026-12-23",
+  "note": "一个账号用很多家的模型（Seedream、GPT Image、FLUX、Nano Banana……），按张或按量扣美元。单价能在出图前现查。下面只列了几个，别的模型直接写 openrouter:<它网站上的模型名> 也能用。",
+  "models": [
+    {
+      "id": "bytedance-seed/seedream-4.5",
+      "name": "Seedream 4.5",
+      "maxRefs": 14
+    },
+    {
+      "id": "google/gemini-nano-banana-2.1",
+      "name": "Nano Banana 2.1",
+      "maxRefs": 14,
+      "note": "按用量计费，不是按张：报价只能给个大概，以账单为准"
+    }
+  ]
+}

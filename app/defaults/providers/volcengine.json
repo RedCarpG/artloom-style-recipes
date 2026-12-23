@@ -1,0 +1,24 @@
+{
+  "name": "火山方舟",
+  "protocol": "openai-images",
+  "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+  "keyEnv": "ARK_API_KEY",
+  "site": "https://console.volcengine.com/ark",
+  "checked": "2026-12-23",
+  "note": "直连 Seedream（即梦用的同一个模型），按张扣人民币，不用即梦的积分。和即梦 CLI 是两条路：这条没有画布、没有即梦的任务记录。模型名要用你在方舟控制台开通的那个（或接入点 ID）。",
+  "models": [
+    {
+      "id": "doubao-seedream-5-5-261028",
+      "name": "Seedream 5.5",
+      "maxRefs": 10,
+      "megapixels": {
+        "2K": 4,
+        "1.5K": 2.25,
+        "1K": 1
+      },
+      "extra": {
+        "response_format": "b64_json"
+      }
+    }
+  ]
+}

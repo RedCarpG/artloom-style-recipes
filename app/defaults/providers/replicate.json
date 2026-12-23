@@ -1,0 +1,24 @@
+{
+  "name": "Replicate",
+  "protocol": "replicate",
+  "baseUrl": "https://api.replicate.com/v1",
+  "keyEnv": "REPLICATE_API_TOKEN",
+  "site": "https://replicate.com",
+  "keyPage": "https://replicate.com/account/api-tokens",
+  "pricePage": "https://replicate.com/pricing",
+  "checked": "2026-12-23",
+  "note": "开源模型多，按张或按秒扣美元。只接了它的「官方模型」那种地址；每个模型的参数名不一样，加模型时照它页面上的 API 说明填 input。",
+  "models": [
+    {
+      "id": "black-forest-labs/flux-schnell",
+      "name": "FLUX.1 schnell",
+      "maxRefs": 0,
+      "input": {
+        "prompt": "prompt",
+        "ratio": "aspect_ratio",
+        "count": "num_outputs",
+        "seed": "seed"
+      }
+    }
+  ]
+}

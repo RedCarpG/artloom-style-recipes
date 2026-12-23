@@ -11,6 +11,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - ArtLoom 和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，ArtLoom 第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
 - 模型档案、出图工具清单、ComfyUI 工作流的默认值在代码的 `app/defaults/models`、`app/defaults/tools`、`app/defaults/workflows`；数据文件夹的 `models/`、`tools/`、`workflows/` 同名的优先。
 - 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。ArtLoom 改档案、导入工作流只写数据文件夹。
+- 在线接口不绑一家（`app/providers.mjs`）：每家一份档案在 `app/defaults/providers`（数据文件夹的 `providers/` 同名的优先），写用哪种「说法」（`protocol`）、地址、key 的环境变量名、模型；key 只从环境变量或 `settings.local.json` 的 `providerKeys` 读，档案里不放。加一家说法一样的只加档案；说法不一样的在 `PROTOCOLS` 里加，配假 `fetch` 的测试（`tests/providers.test.mjs`，不连网）。还没接进出图命令，`tools/provider-try.mjs` 单独试。
 - 代码仓库是公开的：不放用户数据（没有 `data/`）、参考图、出图、真实界面截图、本机路径、私人仓库名。风格参考图多半是别人的作品，数据文件夹的仓库只能是私有的。
 
 ## 改代码

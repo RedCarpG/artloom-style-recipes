@@ -1,0 +1,265 @@
+// 在线出图接口：不绑一家。每家一份档案（app/defaults/providers/<id>.json，数据文件夹的 providers/ 里同名的盖过它、多出来的是自己加的），
+// 档案写这家用哪种「说法」（protocol）、地址、key 从哪来、有哪些模型；这里按说法把一单出图翻成那家的请求、把回答翻回图。
+// 加一家说法一样的（很多家照 OpenAI 的写）只要加一份档案，不用改代码；说法不一样的在 PROTOCOLS 里加一个。
+//
+// 档案：{ name, protocol, baseUrl, keyEnv, site?, keyPage?, pricePage?, note?, checked?, models: [模型] }
+// 模型：{ id（发给接口的名字）, name?, maxRefs?（最多几张参考图，0 = 不收）, price?: { unit: "image", amount, currency, checked }（一张多少钱；没有 = 不知道，报价时照实说）,
+//         megapixels?: { "1K": 1, "2K": 4 }（各档分辨率大概多少百万像素，按比例算宽高用）, sizes?: { "1:1": "1024x1024" }（只收固定尺寸的）,
+//         input?: { prompt, refs, ratio, count, … }（fal、Replicate：每个模型的参数名不一样，写这里）, extra?: {…}（原样并进请求） }
+// 一单：{ model, prompt, refs: [{ data: Buffer, mime }], ratio: "16:9", resolution: "2K", count, seed? }
+// 出完：{ images: [{ data: Buffer, mime }], cost?: { amount, currency }, raw: 那家的回答（去掉图） }
+//
+// 这个文件不碰出图命令和后台：只管「怎么跟各家说话」，fetch 从外面传进来，测试里用假的。
+// 接口的样子照各家 2026-12 的文档写，除了测试里的假回答没有真调过；每种说法旁边写了照的是哪份文档。
+import fs from 'node:fs';
+import path from 'node:path';
+import { layeredFiles, DEFAULTS } from './datadir.mjs';
+
+const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+
+// [{ id, name, protocol, baseUrl, keyEnv, models, _from }]；读不出来、说法不认识的跳过
+export function listProviders(data) {
+  const out = [];
+  for (const { name: n, file, from } of layeredFiles(data || DEFAULTS, 'providers')) {
+    try {
+      const p = readJson(file);
+      if (!PROTOCOLS[p.protocol]) continue;
+      out.push({ id: path.basename(n, '.json'), ...p, models: Array.isArray(p.models) ? p.models : [], _from: from });
+    } catch { /* 跳过 */ }
+  }
+  return out;
+}
+// 模型写「<接口 id>:<模型 id>」，如 openrouter:google/gemini-nano-banana-2.1。档案里没列的模型也能用（新模型不用等档案更新），只是没有价钱和上限
+export function findModel(providers, ref) {
+  const s = String(ref || ''), i = s.indexOf(':');
+  const p = i > 0 ? providers.find(x => x.id === s.slice(0, i)) : null;
+  if (!p) return null;
+  const id = s.slice(i + 1);
+  return id ? { provider: p, model: p.models.find(m => m.id === id) || { id } } : null;
+}
+// key：环境变量优先，再是本机设置的 providerKeys（只在这台电脑上，不进 git）。没有返回 ''
+export const providerKey = (p, { env = process.env, settings = {} } = {}) => String(env[p.keyEnv] || settings.providerKeys?.[p.id] || '').trim();
+
+// ---- 小工具 ----
+export const dataUrl = r => `data:${r.mime || 'image/png'};base64,${r.data.toString('base64')}`;
+// 比例 + 分辨率档 → 宽高（16 的倍数）。模型写了固定尺寸的按最接近的比例挑一个
+export function sizeFor(model, ratio, resolution) {
+  const [a, b] = String(ratio || '1:1').split(':').map(Number);
+  const want = a > 0 && b > 0 ? a / b : 1;
+  if (model.sizes) {
+    const best = Object.entries(model.sizes).map(([r, s]) => { const [x, y] = r.split(':').map(Number); return { s, d: Math.abs(Math.log(x / y / want)) }; }).sort((p, q) => p.d - q.d)[0];
+    if (best) return best.s;
+  }
+  const mp = model.megapixels?.[resolution] ?? Object.values(model.megapixels || {})[0] ?? 1;
+  const px = mp * 1024 * 1024, w = Math.sqrt(px * want), r16 = x => Math.max(256, Math.round(x / 16) * 16);
+  return `${r16(w)}x${r16(px / w)}`;
+}
+const mimeOf = buf => (buf[0] === 0x89 ? 'image/png' : buf[0] === 0xff ? 'image/jpeg' : buf.slice(0, 4).toString('latin1') === 'RIFF' ? 'image/webp' : buf.slice(0, 3).toString('latin1') === 'GIF' ? 'image/gif' : 'image/png');
+export const extOf = mime => ({ 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' }[mime] || '.png');
+const fromB64 = (b64, mime) => { const data = Buffer.from(b64, 'base64'); return { data, mime: mime || mimeOf(data) }; };
+const join = (base, p) => String(base).replace(/\/+$/, '') + p;
+const bearer = key => ({ Authorization: 'Bearer ' + key });
+const jsonReq = (url, headers, body) => ({ url, method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+// 回答里的图太长，留一份不带图的给出图记录、报错用
+function strip(v, depth = 0) {
+  if (typeof v === 'string') return v.length > 300 ? `（${v.length} 个字符，略）` : v;
+  if (!v || typeof v !== 'object' || depth > 6) return v;
+  return Array.isArray(v) ? v.map(x => strip(x, depth + 1)) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'b64_json' && typeof x === 'string' ? '（图，略）' : strip(x, depth + 1)]));
+}
+// 各家报错的样子不一样：尽量挑出那句人话
+function errorText(json, status) {
+  const e = json?.error ?? json?.detail ?? json?.message ?? json?.title;
+  const msg = typeof e === 'string' ? e : e?.message || (Array.isArray(e) ? e.map(x => x?.msg || x?.message).filter(Boolean).join('；') : '');
+  return (msg || `HTTP ${status}`).slice(0, 300);
+}
+
+// ---- 各种说法 ----
+// 每种：request(p, m, job, key) → 请求；done(json) → 出完了没（不写 = 一问就有）；poll(p, m, json, key) → 再问一次的请求；
+//       images(json) → [{ b64, mime } | { url, auth? }]；cost(json) → { amount, currency } | null
+export const PROTOCOLS = {
+  // OpenAI 的 Images：POST <baseUrl>/images/generations，JSON。https://developers.openai.com/api/reference/resources/images/methods/generate
+  // 火山方舟（Seedream）是同一个地址、同一个样子，参考图放 image（网址或 data URL）：https://docs.byteplus.com/docs/en/modelark/image-generation-api
+  // OpenAI 自己带参考图要走另一个地址 /images/edits（传文件），这里没接：档案里 maxRefs 写 0
+  'openai-images': {
+    request(p, m, job, key) {
+      const body = { model: m.id, prompt: job.prompt, size: sizeFor(m, job.ratio, job.resolution), ...m.extra };
+      if ((job.count || 1) > 1) body.n = job.count;
+      if (job.seed != null && m.seed) body.seed = job.seed;
+      if (job.refs?.length) body.image = job.refs.length === 1 ? dataUrl(job.refs[0]) : job.refs.map(dataUrl);
+      return jsonReq(join(p.baseUrl, '/images/generations'), bearer(key), body);
+    },
+    images: j => (j.data || []).filter(d => d.b64_json || d.url).map(d => (d.b64_json ? { b64: d.b64_json } : { url: d.url })),
+    cost: () => null,
+  },
+  // OpenRouter 的图像接口：POST <baseUrl>/images。https://openrouter.ai/docs/guides/overview/multimodal/image-generation
+  'openrouter-images': {
+    request(p, m, job, key) {
+      const body = { model: m.id, prompt: job.prompt, ...m.extra };
+      if (job.ratio) body.aspect_ratio = job.ratio;
+      if (job.resolution) body.resolution = job.resolution;
+      if ((job.count || 1) > 1) body.n = job.count;
+      if (job.refs?.length) body.input_references = job.refs.map(r => ({ type: 'image_url', image_url: { url: dataUrl(r) } }));
+      return jsonReq(join(p.baseUrl, '/images'), bearer(key), body);
+    },
+    images: j => (j.data || []).filter(d => d.b64_json).map(d => ({ b64: d.b64_json, mime: d.media_type })),
+    cost: j => (typeof j.usage?.cost === 'number' ? { amount: j.usage.cost, currency: 'USD' } : null),
+  },
+  // 谷歌 Gemini（Nano Banana）：POST <baseUrl>/interactions。https://ai.google.dev/gemini-api/docs/image-generation
+  // 一次出一张；要几张就问几次（runProvider 管）
+  'gemini-interactions': {
+    single: true,
+    request(p, m, job, key) {
+      const fmt = { type: 'image' };
+      if (job.ratio) fmt.aspect_ratio = job.ratio;
+      if (job.resolution) fmt.image_size = job.resolution;
+      const input = [{ type: 'text', text: job.prompt }, ...(job.refs || []).map(r => ({ type: 'image', mime_type: r.mime || 'image/png', data: r.data.toString('base64') }))];
+      return jsonReq(join(p.baseUrl, '/interactions'), { 'x-goog-api-key': key }, { model: m.id, input, response_format: fmt, ...m.extra });
+    },
+    // 图在 steps[].content[] 里 type 是 image 的块（文档只给了 SDK 的写法，这里把回答翻一遍找，位置变了也找得到）；想的过程里的草图不算
+    images(j) {
+      const out = [];
+      const walk = (v, depth) => {
+        if (!v || typeof v !== 'object' || depth > 8) return;
+        if (Array.isArray(v)) return v.forEach(x => walk(x, depth + 1));
+        if (v.type === 'thought') return;
+        if (v.type === 'image' && typeof v.data === 'string') return void out.push({ b64: v.data, mime: v.mime_type });
+        for (const x of Object.values(v)) walk(x, depth + 1);
+      };
+      walk(j.steps ?? j.outputs ?? j, 0);
+      return out;
+    },
+    cost: () => null,
+  },
+  // fal：排队，交单 → 问状态 → 取结果。https://fal.ai/docs/documentation/model-apis/inference/queue
+  // 每个模型的参数名不一样，写在档案的 input 里（{ prompt: "prompt", refs: "image_urls", ratio: "aspect_ratio", count: "num_images" }）
+  'fal-queue': {
+    request(p, m, job, key) {
+      return jsonReq(join(p.baseUrl, '/' + m.id), { Authorization: 'Key ' + key }, mappedInput(m, job));
+    },
+    done: j => !!(j.images || j.image), // 状态说好了还要再取一次结果，拿到图才算完
+    failed: j => (/FAIL|ERROR|CANCEL/i.test(j.status || '') ? j.status : ''),
+    // 交单的回答里带着问状态、取结果的地址（status_url、response_url）；状态好了再取一次结果
+    poll(p, m, j, key, first) {
+      const headers = { Authorization: 'Key ' + key };
+      if (j.status === 'COMPLETED' && (j.response_url || first?.response_url)) return { url: j.response_url || first.response_url, method: 'GET', headers, final: true };
+      return { url: first?.status_url || j.status_url, method: 'GET', headers };
+    },
+    images: j => (j.images || (j.image ? [j.image] : [])).filter(x => x?.url).map(x => ({ url: x.url, mime: x.content_type })),
+    cost: () => null,
+  },
+  // Replicate：POST <baseUrl>/models/<owner>/<name>/predictions，带 Prefer: wait 最多等 60 秒，没好就拿 urls.get 接着问。https://replicate.com/docs/reference/http
+  // 参数名也是每个模型不一样（档案的 input）。结果是网址，下载要带同一个 key
+  replicate: {
+    request(p, m, job, key) {
+      return jsonReq(join(p.baseUrl, `/models/${m.id}/predictions`), { ...bearer(key), Prefer: 'wait=60' }, { input: mappedInput(m, job) });
+    },
+    done: j => j.status === 'succeeded',
+    failed: j => (j.status === 'failed' || j.status === 'canceled' ? (j.error || j.status) : ''),
+    poll: (p, m, j, key) => ({ url: j.urls?.get, method: 'GET', headers: bearer(key) }),
+    images: j => [j.output].flat().filter(u => typeof u === 'string' && /^https?:/.test(u)).map(url => ({ url, auth: true })),
+    cost: () => null,
+  },
+};
+// fal、Replicate：按档案里的参数名摆。没写的参数不发（那个模型不收）
+function mappedInput(m, job) {
+  const k = m.input || { prompt: 'prompt' }, out = { ...m.extra };
+  if (k.prompt) out[k.prompt] = job.prompt;
+  if (k.ratio && job.ratio) out[k.ratio] = job.ratio;
+  if (k.size) out[k.size] = sizeFor(m, job.ratio, job.resolution);
+  if (k.resolution && job.resolution) out[k.resolution] = job.resolution;
+  if (k.count && (job.count || 1) > 1) out[k.count] = job.count;
+  if (k.seed && job.seed != null) out[k.seed] = job.seed;
+  if (job.refs?.length) {
+    if (k.refs) out[k.refs] = job.refs.map(dataUrl);
+    else if (k.ref) out[k.ref] = dataUrl(job.refs[0]);
+  }
+  return out;
+}
+
+// ---- 报价 ----
+// 出之前能说的：{ count, perImage?, total?, currency?, known, note }。只按档案里写的单价算，不知道就 known: false，照实说去哪看价
+export function quoteJob(p, m, job) {
+  const count = job.count || 1, pr = m.price;
+  if (pr?.unit === 'image' && typeof pr.amount === 'number') {
+    return { count, perImage: pr.amount, total: Math.round(pr.amount * count * 1e4) / 1e4, currency: pr.currency || 'USD', known: true,
+      note: `单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
+  }
+  return { count, known: false, note: `${p.name}这个模型没有按张的定价（或档案里没写）${p.pricePage ? '，价钱看 ' + p.pricePage : ''}` };
+}
+// OpenRouter 能现查单价：GET <baseUrl>/images/models/<id>/endpoints → endpoints[].pricing[]（{ billable, unit, cost_usd }）。取最便宜那家的按张价
+export async function livePrice(p, m, key, { fetch = globalThis.fetch } = {}) {
+  if (p.protocol !== 'openrouter-images') return null;
+  const res = await fetch(join(p.baseUrl, `/images/models/${m.id}/endpoints`), { headers: key ? bearer(key) : {} });
+  if (!res.ok) return null;
+  const j = await res.json().catch(() => null);
+  const per = (j?.endpoints || []).flatMap(e => (e.pricing || []).filter(x => x.billable === 'output_image' && x.unit === 'image' && typeof x.cost_usd === 'number' && !x.variant).map(x => x.cost_usd));
+  return per.length ? { unit: 'image', amount: Math.min(...per), currency: 'USD', checked: new Date().toISOString().slice(0, 10) } : null;
+}
+
+// ---- 出图 ----
+// 检查这一单这家收不收（不发请求）：有问题返回一句话，没问题返回 ''
+export function jobProblem(p, m, job) {
+  if (!String(job.prompt || '').trim()) return '没有提示词';
+  const n = job.refs?.length || 0;
+  if (n && m.maxRefs === 0) return `${m.name || m.id} 在${p.name}这条接口上不收参考图`;
+  if (n && m.maxRefs && n > m.maxRefs) return `参考图 ${n} 张，${m.name || m.id} 最多 ${m.maxRefs} 张`;
+  if (n && (p.protocol === 'fal-queue' || p.protocol === 'replicate') && !(m.input?.refs || m.input?.ref)) return `档案里没写 ${m.name || m.id} 的参考图参数名（input.refs），不知道怎么传参考图`;
+  return '';
+}
+// 出一单。{ key, fetch, pollMs, timeoutMs, onStep } → { images, cost, raw }。出错抛一句人话（带上那家的原话）
+export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, pollMs = 2000, timeoutMs = 10 * 60e3, onStep } = {}) {
+  const proto = PROTOCOLS[p.protocol];
+  if (!proto) throw new Error('不认识的接口说法：' + p.protocol);
+  if (!key) throw new Error(`还没有${p.name}的 key：设环境变量 ${p.keyEnv}，或写进本机设置的 providerKeys.${p.id}`);
+  const bad = jobProblem(p, m, job);
+  if (bad) throw new Error(bad);
+  const call = async r => {
+    let res;
+    try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body }); } catch (e) { throw new Error(`连不上${p.name}：${e.cause?.message || e.message}`); }
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
+    if (!res.ok) throw new Error(`${p.name}没接这一单（${res.status}）：${json ? errorText(json, res.status) : text.slice(0, 200)}`);
+    if (!json) throw new Error(`${p.name}的回答看不懂：${text.slice(0, 200)}`);
+    return json;
+  };
+  const one = async j1 => {
+    const first = await call(proto.request(p, m, j1, key));
+    let json = first;
+    const t0 = Date.now();
+    while (proto.done && !proto.done(json)) {
+      const why = proto.failed?.(json);
+      if (why) throw new Error(`${p.name}说没出成：${String(why).slice(0, 300)}`);
+      if (Date.now() - t0 > timeoutMs) throw new Error(`等了 ${Math.round(timeoutMs / 60e3)} 分钟${p.name}还没出好`);
+      const next = proto.poll(p, m, json, key, first);
+      if (!next?.url) throw new Error(`${p.name}的回答里没有接着问的地址`);
+      if (!next.final) { onStep?.(`${p.name}出图中，已经 ${Math.round((Date.now() - t0) / 1000)} 秒`); await new Promise(r => setTimeout(r, pollMs)); }
+      json = await call(next);
+      if (next.final) break;
+    }
+    const why = proto.failed?.(json);
+    if (why) throw new Error(`${p.name}说没出成：${String(why).slice(0, 300)}`);
+    const got = proto.images(json);
+    if (!got.length) throw new Error(`${p.name}说出完了，但回答里没有图：${JSON.stringify(strip(json)).slice(0, 300)}`);
+    const images = [];
+    for (const g of got) {
+      if (g.b64) { images.push(fromB64(g.b64, g.mime)); continue; }
+      let res;
+      try { res = await fetch(g.url, g.auth ? { headers: bearer(key) } : {}); } catch (e) { throw new Error(`图出好了但下载不下来：${e.message}`); }
+      if (!res.ok) throw new Error(`图出好了但下载不下来（${res.status}）：${g.url}`);
+      const data = Buffer.from(await res.arrayBuffer());
+      images.push({ data, mime: g.mime || mimeOf(data) });
+    }
+    return { images, cost: proto.cost(json), raw: strip(json) };
+  };
+  // 一次只出一张的（谷歌）：要几张问几次，花的钱加起来
+  if (!proto.single || (job.count || 1) <= 1) return one(job);
+  const all = { images: [], cost: null, raw: [] };
+  for (let i = 0; i < job.count; i++) {
+    onStep?.(`${p.name}出第 ${i + 1}/${job.count} 张`);
+    const r = await one({ ...job, count: 1 });
+    all.images.push(...r.images); all.raw.push(r.raw);
+    if (r.cost) all.cost = { amount: (all.cost?.amount || 0) + r.cost.amount, currency: r.cost.currency };
+  }
+  return all;
+}

@@ -47,14 +47,6 @@ const stepsLocal = steps => (steps || []).every(s => LIB.convertSteps?.[s.type]?
 const stepNoModel = type => !!LIB.convertSteps?.[type]?.local;
 const NO_MODEL_TIP = '本机 Python 脚本，不调 AI 模型';
 const noModelChip = (title = NO_MODEL_TIP) => `<span class="state-chip" data-state="on" title="${esc(title)}">不用模型 · 不花钱</span>`;
-// 做法那一行末尾的小标：全是本机步骤写一个；前面有 AI 改图（只能是第一步），写明后面哪几步不用模型
-function stepsNoModelHtml(steps) {
-  const idx = (steps || []).map((s, i) => stepNoModel(s.type) ? i : -1).filter(i => i >= 0);
-  if (!idx.length) return '';
-  if (idx.length === steps.length) return noModelChip();
-  const nums = idx.map(i => CIRCLED[i] || i + 1).join('');
-  return noModelChip(`${nums} 是${NO_MODEL_TIP}；AI 改图那一步要出图模型`).replace('不用模型', `${nums} 不用模型`);
-}
 // 整个配方（最新一版）都是本机步骤：送去转换时直接转，不用先看报价
 const convertLocal = r => stepsLocal((r.versions || []).at(-1)?.steps);
 // 这一版现在能不能转：要转像素但找不到 look.py，或者 AI 改图用的本地模型没有图生图工作流，返回原因
@@ -106,19 +98,19 @@ function pageConvert(r) {
   const pickRuns = pick ? all.filter(x => x.source === pick).length : 0;
 
   view.innerHTML = `${backLink('#/', '所有配方')}
-    <div class="head"><div>
-      <h1>${esc(recipeName(r))} <span class="state-chip" title="转换配方：做法固定，每次放进一张要转的图">转换</span></h1>
-      <div class="tags">
-        ${s ? `<a class="tag" href="#/style/${encodeURIComponent(s.id)}">风格：${esc(s.name)}</a>` : ''}
-        ${r.purpose ? `<span class="tag">用途：${esc(r.purpose)}</span>` : ''}
-        ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
-      </div></div></div>
-
-    <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}">${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}
-      <button class="btn" id="editsteps" title="改颜色数、格子大小这些；${esc(vid || '')} 转过图就另存成新的一版，旧结果不动">改做法</button></div>
+    <div class="rhead">
+      <h1>${esc(recipeName(r))}</h1><span class="state-chip" title="转换配方：做法固定，每次放进一张要转的图">转换</span>
+      <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}"${x.summary ? ` title="${esc(x.summary)}"` : ''}>${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>
+      <span class="rhead-acts"><button class="btn" id="editsteps" title="改颜色数、格子大小这些；${esc(vid || '')} 转过图就另存成新的一版，旧结果不动">改做法</button></span>
+    </div>
+    ${s || r.purpose || r.status ? `<div class="tags">
+      ${s ? `<a class="tag" href="#/style/${encodeURIComponent(s.id)}">风格：${esc(s.name)}</a>` : ''}
+      ${r.purpose ? `<span class="tag">用途：${esc(r.purpose)}</span>` : ''}
+      ${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
+    </div>` : ''}
     <p class="muted vsum">${esc(v.summary || '')}${v.basedOn ? `（在 ${esc(v.basedOn)} 基础上改）` : ''}
       ${vid && prevVersionOf(r, vid) ? `<a class="btn-link" href="${diffHash(r.id, prevVersionOf(r, vid), vid)}" title="做法改了什么，同一张原图新旧结果并排">和 ${esc(prevVersionOf(r, vid))} 对比</a>` : ''}</p>
-    <div class="steps-row"><span class="muted small">做法</span>${stepsHtml(v.steps)}${stepsNoModelHtml(v.steps)}</div>
+    <div class="steps-row"><span class="muted small">做法</span>${stepsHtml(v.steps)}</div>
 
     <div class="panel convert-panel"><h2>这次转哪张</h2>
       <div class="convert-pick">
@@ -233,7 +225,7 @@ function goHtml(r, v, vid, pick, blocked) {
   if (ai) return goAiHtml(r, v, vid, pick, ai);
   const job = cj && cj.rid === r.id && cj.key === pick ? cj : null;
   return `${job?.phase === 'failed' ? `<div class="credit-bad small">${esc(job.msg)}</div>` : ''}
-    <div class="convert-go"><span class="state-chip" data-state="on" title="本机脚本转，不用出图模型">本机</span><b>不花钱</b><span class="muted small">几秒</span>
+    <div class="convert-go"><span class="muted small" title="${NO_MODEL_TIP}">不用模型 · 不花钱 · 几秒</span>
     <button class="btn primary" id="doconvert" ${pick && !blocked ? '' : 'disabled'} title="${esc(blocked || (pick ? `用 ${vid} 的做法转这张` : '先放一张原图'))}">转换</button></div>`;
 }
 // 有 AI 改图的版本：出图条（模型、LoRA、分辨率、改参数、参考图 n/上限）+ 报价 / 转换；报价、进度都在这一行

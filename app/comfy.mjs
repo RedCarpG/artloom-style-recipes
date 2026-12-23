@@ -436,8 +436,10 @@ export async function comfyStatus(url = DEFAULT_URL) {
   } catch { return null; }
 }
 
-// 上传一张参考图，返回 ComfyUI 里的文件名
+// 上传一张参考图，返回 ComfyUI 里的文件名。
+// 名字前面加内容的校验码：ComfyUI 到真正画那张时才去读文件，两单前后脚传「不同文件夹里的同名图」会把前一单的盖掉、画成别人的参考图
 export async function comfyUpload(url, buf, name) {
+  name = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10) + '_' + name;
   const ext = name.split('.').pop().toLowerCase();
   const type = ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : 'image/jpeg';
   const fd = new FormData();
@@ -513,6 +515,16 @@ export async function comfyRun(url, graph, { onTick, onProgress, maxMs = 15 * 60
   try { return await comfyWait(url, graph, clientId, sock, { onTick, maxMs }); }
   finally { sock.close(); }
 }
+// 取一张出好的图：图已经画好了，一次没取到就再取，最多 3 次
+async function fetchImage(u) {
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch(u, { signal: timeout(60000) });
+      if (!r.ok) throw new Error('ComfyUI 给图时报错：' + r.status);
+      return Buffer.from(await r.arrayBuffer());
+    } catch (e) { if (i >= 3) throw e; await new Promise(r => setTimeout(r, 500)); }
+  }
+}
 async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
   const r = await fetch(url + '/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: clientId }), signal: timeout(30000) });
   const b = await r.json().catch(() => ({}));
@@ -524,14 +536,24 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
   const id = b.prompt_id, start = Date.now();
   sock.setPrompt(id);
   // 每 2 秒看一次历史；websocket 说跑完了就马上看（只提前这一次，之后照常 2 秒）
-  let woke = false;
+  let woke = false, miss = null;
   const wake = sock.wake.then(() => { woke = true; });
   while (Date.now() - start < maxMs) {
     let timer;
     await Promise.race([new Promise(res => { timer = setTimeout(res, Number(process.env.RECIPE_COMFY_POLL_MS) || 2000); }), ...(woke ? [] : [wake])]);
     clearTimeout(timer); // 不然出完了进程还要多等这 2 秒才退出
     onTick?.();
-    const h = await (await fetch(url + '/history/' + id, { signal: timeout(10000) })).json().catch(() => ({}));
+    // ComfyUI 正忙（读大模型、解码）时可能好一会儿不答话：问不到就下一轮再问，图照样在出。
+    // 连不上（进程没了）连着 5 次、或不答话满 3 分钟才算出错
+    let h;
+    try { h = await (await fetch(url + '/history/' + id, { signal: timeout(Number(process.env.RECIPE_COMFY_ASK_MS) || 10000) })).json().catch(() => ({})); miss = null; }
+    catch (err) {
+      const silent = err.name === 'TimeoutError';
+      miss = { since: miss?.since ?? Date.now(), refused: silent ? 0 : (miss?.refused || 0) + 1 };
+      if (miss.refused >= 5) throw new Error('ComfyUI 连不上了（可能崩了或被关掉）：' + (err.cause?.code || err.message));
+      if (Date.now() - miss.since > 180000) throw new Error('ComfyUI 3 分钟没有回应，先停了');
+      continue;
+    }
     const e = h[id];
     if (!e) continue;
     if (e.status?.status_str === 'error') {
@@ -543,7 +565,7 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
     const out = [];
     for (const im of imgs) {
       const u = `${url}/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder)}&type=${im.type}`;
-      out.push({ filename: im.filename, buf: Buffer.from(await (await fetch(u, { signal: timeout(60000) })).arrayBuffer()) });
+      out.push({ filename: im.filename, buf: await fetchImage(u) });
     }
     return out;
   }

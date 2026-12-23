@@ -8,7 +8,8 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import vm from 'node:vm';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { startServer, ROOT, FIXTURE, waitFor } from './helpers.mjs';
 import { findLookPy } from '../app/pixel.mjs';
 
@@ -213,4 +214,20 @@ test('改做法加一步「去背景」：收边 2 圈，不去被围住的背�
   assert.deepEqual(normSteps([{ type: 'cut-bg', tol: 40, holes: 64 }]), [{ type: 'cut-bg', tol: 40, holes: 64 }], '已经写了 holes 的照原值');
   const src = fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8');
   assert.match(src, /title="[^"]*白底白衣[^"]*别开[^"]*">去被围住的背景/);
+});
+
+test('做法那一行：模型名里已经带着的 LoRA 只写一遍，强度跟在它后面；另外加的照样列', () => {
+  const ctx = pageCtx();
+  ctx.LIB.models = [{ id: 'px', name: 'NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）' }];
+  ctx.LIB.modelFiles = [{ id: 'pixel', short: '像素 LoRA' }, { id: 'c', short: 'Cirra' }];
+  const label = loras => vm.runInContext(`stepLabel(${JSON.stringify({ type: 'ai', model: 'px', denoise: 0.6, loras })})`, ctx);
+  assert.equal(label({ pixel: 0.5 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 强度 0.6');
+  assert.equal(label({ pixel: 0.5, c: 0.8 }), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA 0.5 · 强度 0.6 · LoRA Cirra 0.8');
+  assert.equal(label(undefined), 'AI 改图 · NoobAI-XL 1.1 + 像素 LoRA · 强度 0.6');
+});
+
+test('日期按本机时区写：巴黎半夜 0 点半是当天，不是前一天', () => {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { localDay } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'app', 'convert.mjs')).href)}; console.log(localDay(new Date('2026-12-22T23:30:00Z')))`],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'Europe/Paris' } });
+  assert.equal(r.stdout.trim(), '2026-12-23', r.stderr);
 });

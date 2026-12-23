@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { listModelFiles, FILE_TYPES } from './schemes.mjs';
 import { OPERATIONS } from './operations.mjs';
 import { pixelPrompt, LOOK_MISSING, OUTLINES } from './pixel.mjs';
-import { STEP_TYPES, listTemplates } from './convert.mjs';
+import { STEP_TYPES, listTemplates, localDay } from './convert.mjs';
 import { listTools, MODEL_KINDS } from './tools.mjs';
 import { DATA, IMAGE_EXT, inside, readJson, within, writeJsonAtomic } from './paths.mjs';
 import { attachGen, favMoved, folderImages, fullHash, listKind, listModels, listStyles, partsView, readFavs, resolveData, safeName, subFolders } from './cards.mjs';
@@ -104,7 +104,7 @@ export function tidyRecipeOutputs(dir, r) {
     if (runSizes.some(x => x.size === size && fullHash(x.g) === fullHash(abs))) continue;
     const buf = fs.readFileSync(abs);
     const at = found.get(f);
-    const run = { id: nextRunId(r), version: at.version, date: new Date(t).toISOString().slice(0, 10), file: f, score: null, notes: '' };
+    const run = { id: nextRunId(r), version: at.version, date: localDay(new Date(t)), file: f, score: null, notes: '' };
     if (at.variant) run.variant = at.variant;
     attachGen(r, run, buf);
     r.runs.push(run);
@@ -267,7 +267,7 @@ export function addRecipeRun(id, b) {
   let fname = stem + ext;
   for (let k = 2; fs.existsSync(path.join(outDir, fname)); k++) fname = `${stem}-${k}${ext}`;
   fs.writeFileSync(path.join(outDir, fname), data);
-  const run = { id: nextRunId(r), version: b.version, date: new Date().toISOString().slice(0, 10), file: `${folder}/${fname}`,
+  const run = { id: nextRunId(r), version: b.version, date: localDay(), file: `${folder}/${fname}`,
     score: clampScore(b.score), notes: String(b.notes || '') };
   if (b.model) run.model = String(b.model); // 实际用的模型；和这一版设置里的一样就不写
   if (b.variant) run.variant = String(b.variant); // 一版里用的哪个动作（extras 里的名字）；主提示词不写

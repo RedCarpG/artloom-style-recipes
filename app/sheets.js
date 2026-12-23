@@ -261,7 +261,7 @@ async function sheetDialog(c, op, lookId) {
   try { ({ models, pending } = await loadDrawModels()); } catch (e) { return toast(e.message); }
   // 只能图生图的（转换配方的 AI 改图用）不列；一个都没有：直接打开设置的「出图模型」
   const usable = list => list.filter(m => !m.noText2img);
-  if (!usable(models).length) { openModelSettings(); return toast('这台电脑还没选出图模型：在设置 → 出图模型里勾选'); }
+  if (!usable(models).length) { openModelSettings(); return toast('这台电脑还没选出图模型：在「模型」页勾选'); }
   // 模型、LoRA、比例、分辨率、张数、改参数：出图条（draw-bar.js）
   const bar = drawBarState(usable(models), { ratio: op === 'outfit' ? '3:4' : '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
   const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], cut: [], refsEdited: false, prompt: '', edited: false, planFor: null,
@@ -362,7 +362,7 @@ async function sheetDialog(c, op, lookId) {
   // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮本地模型「出图」（一次就出），在线模型先「报价」，报好了「出图」
   function runRow(p, quoteText) {
     const m = curModel();
-    const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="设置 → 出图模型里没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="打开设置的「出图模型」，勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
+    const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="「模型」页没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="去「模型」页勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
     const why = p.error ? p.error : op === 'outfit' && !st.outfit.trim() ? '先写想要的衣服' : !st.prompt.trim() ? '先写提示词' : '';
     const opts = { refs: st.refs.length, note, busy: st.busy, main: sheetMain(m, { quote: st.quote, busy: st.busy, why }) };
     if (!st.quote || drawBarCaps(m).local) return drawBarHtml(bar, opts);

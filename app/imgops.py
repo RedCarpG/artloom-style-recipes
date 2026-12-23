@@ -5,6 +5,8 @@
 #                                           holes = 被人物围住、没和四边连着的背景也去掉：面积至少这么多像素的才去（0 / 不写 = 不去）
 #                                           edge = 收边几圈（0 = 不收）：透明处旁边几圈里背景色和里面颜色混出来的过渡像素去掉或换色，
 #                                           再按背景色的色相去溢色（背景色映在头发、描边上的那层颜色）
+#   cut-at  { points: [{ x, y, tol }], edge? } 在结果图上点的几处（app/convert.mjs 的 cutAtRun）：从点到的像素起，和它颜色差不到 tol、
+#                                           上下左右连成一片的变透明；edge = 只在新去掉的地方旁边收边几圈，同 cut-bg
 #   trim    { tol, margin }                 裁掉四周的空白：透明的，或和边上主色差不到 tol 的；裁完四周留 margin 像素
 #   pad     { px?, ratio?: [w, h], color? }  每边先加 px 像素，再补成 ratio 的比例（居中）；color 不写 = 透明
 #   resize  { long? | scale?, nearest? }     长边缩放到 long 像素，或按倍数 scale；nearest = 最近邻（像素画），不然 Lanczos
@@ -60,6 +62,35 @@ def cut_bg(img, p):
         info.update(defringe(a, bg, p['edge'], p['tol']))
         info.update(despill(a, bg, p['edge'], p['tol']))
     return Image.fromarray(a), info
+
+
+def cut_at(img, p):
+    a = np.array(rgba(img))
+    h, w = a.shape[:2]
+    removed = 0
+    for q in p['points']:
+        x, y = q['x'], q['y']
+        if not (0 <= x < w and 0 <= y < h) or a[y, x, 3] < 128:   # 点在图外、点在已经透明的地方：不动
+            continue
+        bg = a[y, x, :3].astype(np.float32)
+        m = Image.fromarray(np.where(near_mask(a, bg, q['tol']), 255, 0).astype(np.uint8)).copy()
+        ImageDraw.floodfill(m, (x, y), 128)
+        gone = np.array(m) == 128
+        removed += int(gone.sum())
+        a[gone, 3] = 0
+        if p.get('edge'):
+            # 收边在整张上算，只把新去掉的这块旁边的拿过来，别处不动
+            b = a.copy()
+            defringe(b, bg, p['edge'], q['tol'])
+            despill(b, bg, p['edge'], q['tol'])
+            near = gone
+            for _ in range(p['edge'] * 2):
+                grow = near.copy()
+                for dy, dx in NB8:
+                    grow |= shift(near, dy, dx, False)
+                near = grow
+            a[near] = b[near]
+    return Image.fromarray(a), {'removed': removed}
 
 
 def big_parts(mask, min_area):
@@ -226,7 +257,7 @@ def resize(img, p):
     return img.resize((W, H), Image.NEAREST if p.get('nearest') else Image.LANCZOS), {'from': [w, h]}
 
 
-OPS = {'cut-bg': cut_bg, 'trim': trim, 'pad': pad, 'resize': resize}
+OPS = {'cut-bg': cut_bg, 'cut-at': cut_at, 'trim': trim, 'pad': pad, 'resize': resize}
 
 
 def main():

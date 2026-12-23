@@ -445,6 +445,45 @@ function saveRunLocked(DATA, id, { version, key, final, ai, aiRecord, localDone 
   return run;
 }
 
+// 点掉背景：在一张转换结果上点了几处（被人物围住、按面积分不出来的背景），从点到的地方起把连成一片的近似色变透明，另记成新的一张。
+// points: [{ x, y（图上的像素）, tol: 色差 1～120 }]，按点的先后做；原来那张不动。收边跟那一版「去背景」的做法一样。
+// 新记录：steps 接一步 { type: 'cut-at', points, image }，带 from、op（和修手、修脸一样算后续，不进平均分）
+export async function cutAtRun(DATA, id, runId, { points } = {}, tmpDir, { python } = {}) {
+  const { r, dir } = readConvert(DATA, id);
+  const x = (r.runs || []).find(z => z.id === runId);
+  if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
+  if (x.failed) throw new Error('这张没转完，先重试');
+  if (!Array.isArray(points) || !points.length) throw new Error('还没点要去掉的地方');
+  if (points.length > 200) throw new Error('点得太多了（最多 200 处）');
+  const pts = points.map(q => ({ x: int(q?.x, 0, 100000), y: int(q?.y, 0, 100000), tol: int(q?.tol, 1, 120) }));
+  if (pts.some(q => q.x == null || q.y == null || !q.tol)) throw new Error('点的位置或色差不对');
+  const src = inside(dir, x.file);
+  if (!src || !fs.existsSync(src)) throw new Error('这张图的文件找不到了');
+  const edge = (r.versions.find(v => v.id === x.version)?.steps || []).find(s => s.type === 'cut-bg')?.edge;
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmp = path.join(tmpDir, `cut-at-${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}.png`);
+  try {
+    let image;
+    try { image = await runPython(IMGOPS_PY, ['cut-at', src, tmp, JSON.stringify({ points: pts, ...(edge ? { edge } : {}) })], { python }); }
+    catch (e) { throw stepError('去背景', e, src); }
+    if (!image.removed) throw new Error('点的地方已经是透明的，没有去掉什么');
+    return withRecipeLock(recipeFile(DATA, id), () => {
+      const { p, r } = readConvert(DATA, id); // 转的这段时间里可能打过分，重新读
+      if (!r.runs.some(z => z.id === runId)) throw new Error('这条出图记录不见了');
+      const base = x.file.replace(/\.[^./]+$/, '').replace(/-cut\d*$/, '');
+      let rel = `${base}-cut.png`;
+      for (let k = 2; fs.existsSync(path.join(dir, rel)); k++) rel = `${base}-cut${k}.png`;
+      fs.copyFileSync(tmp, path.join(dir, rel));
+      const run = { id: nextRunId(r), version: x.version, date: today(), ...(x.source ? { source: x.source } : {}), file: rel, from: x.id, op: 'cut-at',
+        steps: [...(x.steps || []), { type: 'cut-at', points: pts, image }], score: null, notes: '', ...(x.how ? { how: x.how } : {}), ...(x.refs ? { refs: x.refs } : {}) };
+      r.runs = r.runs.filter(z => z.file !== rel); // 读库抢先记成手放进来的：换成这一条
+      r.runs.push(run);
+      writeJsonAtomic(p, r);
+      return run;
+    });
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
 // 重试：AI 那一步出好了、后面的本机步骤出错的那条，只用中间图重跑本机步骤（不再花钱、不占显卡）。成功了改成正常的结果
 export async function retryConvertRun(DATA, id, runId, tmpDir, opts) {
   let { r } = readConvert(DATA, id);

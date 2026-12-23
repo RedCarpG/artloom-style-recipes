@@ -1506,3 +1506,13 @@ figure[data-favpath] figcaption > a { flex: 0 1 auto; min-width: 0; line-height:
 .ai-spec > summary { min-height: 28px; align-items: center; }
 label.check:has(> input) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
 label.check[hidden] { display: none; }
+
+/* 转换结果「点掉背景」（cut-at.js）：棋盘格上看得出哪里透明了 */
+.cutat-dlg { width: min(900px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.cutat-stage { display: grid; place-items: center; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--line) 70%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.cutat-stage canvas { display: block; max-width: 100%; cursor: crosshair; }
+.cutat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cutat-bar label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.cutat-bar [data-tolv] { min-width: 2em; font-variant-numeric: tabular-nums; }
+.cutat-bar [data-save] { margin-left: auto; }

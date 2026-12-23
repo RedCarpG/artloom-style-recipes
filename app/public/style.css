@@ -36,7 +36,7 @@ h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; bo
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px;
   padding: 10px 20px; background: color-mix(in srgb, var(--panel) 86%, transparent); border-bottom: 1px solid var(--line);
   backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); font-size: 16px; white-space: nowrap; flex: none; min-height: 28px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); font-size: 16px; white-space: nowrap; flex: none; min-width: 28px; min-height: 28px; }
 .brand::before { content: ""; width: 10px; height: 10px; border-radius: 3px; transform: rotate(45deg);
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ff5c7c)); }
 .brand:hover { text-decoration: none; }
@@ -514,11 +514,11 @@ body.chat-resizing iframe { pointer-events: none; }
 .about code { background: var(--bg); padding: 0 5px; border-radius: 4px; font-size: 13px; }.wall-path { word-break: break-all; }
 
 /* 图片右上角的「⋯」和图片的右键菜单 */
-.imgmenu { position: absolute; top: 6px; right: 6px; width: 26px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+.imgmenu { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px;
   background: rgba(0, 0, 0, .6); color: #fff; font-size: 16px; line-height: 20px; cursor: pointer; opacity: 0; transition: opacity .15s; }
 *:hover > .imgmenu, .imgmenu:focus-visible { opacity: 1; }
 @media (hover: none) { .imgmenu { opacity: 1; } }
-.imgfav { position: absolute; top: 6px; right: 36px; width: 26px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+.imgfav { position: absolute; top: 6px; right: 38px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px;
   background: rgba(0, 0, 0, .6); color: #fff; font-size: 15px; line-height: 20px; cursor: pointer; opacity: 0; transition: opacity .15s; }
 *:hover > .imgfav, .imgfav.on, .imgfav:focus-visible { opacity: 1; }
 .imgfav.on { color: #ff5c7c; }
@@ -1226,7 +1226,7 @@ details.fold-panel[open] > summary { margin-bottom: 8px; }
 .how-groups { margin: -2px 0 8px; padding-left: 2px; }
 .how-row { padding: 1px 0; }
 .how-row .how-menu { margin-left: 4px; }
-.how-row .how-menu > summary.btn { min-width: 24px; min-height: 20px; padding: 0 6px; font-size: 12px; }
+.how-row .how-menu > summary.btn { min-width: 28px; padding: 0 6px; font-size: 12px; }
 .kv span.off, .kv span.off b { color: var(--warn-ink); }
 details > summary.off { color: var(--warn-ink); }
 
@@ -1367,7 +1367,7 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draw-bar select { max-width: 100%; min-width: 0; }
 .draw-bar .db-row > label { max-width: 100%; min-width: 0; }
 .draw-bar .db-loras { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-:is(.draw-bar, .comp) .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+:is(.draw-bar, .comp) .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
 :is(.draw-bar, .comp) .db-lora.changed { border-color: var(--star); }
 :is(.draw-bar, .comp) .db-lora.off { color: var(--muted); }
 :is(.draw-bar, .comp) .db-lora input { width: 56px; padding: 1px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
@@ -1492,3 +1492,16 @@ html[data-demo] .rdrawer { top: calc(49px + var(--demo-h, 0px)); }
 .pk-drop > summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; }
 .pk-drop .pk-row { margin-top: 6px; }
 .run.dropped img { opacity: .55; }
+
+/* ---- 可点的不矮于 28px（docs/DESIGN.md）：全站的按钮、下拉框、小标都从这里来，别处只管宽和间距 ---- */
+button.btn, summary.btn, select, .chip, .form input:not([type=checkbox], [type=radio], [type=file]), .draw-bar .db-nums input, :is(.draw-bar, .comp) .db-lora input, :is(.draw-bar, .comp) .db-x, .db-toggle, .icon-link, .imgmenu-pop button.icon-link { min-height: 28px; }
+summary.btn { display: inline-flex; align-items: center; justify-content: center; }
+.btn.icon-btn, :is(.draw-bar, .comp) .db-x, .icon-link, .imgmenu-pop button.icon-link { min-width: 28px; }
+.tags:has(a.tag) .tag { display: inline-flex; align-items: center; min-height: 28px; }
+.look-head > a { display: inline-flex; align-items: center; min-height: 28px; }
+figure[data-favpath] figcaption { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+figure[data-favpath] figcaption > a { flex: 0 1 auto; min-width: 0; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
+.look-more > summary, #render-panels summary:not(.btn) { padding: 4px 0; }
+.ai-spec > summary { min-height: 28px; align-items: center; }
+label.check:has(> input) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+label.check[hidden] { display: none; }

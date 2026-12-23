@@ -46,8 +46,6 @@ function pageHome() {
   view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选好角色、风格，交给 AI 写">新建配方</button></h1>
     <p class="muted">一个配方 = 一个角色 × 一种风格。点进去出图、打分、改下一版。</p></div></div>
     ${rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : emptyHint('配方')}
-    <p class="section-title">怎么改配方</p>
-    <div class="hint">配方页上方的「下一步」会告诉你该做什么；打好分以后点那里的「让 AI 改下一版」，或者在 AI 对话里说 <code>按配方 X 的出图记录改下一版</code>。改好后页面会自己更新。</div>
     <div class="panel-head convert-head"><h2>转换 <button class="btn" id="newconvert" title="一串固定的做法（比如转像素），每次放进一张图转">新建转换配方</button></h2></div>
     ${cs.length ? `<div class="grid">${cs.map(convertCardHtml).join('')}</div>` : '<p class="muted small">还没有。转像素这类做法固定、每次换一张图的，建一个转换配方；图上右键「送去转换…」。</p>'}`;
   document.getElementById('newrecipe').onclick = newRecipeDialog;
@@ -69,8 +67,8 @@ async function newRecipeDialog() {
     <label>风格<select name="style">${opts(ss, s => s.name + (s.summary ? `（${s.summary.slice(0, 20)}）` : ''))}</select></label>
     <label title="第一版先用这个模型写提示词；出图时随时能换">默认模型<select name="model"><option value="">让 AI 推荐</option>${modelOpts}</select></label>
     <label>用途 <span class="muted small">（可以不写，比如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
-    <p class="muted small" id="newrecipe-dup"></p>
-    <p class="muted small">点「交给 AI」会把这些拼成一句话填进右边的 AI 对话框，你看过再发。</p>`, form => {
+    <p class="muted small" id="newrecipe-dup"></p>`, form => {
+    form.querySelector('.acts .primary').title = '把这些拼成一句话填进右边的 AI 对话框，你看过再发';
     const look = form.elements.look, char = form.elements.char;
     const fill = () => { const c = byId(cs, char.value); look.innerHTML = `<option value="">让 AI 挑</option>${looksOf(c || {}).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}`; };
     // 已经有同一对角色 × 风格的配方：提醒一下，可能是想改那个配方（换模型不用另建）

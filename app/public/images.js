@@ -405,11 +405,24 @@ const menuActs = html => `<span class="menu-acts" hidden>${html}</span>`;
 const cardMenuBtn = () => '<button type="button" class="btn card-menu" data-cardmenu title="更多" aria-label="更多">⋯</button>';
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cardmenu]'); if (!b) return;
-  const img = b.closest('figure, .run, .upload')?.querySelector('img[data-zoom]'), r = b.getBoundingClientRect();
+  const card = b.closest('figure, .run, .upload, .look-card'), r = b.getBoundingClientRect();
+  if (card?.matches('.look-card')) return openActsMenu(card, r.left, r.bottom + 2); // 造型行：菜单里是这个造型的操作，不是缩略图的
+  const img = card?.querySelector('img[data-zoom]');
   if (img) openImgMenu(img, r.left, r.bottom + 2);
 });
-const TRASH_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
-const trashBtn = (key, val, title) => `<button class="btn danger icon-btn" data-${key}="${esc(val)}" title="${esc(title)}" aria-label="${esc(title)}">${TRASH_SVG}</button>`;
+// 卡片上藏着的操作（menuActs）→ 菜单项。写了 data-danger 的（删除）单独放最底下、红字，免得点错
+const actsOf = card => [...(card?.querySelectorAll('.menu-acts > button') || [])];
+function actItems(extras) {
+  const item = b => `<button type="button" role="menuitem" data-menu="extra${extras.indexOf(b)}"${'danger' in b.dataset ? ' class="danger"' : ''}>${esc(b.textContent.trim())}</button>`;
+  return { main: extras.filter(b => !('danger' in b.dataset)).map(item).join(''), danger: extras.filter(b => 'danger' in b.dataset).map(item).join('') };
+}
+// 不是图片的卡片（造型行）点「⋯」：只有这张卡自己的操作
+function openActsMenu(card, x, y) {
+  const extras = actsOf(card), { main, danger } = actItems(extras);
+  imgMenu.innerHTML = main + (main && danger ? '<hr>' : '') + danger;
+  imgMenu.onclick = e => { const b = e.target.closest('[data-menu]'); if (!b) return; closeImgMenu(); extras[Number(b.dataset.menu.slice(5))].click(); };
+  placeImgMenu(x, y);
+}
 
 function openImgMenu(img, x, y) {
   const src = img.dataset.zoom || img.getAttribute('src'); // 格子里显示的是小图，菜单里的操作都对原图
@@ -417,12 +430,13 @@ function openImgMenu(img, x, y) {
   if (!rel) return false;
   wallInfoQuiet().catch(() => {}); // 先在后台读，点菜单项时多半已经读好
   const item = (act, text, hint = '') => `<button type="button" role="menuitem" data-menu="${act}">${text}${hint ? `<span class="muted small">${hint}</span>` : ''}</button>`;
-  const extras = [...(img.closest('figure, .run, .upload')?.querySelectorAll('.menu-acts > button') || [])];
-  imgMenu.innerHTML = extras.map((b, i) => item('extra' + i, esc(b.textContent.trim()))).join('') + (extras.length ? '<hr>' : '')
+  const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
+  imgMenu.innerHTML = main + (main ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
     + item('convert', '送去转换…', '转像素这类，每次换一张图')
-    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : ''); // region.js
+    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : '') // region.js
+    + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
     closeImgMenu();
@@ -520,9 +534,10 @@ async function addSizeTag(img, orig) {
   img.after(tag);
 }
 // 页面上能点开放大的图（参考图、上传的图、出图记录）都加角标；页面重画时自动补上。
+// 造型行的小缩略图不加：它的外框是整行，角标会飘到行尾压住「⋯」
 // 先把所有图的外框是不是 static 一次读完，再一起改：读一个改一个的话，每张图都要浏览器重算一遍样式
 new MutationObserver(() => {
-  const imgs = [...view.querySelectorAll('img[data-zoom]:not([data-info])')];
+  const imgs = [...view.querySelectorAll('img[data-zoom]:not([data-info]):not(.look-thumb)')];
   const flat = imgs.map(i => getComputedStyle(i.parentElement).position === 'static');
   imgs.forEach((img, i) => addImageInfo(img, flat[i]));
 }).observe(view, { childList: true, subtree: true });

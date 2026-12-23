@@ -216,7 +216,8 @@ ul.list li { margin: 3px 0; }
 .refs figure:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .refs img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: top; cursor: zoom-in; }
 .refs figcaption { padding: 6px 8px; font-size: 13px; color: var(--muted); }
-.refs figcaption .acts { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; }
+.refs figcaption .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-top: 6px; }
+.refs figcaption .card-menu { margin-left: auto; }
 .refs + .folder-bar, .drop + .folder-bar { margin-top: 14px; }
 .folder-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 14px; }
@@ -549,6 +550,7 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 .imgmenu-pop button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 6px 10px; border: 0; border-radius: 5px;
   background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .imgmenu-pop button:hover, .imgmenu-pop button:focus-visible { background: var(--accent-soft); outline: none; }
+.imgmenu-pop button.danger { color: var(--danger); }
 .imgmenu-pop hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 
 /* 只有图标的按钮（删除用垃圾桶） */
@@ -560,9 +562,6 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 /* 顶栏的按钮、链接都不矮于 28px（可点区域下限，见 docs/DESIGN.md） */
 .top .btn, .top .fav-link, .top nav a { min-height: 28px; }
 .top nav a { display: inline-flex; align-items: center; }
-button.btn.danger.icon-btn { color: var(--danger); }
-button.btn.danger.icon-btn:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
-.run .meta .row > .icon-btn { margin-left: auto; }
 
 /* 模型档案和检查 */
 ul.checks { margin: 10px 0 0; padding: 8px 12px 8px 28px; border-radius: 6px; background: color-mix(in srgb, var(--star) 12%, transparent); font-size: 14px; }

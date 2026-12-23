@@ -194,10 +194,20 @@ details summary { cursor: pointer; color: var(--muted); }
 .notes-view span { display: block; }
 .run textarea, .notes2 textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 13px; color: var(--ink);
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
-.stars { display: inline-flex; gap: 1px; user-select: none; }
-.stars button { border: 0; background: none; padding: 0; font-size: 15px; line-height: 1; cursor: pointer; color: var(--line); }
-.stars button.full { color: var(--star); }
-.score-num { font-size: 13px; color: var(--muted); min-width: 2.5em; }
+.picks { justify-content: flex-start !important; }
+/* 挑图三个按钮：最好 / 一般 / 不要（pick-grid.js 的 pickSegHtml） */
+.pick3 { display: inline-flex; }
+.pick3 button { min-width: 44px; min-height: 28px; padding: 0 10px; margin-left: -1px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+.pick3 button:first-child { margin-left: 0; border-radius: 7px 0 0 7px; }
+.pick3 button:last-child { border-radius: 0 7px 7px 0; }
+.pick3 button:hover { color: var(--ink); border-color: var(--accent); position: relative; z-index: 1; }
+.pick3 button:active { transform: translateY(1px); }
+.pick3 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; position: relative; z-index: 2; }
+.pick3 button:disabled { opacity: .5; cursor: default; }
+.pick3 button[aria-pressed="true"] { position: relative; z-index: 1; color: var(--ink); font-weight: 600; background: var(--accent-soft); border-color: var(--accent); }
+.pick3 [data-pickset="best"][aria-pressed="true"] { color: var(--warn-ink); background: color-mix(in srgb, var(--star) 14%, var(--panel)); border-color: var(--star); }
+.pick3 [data-pickset="drop"][aria-pressed="true"] { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--panel)); border-color: var(--danger); }
+.score-tag { font-variant-numeric: tabular-nums; color: var(--ink); }
 
 ul.list { margin: 0; padding-left: 20px; }
 ul.list li { margin: 3px 0; }

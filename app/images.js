@@ -46,7 +46,7 @@ function origOf(rr, run) {
 // 评价默认在右边；横图在宽屏上放到下面不会让图变小时，放到图下面：收成一条半透明的栏，鼠标移上去才往上展开，盖在图上
 // swap：左右切图时带过来的 { dir, ghost（上一张的 img）, below（上一张评价在不在下面） }，用来做滑动、免得版面先跳一下
 const VIEWER_TIP = '滚轮：缩放\n拖动：平移\n双击：整张 / 放大\n← →：上一张、下一张\nF：收藏\n右键：更多';
-const RUN_TIP = '\n数字键：1～9 分，0 是 10 分\nB 最好、X 不要，再按一次取消（评完跳下一张）';
+const RUN_TIP = '\nB 最好、N 一般、X 不要，再按一次取消（挑完跳下一张）\n数字键：打具体的分，0 是 10 分';
 function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const dlg = viewerDialog();
   viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
@@ -67,9 +67,9 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false"${run ? ` data-regionrecipe="${esc(rr.id)}" data-regionrun="${esc(run.id)}"` : ''}>
       ${prev ? '<button type="button" class="nav-zone prev" data-nav="-1" title="上一张（←）" aria-label="上一张"><span>‹</span></button>' : ''}
       ${next ? '<button type="button" class="nav-zone next" data-nav="1" title="下一张（→）" aria-label="下一张"><span>›</span></button>' : ''}</div>
-    ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(run, favBtn)}</aside>` : ''}</div></div>`;
+    ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(rr, run, favBtn)}</aside>` : ''}</div></div>`;
   if (!dlg.open) dlg.showModal();
-  const setScore = run ? bindViewerSide(rr, run, dlg) : null;
+  const { setScore, setPick } = run ? bindViewerSide(rr, run, dlg) : {};
   const viewer = dlg.querySelector('.viewer');
   const stage = dlg.querySelector('.zoom-stage'), img = stage.querySelector('img.big'), pct = dlg.querySelector('.zoom-pct');
   const aside = dlg.querySelector('.viewer-side');
@@ -135,18 +135,17 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       setScore(n).then(() => {
         going = false;
         if (sig.signal.aborted || run.score !== n) return; // 没存上（出错提示已经弹了）就不跳
-        if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到星星变了
+        if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到分数变了
         else toast(`评了 ${n} 分，这是最后一张`);
       });
     }
-    // 挑图（pick-grid.js）：B 最好、X 不要，再按一次取消；挑完跳下一张
-    else if (run && /^[bx]$/i.test(e.key) && !e.repeat && !going) {
+    // 挑图（pick-grid.js）：B 最好、N 一般、X 不要，再按一次取消；挑完跳下一张
+    else if (run && /^[bnx]$/i.test(e.key) && !e.repeat && !going) {
       e.preventDefault();
-      const val = /^b$/i.test(e.key) ? 'best' : 'drop';
+      const val = { b: 'best', n: 'ok', x: 'drop' }[e.key.toLowerCase()];
       going = true;
-      savePick(rr, run, val).then(() => {
-        going = false; viewerDirty = true;
-        const sum = dlg.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(run);
+      setPick(val, true).then(() => {
+        going = false;
         if (sig.signal.aborted || run.pick !== val) return toast(`${run.id}：${PICK_WORD[run.pick] || '没挑'}`);
         if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180);
         else toast(`挑了${PICK_WORD[val]}，这是最后一张`);
@@ -248,9 +247,11 @@ let viewerDirty = false;
 for (const d of [modal, viewerLayer]) d.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
 // 大图右边的评价：我打的分和我的评价、AI 的分和 AI 的评价，分开写、分开存
 // 评价放在图下面、收起时显示的一行
-const sideSummary = x => `我的评分：${x.score != null ? `${x.score} 分` : x.pick ? `挑了${PICK_WORD[x.pick]}` : '还没评'}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
-function viewerSideHtml(x, favBtn = '') {
-  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row">${starsHtml(x.score, x.id, x.pick)}</div>
+const sideSummary = x => `我的评分：${myScoreText(x)}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
+// 三个挑图按钮，后面是具体分数（不打就按挑的算）
+const sidePicks = (r, x) => `${pickSegHtml(r, { ...x, score: null })}<select data-vscore title="具体分数：打了分，平均分就按分算（数字键 1～9、0 是 10 分）" aria-label="具体分数">${scoreOptions(x.score)}</select>`;
+function viewerSideHtml(r, x, favBtn = '') {
+  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row picks">${sidePicks(r, x)}</div>
       ${notesHtml('data-vnotes="notes"', splitNotes(x.notes))}</section>
     <section><h3>AI 的评价 ${x.aiScore != null ? `<span class="aibadge static">AI ${x.aiScore} 分</span>` : '<span class="muted small">还没评分</span>'}</h3>
       ${notesHtml('data-vnotes="aiNotes"', splitNotes(x.aiNotes))}
@@ -287,14 +288,14 @@ function bindViewerSide(r, x, root = modal) {
     const box = t.closest('.notes2'), half = h => box.querySelector(`[data-half=${h}]`).value;
     save({ [t.dataset.vnotes]: joinNotes(half('good'), half('bad')) });
   }));
-  // 星星：点的时候用事件委托挂在外层，换掉星星的 HTML 也不用重新绑
-  const starRow = root.querySelector('.viewer-side .row');
-  const setScore = async n => { await save({ score: n }); if (starRow) starRow.innerHTML = starsHtml(x.score, x.id, x.pick); };
-  starRow?.addEventListener('click', async e => {
-    const btn = e.target.closest('.stars button'); if (!btn) return;
-    await setScore(Number(btn.dataset.i));
-  });
-  return setScore;
+  // 挑图、打分：事件委托挂在外层，换掉里面的 HTML 也不用重新绑
+  const row = root.querySelector('.viewer-side .picks');
+  const repaint = () => { if (row) row.innerHTML = sidePicks(r, x); const sum = root.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(x); };
+  const setScore = async n => { await save({ score: n }); repaint(); };
+  const setPick = async (val, clear) => { await savePick(r, x, val, clear); viewerDirty = true; repaint(); }; // pick-grid.js
+  row?.addEventListener('click', e => { const b = e.target.closest('[data-pickset]'); if (b) setPick(b.dataset.pickset, true).catch(err => toast(err.message)); });
+  row?.addEventListener('change', e => { if (e.target.matches('[data-vscore]')) setScore(e.target.value === '' ? null : Number(e.target.value)); });
+  return { setScore, setPick };
 }
 
 // ---------- 桌面壁纸：设成桌面背景、放进壁纸文件夹（只支持 Windows） ----------

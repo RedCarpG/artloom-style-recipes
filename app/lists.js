@@ -19,7 +19,7 @@ function recipeCard(r) {
       <div class="tags">${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
         <span class="tag">${(r.versions || []).length} 版 · ${(r.runs || []).length} 张图</span>
         ${b ? `<span class="tag">最高 ${b.score} 分</span>` : ''}
-        ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里你还没评分的图">${esc(latest)} 有 ${todo} 张待评分</span>` : ''}</div>
+        ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里还没挑过的图">${esc(latest)} 有 ${todo} 张没挑</span>` : ''}</div>
       ${last ? `<div class="muted small card-date">最近出图 ${esc(last)}</div>` : ''}</div></a>`;
 }
 function refCard(kind, x) {

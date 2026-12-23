@@ -36,8 +36,8 @@ function variantGroups(v, rs) {
   for (const x of rs) if (x.variant && !ids.includes(x.variant)) ids.push(x.variant);
   return ids.map(id => ({ id, label: list.find(x => x.id === id)?.label || '', ...runStats(rs.filter(x => (x.variant || '') === id), v) }));
 }
-// 我的分（打的星，没打就看挑的，core.js 的 myScore）和 AI 打的分（aiScore）分开统计。unscored：没挑过也没打分的
-// picked、starred：算进我的平均分的里头，几张是挑的、几张打了星（悬停里说）
+// 我的分（打的分，没打就看挑的，core.js 的 myScore）和 AI 打的分（aiScore）分开统计。unscored：没挑过也没打分的
+// picked、starred：算进我的平均分的里头，几张是挑的、几张打了分（悬停里说）
 function plainStats(rs) {
   const avgOf = f => { const v = scoredRuns(rs).map(f).filter(n => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
   const mine = scoredRuns(rs).filter(x => myScore(x) != null);
@@ -45,7 +45,7 @@ function plainStats(rs) {
     picked: mine.filter(x => x.score == null).length, starred: mine.filter(x => x.score != null).length,
     aiUnscored: rs.filter(x => x.aiScore == null).length, aiAvg: avgOf(x => x.aiScore) };
 }
-// 「我的平均分」的悬停：几张是挑的、几张打了星（都是打星的就不说）
+// 「我的平均分」的悬停：几张是挑的、几张打了分（都是打分的就不说）
 const mineTip = s => s.picked ? `${s.picked} 张是挑的（最好 8、一般 6、不要 3），${s.starred} 张打了分` : '';
 // 给了版本 v：平均分按模型 + LoRA 分组（model-ref.js 的 howGroups），avg / aiAvg 是主要那组的（这一版设置的那组；它还没出图就是图最多的那组）；
 // groups 是各组；primary 是主要那组（只有一组、又正好是这一版设置的那组时不给，页面照旧不写组名）。runs、unscored、aiUnscored 还是全部的（打分按钮用）
@@ -61,7 +61,7 @@ const howGroupLabel = how => (how.model ? howLabel(how) : '') || '没认出模�
 // 分组展开了哪些（localStorage 记着，重画页面不丢）
 const howOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('howOpen') || '[]'); } catch { return []; } })());
 const saveHowOpen = () => { try { localStorage.setItem('howOpen', JSON.stringify([...howOpen].slice(-200))); } catch { /* 存不了就算了 */ } };
-const scoreText = (avg, todo) => `${avg != null ? avg : '还没评'}${avg != null && todo ? `（${todo} 张待评）` : ''}`;
+const scoreText = (avg, todo) => `${avg != null ? avg : '还没评'}${avg != null && todo ? `（${todo} 张没评）` : ''}`;
 // open：给了展开键（版本 id、版本/分支）时，有别的组就带「另外 N 组」按钮，各组在 howGroupsHtml 里
 const statsText = (g, open) => {
   if (!g.runs.length) return '0 张';

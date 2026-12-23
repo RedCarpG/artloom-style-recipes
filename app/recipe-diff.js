@@ -107,7 +107,7 @@ function diffScorePanel(r, A, B) {
   const tops = rs => rs.filter(x => runScore(x) != null).sort((x, y) => runScore(y) - runScore(x)).slice(0, 2);
   const thumbs = (v, rs) => { const t = tops(rs); return t.length ? `<div class="d-tops">${t.map(x => { const z = runZoom(r, x); return `<figure>
       <img src="${thumbOf(z.src)}" ${LAZY} data-zoom="${z.src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(z.caption)}" alt="">
-      <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分 ${fmtNum(x.score)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
+      <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分：${myScoreText(x)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
     : `<p class="muted small">${esc(v.id)} 还没有评过分的出图。</p>`; };
   return `<div class="panel"><h2>评分</h2>
     <table class="d-table d-score"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th><th>变化</th></tr>

@@ -57,12 +57,13 @@ import { fileURLToPath } from 'node:url';
 import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
-import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome } from '../app/comfy.mjs';
+import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
 import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
+import { a1111Text, embedParameters } from '../app/genmeta.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）：自己加的模型档案和工作流、出好的图（草稿 drafts/）、出图记录。
@@ -453,8 +454,9 @@ function sizeFor(ratio, mp = 1) {
 async function startComfy(url, home) {
   if (await comfyStatus(url)) return url;
   if (!home) fail('ComfyUI 没开，也不知道装在哪：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
-  const py = path.join(home, 'python_embeded', 'python.exe'), main = path.join(home, 'ComfyUI', 'main.py');
-  if (!fs.existsSync(py) || !fs.existsSync(main)) fail(`在 ${home} 找不到 ComfyUI 便携版`);
+  const lay = comfyLayout(home);
+  if (!lay) fail(`在 ${home} 没找到 ComfyUI（便携版那一层，或有 main.py 和 venv 的那一层）`);
+  const py = lay.python, main = path.join(lay.root, 'main.py');
   try { url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => log(`端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`) }); } catch (e) { fail(e.message); }
   if (await comfyStatus(url)) return url;
   log('ComfyUI 没开，正在后台启动（第一次要多等一会儿）……');
@@ -640,6 +642,16 @@ fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报
 const meta = { createdAt: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), ...job, files };
 delete meta.out; delete meta.base;
 for (const f of files) fs.writeFileSync(f.file.replace(/\.[^.]+$/, '.json'), JSON.stringify(meta, null, 2));
+// 在线模型出的 PNG 本身不带出图参数：写一份进图里（A1111 的 parameters 格式），别的看图、管图软件也读得到。
+// ComfyUI 出的已经带着节点图，不动；写不进去不算失败（参数在旁边的 .json 里）
+for (const f of files) {
+  if (!/\.png$/i.test(f.file)) continue;
+  try {
+    const buf = fs.readFileSync(f.file);
+    const out = embedParameters(buf, a1111Text({ prompt: job.prompt, negative: job.negative, model: job.jimengModel || prof?.name || job.model, tool: job.engine, width: f.width, height: f.height, seed: f.seed }));
+    if (out !== buf) fs.writeFileSync(f.file, out);
+  } catch { /* 图照样能用 */ }
+}
 // 复制到 dir，不盖掉已经有的同名文件（不同来源同一秒出的图名字一样）
 function copyNew(f, dir) {
   const { name, ext } = path.parse(f);

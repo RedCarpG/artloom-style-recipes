@@ -27,6 +27,24 @@ function resolveModelRef(ref, profiles) {
   return hit ? hit.id : jm ? 'jimeng:' + s : '';
 }
 
+// 给人看的模型名，全软件只有这一种叫法：'short'「Seedream 5.5」（卡片、草稿、句子里），'long'「即梦 · Seedream 5.5」（下拉框、悬停：几种模型混着列，要看得出是谁家的）。
+// 结尾的「（ComfyUI）」「（花积分）」不写：本地还是在线、花不花钱由下拉框的分组说。
+// ref：档案 id、名字、别名、jimeng:xxx，或带 name / jimengModel 的对象（/api/draw/models 的一项、模型档案、转换配方的一步、草稿的一条）。
+// 没建档案的即梦模型照即梦的写法整理一下：seedream_5.5_flash → Seedream 5.5 flash
+const modelNameStrip = t => String(t ?? '').replace(/^\s*即梦\s*·?\s*/, '').replace(/\s*[（(][^（()）]*[)）]\s*$/, '').trim();
+function modelLabel(ref, size = 'short', profiles = (typeof LIB !== 'undefined' && LIB?.models) || []) {
+  const o = ref && typeof ref === 'object' ? ref : null;
+  const id = o ? o.profile || (o.jimengModel ? 'jimeng:' + o.jimengModel : o.model || o.id || o.name) : ref;
+  if (!id) return '';
+  const rid = resolveModelRef(id === 'jimeng' ? { model: 'jimeng' } : id, profiles), prof = profiles.find(m => m && m.id === rid);
+  const jm = /^jimeng[:|]/i.test(rid || id);
+  const raw = prof?.name || o?.name || (jm ? String(rid || id).replace(/^jimeng[:|]/i, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : String(id));
+  const name = modelNameStrip(raw) || String(raw);
+  const online = jm || prof?.tool === '即梦' || o?.engine === 'jimeng' || /^\s*即梦/.test(String(raw));
+  if (/^\d/.test(name) && online) return `即梦 ${name}`; // 「即梦 3.1」去掉前面就只剩数字了
+  return size === 'long' && online ? `即梦 · ${name}` : name;
+}
+
 // 一张出图是怎么出的：run.how = { model: 档案 id（即梦没建档案的是 jimeng:<模型名>）, loras?: [{ file: 模型文件 id, strength }], params?: { 改过的参数 } }
 // （设计文档第三节方案 B「每张出图记一份当时的出法」）。配方页出图条出的图写 how；以前的图没有，读的时候推出来，不迁移旧数据：
 //   模型：run.comfy.scheme（ComfyUI 出的记着方案 id）→ run.model → 这一版设置里的「模型」，都翻成档案 id

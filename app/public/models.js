@@ -25,8 +25,8 @@ function modelCard(m) {
   const cover = st.runs.filter(({ x }) => runScore(x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || st.runs.at(-1);
   return `<a class="card" href="#/model/${encodeURIComponent(m.id)}">
     <div class="cover${cover ? '' : ' no-cover'}" style="${cover ? `background-image:url('${thumbOf(runImg(cover))}')` : ''}">${cover ? '' : '还没出过图'}</div>
-    <div class="body"><div class="title">${esc(m.name)}</div>
-      ${m._parts?.label && normName(m._parts.label) !== normName(String(m.name).replace(/[（(]ComfyUI[）)]\s*$/, '')) ? `<div class="composition small" title="组成：底模 + LoRA 和强度">${esc(m._parts.label)}</div>` : ''}
+    <div class="body"><div class="title">${esc(modelLabel(m))}</div>
+      ${m._parts?.label && normName(m._parts.label) !== normName(modelLabel(m)) ? `<div class="composition small" title="组成：底模 + LoRA 和强度">${esc(m._parts.label)}</div>` : ''}
       <div class="muted small">${esc([m.family, m.maxRefs ? `参考图最多 ${m.maxRefs} 张` : ''].filter(Boolean).join(' · '))}</div>
       <div class="tags">${modelStatusTag(m)}
         ${canDraw(m) ? `<span class="tag" title="${canDraw(m) === 'comfyui' ? '配方页能直接「用 ComfyUI 出图」' : '出图命令（tools/draw.mjs）和设定图「生成…」能直接出'}">能直接出图</span>` : ''}
@@ -174,7 +174,7 @@ function pageModel(id) {
   const li = a => (a || []).map(t => `<li>${esc(t)}</li>`).join('');
   const isComfy = m.tool === 'ComfyUI' || !!m.comfy;
   view.innerHTML = `<a class="back-link" href="#/models" title="回到模型列表（也可以按 Alt+←）">← 所有模型</a>
-    <h1>${esc(m.name)}</h1>
+    <h1>${esc(modelLabel(m))}</h1>
     <div class="tags model-tags">${modelStatusTag(m)}<span class="tag" title="${esc(LIB.kinds?.[m._kind]?.hint || '')}">${esc(kindName(m._kind))}</span>${m.tool ? `<span class="tag" title="${esc(toolOfModel(m)?.cost || '')}">${esc(m.tool)}</span>` : ''}${m.family ? `<span class="tag">${esc(m.family)}</span>` : ''}
       <span class="tag">${st.runs.length} 张图${st.recipes ? ` · ${st.recipes} 个配方` : ''}</span>${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div>
     ${m._error ? `<p class="warn">${esc(m._error)}</p>` : ''}

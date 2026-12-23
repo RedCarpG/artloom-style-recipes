@@ -58,8 +58,7 @@ async function newRecipeDialog() {
   if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「${!cs.length ? '角色' : '风格'}」页点「新建${!cs.length ? '角色' : '风格'}」`);
   let models = [];
   try { models = (await loadDrawModels()).models.filter(m => !m.noText2img); } catch { /* 取不到就只给「让 AI 推荐」 */ } // sheets.js
-  const kindOf = m => m.kind || (m.engine === 'comfyui' ? 'local' : 'online');
-  const modelOpts = ['local', 'online'].map(k => { const g = models.filter(m => kindOf(m) === k); return g.length ? `<optgroup label="${esc(kindName(k))}">${g.map(m => `<option>${esc(m.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  const modelOpts = modelOptions(models, { value: m => modelLabel(m) }); // draw-bar.js；值写进给 AI 的那句话，用短名
   const opts = (list, label) => list.map(x => `<option value="${esc(x.id)}">${esc(label(x))}</option>`).join('');
   const v = await askForm('新建配方', `
     <label>角色<select name="char">${opts(cs, c => c.name)}</select></label>

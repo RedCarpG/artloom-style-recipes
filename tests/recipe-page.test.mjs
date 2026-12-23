@@ -104,7 +104,7 @@ test('「改设置」「版本详情」「经验」三个抽屉都在，原来�
   const d = p.drawer.innerHTML;
   // 改设置 = 原来的「出图」页签
   const use = d.slice(d.indexOf('data-rtab="use"'), d.indexOf('data-rtab="ver"'));
-  for (const [what, re] of [['目标模型', /目标模型/], ['设置', /<h2>设置<\/h2>/], ['提示词和复制', /data-copy="b"/], ['字数和档案检查', /class="checks"|模型档案|没法检查/]])
+  for (const [what, re] of [['提示词写给哪个模型', /提示词写给/], ['设置', /<h2>设置<\/h2>/], ['提示词和复制', /data-copy="b"/], ['字数和档案检查', /class="checks"|模型档案|没法检查/]])
     assert.match(use, re, `改设置里有${what}`);
   // 版本详情 = 原来的「这一版」页签 + 小标 + 版本说明
   const ver = d.slice(d.indexOf('data-rtab="ver"'), d.indexOf('data-rtab="lessons"'));

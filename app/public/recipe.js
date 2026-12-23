@@ -276,11 +276,11 @@ function renderTabs(r, v, vid, renders, cur) {
   const have = new Set(renders.map(x => normName(x.model)));
   const others = recipeModels().filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
     .sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
-  const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(x.model || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
+  const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(modelLabel(x.model) || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
   const more = others.length && v.intent ? `<details class="render-more"><summary>给别的模型写一份</summary><div class="render-more-list">${others.map(m =>
-    `<button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(vid)} 写一份「${esc(m.name)}」的提示词" data-askclaude="${esc(renderAsk(r, vid, m))}">${esc(m.name)}${m.tool && m.tool !== r.target && !m.name.includes(m.tool) ? `<span class="muted small">（${esc(m.tool)}）</span>` : ''}</button>`).join('')}</div></details>`
+    `<button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(vid)} 写一份「${esc(modelLabel(m))}」的提示词" data-askclaude="${esc(renderAsk(r, vid, m))}">${esc(modelLabel(m, 'long'))}</button>`).join('')}</div></details>`
     : others.length ? '<span class="muted small">先写好「画面要求」，才能给别的模型写提示词</span>' : '';
-  return `<div class="render-tabs"><span class="flabel">目标模型</span>${tabs}${more}</div>
+  return `<div class="render-tabs"><span class="flabel">提示词写给</span>${tabs}${more}</div>
     ${renders.length > 1 ? '<p class="muted small model-pick-hint">下面的设置和提示词随选中的模型切换。</p>' : ''}`;
 }
 function intentAsk(r, vid) {
@@ -298,15 +298,15 @@ function modelChecks(v, prof) {
   const len = promptLen(v.prompt);
   if (prof.promptLimit && len > prof.promptLimit) out.push(`提示词 ${len} 字，超过官方建议的 ${prof.promptLimit} 字，太长可能丢细节。`);
   const n = (v.uploads || []).length;
-  if (prof.maxRefs && n > prof.maxRefs) out.push(`传了 ${n} 张参考图，${prof.name} 最多 ${prof.maxRefs} 张。`);
+  if (prof.maxRefs && n > prof.maxRefs) out.push(`传了 ${n} 张参考图，${modelLabel(prof)} 最多 ${prof.maxRefs} 张。`);
   const res = String(v.settings?.['分辨率'] || '').match(/^\s*([\d.]+K)/i)?.[1];
-  if (res && prof.resolutions && !prof.resolutions.some(x => normName(x) === normName(res))) out.push(`分辨率 ${res} 不在 ${prof.name} 的档位里（${prof.resolutions.join(' / ')}）。`);
-  if (prof.status && !isRecommended(prof.status)) out.push(`${prof.name} ${prof.status}。`);
+  if (res && prof.resolutions && !prof.resolutions.some(x => normName(x) === normName(res))) out.push(`分辨率 ${res} 不在 ${modelLabel(prof)} 的档位里（${prof.resolutions.join(' / ')}）。`);
+  if (prof.status && !isRecommended(prof.status)) out.push(`${modelLabel(prof)} ${prof.status}。`);
   return out;
 }
 // 配方页里折起来的模型档案；点名字能去「模型」页看全的
 function modelProfileHtml(m) {
-  return `<details class="model-prof"><summary>模型档案：${esc(m.name)}${m.status && !isRecommended(m.status) ? `（${esc(m.status)}）` : ''}</summary>
+  return `<details class="model-prof"><summary>模型档案：${esc(modelLabel(m))}${m.status && !isRecommended(m.status) ? `（${esc(m.status)}）` : ''}</summary>
     ${modelProfileBody(m)}<p class="small"><a href="#/model/${encodeURIComponent(m.id)}">在「模型」页看全部（安装情况、用过的配方、出过的图）</a></p></details>`;
 }
 function modelProfileBody(m) {

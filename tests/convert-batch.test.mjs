@@ -164,7 +164,7 @@ function pageCtx() {
   const ctx = { LIB: { models: [], recipes: [], convertSteps: { ai: { name: 'AI 改图', local: false }, pixel: { name: '转像素', local: true } } },
     byId: (list, id) => (list || []).find(x => x.id === id), recipeName: r => r.name, esc: s => String(s ?? ''), console };
   vm.createContext(ctx);
-  for (const f of ['score-rules.js', 'convert.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['score-rules.js', 'model-ref.js', 'convert.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', f), 'utf8'), ctx, { filename: f });
   return ctx;
 }
 

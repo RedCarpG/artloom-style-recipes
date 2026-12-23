@@ -333,10 +333,12 @@ function convertCard(r, x, best, withSrc = false) {
       ${aiOf(byId(r.versions || [], x.version)?.steps) || x.how ? howTag(r, x) : ''}
       ${x.failed ? `<span class="row"><span class="tag warn-tag" title="${esc(x.failed.error || '')}">${esc(STEP_NAMES[byId(r.versions || [], x.version)?.steps?.[x.failed.step]?.type] || '本机步骤')}没成功</span>
         <button class="btn" data-retry="${esc(x.id)}" title="AI 那一步的图留着，只重跑后面的本机步骤，不再花钱">重试</button></span>` : ''}
+      ${x.from ? `<span class="op-tag small" title="在 ${esc(x.from)} 上点掉了几处背景">从 ${esc(x.from)} 点掉背景</span>` : ''}
       ${x.reused || x.refs ? `<span class="small">${x.reused ? `<span class="tag" title="AI 那一步没重出，用的是 ${esc(x.reused.run)} 那次的图">沿用 ${esc(x.reused.run)} 的 AI 结果</span>` : ''}${x.refs ? `<span class="tag" title="${esc(x.refs.join('\n'))}">换了参考图</span>` : ''}</span>` : ''}
       <div class="row"><span>${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>${cardMenuBtn()}
         ${menuActs(`<button data-setscore="${esc(x.id)}">打分…</button>` + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
           + (x.steps?.[0]?.type === 'ai' && x.steps[0].file && x.steps[0].file !== x.file ? `<button data-aistep="${esc(x.id)}">看 AI 那一步的图</button>` : '')
+          + (x.failed ? '' : `<button data-cutat="${esc(x.id)}" title="两腿间、胳膊和身子中间这种被围住的背景：在图上点哪块去哪块，另存一张">点掉背景…</button>`)
           + (x.failed ? '' : aiScoreBtn(r, x.version, [x], '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分'))
           + `<button data-danger data-del="${esc(x.id)}">删除</button>`)}</div>
     </div></div>`;
@@ -372,6 +374,7 @@ function bindConvert(r, vid, pick) {
     try { const run = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(b.dataset.retry)}/retry`); await load(); render(); toast(`转好了${convertNote(run)}`); notifyDone({ ok: true, text: '转好了', where: recipeWhere(r.id, run?.version), recipe: r.id, version: run?.version }); }
     catch (e) { toast(e.message); if (b.isConnected) { b.disabled = false; b.textContent = '重试'; } }
   });
+  view.querySelectorAll('[data-cutat]').forEach(b => b.onclick = () => { const x = byId(r.runs, b.dataset.cutat); if (x) cutAtDialog(r, x); });
   view.querySelectorAll('[data-aistep]').forEach(b => b.onclick = () => {
     const x = byId(r.runs, b.dataset.aistep);
     if (x) showImage(dataUrl(`${r._dir}/${x.steps[0].file}`), `${x.version} · ${x.id} · AI 那一步出的图（${aiModelName(x.steps[0])}）`);

@@ -12,7 +12,7 @@
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
 //   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
 //   web-tabs.js ComfyUI 页上面一排「网页」标签：自己加的外部网页（Civitai……）嵌在沙箱里，嵌不进来的开 Edge 窗口
-//   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · models.js 模型页
+//   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · cut-at.js 转换结果上点掉背景 · models.js 模型页
 //   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
 //   model-fit.js 模型页的「适合这台电脑」（按显卡、显存、内存推荐模型和量化）、Civitai 页也用的 fitChip
 //   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）

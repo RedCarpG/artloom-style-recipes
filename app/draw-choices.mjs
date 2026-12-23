@@ -10,6 +10,7 @@ import { APP_DIR, DATA, readSettings, updateSettings } from './paths.mjs';
 import { listModels } from './cards.mjs';
 import { listTools, MODEL_KINDS } from './tools.mjs';
 import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
+import { comfyModelsDir, extraModelDirs } from './comfy.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 
 // 出图命令接了的在线引擎（tools/draw.mjs 的 ENGINES 里除了 comfyui 的）
@@ -22,12 +23,13 @@ export function modelCheck(m, { comfy = false } = {}) {
   const home = comfy || m.comfy?.home || m.tool === 'ComfyUI' ? comfyHomeFor(m) : ''; // comfy：设置里的本地模型都是 ComfyUI 出的
   const workflow = !!loadWorkflow(m.comfy?.workflow);
   if (!home) return { home: '', workflow, files: [] };
-  const modelsDir = path.join(home, 'ComfyUI', 'models');
+  const modelsDir = comfyModelsDir(home), extra = extraModelDirs(home);
   if (!m.files) {
     const mf = listModelFiles(DATA), parts = schemeParts(m, mf, loadWorkflow);
     const look = (label, text, file, folder) => {
-      const hit = [folder, ...(fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : [])].filter(Boolean)
-        .map(d => path.join(modelsDir, d, file)).find(p => fs.existsSync(p));
+      // models 里各个文件夹，加 extra_model_paths.yaml 里写的（放在别处共用的模型）
+      const hit = [...[folder, ...(fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : [])].filter(Boolean).map(d => path.join(modelsDir, d, file)),
+        ...[...(extra[folder] || []), ...Object.values(extra).flat()].map(d => path.join(d, file))].find(p => fs.existsSync(p));
       return { label, text, file, found: !!hit, path: hit || path.join(modelsDir, folder || '…', file), bytes: hit ? fs.statSync(hit).size : null };
     };
     const files = !parts ? [] : [

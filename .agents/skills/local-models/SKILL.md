@@ -52,7 +52,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 
 ## 本机 ComfyUI
 
-- **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`）。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
+- **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`；自己克隆的、Stability Matrix 装的也认，选有 `main.py` 和 `venv` 的那一层，在「模型」页选）。模型放在别处共用、写在 ComfyUI 的 `extra_model_paths.yaml` 里的，查缺文件时也算有。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
 - **端口：** 默认 8188；`app/settings.local.json` 的 `comfyPort` 优先（「模型」页能换）。Windows 把端口预留掉（启动报 WinError 10013）时，ArtLoom 和出图命令启动前会查（`netsh int ipv4 show excludedportrange protocol=tcp`，只读），自动换一个能用的端口记进 `comfyPort`。
 - **启动和显存：** 出图命令、ArtLoom 出图时没开会自动在后台启动（日志 `app/comfyui.log`）。出完它还开着、占显存，提醒用户在 ArtLoom「模型」页「释放显存」或「关闭 ComfyUI」，打游戏前尤其要说。
 - **工作流：** 不在代码里写，是从 ComfyUI「工作流 → 导出 (API)」存的 JSON，拖进 ArtLoom「模型」页这个模型那页的「高级：工作流」，存成数据文件夹的 `workflows/<名字>.json` 加 `<名字>.map.json`（自带的在 `app/defaults/workflows/`）（哪个节点是提示词、参考图、seed、宽高……）。出图命令和 ArtLoom 都按映射填值（`app/comfy.mjs` 的 `buildGraph`）。
@@ -74,6 +74,6 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 | 「这台电脑没选 X」 | 让用户在 ArtLoom「模型」页勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
 | 找不到 ComfyUI 便携版 | `tools\setup.ps1 -ComfyHome <文件夹>`，或照 setup 的提示装 |
 | ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；缺的节点旁写着插件的，让用户点「安装」（会先问），装完重启 ComfyUI；没写插件的先更新 ComfyUI，或由用户自己找插件装 |
-| 插件「安装」是灰的 | 悬停看原因：没找到 ComfyUI（先选文件夹）、不是便携版（没有 `python_embeded`，依赖要手动装）、没装 git（装好重启 ArtLoom）、正在装别的 |
+| 插件「安装」是灰的 | 悬停看原因：没找到 ComfyUI（先选文件夹）、没找到这份 ComfyUI 自带的 Python（便携版的 `python_embeded` 或 `venv`，依赖要手动装）、没装 git（装好重启 ArtLoom）、正在装别的 |
 | 插件装依赖没成功 | 代码已经下好了；看报的 pip 错误，修好后点「更新」重试（会重装依赖） |
 | 显存不够、很慢 | 先用小尺寸（档案 `defaults` 和 `vram`），关掉别的占显存的程序 |

@@ -178,7 +178,7 @@ Object.assign(routes, {
     if (dir) {
       abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
-      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
+      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：便携版选里面有 ComfyUI 和 python_embeded 的那一层；别的装法（自己克隆的、Stability Matrix 装的）选有 main.py 和 venv 的那一层');
     }
     updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
     return comfyHomeView();

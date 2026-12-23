@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, readWorkflow, listWorkflows, saveWorkflow, workflowId, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, detectComfyHome, findWorkflow } from './comfy.mjs';
+import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, readWorkflow, listWorkflows, saveWorkflow, workflowId, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, comfyLayout, problemText, detectComfyHome, findWorkflow } from './comfy.mjs';
 import { listModelFiles, schemeStack, fileByRef, parseLoraOverrides, scanModels } from './schemes.mjs';
 import { comfyDefaults, seedFor, promptChangeText, runMismatch } from './comfy-overrides.mjs';
 import { OPERATIONS } from './operations.mjs';
@@ -271,8 +271,9 @@ export async function ensureComfy(url, home, onStep) {
   if (await comfyStatus(url)) return url;
   if (!home) throw new Error('ComfyUI 没开，也不知道装在哪（本机设置 comfyHome、模型档案 comfy.home 都没写，常见位置也没找到），没法自动启动：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
   if (!comfyStarting) comfyStarting = (async () => {
-    const py = path.join(home, 'python_embeded', 'python.exe'), main = path.join(home, 'ComfyUI', 'main.py');
-    if (!fs.existsSync(py) || !fs.existsSync(main)) throw new Error('在 ' + home + ' 找不到 ComfyUI 便携版（python_embeded、ComfyUI\\main.py）');
+    const lay = comfyLayout(home);
+    if (!lay) throw new Error('在 ' + home + ' 没找到 ComfyUI：要么是便携版那一层（里面有 python_embeded 和 ComfyUI），要么是有 main.py 和 venv 的那一层');
+    const py = lay.python, main = path.join(lay.root, 'main.py');
     // 先查端口：被 Windows 预留就换一个（记进本机设置），被别的程序占着就等一会儿（可能是出图命令刚开的 ComfyUI 还没好），不行就报人话
     try {
       url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => { const t = `端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`; console.log(t); onStep?.(t); } });

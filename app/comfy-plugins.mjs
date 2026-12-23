@@ -15,6 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { layeredFiles } from './datadir.mjs';
+import { comfyPython, comfyRoot } from './comfy.mjs';
 
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 const DIR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -81,8 +82,8 @@ export function pluginsForNodes(missing, plugins) {
 }
 
 // ---- 本机环境：ComfyUI 在哪、custom_nodes、自带的 Python、git ----
-export const comfyPython = home => path.join(home, 'python_embeded', 'python.exe');
-export const customNodesDir = home => path.join(home, 'ComfyUI', 'custom_nodes');
+export { comfyPython };
+export const customNodesDir = home => path.join(comfyRoot(home), 'custom_nodes');
 const gitCmd = () => process.env.RECIPE_GIT || 'git';
 const gitOk = new Map(); // 找到过就记住（装了 git 不用重启也能认，没找到的每次再问）
 export async function gitVersion() {
@@ -99,8 +100,8 @@ export async function pluginEnv(home) {
   const git = await gitVersion();
   const env = { home: home || '', customNodes: home ? customNodesDir(home) : '', python: !!home && fs.existsSync(comfyPython(home)), git, reason: '' };
   if (!home) env.reason = '没找到 ComfyUI：先在「模型」页选好 ComfyUI 的文件夹';
-  else if (!fs.existsSync(path.join(home, 'ComfyUI'))) env.reason = `${home} 下面没有 ComfyUI 文件夹，ComfyUI 位置选对了吗？`;
-  else if (!env.python) env.reason = 'ComfyUI 文件夹里没有自带的 Python（python_embeded\\python.exe，便携版才有），插件的依赖装不了，请手动装';
+  else if (!fs.existsSync(comfyRoot(home))) env.reason = `${home} 下面没有 ComfyUI 文件夹，ComfyUI 位置选对了吗？`;
+  else if (!env.python) env.reason = '没找到这份 ComfyUI 自带的 Python（便携版的 python_embeded，或 venv），插件的依赖装不了，请手动装';
   else if (!git) env.reason = '没找到 git：先装 Git（git-scm.com），再重启 ArtLoom';
   return env;
 }

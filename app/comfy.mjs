@@ -13,10 +13,74 @@ import os from 'node:os';
 
 export const DEFAULT_URL = 'http://127.0.0.1:8188';
 
-// 本机 ComfyUI 便携版装在哪：本机设置 comfyHome 和模型档案 comfy.home 都没写时，到常见位置找一遍
-// （各盘根目录、用户文件夹、桌面、下载里的 ComfyUI、ComfyUI_windows_portable），认里面有 python_embeded\python.exe 和 ComfyUI\main.py 的。
-// 找不到返回 ''。RECIPE_COMFY_DETECT=0 不找（测试用）。结果在进程里记住，装了新的重启 ArtLoom
-export const isComfyHome = dir => !!dir && fs.existsSync(path.join(dir, 'python_embeded', 'python.exe')) && fs.existsSync(path.join(dir, 'ComfyUI', 'main.py'));
+// ---- 本机 ComfyUI 装在哪、是哪种装法 ----
+// 认两种：
+//   便携版（Windows）：<home>\python_embeded\python.exe + <home>\ComfyUI\main.py
+//   直接装的：<home>/main.py + <home>/venv（或 .venv）里的 Python。自己 git clone 的、Stability Matrix 装的
+//   （它的数据文件夹里的 Packages/ComfyUI）都是这样，macOS、Linux 上也是
+// 返回 { kind: 'portable' | 'venv', root: main.py 所在的文件夹, python }，不是 ComfyUI 返回 null
+export function comfyLayout(home) {
+  if (!home) return null;
+  const has = (...p) => fs.existsSync(path.join(home, ...p));
+  if (has('python_embeded', 'python.exe') && has('ComfyUI', 'main.py')) return { kind: 'portable', root: path.join(home, 'ComfyUI'), python: path.join(home, 'python_embeded', 'python.exe') };
+  if (has('main.py') && has('comfy')) {
+    for (const v of ['venv', '.venv']) for (const py of [['Scripts', 'python.exe'], ['bin', 'python'], ['bin', 'python3']]) {
+      if (has(v, ...py)) return { kind: 'venv', root: home, python: path.join(home, v, ...py) };
+    }
+  }
+  return null;
+}
+export const isComfyHome = dir => !!comfyLayout(dir);
+// main.py、models、custom_nodes 所在的那一层。认不出装法时按便携版算（报错里的路径和以前一样）
+export const comfyRoot = home => comfyLayout(home)?.root || path.join(home, 'ComfyUI');
+export const comfyPython = home => comfyLayout(home)?.python || path.join(home, 'python_embeded', 'python.exe');
+export const comfyModelsDir = home => path.join(comfyRoot(home), 'models');
+
+// ComfyUI 的 extra_model_paths.yaml：模型不放在 models 里、放在别处共用时写在这里（Stability Matrix 的「共用模型」就是往里写一段）。
+// 只认它那种简单写法：一段一个名字，里面 base_path 和「文件夹名: 路径」，路径可以用 | 写多行。
+// 返回 { 文件夹名（checkpoints、loras……）: [绝对路径] }
+export function parseExtraModelPaths(text, cwd = '') {
+  const out = {};
+  let sec = null, key = null;
+  const flush = () => {
+    if (!sec) return;
+    for (const [k, vals] of Object.entries(sec.keys)) {
+      if (k === 'base_path' || k === 'is_default' || k === 'custom_nodes') continue;
+      for (const v of vals) { const abs = path.resolve(cwd, sec.base || '', v); (out[k] ||= []).includes(abs) || out[k].push(abs); }
+    }
+  };
+  const clean = v => v.trim().replace(/^(["'])(.*)\1$/, '$2');
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    if (!/^\s/.test(raw)) { flush(); sec = /^[^:]+:\s*$/.test(raw) ? { base: '', keys: {} } : null; key = null; continue; }
+    if (!sec) continue;
+    const m = raw.match(/^\s+([A-Za-z_][\w-]*):\s*(.*)$/);
+    if (m && !(key && sec.block > -1 && raw.search(/\S/) > sec.block)) {
+      key = m[1]; sec.block = -1;
+      const v = clean(m[2]);
+      if (v === '|' || v === '>' || v === '') { sec.keys[key] = []; sec.block = raw.search(/\S/); }
+      else if (key === 'base_path') sec.base = v;
+      else sec.keys[key] = [v];
+    } else if (key && sec.block > -1) sec.keys[key].push(clean(raw));
+  }
+  flush();
+  return out;
+}
+const extraCache = new Map(); // 文件没变就不重读
+export function extraModelDirs(home) {
+  const root = home ? comfyRoot(home) : '', f = root && path.join(root, 'extra_model_paths.yaml');
+  let st;
+  try { st = fs.statSync(f); } catch { return {}; }
+  const c = extraCache.get(f);
+  if (c && c.mtime === st.mtimeMs) return c.dirs;
+  let dirs = {};
+  try { dirs = parseExtraModelPaths(fs.readFileSync(f, 'utf8'), root); } catch { /* 读不懂就当没有 */ }
+  extraCache.set(f, { mtime: st.mtimeMs, dirs });
+  return dirs;
+}
+// 一种模型文件夹（checkpoints、loras……）实际在哪几个地方：models 里的那个，加 extra_model_paths.yaml 里写的
+export const modelFolderDirs = (home, folder) => [path.join(comfyModelsDir(home), folder), ...(extraModelDirs(home)[folder] || [])];
+
 let detected;
 export function detectComfyHome({ env = process.env } = {}) {
   if (env.RECIPE_COMFY_DETECT === '0' || process.platform !== 'win32') return '';
@@ -385,10 +449,11 @@ export function comboOptions(spec) {
 export const samplerChoices = info => comboOptions(info?.KSamplerSelect?.input?.required?.sampler_name) || comboOptions(info?.KSampler?.input?.required?.sampler_name);
 // 本机 models 文件夹里的文件（相对 models 的路径，斜杠统一成 /）。ComfyUI 没开、拿不到 /object_info 时用来查文件
 function diskModels(home) {
-  const base = path.join(home, 'ComfyUI', 'models'), out = [];
+  const out = [];
   const walk = (d, rel, depth) => { if (depth > 4) return; let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of es) e.isDirectory() ? walk(path.join(d, e.name), rel + e.name + '/', depth + 1) : out.push(rel + e.name); };
-  if (fs.existsSync(base)) walk(base, '', 0);
+  walk(comfyModelsDir(home), '', 0);
+  for (const [folder, dirs] of Object.entries(extraModelDirs(home))) for (const d of dirs) walk(d, folder + '/', 1); // 放在别处共用的
   return out;
 }
 // 工作流在本机跑不跑得了：{ by: 'object_info' | 'disk' | 'none', missingNodes: [节点类型], missingFiles: [{ node, class_type, input, value }], badOptions: [...], ok }

@@ -109,13 +109,16 @@ export function parseA1111(t) {
   t = String(t || '').trim();
   if (!t) return null;
   const lines = t.split('\n');
-  const li = lines.findLastIndex(l => /^Steps:\s*\d+/.test(l.trim()));
+  // 参数行：一般以「Steps: 20」开头；在线模型没有步数，最后一行有 3 个以上「键: 值」也算（A1111 自己也是这么认的）
+  const KV = /([A-Za-z][\w ]*?):\s*("(?:[^"\\]|\\.)*"|[^,]*)/g;
+  let li = lines.findLastIndex(l => /^Steps:\s*\d+/.test(l.trim()));
+  if (li < 0 && lines.length > 1 && /^[A-Za-z][\w ]*: /.test(lines.at(-1).trim()) && [...lines.at(-1).matchAll(KV)].length >= 3) li = lines.length - 1;
   const head = (li >= 0 ? lines.slice(0, li) : lines).join('\n');
   const [pos, neg] = head.split(/\n?Negative prompt:\s*/);
   const out = { tool: 'A1111', positive: pos.trim() || undefined, negative: neg?.trim() || undefined };
   if (li >= 0) {
     const kv = {};
-    for (const m of lines[li].matchAll(/([A-Za-z][\w ]*?):\s*("(?:[^"\\]|\\.)*"|[^,]*)/g)) kv[m[1].trim()] = m[2].trim().replace(/^"|"$/g, '');
+    for (const m of lines[li].matchAll(KV)) kv[m[1].trim()] = m[2].trim().replace(/^"|"$/g, '');
     if (kv.Model) out.checkpoint = kv.Model;
     if (kv.Seed) out.seed = Number(kv.Seed);
     if (kv.Steps) out.steps = Number(kv.Steps);
@@ -125,6 +128,7 @@ export function parseA1111(t) {
     if (kv.Size) out.size = kv.Size.replace('x', '×');
     if (kv['Denoising strength']) out.denoise = Number(kv['Denoising strength']);
     if (/Forge/i.test(kv.Version || '')) out.tool = 'Forge';
+    if (/^ArtLoom/i.test(kv.Version || '')) out.tool = kv.Tool || 'ArtLoom'; // 自己写进去的（在线模型出的图）：Tool 是哪家出的
   }
   const loras = [...(out.positive || '').matchAll(/<lora:([^:>]+):([\d.]+)>/g)].map(m => ({ name: m[1], weight: Number(m[2]) }));
   if (loras.length) out.loras = loras;
@@ -138,4 +142,44 @@ export function genMeta(buf) {
   try { if (t.prompt) { const m = parseComfy(t.prompt); if (m) return m; } } catch { /* 不是 ComfyUI 的 JSON */ }
   if (t.parameters) return parseA1111(t.parameters);
   return null;
+}
+
+// ---- 写：在线模型出的图本身不带出图参数，写一份 A1111 那样的 parameters 进 PNG，别的看图、管图软件也读得到 ----
+// ComfyUI 出的图已经带着 prompt（节点图），不用写。只会写 PNG；jpg、webp 不动（参数在旁边的同名 .json 里）。
+
+// { prompt, negative?, model?, tool?, width?, height?, seed? } → parameters 的文字。键值里的逗号会让别的软件切错，带逗号的值加引号
+export function a1111Text(m = {}) {
+  const q = v => (/[,:"\n]/.test(String(v)) ? JSON.stringify(String(v)) : String(v));
+  const kv = [];
+  if (m.seed != null) kv.push(['Seed', m.seed]);
+  if (m.width && m.height) kv.push(['Size', `${m.width}x${m.height}`]);
+  if (m.model) kv.push(['Model', m.model]);
+  if (m.tool) kv.push(['Tool', m.tool]);
+  kv.push(['Version', 'ArtLoom']);
+  // 至少 3 项才会被认成参数行：不够就不写（宁可不写，也不编一个步数、种子进去）
+  if (kv.length < 3) return '';
+  const head = String(m.prompt || '').trim() + (m.negative ? '\nNegative prompt: ' + String(m.negative).trim() : '');
+  return head + '\n' + kv.map(([k, v]) => `${k}: ${q(v)}`).join(', ');
+}
+
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function pngChunk(type, data) {
+  const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1');
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+  return Buffer.concat([head, data, crc]);
+}
+
+// 给 PNG 加一段 parameters 文字，返回新的 Buffer。不是 PNG、没有可写的、图里已经有 prompt / parameters（别的软件写的，不盖）就原样返回
+export function embedParameters(buf, text) {
+  if (!text || !buf || buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('latin1', 12, 16) !== 'IHDR') return buf;
+  const have = pngText(buf);
+  if (have.prompt || have.parameters) return buf;
+  // 全是 Latin-1 用 tEXt，别的（中文提示词）用不压缩的 iTXt，和 A1111（Pillow）写的一样
+  const latin = !/[^\x00-\xff]/.test(text);
+  const data = latin
+    ? Buffer.concat([Buffer.from('parameters\0', 'latin1'), Buffer.from(text, 'latin1')])
+    : Buffer.concat([Buffer.from('parameters\0\0\0\0\0', 'latin1'), Buffer.from(text, 'utf8')]);
+  const at = 8 + 12 + buf.readUInt32BE(8); // 紧跟在 IHDR 后面
+  return Buffer.concat([buf.subarray(0, at), pngChunk(latin ? 'tEXt' : 'iTXt', data), buf.subarray(at)]);
 }

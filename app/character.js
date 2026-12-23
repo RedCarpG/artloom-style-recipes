@@ -10,9 +10,9 @@ function refFigure(x, f, isNew) {
       <div class="acts">
         ${isNew ? `<button class="btn" data-skipref="${esc(f.file)}" title="这张图不用让 AI 分析，去掉「新」标记">不用分析</button>` : ''}
         ${x.cover === f.file ? '<span class="tag ok" title="列表页用这张当封面">封面</span>' : ''}
-        ${menuActs(`<button data-refnote="${esc(f.file)}">写说明</button>
-          ${x.cover === f.file ? '' : `<button data-setcover="${esc(f.file)}">设为封面</button>`}`)}
-        ${f.folder ? '' : trashBtn('refdel', f.file, '删除这张参考图')}</div></figcaption></figure>`;
+        ${cardMenuBtn()}${menuActs(`<button data-refnote="${esc(f.file)}">写说明</button>
+          ${x.cover === f.file ? '' : `<button data-setcover="${esc(f.file)}">设为封面</button>`}
+          ${f.folder ? '' : `<button data-danger data-refdel="${esc(f.file)}">删除</button>`}`)}</div></figcaption></figure>`;
 }
 
 function refsPanel(kind, x) {
@@ -115,7 +115,7 @@ function lookPanels(c) {
       <div class="look-main">
         <div class="look-head"><a href="#/character/${encodeURIComponent(c.id)}" data-scrolllook="${esc(l.id)}" title="跳到左边这个造型的参考图"><b>${esc(l.name)}</b></a>
           <span class="tag">${KIND_WORD[l.kind] || ''}</span><span class="muted small">${n} 张图</span>
-          <span class="acts"><button class="btn" data-editlook="${esc(l.id)}" title="改名字、英文名、文件夹（refs/${esc(l.folder || '')}${l.slug ? ' · ' + esc(l.slug) : ''}）">改</button><button class="btn danger" data-dellook="${esc(l.id)}">删</button></span></div>
+          <span class="acts">${cardMenuBtn()}${menuActs(`<button data-editlook="${esc(l.id)}">改名字、类型…</button><button data-danger data-dellook="${esc(l.id)}">删除造型…</button>`)}</span></div>
         ${detail}</div></div>`;
   };
   return `<div class="panel" id="sec-looks"><h2>造型 <span class="h2-acts"><button class="btn" data-newoutfit title="写一句想要的衣服，带上这个角色的脸和素体出几张正面全身，挑好的存成新造型">生成新造型…</button><button class="btn" id="addlook" title="先建一个空的造型，图自己拖进来">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>

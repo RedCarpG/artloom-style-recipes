@@ -17,8 +17,8 @@ const ctx = {
   ] },
 };
 vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8')
-  + '\nthis.api = { drawBarState, drawBarHtml, drawBarBody, drawBarFit, drawBarSetModel, drawBarBlocked, drawBarLabel, drawBarBind, CHOICES: DB_LORA_CHOICES };', ctx);
-const { drawBarState, drawBarHtml, drawBarBody, drawBarSetModel, drawBarBlocked, drawBarLabel, CHOICES } = ctx.api;
+  + '\nthis.api = { drawBarState, drawBarHtml, drawBarBody, drawBarFit, drawBarSetModel, drawBarReset, drawBarBlocked, drawBarLabel, drawBarBind, CHOICES: DB_LORA_CHOICES };', ctx);
+const { drawBarState, drawBarHtml, drawBarBody, drawBarSetModel, drawBarReset, drawBarBlocked, drawBarLabel, CHOICES } = ctx.api;
 
 const local = (id, caps = {}) => ({ id, name: `${id}（本机 ComfyUI，不花积分）`, engine: 'comfyui', kind: 'local', profile: id,
   caps: { kind: 'local', engine: 'comfyui', maxRefs: 1, ratios: null, resolutions: null, count: [1, 4], params: ['negative', 'seed', 'refWeight', 'refStart'], loras: true, ...caps } });
@@ -82,12 +82,29 @@ test('改了 LoRA 强度、去掉、参数：标 .changed，只把改过的发�
   bar.open = true; bar.params.seed = '7'; bar.params.negative = '  ';
   h = drawBarHtml(bar, { main });
   assert.match(h, /data-dbparam="seed" class="changed"/);
-  assert.match(h, /改了 1 项/);
+  assert.match(h, /改了 2 项/, 'LoRA 和 seed');
+  assert.match(drawBarHtml(bar, { main, compact: true }), /改了 2 项.*data-dbreset/s, '一行的也看得出改过，能改回');
   assert.match(h, /data-dbparam="refWeight"/);
   assert.deepEqual({ ...drawBarBody(bar).params }, { seed: 7 }, '空的不发');
   drawBarSetModel(bar, 'noob');
   assert.equal(drawBarBody(bar).loras, undefined);
   assert.deepEqual({ ...drawBarBody(bar).params }, { seed: 7 }, '新模型也能改的参数留着');
+});
+
+test('↺ 改回：LoRA、加的 LoRA、参数、比例、分辨率回到默认，模型和张数不动', () => {
+  const bar = drawBarState(MODELS, { ...SHEET, model: jimeng.id, ratio: '3:4' });
+  bar.def = { ratio: bar.ratio, resolution: bar.resolution };
+  assert.doesNotMatch(drawBarHtml(bar, { main }), /data-dbreset/);
+  bar.ratio = '16:9'; bar.resolution = '4K'; bar.count = 3;
+  assert.match(drawBarHtml(bar, { main }), /改了 2 项/);
+  drawBarReset(bar);
+  assert.deepEqual([bar.model, bar.ratio, bar.resolution, bar.count], [jimeng.id, '3:4', '2K', 3]);
+  drawBarSetModel(bar, 'noob-pixel');
+  bar.opts.defaults = { prompt: 'p' }; bar.loras['pixel-art-xl-1.5'] = 0.4; bar.added = [{ id: 'x', name: 'x', strength: 1 }]; bar.params.seed = '7';
+  drawBarReset(bar);
+  assert.equal(drawBarBody(bar).loras, undefined);
+  assert.equal(bar.params.seed, undefined);
+  assert.equal(bar.params.prompt, 'p', '预填的正向提示词填回去');
 });
 
 test('局部重绘：参数有默认值（强度 0.9），不列比例、张数；操作写了 loras: false 的不挂 LoRA', () => {
@@ -165,7 +182,7 @@ test('转换配方的 AI 一步：LoRA 默认取这一版写的强度（不标�
     loadDrawModels: async () => ({}), byId: (l, id) => (l || []).find(x => x.id === id), toast: () => {} };
   c.LIB = { ...ctx.LIB, models: [...ctx.LIB.models], convertSteps: {} };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-ref.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'app', 'public', 'convert.js'), 'utf8')
-    + '\nthis.cv = { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml, drawBarSetModel, drawBarModel };', c);
+    + '\nthis.cv = { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml, drawBarSetModel, drawBarReset, drawBarModel };', c);
   const { cvBarNew, cvSpec, cvModels, cvOnModel, drawBarHtml: html, drawBarSetModel: setModel } = c.cv;
   assert.deepEqual(cvModels().map(m => m.id), ['noob-pixel', 'jimeng:seedream_5.5'], '只列能图生图的（即梦、写了 img2img 的本地模型）');
   assert.deepEqual([...cvModels()[0].caps.params], ['negative', 'seed', 'denoise'], '能改的参数按图生图工作流');

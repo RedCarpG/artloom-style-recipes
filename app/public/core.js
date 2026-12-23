@@ -165,7 +165,8 @@ const rawRuns = rs => rs.filter(x => !x.from);
 // 后台算好放在 run._off，见 comfy-overrides.mjs 的 runMismatch）。seed 不算
 const scoredRuns = rs => rawRuns(rs).filter(x => !x._off?.length);
 // 「参数改过的 N 张不算平均分」：悬停说哪几张改了哪些
-const offNote = rs => { const off = rawRuns(rs).filter(x => x._off?.length);
+const offList = rs => rawRuns(rs).filter(x => x._off?.length); // 改过参数、不算平均分的
+const offNote = rs => { const off = offList(rs);
   return off.length ? `<span class="off-note" title="${esc(off.map(x => `${x.id}：${x._off.map(o => o.field).join('、')}`).join('\n'))}">参数改过的 ${off.length} 张不算平均分</span>` : ''; };
 function bestRun(r) {
   const b = (r.runs || []).filter(x => runScore(x) != null).sort((a, b) => runScore(b) - runScore(a))[0];

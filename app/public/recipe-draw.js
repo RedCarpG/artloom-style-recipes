@@ -66,12 +66,12 @@ const scoreText = (avg, todo) => `${avg != null ? avg : '还没评'}${avg != nul
 const statsText = (g, open) => {
   if (!g.runs.length) return '0 张';
   const p = g.primary, s = p || g, more = p ? g.groups.length - 1 : 0;
-  return `${g.runs.length} 张`
-    + (p ? ` · <span class="how-name" title="${esc(p.main ? '平均分只算这一版默认的模型和 LoRA 出的图；换了模型、LoRA 或强度的分开算' : '这一版默认的模型和 LoRA 还没出过图：平均分先算图最多的这组')}">${esc(p.label)}</span>` : '')
-    + ` · ${mineTip(s) ? `<span title="${esc(mineTip(s))}">我的平均分：${scoreText(s.avg, s.unscored)}</span>` : `我的平均分：${scoreText(s.avg, s.unscored)}`}`
-    + ` · AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`
-    + (g.fixed ? ` · 平均分不算修过的 ${g.fixed} 张` : '')
-    + (offNote(g.runs) ? ` · ${offNote(g.runs)}` : '')
+  // 一行只写「N 张 · 均分 X」：怎么算的、AI 的平均分、哪几张不算，都在悬停里
+  const off = offList(g.runs);
+  const tip = [`我的平均分：${scoreText(s.avg, s.unscored)}`, mineTip(s), `AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`,
+    p ? (p.main ? `只算这一版默认的「${p.label}」出的；换了模型、LoRA 或强度的分开算` : `这一版默认的模型和 LoRA 还没出过图，先算图最多的「${p.label}」`) : '',
+    g.fixed ? `平均分不算修过的 ${g.fixed} 张` : '', off.length ? `参数改过的 ${off.length} 张不算平均分：${off.map(x => x.id).join('、')}` : ''].filter(Boolean).join('\n');
+  return `${g.runs.length} 张 · <span class="avg-word" title="${esc(tip)}">${s.avg != null ? `均分 ${s.avg}` : s.aiAvg != null ? `AI 均分 ${s.aiAvg}` : '还没评'}</span>`
     + (more && open ? ` <button type="button" class="how-more" data-howmore="${esc(open)}" aria-expanded="${howOpen.has(open)}" title="${howOpen.has(open) ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分'}">另外 ${more} 组 ${howOpen.has(open) ? '▾' : '▸'}</button>` : '');
 };
 // 「另外 N 组」：原地展开 / 收起各组的平均分，不重画整页（配方页、转换配方页都用）
@@ -157,8 +157,8 @@ function scoreBtn(r, ver, g, variant) {
   const todo = g.aiUnscored ? g.runs.filter(x => x.aiScore == null) : g.runs;
   const text = g.aiUnscored ? `让 AI 打分（${g.aiUnscored} 张）` : '让 AI 重新打分';
   if (todo.length <= SCORE_MAX) return aiScoreBtn(r, ver, todo, variant, text);
-  if (g.variants) return `<span class="muted small" title="一次最多让 AI 看 ${SCORE_MAX} 张图">${todo.length} 张太多，请在下面按分支分开打</span>`;
-  const more = g.aiUnscored ? `让 AI 打分（${todo.length} 张，这次先打 ${SCORE_MAX} 张）` : `让 AI 重新打分（这次先打前 ${SCORE_MAX} 张）`;
+  if (g.variants) return `<button type="button" class="btn" disabled title="${todo.length} 张太多，一次最多让 AI 看 ${SCORE_MAX} 张：在下面按分支分开打">让 AI 打分</button>`;
+  const more = `${g.aiUnscored ? '让 AI 打分' : '让 AI 重新打分'}（先打 ${SCORE_MAX} 张）`;
   return aiScoreBtn(r, ver, todo.slice(0, SCORE_MAX), variant, more);
 }
 // 出图的「好」「不好」分两栏写，存的时候还是一个 notes：「好：……\n不好：……」（AI 打分也按这个格式写）
@@ -186,16 +186,16 @@ function recipeModels() {
   const ids = new Set(drawModelsCache.map(m => m.profile).filter(Boolean));
   return all.filter(m => ids.has(m.id) || copyOnlyModel(m));
 }
-// 出图卡片上的「模型」：默认跟这一版的设置，临时换了模型出的图在这里改。能用的模型都列（不限配方的出图工具，那个只排前面）
+// 出图卡「⋯」→「改模型…」里的下拉框：默认跟这一版的设置，临时换了模型出的图在这里改。能用的模型都列（不限配方的出图工具，那个只排前面）
 function modelSelect(r, x) {
   const def = byId(r.versions || [], x.version)?.settings?.['模型'] || '';
   const ms = recipeModels().sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
   const names = [...new Set([def, x.model, ...ms.map(m => m.name)].filter(Boolean))];
   if (!names.length) return '';
-  return `<label class="small muted">模型 <select data-runmodel="${esc(x.id)}">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(modelLabel(n, 'long'))}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
+  return `<label>模型 <select name="model">${names.map(n => `<option value="${n === def ? '' : esc(n)}" ${n === (x.model || def) ? 'selected' : ''}>${esc(modelLabel(n, 'long'))}${n === def ? '（这一版设置的）' : ''}</option>`).join('')}</select></label>`;
 }
 // 出图卡上这张图怎么出的：「NoobAI-XL 1.1 + 像素 LoRA 0.6」这样一行小字，模型、LoRA 和强度、改过的参数在悬停里。
-// 出图条出的图记着 run.how；以前 ComfyUI 出的按 run.comfy 推出来（model-ref.js 的 runHowOf）；别的旧图没有，照旧给「模型」下拉
+// 出图条出的图记着 run.how；别的按 run.comfy、run.model、这一版的设置推出来（model-ref.js 的 runHowOf）
 const loraShort = id => (LIB.modelFiles || []).find(f => f.id === id)?.short || id;
 function howLabel(how) {
   const prof = byId(LIB.models || [], how.model);
@@ -223,7 +223,7 @@ function renderPanels(r, v, vid) {
   curRenderModel = cur.main ? '' : cur.model;
   const prof = modelProfile(cur.settings?.['模型'] || cur.model);
   const checks = modelChecks({ ...v, settings: cur.settings, prompt: cur.prompt }, prof);
-  // 出图条已经有下拉框的（模型、张数；在线模型还有比例、分辨率），下面的设置小标就不再列一遍
+  // 顶上的出图条已经有的（模型、张数；在线模型还有比例、分辨率），下面的设置小标就不再列一遍
   const draw = cur.prompt ? recipeDrawHtml(r, vid, cur, cur.prompt, '', 'set') : '';
   const bar = draw.includes('data-rdbox') ? rdBars.get(rdKey(r, vid)) : null, bm = bar && drawBarModel(bar);
   const shown = new Set(bm ? ['模型', '张数', ...(rdLocal(bm) ? [] : ['比例', '分辨率'])] : []);
@@ -239,7 +239,7 @@ function renderPanels(r, v, vid) {
       ${prof ? modelProfileHtml(prof) : ''}
     </div>
 
-    <div class="panel"><h2>提示词${renders.length > 1 ? ` <span class="muted small" style="font-weight:400">${esc(cur.model || '主提示词')}</span>` : ''}${cur.prompt ? `<span class="h2-copy"><button class="btn primary" data-copy="${esc(cur.prompt)}">复制${cur.negative ? '正向' : ''}提示词</button>${siteBtn(toolOfRecipe(r, prof))}</span>` : ''}</h2>
+    <div class="panel"><h2>提示词${renders.length > 1 ? ` <span class="muted small" style="font-weight:400">${esc(modelLabel(cur.model) || '主提示词')}</span>` : ''}${cur.prompt ? `<span class="h2-copy"><button class="btn primary" data-copy="${esc(cur.prompt)}">复制${cur.negative ? '正向' : ''}提示词</button>${siteBtn(toolOfRecipe(r, prof))}</span>` : ''}</h2>
       ${cur.note ? `<p class="muted small" style="margin:0 0 8px">${esc(cur.note)}</p>` : ''}
       <div class="prompt"><pre>${esc(cur.prompt || '')}</pre></div>
       ${cur.prompt && missingTriggers(prof, cur.prompt).length ? `<p class="trig-warn small"><span class="warn">提示词里没有 LoRA 的触发词 <b>${esc(missingTriggers(prof, cur.prompt).join(', '))}</b></span>
@@ -362,6 +362,7 @@ function rdBar(ctx) {
     const res = dp.resolution || String(ctx.cur.settings?.['分辨率'] || '').match(/\d(?:\.\d)?K/i)?.[0]?.toUpperCase();
     if (res && drawBarCaps(drawBarModel(bar) || {}).resolutions?.includes(res)) bar.resolution = res;
     if (vd && dp.count && rdPid(drawBarModel(bar)) === vd.model) { bar.count = dp.count; drawBarFit(bar); }
+    bar.def = { ratio: bar.ratio, resolution: bar.resolution };
     rdBars.set(ctx.key, bar);
   } else if (bar.models !== models) { bar.models = models; if (!drawBarModel(bar)) drawBarSetModel(bar, models[0]?.id || ''); drawBarFit(bar); }
   bar.opts.optNote = m => rdPromptFor(ctx, m) ? '' : '没提示词';
@@ -422,11 +423,11 @@ function rdInner(ctx, mode = '') {
   const needLogin = mine && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /没登录|authentication/i.test(jm.msg || '')));
   if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span><button class="btn primary" data-jmlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>` };
   else if (!local && mine && jm.phase === 'loggingin') opts = { after: '<button class="btn" data-rdcancel>不登了</button>' };
-  if (mode === 'set') return drawBarHtml(bar, { refs: noRefs ? null : n, busy, note });
+  if (mode === 'set') return drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, hide: ['model', 'count'] });
   if (mode === 'strip') {
     const secs = local && rdSecs(m, bar.count);
     const est = secs ? `<span class="small muted rd-est" title="按这台电脑以前出图的用时估的；没出过就按显卡估">${cdSecs(secs)}</span>` : '';
-    opts.before = `${est}${opts.before || ''}<button type="button" class="btn" data-drawer="use" title="LoRA、比例、分辨率、参数，提示词和模型档案">改设置</button>`;
+    opts.before = `${est}${opts.before || ''}<button type="button" class="btn" data-drawer="use" title="LoRA、参数，提示词和模型档案">改设置</button>`;
   }
   const html = drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, compact: mode === 'strip', ...opts });
   // 状态行：本地看服务器上的任务（comfyPaint 填），即梦看这一单

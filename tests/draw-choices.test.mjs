@@ -104,7 +104,7 @@ test('写接口要本应用的 Origin', async () => {
   assert.equal(r.status, 403);
 });
 
-test('页面：设置里有「出图模型」，出图对话框没选即梦、一个都没选时指到设置（不再只给命令行）', async () => {
+test('页面：「模型」页勾出图模型，出图对话框没选即梦、一个都没选时指到那里（不再只给命令行）', async () => {
   const { pageJs } = await import('./helpers.mjs');
   const js = pageJs();
   assert.match(js, /'\/api\/draw\/choices'/);
@@ -112,4 +112,12 @@ test('页面：设置里有「出图模型」，出图对话框没选即梦、�
   assert.match(js, /data-openmodels/, '角色页「生成…」没选即梦时有「去勾选」');
   assert.match(js, /data-jmsettings/, '配方页即梦框没选即梦时有「去勾选」');
   assert.doesNotMatch(js, /JM_SETUP_CMD|运行 tools\\setup\.ps1 -ChooseModels'\)/, '页面上不再只让人去运行命令');
+});
+
+test('页面：勾选在「模型」页（data-pickmodel），设置里只剩一个入口', () => {
+  const read = f => fs.readFileSync(new URL('../app/public/' + f, import.meta.url), 'utf8');
+  assert.match(read('models.js'), /data-pickmodel=/);
+  assert.match(read('models.js'), /id="ml-use"/);
+  assert.doesNotMatch(read('settings.js'), /data-pickmodel=/);
+  assert.match(read('settings.js'), /data-gomodels>去模型页选/);
 });

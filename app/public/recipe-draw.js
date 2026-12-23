@@ -441,7 +441,7 @@ function rdInner(ctx, mode = '') {
       : jm.phase === 'done' ? esc(jm.msg) : jm.phase === 'quote' || needLogin ? '' : '没出成：' + esc(jm.msg || '');
     status = t == null ? drawProgressHtml(jm.progress, jm.log?.at(-1) || (jm.phase === 'quoting' ? '正在问即梦要多少积分…' : ''))
       : t ? `<span class="small ${jm.phase === 'failed' ? 'err' : 'muted'}">${t}</span>` : '';
-    if (jm.phase === 'failed' && jm.noJimeng) status = `<span class="small err">${esc(jm.msg)}</span> <button class="btn" data-jmsettings title="打开设置的「出图模型」，勾上即梦（不用重启）">去勾选</button>`;
+    if (jm.phase === 'failed' && jm.noJimeng) status = `<span class="small err">${esc(jm.msg)}</span> <button class="btn" data-jmsettings title="去「模型」页勾上即梦（不用重启）">去勾选</button>`;
   }
   return html + (status ? `<div class="rd-status">${status}</div>` : '');
 }

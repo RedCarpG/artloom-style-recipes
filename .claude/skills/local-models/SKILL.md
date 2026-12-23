@@ -21,14 +21,14 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 - LoRA 不写死在工作流里：出图时 ArtLoom 把 `LoraLoader` 接在读底模的节点后面（Qwen-Image 这类文本编码器单独读的用 `LoraLoaderModelOnly`）。NoobAI 两个方案共用通用的 `sdxl-t2i`（文生图）、`sdxl-i2i`（图生图）；旧名字 `noobai-xl-1.1`、`noobai-xl-1.1-pixel-lora`（和 `-i2i`）是它们的别名，出图记录里记的旧名字照样认得。
 - 给挂了 LoRA 的方案写提示词：读方案的 `comfy.loras`，再读那几个模型文件的 `trigger`，触发词写在提示词开头。
 - **出图时临时改强度**（不改方案）：出图命令 `--lora <模型文件 id>=<强度>`（可多个，0 = 这次不挂，见 quick-draw skill）；配方页「用 ComfyUI 出图」旁边每个 LoRA 一个强度框（预填方案的，改了的框变黄）；转换配方「改做法」的 AI 改图那一步也能改（写进做法的 `loras`）。实际用的强度记进出图记录（`runs[].comfy.loras`、出图命令的 `comfy.loras`）。试出满意的强度，再到方案页「组成」里改成方案的默认。
-- **在页面上看、改：** ArtLoom「模型」页本地那边分「出图方案」（卡片名字下面一行是组成）和「模型文件」（按类型分组，每个文件一行：在不在本机、大小、触发词、许可、用在几个方案；本机 `models/` 里有、还没登记的排在每组最后，点「登记…」写进数据文件夹的 `model-files/`；哈希点了才算）。方案页最上面的「组成」能改 LoRA 强度、加减 LoRA、换底模、「另存为新方案」（写 `basedOn`，存进数据文件夹）。配方页某个方案挂了带触发词的 LoRA、提示词里没写时会提醒，用户能一键加到开头。改了组成的默认方案会整份复制进数据文件夹（以后代码里这个方案的更新它就看不到了，要的话让用户删掉数据文件夹那份再改）。
+- **在页面上看、改：** ArtLoom「模型」页第一段「能用来出图的」一行一个出图方案（名字下面是组成，右边勾「用」），「装新模型、LoRA」里有「模型文件」（按类型分组，每个文件一行：在不在本机、大小、触发词、许可、用在几个方案；本机 `models/` 里有、还没登记的排在每组最后，点「登记…」写进数据文件夹的 `model-files/`；哈希点了才算）。方案页最上面的「组成」能改 LoRA 强度、加减 LoRA、换底模、「另存为新方案」（写 `basedOn`，存进数据文件夹）。配方页某个方案挂了带触发词的 LoRA、提示词里没写时会提醒，用户能一键加到开头。改了组成的默认方案会整份复制进数据文件夹（以后代码里这个方案的更新它就看不到了，要的话让用户删掉数据文件夹那份再改）。
 - **加一个 LoRA 组合**（比如给某个角色训练的角色 LoRA）：不复制工作流。用户自己在页面上做最快（放文件 → 「模型文件」里登记 → 方案页「另存为新方案」→ 「＋ 加 LoRA」）；要 AI 来写就照下面。① LoRA 文件放进 `ComfyUI\models\loras`；② 在数据文件夹的 `model-files/` 登记一份（`type: "lora"`、`arch` 和底模一样、`file`、`trigger`、`strength`，角色 LoRA 写 `character`）；③ 在数据文件夹的 `models/` 加一个方案，`basedOn` 指向最像的现成方案，只写 `name`、`comfy`（`workflow`、`checkpoint`、`loras`）和 `img2img`。用户自己训的 LoRA、角色 LoRA **只放数据文件夹**（代码仓库是公开的）。写之前给用户看；用户在 ArtLoom 设置的「出图模型」里勾上（或 `-ChooseModels` 选上）才能用出图命令。
 - 用户在 ComfyUI 里导出的工作流本来就带 LoRA：导入后 `map.json` 的 `loras` 列着它们，方案的 LoRA 接在它们后面；同一个文件不重复接。
 
 ## 这台电脑能用哪些
 
 - 选了哪些记在 `app/settings.local.json` 的 `models`（这台电脑自己的，不进 git）；`node tools/draw.mjs --list` 列出来。
-- 用户想加、换模型：让用户在 ArtLoom 设置的「出图模型」里勾选（马上生效，每个旁边写着能不能用、缺什么）；要顺便装即梦、查 ComfyUI 和模型文件缺什么，就运行 `tools\setup.ps1 -ChooseModels`（或双击 `安装作图环境.cmd`）。两边写的是同一个 `models`。**选哪些由用户定**，不要替用户写 `models`。
+- 用户想加、换模型：让用户在 ArtLoom「模型」页勾「用」（马上生效，每个旁边写着能不能用、缺什么）；要顺便装即梦、查 ComfyUI 和模型文件缺什么，就运行 `tools\setup.ps1 -ChooseModels`（或双击 `安装作图环境.cmd`）。两边写的是同一个 `models`。**选哪些由用户定**，不要替用户写 `models`。
 - 能选的：本地模型是档案里 `tool` 是 `ComfyUI` 的（没有 `comfy.workflow` 的出图命令用不了；NoobAI-XL 1.1 用只接文字的通用工作流 `sdxl-t2i`，底模已下到本机）；在线模型是接了出图命令的工具，现在只有 `jimeng`（即梦，花积分，具体模型在出图时选）。没接的在线工具 `--list` 也会列出来，但不能选。
 
 ## 写提示词前看档案的这几栏
@@ -55,9 +55,9 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 - **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`）。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
 - **端口：** 默认 8188；`app/settings.local.json` 的 `comfyPort` 优先（「模型」页能换）。Windows 把端口预留掉（启动报 WinError 10013）时，ArtLoom 和出图命令启动前会查（`netsh int ipv4 show excludedportrange protocol=tcp`，只读），自动换一个能用的端口记进 `comfyPort`。
 - **启动和显存：** 出图命令、ArtLoom 出图时没开会自动在后台启动（日志 `app/comfyui.log`）。出完它还开着、占显存，提醒用户在 ArtLoom「模型」页「释放显存」或「关闭 ComfyUI」，打游戏前尤其要说。
-- **工作流：** 不在代码里写，是从 ComfyUI「工作流 → 导出 (API)」存的 JSON，拖进 ArtLoom「模型」页这个模型的详情，存成数据文件夹的 `workflows/<名字>.json` 加 `<名字>.map.json`（自带的在 `app/defaults/workflows/`）（哪个节点是提示词、参考图、seed、宽高……）。出图命令和 ArtLoom 都按映射填值（`app/comfy.mjs` 的 `buildGraph`）。
-- **插件（自定义节点）：** 工作流用到 ComfyUI 本身没有的节点（如 IP-Adapter 的 `IPAdapterAdvanced`），要装插件。ArtLoom 只装**可信名单**里的：模型文件档案、出图方案、工作流 `map.json` 里写明的 `plugins: [{ name, repo, nodes: [节点类型…], dir? }]`（`repo` 只认 `https://`；数据文件夹同名档案优先，自带的 `noob-ipadapter` 写了 ComfyUI_IPAdapter_plus）。「模型」页的「ComfyUI 插件」和工作流「检查本机」缺节点旁有「安装」「更新」「卸载」，每次都先弹确认框：`git clone` 进 `ComfyUI\custom_nodes`，有 `requirements.txt` 就用便携版自带的 `python_embeded\python.exe -m pip install -r`（不是系统 Python，也别用 comfy-cli 装，它会用自己的 Python）；装完要**重启 ComfyUI** 才生效，ComfyUI 正在出图时不装。名单外的插件 ArtLoom 不装：让用户自己判断能不能信，要常用就给它写进档案的 `plugins`（写之前给用户看）。不要替用户点「安装」，也不要自己跑 git clone、pip 装插件。
-- **缺模型文件：** 方案用到哪些文件看模型文件档案（`file`、`folder`、`bytes`、`source` 下载页）；ArtLoom「模型」页「安装情况」和 `tools\setup.ps1` 会按组成查缺哪些（`node app/schemes.mjs --needs <方案 id>` 也能列出来）。大模型不自动下载，告诉用户去哪下、放哪。
+- **工作流：** 不在代码里写，是从 ComfyUI「工作流 → 导出 (API)」存的 JSON，拖进 ArtLoom「模型」页这个模型那页的「高级：工作流」，存成数据文件夹的 `workflows/<名字>.json` 加 `<名字>.map.json`（自带的在 `app/defaults/workflows/`）（哪个节点是提示词、参考图、seed、宽高……）。出图命令和 ArtLoom 都按映射填值（`app/comfy.mjs` 的 `buildGraph`）。
+- **插件（自定义节点）：** 工作流用到 ComfyUI 本身没有的节点（如 IP-Adapter 的 `IPAdapterAdvanced`），要装插件。ArtLoom 只装**可信名单**里的：模型文件档案、出图方案、工作流 `map.json` 里写明的 `plugins: [{ name, repo, nodes: [节点类型…], dir? }]`（`repo` 只认 `https://`；数据文件夹同名档案优先，自带的 `noob-ipadapter` 写了 ComfyUI_IPAdapter_plus）。「模型」页「ComfyUI 设置」里的插件和工作流「检查本机」缺节点旁有「安装」「更新」「卸载」，每次都先弹确认框：`git clone` 进 `ComfyUI\custom_nodes`，有 `requirements.txt` 就用便携版自带的 `python_embeded\python.exe -m pip install -r`（不是系统 Python，也别用 comfy-cli 装，它会用自己的 Python）；装完要**重启 ComfyUI** 才生效，ComfyUI 正在出图时不装。名单外的插件 ArtLoom 不装：让用户自己判断能不能信，要常用就给它写进档案的 `plugins`（写之前给用户看）。不要替用户点「安装」，也不要自己跑 git clone、pip 装插件。
+- **缺模型文件：** 方案用到哪些文件看模型文件档案（`file`、`folder`、`bytes`、`source` 下载页）；ArtLoom「模型」页（点进方案，「检查文件」）和 `tools\setup.ps1` 会按组成查缺哪些（`node app/schemes.mjs --needs <方案 id>` 也能列出来）。大模型不自动下载，告诉用户去哪下、放哪。
 - **像素画：** 自带的示例方案「NoobAI-XL 1.1 + 像素 LoRA」（`noobai-xl-1.1-pixel-lora`：NoobAI 底模 + 模型文件 `pixel-art-xl-1.5`，强度 0.6；文件和下载页见 README「自带的示例方案」）。写提示词前先读方案的 `promptStyle`、`defaults`、`limits`。这个软件里通用的几条：
   - **LoRA 强度**在出图方案的「组成」里设（自带的是 0.6，作者建议 0.75），出图时能临时改；要固定成别的值就另存一个方案。
   - **触发词**放提示词开头（写在模型文件的 `trigger` 里，缺了 ArtLoom 会提醒）。
@@ -71,7 +71,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 
 | 现象 | 怎么办 |
 |---|---|
-| 「这台电脑没选 X」 | 让用户在 ArtLoom 设置 →「出图模型」里勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
+| 「这台电脑没选 X」 | 让用户在 ArtLoom「模型」页勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
 | 找不到 ComfyUI 便携版 | `tools\setup.ps1 -ComfyHome <文件夹>`，或照 setup 的提示装 |
 | ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；缺的节点旁写着插件的，让用户点「安装」（会先问），装完重启 ComfyUI；没写插件的先更新 ComfyUI，或由用户自己找插件装 |
 | 插件「安装」是灰的 | 悬停看原因：没找到 ComfyUI（先选文件夹）、不是便携版（没有 `python_embeded`，依赖要手动装）、没装 git（装好重启 ArtLoom）、正在装别的 |

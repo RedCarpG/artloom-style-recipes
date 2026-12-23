@@ -1170,10 +1170,36 @@ span.mf-toggle { cursor: default; }
   .mf-used { grid-column: 2 / -1; }
 }
 /* 「模型」页（models.js 的 pageModels）：卡片在前，本机设置的几块在后；长面板默认收起；可点的不小于 28px */
-.models-page .kind-title { flex-wrap: wrap; row-gap: 2px; }
-.models-page .kind-title .muted { margin-left: 0; }
-.models-page .grid.no-covers .cover.no-cover { aspect-ratio: auto; height: 40px; font-size: 12px; }
-.models-page .local-setup { margin-top: 22px; }
+/* 第一段「能用来出图的」：一行一个模型 */
+.models-page > .head { margin-bottom: 14px; }
+.comp select.db-plus { width: 56px; min-height: 28px; }
+.ml-kind, .ml-row, .ml-acct { display: flex; align-items: center; gap: 6px 12px; min-height: 40px; border-top: 1px solid var(--line); }
+.ml-kind { flex-wrap: wrap; padding-top: 14px; border-top: 0; }
+.ml-kind .state-chip { white-space: nowrap; }
+.ml-row { padding: 4px 0; }
+.ml-row .ml-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--ink); text-decoration: none; }
+.ml-row .ml-name:hover b { color: var(--accent); }
+.ml-txt { min-width: 0; display: grid; }
+.ml-txt b, .ml-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-thumb { flex: none; width: 40px; height: 40px; border-radius: 6px; background: var(--bg) center 20% / cover; border: 1px solid var(--line); }
+.ml-num { flex: none; width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
+.ml-pick { flex: none; width: 56px; min-height: 28px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: pointer; }
+.ml-end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.ml-acct:first-child { border-top: 0; }
+/* 后三段：标题一行，收起时右边写状态 */
+.ml-sec { margin-top: 14px; }
+.ml-sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 36px; }
+.ml-sec-head h2 { margin: 0; font-size: 16px; }
+.ml-sum { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.ml-path { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-sec-body { margin-top: 6px; }
+.ml-sec-body[hidden] { display: none; }
+@media (max-width: 640px) { .ml-row { flex-wrap: wrap; } .ml-num { width: auto; margin-left: 52px; text-align: left; } .ml-row .ml-pick { margin-left: auto; } .ml-row .ml-name { flex-basis: 100%; } }
+/* 方案页收起来的块：工作流、档案原文 */
+details.fold-panel > summary { min-height: 28px; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 28px; }
+details.fold-panel[open] > summary { margin-bottom: 8px; }
+#model-check h3 { margin: 14px 0 4px; font-size: 15px; }
+#model-check .set-acts { margin: 12px 0 0; }
 .models-page .panel-head h2 { flex-wrap: wrap; row-gap: 4px; }
 .models-page .panel-head h2 .fit-hw { font-weight: 400; }
 .models-page a.head-link { display: inline-flex; align-items: center; min-height: 28px; }
@@ -1341,13 +1367,13 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draw-bar select { max-width: 100%; min-width: 0; }
 .draw-bar .db-row > label { max-width: 100%; min-width: 0; }
 .draw-bar .db-loras { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.draw-bar .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
-.draw-bar .db-lora.changed { border-color: var(--star); }
-.draw-bar .db-lora.off { color: var(--muted); }
-.draw-bar .db-lora input { width: 56px; padding: 1px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
-.draw-bar .db-lora input:hover, .draw-bar .db-lora input:focus { border-color: var(--line); background: var(--panel); }
-.draw-bar .db-x { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; padding: 0 4px; border-radius: 999px; }
-.draw-bar .db-x:hover { color: var(--ink); background: var(--accent-soft); }
+:is(.draw-bar, .comp) .db-lora { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+:is(.draw-bar, .comp) .db-lora.changed { border-color: var(--star); }
+:is(.draw-bar, .comp) .db-lora.off { color: var(--muted); }
+:is(.draw-bar, .comp) .db-lora input { width: 56px; padding: 1px 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
+:is(.draw-bar, .comp) .db-lora input:hover, :is(.draw-bar, .comp) .db-lora input:focus { border-color: var(--line); background: var(--panel); }
+:is(.draw-bar, .comp) .db-x { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; padding: 0 4px; border-radius: 999px; }
+:is(.draw-bar, .comp) .db-x:hover { color: var(--ink); background: var(--accent-soft); }
 .draw-bar .db-row2 { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .draw-bar .db-row2 .sp { flex: 1; }
 .draw-bar .db-refs { color: var(--muted); white-space: nowrap; cursor: default; }
@@ -1364,10 +1390,10 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .sheet-run > .draw-bar, .region-run > .draw-bar { flex: 1 1 100%; min-width: 0; }
 
 /* 出图条的「＋ LoRA」：和 LoRA 小标一样的圆角小块 */
-.draw-bar .db-plus { padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+:is(.draw-bar, .comp) .db-plus { padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .draw-bar select.db-plus { width: 3em; max-width: 3em; appearance: none; -webkit-appearance: none; text-align: center; }
-.draw-bar .db-plus:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
-.draw-bar .db-plus:disabled { cursor: default; opacity: .6; }
+:is(.draw-bar, .comp) .db-plus:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
+:is(.draw-bar, .comp) .db-plus:disabled { cursor: default; opacity: .6; }
 /* 配方页的出图条：放在提示词下面；状态行（进度、出好了、没出成）在下面一行 */
 .rd-box { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .rd-box .rd-status { min-height: 18px; }

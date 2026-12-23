@@ -164,7 +164,7 @@ async function regionDialog(t) {
       <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，比如 open hand, five fingers, holding a brush' : '比如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
       <div class="region-run">
         ${st.models ? (models.length ? row
-          : `<span class="state-chip" data-state="bad" title="本地模型要在模型档案里挂局部重绘的工作流（operations.inpaint.workflow），在线模型要在设置 → 出图模型里勾上">没有能用的模型</span><button type="button" class="btn" data-ropenmodels>去勾选</button>`)
+          : `<span class="state-chip" data-state="bad" title="本地模型要在模型档案里挂局部重绘的工作流（operations.inpaint.workflow），在线模型要在「模型」页勾上">没有能用的模型</span><button type="button" class="btn" data-ropenmodels>去勾选</button>`)
           : st.modelsErr ? `<span class="err small">${esc(st.modelsErr)}</span>` : '<span class="muted small">正在读模型…</span>'}
 </div>
       ${st.prompt && m && !local() ? `<details class="small region-prompt"><summary class="muted">发给模型的提示词</summary><p>${esc(st.prompt)}</p></details>` : ''}

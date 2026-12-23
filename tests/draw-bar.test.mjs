@@ -107,7 +107,7 @@ test('↺ 改回：LoRA、加的 LoRA、参数、比例、分辨率回到默认�
   assert.equal(bar.params.prompt, 'p', '预填的正向提示词填回去');
 });
 
-test('局部重绘：参数有默认值（强度 0.9），不列比例、张数；操作写了 loras: false 的不挂 LoRA', () => {
+test('局部重绘：参数有默认值（改动幅度 0.9），不列比例、张数；操作写了 loras: false 的不挂 LoRA', () => {
   const inpaint = [local('noob-pixel', { count: [1, 1], params: ['negative', 'seed', 'denoise'] }), local('noob', { count: [1, 1], params: ['negative', 'seed', 'denoise'] })];
   const bar = drawBarState(inpaint, { model: 'noob', slot: 'inpaint', params: ['denoise', 'negative', 'seed'], defaults: { denoise: 0.9 } });
   bar.open = true;
@@ -118,6 +118,13 @@ test('局部重绘：参数有默认值（强度 0.9），不列比例、张数�
   assert.doesNotMatch(drawBarHtml(bar, { main }), /改了 1 项/, '和默认一样不算改');
   bar.params.denoise = '0.6';
   assert.match(drawBarHtml(bar, { main }), /改了 1 项/);
+  // 修图「自己圈」：改动幅度放第一行、写着默认值，不收进「改参数」；在线模型没有
+  const inl = drawBarState([...inpaint, ...MODELS], { model: 'noob', slot: 'inpaint', params: ['denoise', 'negative', 'seed'], defaults: { denoise: 0.9 }, inline: ['denoise'] });
+  inl.open = false;
+  assert.match(drawBarHtml(inl, { main }), /改动幅度 <input type="number" data-dbparam="denoise" class=""[^>]*value="0.9"/);
+  assert.equal(drawBarBody(inl).params, undefined, '没改就不传，后台用默认');
+  drawBarSetModel(inl, MODELS.find(m => m.kind === 'online').id);
+  assert.doesNotMatch(drawBarHtml(inl, { main }), /改动幅度/);
   drawBarSetModel(bar, 'noob-pixel');
   assert.doesNotMatch(drawBarHtml(bar, { main }), /db-lora/, 'loras: false 的操作不挂');
 });

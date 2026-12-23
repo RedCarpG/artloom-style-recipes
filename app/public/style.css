@@ -748,9 +748,9 @@ button.btn.danger-fill:hover { filter: brightness(1.08); }
 /* 操作：出图的后续（修手、修脸的结果）、「修图」对话框、右栏的「操作」面板 */
 .run.child { border-left: 3px solid var(--accent); }
 .op-tag { color: var(--accent); }
-.ops-dlg { width: min(860px, 94vw); }
-.ops-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
-.ops-head select { margin-left: 4px; }
+.ops-dlg { width: min(1100px, calc(100vw - 48px)); box-sizing: border-box; } /* 和自己圈那页一样宽，换小标时窗口不跳 */
+.fix-tabs { margin-bottom: 12px; }
+.ops-bar { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .ops-regions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .ops-regions .pick { width: 120px; }
 .ops-imgs { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -771,7 +771,7 @@ button.btn.danger-fill:hover { filter: brightness(1.08); }
 .region-stage { display: flex; justify-content: center; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .region-wrap { position: relative; line-height: 0; min-width: 0; max-width: 100%; }
 .region-dlg .region-form > *, .region-dlg .region-stage { min-width: 0; }
-.region-wrap img { max-width: 100%; max-height: min(58vh, 720px); user-select: none; }
+.region-wrap img { max-width: 100%; max-height: min(48vh, 720px); user-select: none; }
 .region-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .45; cursor: crosshair; touch-action: none; }
 .region-wrap canvas[data-tool=erase] { cursor: cell; }
 .region-form { display: grid; gap: 8px; margin-top: 12px; }

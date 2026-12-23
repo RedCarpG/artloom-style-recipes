@@ -76,7 +76,7 @@ test('出图区标题：当前版本的均分和「待打分 N」（点了从第
   assert.doesNotMatch(p.view.innerHTML, /待打分/);
 });
 
-test('出图条：顶上一行「模型 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {
+test('出图条：顶上一行「模型 · 比例 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {
   const r = recipe(), p = page({ ...LIB0, recipes: [r] });
   const jimeng = { id: 'jimeng:seedream_5.5', profile: 'seedream-5.5', name: '即梦 · Seedream 5.5', kind: 'online', caps: { kind: 'online', count: [1, 4], resolutions: ['2K'], params: [] } };
   p.ctx.m = [jimeng];
@@ -88,13 +88,15 @@ test('出图条：顶上一行「模型 · 张数 · 改设置 · 主按钮」�
   assert.match(strip, /class="draw-bar compact"/);
   assert.match(strip, /data-dbmodel/);
   assert.match(strip, /data-dbcount/);
+  assert.match(strip, /data-dbratio/);
   assert.match(strip, /data-drawer="use"[^>]*>改设置</);
   assert.match(strip, /data-rdquote/, '即梦先报价');
-  assert.doesNotMatch(strip, /data-dbratio|db-loras|data-dbtoggle/, 'LoRA、比例、改参数在抽屉里');
+  assert.doesNotMatch(strip, /db-loras|data-dbtoggle/, 'LoRA、改参数在抽屉里');
   const d = p.drawer.innerHTML;
   assert.match(d, /data-rdmode="set"/);
   const set = d.slice(d.indexOf('data-rdmode="set"'), d.indexOf('</div></div>', d.indexOf('data-rdmode="set"')) + 12);
   assert.match(set, /data-dbratio/);
+  assert.doesNotMatch(set, /data-dbmodel|data-dbcount/, '选模型只在顶上那一行');
   assert.doesNotMatch(set, /data-rdquote|data-rdgo|data-rddraw/, '抽屉里不放第二个出图按钮');
 });
 

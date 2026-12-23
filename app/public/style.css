@@ -1365,7 +1365,13 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .rd-box .rd-miss { display: inline-flex; align-items: center; gap: 6px; }
 .variant-full .rd-box { margin-top: 8px; }
 /* 出图卡上这张图用的模型和 LoRA（悬停看全的） */
-.run .how-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.run-how { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.run .row:has(> .run-how) { flex-wrap: nowrap; }
+.avg-word { cursor: help; }
+.fcompare { display: inline-flex; gap: 4px; margin-left: auto; }
+.db-diff { display: inline-flex; align-items: center; gap: 2px; }
+.db-diff .db-x { min-width: 28px; min-height: 28px; }
+.run .how-tag { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 
 /* ---- 配方页：平时只放「看图、出图、打分」，别的收进右边的抽屉（recipe.js 的 DRAWERS） ---- */
 /* 标题行：配方名 · 版本 · 「版本详情」「⋯」；往下翻也贴在顶栏下面（高度量出来写进 .recipe-body 的 --vbar，下面贴顶的筛选往下让） */
@@ -1373,6 +1379,15 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .rhead h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; cursor: default; }
 .rhead .versions { position: static; margin: 0; padding: 0; background: none; flex: 1 1 auto; }
 .rhead-acts { display: inline-flex; gap: 8px; margin-left: auto; }
+/* 窄窗口：标题、版本、按钮挤成一行（名字太长截断，版本左右滑），筛选条不贴顶，图能多占点地方 */
+@container (max-width: 900px) {
+  .rhead { flex-wrap: nowrap; }
+  .rhead h1 { flex: 0 1 auto; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+  .rhead .versions { flex: 1 1 0; min-width: 120px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rhead .versions > button { flex: none; }
+  .rhead-acts { flex: none; }
+  .filter { position: static; }
+}
 .recipe-body { margin-top: 10px; }
 .recipe-body .panel { scroll-margin-top: calc(60px + var(--vbar, 0px)); }
 /* 出图条一行：模型 · 张数 · 估时 · 改设置 · 出图（draw-bar.js 的 compact，和对话里的出图卡片一个样子） */

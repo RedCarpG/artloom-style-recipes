@@ -1,0 +1,26 @@
+{
+  "name": "fal",
+  "protocol": "fal-queue",
+  "baseUrl": "https://queue.fal.run",
+  "keyEnv": "FAL_KEY",
+  "site": "https://fal.ai",
+  "keyPage": "https://fal.ai/dashboard/keys",
+  "pricePage": "https://fal.ai/pricing",
+  "checked": "2026-12-23",
+  "note": "开源模型多（FLUX 等），按张或按秒扣美元。每个模型的参数名不一样，加模型时照它页面上的 API 说明填 input。",
+  "models": [
+    {
+      "id": "fal-ai/flux/schnell",
+      "name": "FLUX.1 schnell",
+      "maxRefs": 0,
+      "megapixels": {
+        "1K": 1
+      },
+      "input": {
+        "prompt": "prompt",
+        "count": "num_images",
+        "seed": "seed"
+      }
+    }
+  ]
+}

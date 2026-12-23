@@ -49,6 +49,16 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 
 **在线工具**：自带的是即梦（装好即梦 CLI、登录后，配方页和出图命令能直接出图，花积分，先报价再扣）。别的在线工具（Midjourney、GPT Image……）照 `app/defaults/tools/` 里的样子在数据文件夹的 `tools/` 加一份（没接出图命令的写 `"draw": null`），再给具体的模型建一份档案；在它的网站上出图，下好拖回 ArtLoom 记录。
 
+**更多在线接口（试用中）**：ArtLoom 不绑一家。OpenRouter（一个账号用很多家的模型）、谷歌 Gemini（Nano Banana）、OpenAI（GPT Image）、火山方舟（直连 Seedream）、fal、Replicate 各有一份档案（`app/defaults/providers/`；想加一家或改地址，在数据文件夹的 `providers/` 放一份同样的 JSON）。现在只能用命令试，还没接进配方页和出图命令：
+
+```
+node tools/provider-try.mjs --list                                        有哪几家、key 设了没有
+node tools/provider-try.mjs openrouter:bytedance-seed/seedream-4.5 "一只猫" --ratio 1:1          只报价
+node tools/provider-try.mjs openrouter:bytedance-seed/seedream-4.5 "一只猫" --ratio 1:1 --yes    真出一张（花钱），存到 tmp/provider-try/
+```
+
+key 写在环境变量里（`--list` 会说每家叫什么），或 `app/settings.local.json` 的 `"providerKeys": { "openrouter": "…" }`（只在这台电脑上，不进 git）。Midjourney 没有官方接口，还是在它的网站出图再拖回来。
+
 ![模型页：出图方案和模型文件，缺的文件点「缺 ↗」打开下载页](https://raw.githubusercontent.com/RedCarpG/assets/main/artloom-style-recipes/04-models.png)
 
 *「模型」页（旧版截图）：现在最上面是一行一个模型、勾哪些用来出图，模型文件在「装新模型、LoRA」里，缺哪些、多大、什么许可一眼看到。*

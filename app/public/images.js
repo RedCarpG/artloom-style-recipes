@@ -312,7 +312,7 @@ const wallFolderText = w => w.folder
   ? `<code class="wall-path">${esc(w.folder)}</code> <span class="muted small">${w.source === 'own' ? '（你选的）' : '（Windows 幻灯片放映正在用的）'}</span>`
   : '<span class="muted">还没有。开了幻灯片放映的话会自动用它的文件夹，没开就自己选一个。</span>';
 
-// 顶栏「桌面壁纸」：看壁纸文件夹、打开、换一个
+// 设置里的「桌面壁纸」（settings.js）：看壁纸文件夹、打开、换一个
 async function wallpaperDialog() {
   const w = await wallpaperInfo();
   if (!w) return;
@@ -364,7 +364,6 @@ async function copyToWallpapers(rel) {
     toast(r.duplicate ? `壁纸文件夹里已经有这张了（${r.file.split(/[\\/]/).pop()}），没再放` : `已放进壁纸文件夹（${r.folder.split(/[\\/]/).pop()}）`);
   } catch (e) { toast(e.message); }
 }
-document.getElementById('wallpaper').onclick = wallpaperDialog;
 
 // ---------- 收藏：图上的 ♡，设成桌面背景、放进壁纸文件夹、设为封面时自动收藏 ----------
 // 改成功了返回 true（本来就是这个状态返回 false）

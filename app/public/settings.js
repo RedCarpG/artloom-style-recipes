@@ -45,6 +45,8 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group" id="set-models">${modelsLinkHtml(drawChoicesLast)}</section>
     <section class="set-group" id="set-cache">${cacheSectionHtml(undefined)}</section>
     <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
+    <section class="set-group"><div class="set-row"><h3 title="图的右键菜单里能「设为桌面背景」「放进壁纸文件夹」；这里看是哪个文件夹、换一个。只支持 Windows">桌面壁纸</h3>
+      <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
     ${restartSection()}`;
   const about = `
     <div class="about">
@@ -65,6 +67,7 @@ async function settingsDialog(tab = 'settings') {
   if (!modal.open) modal.showModal();
   modal.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => settingsDialog(b.dataset.tab));
   document.getElementById('restart-app')?.addEventListener('click', restartApp);
+  modal.querySelector('[data-wallpaper]')?.addEventListener('click', wallpaperDialog);
   clearInterval(settingsDialog.poll);
   if (tab === 'about') return fillAboutUrl(seq);
   if (tab !== 'settings') return;

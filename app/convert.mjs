@@ -356,7 +356,7 @@ export function runPython(script, args, { python = process.env.RECIPE_PYTHON || 
       if (err.code === 'ENOENT') return reject(Object.assign(new Error('找不到 Python：' + python), { enoent: true }));
       if (err.killed) return reject(Object.assign(new Error(`超时了（${durText(timeout)}）`), { timeout }));
       const tail = String(errOut || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(-3).join(' / ');
-      return reject(new Error((tail || `Python 退出了（退出码 ${err.code ?? '?'}），没说原因`).slice(-300)));
+      return reject(new Error((tail || `Python 退出了（退出码 ${err.code ?? '?'}），未返回原因`).slice(-300)));
     }
     try { resolve(JSON.parse(out)); } catch { reject(new Error('脚本的输出读不懂')); }
   }));
@@ -368,9 +368,9 @@ export function stepError(name, e, src, hint = '') {
   if (e.enoent) return new Error(`找不到 Python（${name}要用 Python + Pillow + NumPy，和打分一样）`);
   if (e.timeout) {
     const size = src && imageSize(src);
-    return new Error(`${name}超时了（${durText(e.timeout)}）${size ? `：图太大（${size[0]}×${size[1]}）` : ''}，没转完。${hint}`.replace(/。$/, ''));
+    return new Error(`${name}超时了（${durText(e.timeout)}）${size ? `：图太大（${size[0]}×${size[1]}）` : ''}，转换未完成。${hint}`.replace(/。$/, ''));
   }
-  return new Error(`${name}没成功：${e.message}`);
+  return new Error(`${name}失败：${e.message}`);
 }
 const PIXEL_TIMEOUT_HINT = '做法改成「按原图 N 像素一格」（不自动找格子），或在转像素前加一步「缩放」把图缩小';
 const SHRINK_HINT = '在这一步前加一步「缩放」把图缩小再试';
@@ -406,7 +406,7 @@ export async function runLocalSteps(steps, input, tmpDir, opts) {
     try {
       if (s.type === 'pixel') done.push({ type: 'pixel', pixel: await pixelStep(cur, out, s, opts) });
       else if (STEP_TYPES[s.type]?.py) done.push({ type: s.type, image: await imgStep(cur, out, s, opts) });
-      else throw new Error('本机跑不了这一步：' + s.type);
+      else throw new Error('本机无法执行此步骤：' + s.type);
     } catch (e) { return { file: cur, done, tmps, error: { step: i, message: e.message } }; }
     cur = out;
   }
@@ -454,8 +454,8 @@ export async function cutAtRun(DATA, id, runId, { points } = {}, tmpDir, { pytho
   const { r, dir } = readConvert(DATA, id);
   const x = (r.runs || []).find(z => z.id === runId);
   if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
-  if (x.failed) throw new Error('这张没转完，先重试');
-  if (!Array.isArray(points) || !points.length) throw new Error('还没点要去掉的地方');
+  if (x.failed) throw new Error('此图未转换完成，请先重试');
+  if (!Array.isArray(points) || !points.length) throw new Error('未选取要去除的区域');
   if (points.length > 200) throw new Error('点得太多了（最多 200 处）');
   const pts = points.map(q => ({ x: int(q?.x, 0, 100000), y: int(q?.y, 0, 100000), tol: int(q?.tol, 1, 120) }));
   if (pts.some(q => q.x == null || q.y == null || !q.tol)) throw new Error('点的位置或色差不对');
@@ -468,7 +468,7 @@ export async function cutAtRun(DATA, id, runId, { points } = {}, tmpDir, { pytho
     let image;
     try { image = await runPython(IMGOPS_PY, ['cut-at', src, tmp, JSON.stringify({ points: pts, ...(edge ? { edge } : {}) })], { python }); }
     catch (e) { throw stepError('去背景', e, src); }
-    if (!image.removed) throw new Error('点的地方已经是透明的，没有去掉什么');
+    if (!image.removed) throw new Error('所选区域已透明，无需去除');
     return withRecipeLock(recipeFile(DATA, id), () => {
       const { p, r } = readConvert(DATA, id); // 转的这段时间里可能打过分，重新读
       if (!r.runs.some(z => z.id === runId)) throw new Error('这条出图记录不见了');
@@ -491,7 +491,7 @@ export async function retryConvertRun(DATA, id, runId, tmpDir, opts) {
   let { r } = readConvert(DATA, id);
   const x = r.runs.find(z => z.id === runId);
   if (!x) throw Object.assign(new Error('找不到这条出图记录'), { code: 404 });
-  if (!x.failed) throw new Error('这条没出错，不用重试');
+  if (!x.failed) throw new Error('此记录没有错误，无需重试');
   const v = r.versions.find(z => z.id === x.version);
   if (!v) throw new Error('这一版不见了');
   const ai = (x.steps || [])[0];

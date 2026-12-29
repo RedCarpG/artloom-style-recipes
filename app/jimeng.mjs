@@ -21,7 +21,7 @@ function jimengCli(args, timeout = 30000) {
 }
 let jimengLogin = null; // { state: waiting|done|failed, url, userCode, error, at }
 const loginView = () => jimengLogin && { state: jimengLogin.state, url: jimengLogin.url, userCode: jimengLogin.userCode, error: jimengLogin.error };
-const cliError = r => r.missing ? '没找到即梦 CLI：先双击 安装作图环境.cmd' : r.json?.error ? `${r.json.error.message || ''}${r.json.error.reason ? '（' + r.json.error.reason + '）' : ''}` : '即梦 CLI 没回话';
+const cliError = r => r.missing ? '未找到即梦 CLI：先双击 安装作图环境.cmd' : r.json?.error ? `${r.json.error.message || ''}${r.json.error.reason ? '（' + r.json.error.reason + '）' : ''}` : '即梦 CLI 无响应';
 // 即梦 CLI 每次要 1.5～5 秒（auth status 约 3 秒）：结果记一会儿，页面打开时先在后台问，点按钮时就不用等。
 // 登上了记 10 分钟，没登录记 30 秒（用户可能在别处登录）；?fresh=1 强制重问；同时来的几个请求共用一次 CLI 调用
 let authCache = null, authAsking = null; // { loggedIn, expiresAt, error, at }
@@ -46,14 +46,14 @@ const toMs = v => typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : v ? Date.p
 const BALANCE_ENGINES = {
   async jimeng() {
     const r = await jimengCli(['auth', 'account']);
-    if (r.missing) return { state: 'nocli', error: '没装即梦 CLI：双击 安装作图环境.cmd，选上即梦' };
+    if (r.missing) return { state: 'nocli', error: '未安装即梦 CLI：双击 安装作图环境.cmd，选上即梦' };
     const d = r.json?.ok ? r.json.data : null;
     // 即梦 CLI 给的数字是字符串（"available":"412"），先转成数
     const num = v => (v === '' || v == null ? NaN : Number(v));
     const available = d ? num(d.credits?.available ?? d.availableCredits) : NaN;
     if (!Number.isFinite(available)) {
       const a = await jimengAuth(true).catch(() => null); // 分清是没登录还是别的错
-      if (a && !a.loggedIn && !a.error) return { state: 'login', error: 'ArtLoom 这边的即梦还没登录' };
+      if (a && !a.loggedIn && !a.error) return { state: 'login', error: 'ArtLoom 的即梦未登录' };
       return { state: 'error', error: '查不到积分：' + cliError(r) };
     }
     // 最早过期的那一笔，7 天内过期就提示
@@ -95,17 +95,17 @@ export async function startJimengLogin() {
   // --no-browser：CLI 自己开浏览器要多等，而且开在哪个浏览器说不准；页面点按钮时已经开了一个新标签页，拿到链接就跳过去
   const r = await jimengCli(['auth', 'login', '--no-browser']);
   const d = r.json?.data;
-  if (!r.json?.ok || !d) throw new Error('即梦登录没开始：' + cliError(r));
+  if (!r.json?.ok || !d) throw new Error('即梦登录启动失败：' + cliError(r));
   if (d.status === 'reused' || d.status === 'logged_in') { jimengLogin = { state: 'done', at: Date.now() }; authCache = { loggedIn: true, at: Date.now() }; return { loggedIn: true, login: loginView() }; }
   const ch = d.challenge || {};
-  if (!ch.deviceCode) throw new Error('即梦没给授权链接');
+  if (!ch.deviceCode) throw new Error('即梦未返回授权链接');
   jimengLogin = { state: 'waiting', url: ch.verificationUriComplete || ch.verificationUri || '', userCode: ch.userCode || '', at: Date.now() };
   const me = jimengLogin;
   // 等用户在浏览器里确认；只等这一个，不并发、不重发 login（40011 单次等完、40014 链接过期 → 页面上再点一次）
   jimengCli(['auth', 'wait', '--device-code', ch.deviceCode, '--timeout', '5m'], 330000).then(w => {
     if (jimengLogin !== me) return;
     if (w.json?.ok && w.json.data?.status === 'logged_in') { me.state = 'done'; authCache = { loggedIn: true, at: Date.now() }; }
-    else { me.state = 'failed'; me.error = w.json?.error?.code === 40014 ? '授权链接过期了，再点一次「登录即梦」' : w.json?.error?.code === 40011 ? '5 分钟内没在浏览器里确认，再点一次「登录即梦」' : '没登录上：' + cliError(w); }
+    else { me.state = 'failed'; me.error = w.json?.error?.code === 40014 ? '授权链接过期了，再点一次「登录即梦」' : w.json?.error?.code === 40011 ? '5 分钟内未在浏览器中确认，请重新点击「登录即梦」' : '登录失败：' + cliError(w); }
   });
   return { loggedIn: false, login: loginView() };
 }

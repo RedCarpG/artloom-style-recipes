@@ -51,9 +51,9 @@ test('出图命令：只用这台电脑选了的模型（tools/setup.ps1 记的 
   const none = settingsFile([]);
   const r = drawWith(none, '一只猫', '--model', 'jimeng', '--ratio', '1:1');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /没选「jimeng」/);
-  assert.match(drawWith(none, '--list').stdout, /没选的.*jimeng/);
-  assert.match(drawWith(settingsFile(['jimeng']), '--list').stdout, /选了的模型：\s+【在线模型】.*\r?\n\s+jimeng/);
+  assert.match(r.stderr, /未启用「jimeng」/);
+  assert.match(drawWith(none, '--list').stdout, /未启用的.*jimeng/);
+  assert.match(drawWith(settingsFile(['jimeng']), '--list').stdout, /已启用的模型：\s+【在线模型】.*\r?\n\s+jimeng/);
 });
 
 test('出图命令：即梦报价时同一张参考图不重传、余额在后台和上传同时查、报价也记用了几秒', () => {

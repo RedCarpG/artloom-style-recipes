@@ -13,7 +13,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 出的图带出图参数，别的看图、管图软件（Image MetaHub、Infinite Image Browsing……）读得到 | A1111 的 `parameters` 格式；ComfyUI 出的图本来就带节点图 | 做完：在线模型出的 PNG 写进去（`genmeta.mjs`、`tools/draw.mjs`），旧图不动；真软件里读不读得到待本机看 |
 | 装 ComfyUI、管模型文件 | Stability Matrix、自己克隆的 ComfyUI | 做完：认 `main.py` + `venv` 的装法，读 `extra_model_paths.yaml` 里放在别处共用的模型（`comfy.mjs` 的 `comfyLayout`、`modelFolderDirs`）；真 Stability Matrix 待本机试 |
 | 在线出图不绑一家（2026-12-23 用户定：通用化 = 多家接口都照顾到） | 每家一份档案（`app/defaults/providers`，数据文件夹的 `providers/` 能加、能盖），按「说法」翻成那家的请求：OpenAI 那种（OpenAI、火山方舟，别的照它写的中转也行）、OpenRouter、谷歌 Gemini（Nano Banana）、fal、Replicate | 第一半做完：`app/providers.mjs` + 假 fetch 的测试 + `tools/provider-try.mjs`（先报价、`--yes` 才出，和出图命令分开）。**都没有真调过**，等用户拿自己的 key 试 |
-| 把这些接口接进出图命令、出图条（和即梦、ComfyUI 一样选模型、先报价再出、记草稿和出图记录） | `draw.mjs` 的 `drawApi`、模型页「填 key」 | 做完，另加一条路，没动即梦、ComfyUI 的；转换配方的「AI 改图」、批量重转也接了 |
+| 把这些接口接进出图命令、出图条（和即梦、ComfyUI 一样选模型、先报价再出、记草稿和出图记录） | `draw.mjs` 的 `drawApi`、模型页「填写密钥」 | 做完，另加一条路，没动即梦、ComfyUI 的；转换配方的「AI 改图」、批量重转也接了 |
 | OpenAI 带参考图（它要走另一个地址 `/images/edits`） | — | 做完：档案里模型写 `edits: true`；没真调过 |
 | Midjourney | 没有官方接口，也不许自动操作 | 不接：网站出图再拖回来 |
 | 画布修图 | Krita、系统的图片软件 | 没做：图的「⋯」里加「用外部软件打开」，存回来记成原图的后续 |
@@ -34,7 +34,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 |---|---|---|
 | 角色卡、风格卡、配方 | 角色 × 风格（模型随时换），按出图记录和打分改版；AI 盲评打分、裁手脸 | `cards.mjs`、`recipes.mjs`、`crops.py` |
 | 配方页「操作」 | 修手、修脸（裁出来修、贴回原图，记成原图的后续）、三视图、素体、表情差分 | `operations.mjs`、`ops.mjs`、`patch.py` |
-| 修图 · 自己圈（局部重绘） | 和修手、修脸在同一个「修图」窗口。在出图或角色参考图上自己圈一块（框、画笔、橡皮），写这块改成什么，只重画那块、只在圈里贴回，记成原图的后续。本地模型用自带工作流 `sdxl-inpaint`（只用 ComfyUI 自带节点，裁块后重画，8GB 能跑）；在线模型（即梦）先报价再出。真 ComfyUI、真即梦的效果待本机试；Qwen 还没配局部重绘工作流 | `region.mjs`、`public/region.js`、`patch.py` |
+| 修图 · 局部重绘（局部重绘） | 和修手、修脸在同一个「修图」窗口。在出图或角色参考图上自己圈一块（框、画笔、橡皮），写这块改成什么，只重画那块、只在圈里贴回，记成原图的后续。本地模型用自带工作流 `sdxl-inpaint`（只用 ComfyUI 自带节点，裁块后重画，8GB 能跑）；在线模型（即梦）先报价再出。真 ComfyUI、真即梦的效果待本机试；Qwen 还没配局部重绘工作流 | `region.mjs`、`public/region.js`、`patch.py` |
 | 转换配方 | 做法固定、每次换一张图（转像素、AI 改图再转像素，去背景、裁边、补边、缩放）；「改做法」能加、删步骤；去不掉的背景在结果图上点掉；出图命令 `--convert` | `convert.mjs`、`pixel.py`、`imgops.py`、`public/cut-at.js` |
 | 设定图 | 角色页「设定图」：全身三视图、头部三视图、素体、表情差分、Live2D 立绘（正面 A 字、手和头发不挡身体、白底无投影，给拆图层用），挑参考图、填提示词、报价出图、存进造型；各有打分细则。「造型」那块的「生成新造型…」用同一个窗口：一句衣服 + 衣服参考图，带上正脸和素体出正面全身，挑好的存成新造型 | `sheets.mjs`、`public/sheets.js`、`public/score-rules.js` |
 | 色板、拼设定表 | 角色卡 `palette`（共用 + 按造型），角色页能改、复制色号，「让 AI 取色板」看图取色；「拼设定表」用浏览器把设定图和色板拼成一张 PNG，下载或存进造型 | `palette.mjs`、`public/palette.js` |
@@ -42,11 +42,11 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
 | 一版配方的模型、LoRA、参数 | 一版 = 画什么，模型 + LoRA 是每张图记下的出法；配方、转换配方、设定图、修图共用一个出图条；平均分按出法分组；挑出第一张「最好」就记成这一版的默认。设计和每步的实际做法见 `docs/design/version-model.md` | `model-caps.mjs`、`public/model-ref.js`、`public/draw-bar.js` |
 | 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载没做，和上面「装模型」那块重复，等用户定） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
-| 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（用这台电脑画 / 在线画），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
+| 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（本地模型 / 在线模型），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
 | 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示 | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`public/drafts.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
-| 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、能跑、跑不动和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
+| 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
 | 一键装 ComfyUI 插件 | 「检查本机」缺节点旁给出插件和「安装」，「模型」页「ComfyUI 插件」能更新、卸载；只装档案、工作流里写明的插件（`plugins`），每次先确认；git clone + 便携版自带 Python 装依赖，装完重启 ComfyUI | `comfy-plugins.mjs`、`public/comfy-plugins.js` |
 | 「网页」标签 | ComfyUI 页上面一排小标签：ComfyUI 加自己加的网页（Civitai……），嵌在沙箱里，切走再回来不重新加载；后台查 X-Frame-Options、CSP frame-ancestors，网站不让嵌的标 ↗、点了开 Edge 应用窗口，首页能嵌、登录页不让嵌的（Civitai：嵌着永远登录不上）也开窗口（Edge 窗口用平常的资料，本来就登录着）；每个网页能在「嵌进来 / 开窗口」之间切，嵌着的上面一行有「在窗口里打开」，页面里有防嵌脚本的（如 LiblibAI 是空白）自己切成「开窗口」。列表记在 `settings.local.json` 的 `webPages` | `web-pages.mjs`、`public/web-tabs.js` |
 | 后退、前进 | 顶栏最左两个按钮（应用窗口没有浏览器的），和 Alt+←/→ 一样；没得退、没得进变灰；回到上一页滚回原处 | `public/nav-history.js` |

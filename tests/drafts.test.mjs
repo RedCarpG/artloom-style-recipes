@@ -312,7 +312,7 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     await p.selectOption('dialog[open] [name=look]', 'daily');
     await p.click('dialog[open] button[value=ok]');
     await p.waitForSelector('#sec-drafts .draft-done');
-    assert.match(await p.textContent('#sec-drafts'), /没有待挑的 Cirra 草稿[^]*已收进的 1 张/);
+    assert.match(await p.textContent('#sec-drafts'), /暂无待挑选的 Cirra 草稿[^]*已收入的 1 张/);
     const card = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
     assert.equal(card.refs.at(-1).look, 'daily');
     // 草稿页多选：只看没指定角色的，全选，一次指定

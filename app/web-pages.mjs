@@ -54,11 +54,11 @@ export function frameVerdict(headers) {
   if (fa) {
     const src = fa.split(/\s+/).slice(1).map(s => s.toLowerCase());
     const ok = src.some(s => s === '*' || s === 'http:' || /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(s));
-    return ok ? { frame: true, why: '网站允许嵌进别的页面' } : { frame: false, why: `网站不让嵌进别的页面（CSP ${fa}）` };
+    return ok ? { frame: true, why: '网站允许嵌入其他页面' } : { frame: false, why: `网站不允许嵌入其他页面（CSP ${fa}）` };
   }
   const xfo = String(get('x-frame-options') || '').trim().toUpperCase();
-  if (xfo === 'DENY' || xfo === 'SAMEORIGIN') return { frame: false, why: `网站不让嵌进别的页面（X-Frame-Options: ${xfo}）` };
-  return { frame: true, why: '网站没写不让嵌' };
+  if (xfo === 'DENY' || xfo === 'SAMEORIGIN') return { frame: false, why: `网站不允许嵌入其他页面（X-Frame-Options: ${xfo}）` };
+  return { frame: true, why: '网站未限制嵌入' };
 }
 
 // 请求一次网址看响应头。先 HEAD，网站不认 HEAD（405、501）再 GET（只读头，不读正文）。连不上 → frame: null（判断不了）

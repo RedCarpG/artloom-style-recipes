@@ -36,7 +36,7 @@ function pickModel(ref, env) {
   const m = env.models.find(x => x.id === raw || pidOf(x) === id || x.id === id);
   if (m) return { m };
   const prof = env.profiles.find(p => p.id === id);
-  return { error: prof ? `「${prof.name || id}」没勾上（在「模型」页勾）` : `没有这个出图模型：${raw}` };
+  return { error: prof ? `「${prof.name || id}」未启用（请在「模型」页启用）` : `没有这个出图模型：${raw}` };
 }
 // 一版里给这个模型的提示词：自己的（主提示词设置的模型、renders 里写的模型）→ 同一种写法的那份（caps.promptStyle）
 function promptFor(v, m, env) {
@@ -52,11 +52,11 @@ function promptFor(v, m, env) {
 function cleanLoras(raw, m, env, fixed) {
   const list = Array.isArray(raw) ? raw.map(l => [l?.file ?? l?.id, l?.strength]) : raw && typeof raw === 'object' ? Object.entries(raw) : [];
   if (!list.length) return null;
-  if (!m.caps?.loras) { fixed.push(`${shortModel(m)} 不能挂 LoRA，提议里的 LoRA 没用上`); return null; }
+  if (!m.caps?.loras) { fixed.push(`${shortModel(m)} 不能挂 LoRA，未使用提议中的 LoRA`); return null; }
   const ok = env.loraIds(pidOf(m)), out = {};
   for (const [id, s] of list) {
     const n = Number(s);
-    if (!ok.has(String(id))) { fixed.push(`LoRA「${str(id, 60)}」没装或和底模不是一系，没挂`); continue; }
+    if (!ok.has(String(id))) { fixed.push(`LoRA「${str(id, 60)}」未安装或与底模不属同一系列，未添加`); continue; }
     if (!Number.isFinite(n) || n < -2 || n > 2) { fixed.push(`LoRA「${str(id, 60)}」的强度要写 -2～2`); continue; }
     out[String(id)] = Math.round(n * 100) / 100;
   }
@@ -74,7 +74,7 @@ export function checkPlan(raw, env) {
   if (plan.kind === 'recipe') {
     plan.recipe = str(raw.recipe, 120);
     r = plan.recipe && env.readRecipe(plan.recipe);
-    if (!r) { block(plan.recipe ? `没有这个配方：${plan.recipe}` : '提议里没写配方'); return plan; }
+    if (!r) { block(plan.recipe ? `没有这个配方：${plan.recipe}` : '提议中未指定配方'); return plan; }
     if (r.kind === 'convert') { block('转换配方不能在对话里出图，去配方页「这次转哪张」'); return plan; }
     plan.recipeName = str(r.name || r.id, 80);
     const vid = str(raw.version, 40);
@@ -96,7 +96,7 @@ export function checkPlan(raw, env) {
   // 模型：没写就照这一版的默认出法（versionHowOf：记过默认出法 v.draw 就是它，不然是这一版设置的模型 + 方案挂的 LoRA）
   const dflt = v ? versionHowOf(v, env.profiles) : null;
   const ref = raw.model || dflt?.model || '';
-  if (!ref) { block('提议里没写模型'); return plan; }
+  if (!ref) { block('提议中未指定模型'); return plan; }
   const { m, error } = pickModel(ref, env);
   if (!m) { block(error); return plan; }
   plan.model = m.id; plan.profile = pidOf(m); plan.modelName = shortModel(m);
@@ -145,11 +145,11 @@ export function readDrawPlan(data, env) {
   let raw, err = '';
   try { raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch (e) { err = e.message; }
   try { fs.rmSync(p, { force: true }); } catch { /* 删不掉下一句开头再删 */ }
-  if (err) return { plans: [], note: `出图提议写坏了，没读出来：${err.slice(0, 120)}` };
+  if (err) return { plans: [], note: `出图提议格式有误，无法读取：${err.slice(0, 120)}` };
   const list = Array.isArray(raw?.plans) ? raw.plans : Array.isArray(raw) ? raw : [raw];
   const plans = list.slice(0, MAX_PLANS).map(x => ({ ...checkPlan(x, env), state: 'proposed' }));
   const more = list.length - plans.length;
-  return { plans, note: `读了出图提议：${plans.length} 份${more > 0 ? `（多的 ${more} 份没要，一句最多 ${MAX_PLANS} 份）` : ''}` };
+  return { plans, note: `读了出图提议：${plans.length} 份${more > 0 ? `（多的 ${more} 份已忽略，每次最多 ${MAX_PLANS} 份）` : ''}` };
 }
 // 上一句留下的提议文件（说到一半出错停了）：这一句开头先删
 export function clearDrawPlan(data) {
@@ -196,7 +196,7 @@ export function drawOptions(ctx, env) {
         maxRefs: c.maxRefs ?? null, loras: !!c.loras, promptStyle: c.promptStyle || '' },
       ...(local && c.loras ? { loraChoices: [...env.loraIds(pidOf(m))].map(id => ({ id, name: env.loraName(id) })) } : {}) };
   });
-  return { about: '出图参考（ArtLoom 后台每句话之前写的，只读）。要出图就写 .chat/draw-plan.json，用户点了才出', ...(env.comfyUp === false ? { comfy: '没开，点出图会先自动启动' } : {}),
+  return { about: '出图参考（ArtLoom 后台每句话之前写的，只读）。要出图就写 .chat/draw-plan.json，用户点了才出', ...(env.comfyUp === false ? { comfy: '未运行，出图时会先自动启动' } : {}),
     models, recipes: relatedRecipes(ctx, env).map(r => recipeLine(r, env)) };
 }
 // 写 .chat/draw-options.json：内容和现在一样就不写（AI 的读文件缓存不失效）

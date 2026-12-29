@@ -115,7 +115,7 @@ test('配方页出图条用本地模型出图：记 run.how（模型 id、实际
     assert.equal(x.how.model, PX);
     // 5) 主提示词写的是即梦的：给没写过提示词的模型出图要报错
     const bad = await s.api('POST', `/api/recipes/${RECIPE}/comfy`, { version: v.id, model: NOOB });
-    assert.match(bad.json.error, /还没有给「NoobAI-XL 1\.1/);
+    assert.match(bad.json.error, /此版本尚无「NoobAI-XL 1\.1/);
     // 「改参数」预填的：按 render 取那一份
     const d = await s.api('GET', `/api/recipes/${RECIPE}/comfy-params?version=${encodeURIComponent(v.id)}&model=${NOOB}&render=${encodeURIComponent('NoobAI-XL 1.1 + 像素 LoRA')}`);
     assert.equal(d.status, 200, d.text);

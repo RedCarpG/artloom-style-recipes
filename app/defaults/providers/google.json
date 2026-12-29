@@ -1,6 +1,6 @@
 {
   "name": "谷歌 Gemini",
-  "goodFor": "谷歌的画图模型 Nano Banana",
+  "goodFor": "谷歌的图像模型 Nano Banana",
   "protocol": "gemini-interactions",
   "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
   "keyEnv": "GEMINI_API_KEY",

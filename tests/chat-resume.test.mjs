@@ -131,7 +131,7 @@ test('Claude：别的 error_during_execution 给中文说明和具体原因，�
   const data = dataWith({ sessionId: null });
   const chat = (await load())({ DATA: data, readCards: cardsOf(data) });
   const done = (await say(chat, '坏掉吧')).find(e => e.type === 'done');
-  assert.match(done.error, /没跑完/);
+  assert.match(done.error, /出现错误/);
   assert.match(done.error, /磁盘写满了/);
   assert.doesNotMatch(done.error, /error_during_execution/);
   assert.equal(readCalls().length, 1, '不是会话找不到：不重发');

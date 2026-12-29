@@ -31,14 +31,14 @@ export const readSettingsFile = file => loadSettingsFile(file).settings;
 // 设置文件有问题时的一句话（页面顶栏、出错提示用）；没问题返回 ''
 export function settingsProblem(file) {
   const { error } = loadSettingsFile(file);
-  return error ? `本机设置 ${path.basename(file)} 读不出来（${error}），先修好它；在那之前 ArtLoom 不会改它` : '';
+  return error ? `本机设置 ${path.basename(file)} 无法读取（${error}），先修好它；在那之前 ArtLoom 不会改它` : '';
 }
 
 // 改设置：fn(s) 直接改 s（也可以返回一个新对象），改完原子写回，返回写进去的设置。
 // 文件存在却读不出来就抛错，不写：宁可这一次存不上，也不能把整个设置冲掉
 export function updateSettingsFile(file, fn) {
   const { settings, error } = loadSettingsFile(file);
-  if (error) throw new Error(`本机设置 ${path.basename(file)} 读不出来（${error}），这次没存，原文件没动。先修好它（或删掉坏的那份）再试`);
+  if (error) throw new Error(`本机设置 ${path.basename(file)} 无法读取（${error}），本次未保存，原文件未改动。请修复（或删除损坏的文件）后重试`);
   const out = fn(settings) ?? settings;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';

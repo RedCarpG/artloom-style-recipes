@@ -89,7 +89,7 @@ const FIXES = '可以：用管理员身份运行 net stop winnat 再 net start w
 // 端口用不了的人话
 export function portProblemText(port, chk) {
   if (chk.reason === 'reserved') return `ComfyUI 的端口 ${port} 被 Windows 预留了（这台电脑现在预留了 ${chk.range.start}–${chk.range.end}，winnat 每次开机可能不一样），ComfyUI 开不起来。${FIXES}`;
-  if (chk.reason === 'in-use') return `ComfyUI 的端口 ${port} 被别的程序占着（不是 ComfyUI），ComfyUI 开不起来。关掉那个程序，或者在「模型」页的 ComfyUI 端口换一个`;
+  if (chk.reason === 'in-use') return `ComfyUI 的端口 ${port} 被其他程序占用（不是 ComfyUI），ComfyUI 无法启动。请关闭该程序，或在「模型」页更换 ComfyUI 端口`;
   return `ComfyUI 的端口 ${port} 系统不让用（多半是被 Windows 预留了），ComfyUI 开不起来。${FIXES}`;
 }
 

@@ -35,8 +35,8 @@ const DEMO_STUBS = {
   '/api/credits': { tools: [] },
   '/api/ai/status': {},
   // 设置的「出图模型」：演示版没有这台电脑的设置，给一份示例（勾选会报「演示版不能用」）
-  '/api/draw/choices': { chosen: null, kinds: { local: { name: '本地模型', hint: '在这台电脑上用显卡出图，不花钱' }, online: { name: '在线模型', hint: '在网站或接口上出图，花积分或订阅' } },
-    choices: [{ id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', kind: 'local', engine: 'comfyui', chosen: true, status: { state: 'bad', text: '没找到 ComfyUI', why: '演示版没有本机 ComfyUI' } },
+  '/api/draw/choices': { chosen: null, kinds: { local: { name: '本地模型', hint: '使用本机显卡出图，免费' }, online: { name: '在线模型', hint: '在网站或接口上出图，花积分或订阅' } },
+    choices: [{ id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', kind: 'local', engine: 'comfyui', chosen: true, status: { state: 'bad', text: '未找到 ComfyUI', why: '演示版没有本机 ComfyUI' } },
       { id: 'jimeng', name: '即梦', kind: 'online', engine: 'jimeng', chosen: true }] },
   '/api/chat': { messages: [], ready: false, hint: DEMO_MSG, models: [], busy: false },
 };
@@ -123,7 +123,7 @@ async function api(method, url, body) {
   }
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || '出错了');
+  if (!r.ok) throw new Error(j.error || '出错');
   return j;
 }
 
@@ -132,7 +132,7 @@ let libText = ''; // 上次读到的 ArtLoom 原文，切回窗口时比一下�
 async function libraryText() {
   const r = await fetch(DEMO ? 'demo/api/library.json' : '/api/library');
   const t = await r.text();
-  if (!r.ok) { let err = ''; try { err = JSON.parse(t).error; } catch { /* 不是 JSON */ } throw new Error(err || '出错了'); }
+  if (!r.ok) { let err = ''; try { err = JSON.parse(t).error; } catch { /* 不是 JSON */ } throw new Error(err || '出错'); }
   return t;
 }
 function useLibrary(t) { libText = t; LIB = JSON.parse(t); cleanScores(LIB); FAV = new Set((LIB.favorites || []).map(f => f.path)); }
@@ -229,7 +229,7 @@ function allRefs(x) {
 }
 
 // 我的评分写成字：打了分写分，没打写挑的
-const myScoreText = x => x.score != null ? `${x.score} 分` : x.pick in PICK_SCORE ? PICK_WORD[x.pick] : '还没挑';
+const myScoreText = x => x.score != null ? `${x.score} 分` : x.pick in PICK_SCORE ? PICK_WORD[x.pick] : '未挑选';
 
 async function copyText(text) {
   await navigator.clipboard.writeText(text);

@@ -199,18 +199,18 @@ test('Replicate：先等 60 秒，没好拿 urls.get 接着问；下载图带 ke
   assert.equal(f.calls[2].headers.Authorization, 'Bearer k');
   assert.equal(r.images.length, 1);
   const g = fake({ id: 'p2', status: 'failed', error: 'NSFW content detected', urls: {} });
-  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(g)), /Replicate说没出成：NSFW content detected/);
+  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(g)), /Replicate出图失败：NSFW content detected/);
 });
 
 test('出错说人话：没 key、那家不接（带原话）、回答里没图、等太久', async () => {
   const { provider, model } = findModel(providers, 'openrouter:bytedance-seed/seedream-4.5');
-  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, { key: '', fetch: fake().fetch }), /还没有OpenRouter的 key.*OPENROUTER_API_KEY/);
+  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, { key: '', fetch: fake().fetch }), /未填写OpenRouter的密钥.*OPENROUTER_API_KEY/);
   await assert.rejects(runProvider(provider, model, { prompt: '' }, opts(fake())), /没有提示词/);
-  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(fake({ http: 402, json: { error: { message: 'Insufficient credits' } } }))), /没接这一单（402）：Insufficient credits/);
+  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(fake({ http: 402, json: { error: { message: 'Insufficient credits' } } }))), /未接受此请求（402）：Insufficient credits/);
   await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(fake({ data: [] }))), /没有图/);
   const rep = findModel(providers, 'replicate:black-forest-labs/flux-schnell');
   const slow = { fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ status: 'processing', urls: { get: 'https://api.replicate.com/v1/predictions/p' } }) }) };
-  await assert.rejects(runProvider(rep.provider, rep.model, { prompt: 'x' }, { key: 'k', fetch: slow.fetch, pollMs: 1, timeoutMs: 30 }), /还没出好/);
+  await assert.rejects(runProvider(rep.provider, rep.model, { prompt: 'x' }, { key: 'k', fetch: slow.fetch, pollMs: 1, timeoutMs: 30 }), /仍未完成/);
 });
 
 test('数据文件夹里能加自己的接口、盖过自带的；说法不认识的不列', t => {

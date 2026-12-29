@@ -56,7 +56,7 @@ function askCli(root) {
     { env, cwd: root, windowsHide: true, timeout: 60000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
       const json = parseCliOutput(stdout), list = json && parseJimengModels(json);
       if (list?.length) return resolve({ list });
-      const why = err ? (err.code === 'ENOENT' ? '没找到即梦 CLI（tools\\setup.ps1 装）' : err.killed ? 'CLI 60 秒没回' : err.message)
+      const why = err ? (err.code === 'ENOENT' ? '未找到即梦 CLI（tools\\setup.ps1 装）' : err.killed ? 'CLI 60 秒未响应' : err.message)
         : '输出里没有模型列表';
       resolve({ error: `${why}${stderr ? '：' + String(stderr).trim().slice(0, 300) : ''}${!json && stdout ? '｜输出开头：' + String(stdout).trim().slice(0, 200) : ''}` });
     }));

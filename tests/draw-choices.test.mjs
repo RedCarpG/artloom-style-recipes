@@ -95,7 +95,7 @@ test('存：设置文件坏了不覆盖', async () => {
   fs.writeFileSync(settings, '{ "dataDir": "D:/x", ');
   const r = await srv.api('POST', '/api/draw/choices', { models: ['jimeng'] });
   assert.equal(r.status, 400);
-  assert.match(r.json.error, /读不出/);
+  assert.match(r.json.error, /无法读取/);
   assert.equal(fs.readFileSync(settings, 'utf8'), '{ "dataDir": "D:/x", ');
 });
 
@@ -119,7 +119,7 @@ test('页面：勾选在「模型」页（data-pickmodel），设置里只剩一
   assert.match(read('models.js'), /data-pickmodel=/);
   assert.match(read('models.js'), /id="ml-use"/);
   assert.doesNotMatch(read('settings.js'), /data-pickmodel=/);
-  assert.match(read('settings.js'), /data-gomodels>去模型页选/);
+  assert.match(read('settings.js'), /data-gomodels>前往模型页选择/);
 });
 
 test('每个自带的模型、在线工具、在线接口都写了「适合做什么」（goodFor），接口带给页面；价钱只在按张定价时给', async () => {

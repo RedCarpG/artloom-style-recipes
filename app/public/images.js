@@ -45,8 +45,8 @@ function origOf(rr, run) {
 // nav：{ items, i }，有前后的图时左右两边有箭头，点画面最左、最右一条或按 ← → 切换
 // 评价默认在右边；横图在宽屏上放到下面不会让图变小时，放到图下面：收成一条半透明的栏，鼠标移上去才往上展开，盖在图上
 // swap：左右切图时带过来的 { dir, ghost（上一张的 img）, below（上一张评价在不在下面） }，用来做滑动、免得版面先跳一下
-const VIEWER_TIP = '滚轮：缩放\n拖动：平移\n双击：整张 / 放大\n← →：上一张、下一张\nF：收藏\n右键：更多';
-const RUN_TIP = '\nB 最好、N 一般、X 不要，再按一次取消（挑完跳下一张）\n数字键：打具体的分，0 是 10 分';
+const VIEWER_TIP = '滚轮：缩放\n拖动：平移\n双击：适应窗口 / 放大\n← →：上一张、下一张\nF：收藏\n右键：更多';
+const RUN_TIP = '\nB 最好、N 一般、X 不要，再次按下取消（标记后跳到下一张）\n数字键：打具体的分，0 是 10 分';
 function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const dlg = viewerDialog();
   viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
@@ -59,7 +59,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const favBtn = relOf(src) ? `<button type="button" class="btn viewer-fav" data-rel="${esc(relOf(src))}"></button>` : '';
   dlg.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
     <span class="viewer-mid"><span class="zoom-ctl"><button class="btn" data-zoomstep="-1" title="缩小（滚轮向下）">−</button><span class="zoom-pct muted small"></span><button class="btn" data-zoomstep="1" title="放大（滚轮向上）">+</button>
-      <button class="btn" data-zoomfit title="整张显示">整张</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
+      <button class="btn" data-zoomfit title="适应窗口">适应窗口</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
       <button type="button" class="btn viewer-help" aria-label="快捷操作" title="${esc(VIEWER_TIP + (run ? RUN_TIP : ''))}">?</button></span>
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
@@ -136,7 +136,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
         going = false;
         if (sig.signal.aborted || run.score !== n) return; // 没存上（出错提示已经弹了）就不跳
         if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到分数变了
-        else toast(`评了 ${n} 分，这是最后一张`);
+        else toast(`评了 ${n} 分，已是最后一张`);
       });
     }
     // 挑图（pick-grid.js）：B 最好、N 一般、X 不要，再按一次取消；挑完跳下一张
@@ -146,9 +146,9 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       going = true;
       setPick(val, true).then(() => {
         going = false;
-        if (sig.signal.aborted || run.pick !== val) return toast(`${run.id}：${PICK_WORD[run.pick] || '没挑'}`);
+        if (sig.signal.aborted || run.pick !== val) return toast(`${run.id}：${PICK_WORD[run.pick] || '未挑选'}`);
         if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180);
-        else toast(`挑了${PICK_WORD[val]}，这是最后一张`);
+        else toast(`已标记${PICK_WORD[val]}，已是最后一张`);
       }, err => { going = false; toast(err.message); });
     }
   }, sig);
@@ -247,15 +247,15 @@ let viewerDirty = false;
 for (const d of [modal, viewerLayer]) d.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
 // 大图右边的评价：我打的分和我的评价、AI 的分和 AI 的评价，分开写、分开存
 // 评价放在图下面、收起时显示的一行
-const sideSummary = x => `我的评分：${myScoreText(x)}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
+const sideSummary = x => `我的评分：${myScoreText(x)}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '未评分'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
 // 三个挑图按钮，后面是具体分数（不打就按挑的算）
 const sidePicks = (r, x) => `${pickSegHtml(r, { ...x, score: null })}<select data-vscore title="具体分数：打了分，平均分就按分算（数字键 1～9、0 是 10 分）" aria-label="具体分数">${scoreOptions(x.score)}</select>`;
 function viewerSideHtml(r, x, favBtn = '') {
   return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row picks">${sidePicks(r, x)}</div>
       ${notesHtml('data-vnotes="notes"', splitNotes(x.notes))}</section>
-    <section><h3>AI 的评价 ${x.aiScore != null ? `<span class="aibadge static">AI ${x.aiScore} 分</span>` : '<span class="muted small">还没评分</span>'}</h3>
+    <section><h3>AI 的评价 ${x.aiScore != null ? `<span class="aibadge static">AI ${x.aiScore} 分</span>` : '<span class="muted small">未评分</span>'}</h3>
       ${notesHtml('data-vnotes="aiNotes"', splitNotes(x.aiNotes))}
-      <p class="muted small">AI 打分时把评价写在这里，不会改你的那份。觉得它说错了可以直接改。</p></section>
+      <p class="muted small">AI 打分时把评价写在这里，不会改你的那份。如有误可直接修改。</p></section>
     ${x.gen ? genHtml(x.gen, !!x.comfy, x._off) : ''}${favBtn}`;
 }
 // 出图参数：ComfyUI / A1111 / Forge 写在图里的，加图时读出来存在 run.gen；配方页用 ComfyUI 出的，这一批实际用的值（出图框里改过的也在）出图时就记下了
@@ -270,7 +270,7 @@ function genHtml(g, recorded, off = []) {
     ['参考图', (g.images || []).join('，')]].filter(([, v]) => v !== undefined && v !== null && v !== '');
   const txt = (h, t) => { const o = offOf(h); return t ? `<details><summary${o ? ' class="off"' : ''}>${h}${o ? '（和这一版不一样）' : ''}</summary>${o ? `<p class="muted small" style="margin:4px 0">这一版：${esc(String(o.version).slice(0, 300))}</p>` : ''}<div class="prompt small-prompt"><pre>${esc(t)}</pre><button class="btn copy" data-copy="${esc(t)}">复制</button></div></details>` : ''; };
   const offLine = off.length ? `<p class="off-note small" style="margin:0 0 6px" title="出图时临时改过，或图里读出的和这一版写的对不上；seed 不算">和这一版不一样：${esc(off.map(o => o.field).join('、'))}（平均分不算这张）</p>` : '';
-  return `<section><h3>出图参数 <span class="muted small" style="font-weight:400">${recorded ? '出图时记下的' : '从图片文件里读的'}</span></h3>
+  return `<section><h3>出图参数 <span class="muted small" style="font-weight:400">${recorded ? '出图时记下的' : '从图片文件里自动读取'}</span></h3>
     ${offLine}<div class="kv">${kv.map(([k, v]) => { const o = offOf(k); return `<span${o ? ` class="off" title="这一版是 ${esc(o.version)}"` : ''}><b>${esc(k)}</b>${esc(v)}</span>`; }).join('')}</div>
     ${g.seed != null ? `<p style="margin:8px 0 0"><button class="btn" data-copy="${esc(g.seed)}">复制 seed</button></p>` : ''}
     ${txt('正向提示词', g.positive)}${txt('负向提示词', g.negative)}</section>`;
@@ -310,7 +310,7 @@ async function wallpaperInfo() {
 }
 const wallFolderText = w => w.folder
   ? `<code class="wall-path">${esc(w.folder)}</code> <span class="muted small">${w.source === 'own' ? '（你选的）' : '（Windows 幻灯片放映正在用的）'}</span>`
-  : '<span class="muted">还没有。开了幻灯片放映的话会自动用它的文件夹，没开就自己选一个。</span>';
+  : '<span class="muted">暂无。已开启幻灯片放映时自动使用其文件夹，否则请手动选择。</span>';
 
 // 设置里的「桌面壁纸」（settings.js）：看壁纸文件夹、打开、换一个
 async function wallpaperDialog() {
@@ -336,14 +336,14 @@ async function wallpaperDialog() {
 }
 // 弹 Windows 的选文件夹窗口；选好了返回 true
 async function pickWallFolder() {
-  toast('选文件夹的窗口打开了，没看到的话在浏览器后面');
+  toast('已打开文件夹选择窗口，如未看到，请查看浏览器后方');
   try {
     const r = await api('POST', '/api/pick-folder');
-    if (r.unsupported) { toast('这台电脑上不能弹窗选文件夹'); return false; }
+    if (r.unsupported) { toast('本机上不能弹窗选文件夹'); return false; }
     if (!r.path) return false;
     await api('POST', '/api/wallpaper/folder', { folder: r.path });
     wallCache = null;
-    toast('壁纸文件夹换好了');
+    toast('壁纸文件夹已更换');
     return true;
   } catch (e) { toast(e.message); return false; }
 }
@@ -351,8 +351,8 @@ async function pickWallFolder() {
 async function setWallpaper(rel) {
   let w = null;
   try { w = await wallInfoQuiet(); } catch (e) { return toast(e.message); }
-  if (w.slideshow && !await askConfirm('设成桌面背景？', '现在桌面是幻灯片放映（轮流放一个文件夹里的图），设成背景会关掉轮播，只放这一张。\n想让它加入轮播，就选「放进壁纸文件夹」。以后要恢复轮播：Windows 设置 → 个性化 → 背景 → 幻灯片放映。', { ok: '设成背景，关掉轮播' })) return;
-  try { await api('POST', '/api/wallpaper/set', { path: rel }); wallCache = null; toast('已设为桌面背景' + (await autoFav(rel) ? '，也收藏了' : '')); } catch (e) { toast(e.message); }
+  if (w.slideshow && !await askConfirm('设成桌面背景？', '现在桌面是幻灯片放映（轮流放一个文件夹里的图），设成背景会关掉轮播，只放这一张。\n如需加入轮播，请选「放进壁纸文件夹」。恢复轮播的位置：Windows 设置 → 个性化 → 背景 → 幻灯片放映。', { ok: '设成背景，关掉轮播' })) return;
+  try { await api('POST', '/api/wallpaper/set', { path: rel }); wallCache = null; toast('已设为桌面背景' + (await autoFav(rel) ? '，已收藏' : '')); } catch (e) { toast(e.message); }
 }
 async function copyToWallpapers(rel) {
   let w = null;
@@ -361,7 +361,7 @@ async function copyToWallpapers(rel) {
   try {
     const r = await api('POST', '/api/wallpaper/copy', { path: rel });
     await autoFav(rel);
-    toast(r.duplicate ? `壁纸文件夹里已经有这张了（${r.file.split(/[\\/]/).pop()}），没再放` : `已放进壁纸文件夹（${r.folder.split(/[\\/]/).pop()}）`);
+    toast(r.duplicate ? `壁纸文件夹中已有这张图（${r.file.split(/[\\/]/).pop()}），未重复添加` : `已放进壁纸文件夹（${r.folder.split(/[\\/]/).pop()}）`);
   } catch (e) { toast(e.message); }
 }
 
@@ -383,12 +383,12 @@ function drawFav(b) {
   b.classList.toggle('on', on);
   if (b.classList.contains('viewer-fav')) { // 大图（评价栏或标题栏）：字写全，图外面一圈粉色框
     b.textContent = on ? '♥ 已收藏' : '♡ 收藏';
-    b.title = on ? '已收藏，点一下取消（F）' : '收藏（F）';
+    b.title = on ? '已收藏，点击取消（F）' : '收藏（F）';
     b.closest('.viewer')?.querySelector('.zoom-stage')?.classList.toggle('is-fav', on);
     return;
   }
   b.textContent = on ? '♥' : '♡';
-  b.title = on ? '已收藏，点一下取消' : '收藏';
+  b.title = on ? '已收藏，点击取消' : '收藏';
 }
 
 // ---------- 图片的右键菜单（图片右上角的「⋯」也是它）：设为桌面背景、放进壁纸文件夹、复制、在文件夹中显示 ----------
@@ -431,10 +431,10 @@ function openImgMenu(img, x, y) {
   const item = (act, text, hint = '') => `<button type="button" role="menuitem" data-menu="${act}">${text}${hint ? `<span class="muted small">${hint}</span>` : ''}</button>`;
   const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
   const fix = regionTargetOf(img); // region.js：配方出图、角色参考图能修
-  imgMenu.innerHTML = (fix ? item('fix', '修图…', fixRun(fix) && regionOps().length ? '修手、修脸，或自己圈一块重画' : '自己圈一块重画') : '') + main + (main || fix ? '<hr>' : '')
+  imgMenu.innerHTML = (fix ? item('fix', '修图…', fixRun(fix) && regionOps().length ? '修手、修脸，或框选区域重绘' : '框选区域重绘') : '') + main + (main || fix ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
-    + item('convert', '送去转换…', '转像素这类，每次换一张图')
+    + item('convert', '送去转换…', '转像素这类，每次更换图')
     + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
@@ -498,7 +498,7 @@ function addImageInfo(img, isStatic) {
   // 右上角的「⋯」：鼠标移到图上才出现，点开就是右键菜单
   const more = document.createElement('button');
   more.type = 'button'; more.className = 'imgmenu'; more.textContent = '⋯';
-  more.title = '更多：设为桌面背景、放进壁纸文件夹…（也可以在图上点右键）';
+  more.title = '更多：设为桌面背景、放进壁纸文件夹…（也可右键点击图片）';
   more.onclick = e => { e.stopPropagation(); const r = more.getBoundingClientRect(); openImgMenu(img, r.right - 180, r.bottom + 2); };
   const box = img.parentElement;
   if (isStatic) box.style.position = 'relative';
@@ -600,7 +600,7 @@ async function okIfSimilar(f, known) {
   try { hash = await imageThumb(url); } catch { return true; } finally { URL.revokeObjectURL(url); }
   let best = null;
   for (const k of known) { const dist = thumbDiff(hash, k.hash); if (!best || dist < best.dist) best = { ...k, dist }; }
-  const ok = !best || best.dist > SIMILAR_DIFF || await askConfirm('这张图好像已经有了', `「${f.name}」和已有的 ${sameName(best.file)} 看着很像，可能是同一张图。`, { ok: '还是存', cancel: '不存了' });
+  const ok = !best || best.dist > SIMILAR_DIFF || await askConfirm('这张图可能已存在', `「${f.name}」和已有的 ${sameName(best.file)} 高度相似，可能是同一张图。`, { ok: '还是存', cancel: '不保存' });
   if (ok) known.push({ file: f.name, hash });
   return ok;
 }

@@ -41,13 +41,13 @@ function showWebTab(id) {
   let box = pane.querySelector(`.web-body[data-tab="${CSS.escape(id)}"]`);
   if (!box) { box = document.createElement('div'); box.className = 'web-body'; box.dataset.tab = id; pane.append(box); }
   const p = webPage(id);
-  if (!p) { box.replaceChildren(); box.insertAdjacentHTML('beforeend', '<div class="panel comfy-tab-off"><div class="panel-head"><h2>找不到这个网页</h2><span class="set-acts"><button class="btn" type="button" data-webmanage>加网页</button></span></div><p class="muted small">可能已经删了。</p></div>'); return; }
+  if (!p) { box.replaceChildren(); box.insertAdjacentHTML('beforeend', '<div class="panel comfy-tab-off"><div class="panel-head"><h2>找不到这个网页</h2><span class="set-acts"><button class="btn" type="button" data-webmanage>添加网页</button></span></div><p class="muted small">可能已经删了。</p></div>'); return; }
   if (p.openAs === 'window') {
     box.querySelector('iframe')?.remove();
     const why = p.openWhy || 'user';
     const tip = why === 'user' ? '设成了在窗口里打开' : p.check?.why || '';
     box.innerHTML = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>${esc(p.name)} <span class="state-chip" title="${esc(tip)}">${WEB_WHY[why]}</span></h2>
-      <span class="set-acts"><button class="btn" type="button" data-webmode="${esc(p.id)}" data-mode="frame" title="${why === 'blocked' ? '还是嵌进来试试（网站不让的话会是一片空白）' : why === 'login' ? '嵌进来看（登录不上，只能看不用登录的内容）' : '以后点这个标签嵌在 ArtLoom 里看'}">嵌进来看</button><button class="btn primary" type="button" data-webopen="${esc(p.id)}" title="在 ArtLoom 旁边开一个 Edge 窗口（登录和平常的 Edge 共用）">在窗口里打开</button></span></div></div>`;
+      <span class="set-acts"><button class="btn" type="button" data-webmode="${esc(p.id)}" data-mode="frame" title="${why === 'blocked' ? '还是嵌进来试试（网站不让的话会是一片空白）' : why === 'login' ? '嵌入显示（无法登录，仅可查看公开内容）' : '以后点这个标签嵌在 ArtLoom 里看'}">嵌进来看</button><button class="btn primary" type="button" data-webopen="${esc(p.id)}" title="在 ArtLoom 旁边开一个 Edge 窗口（登录和平常的 Edge 共用）">在窗口里打开</button></span></div></div>`;
     return;
   }
   const f = box.querySelector('iframe');
@@ -61,8 +61,8 @@ function showWebTab(id) {
 function comfyActsHtml(c) {
   if (!c?.status || c.starting) return '';
   const busy = c.busy || c.queue;
-  const btn = (act, label, tip) => `<button type="button" class="btn" data-comfyact="${act}" ${busy ? 'disabled' : ''} title="${busy ? '有图在出，出完才能点' : tip}">${label}</button>`;
-  return btn('free', '释放显存', '程序还开着，下次第一张慢一些') + btn('stop', '关闭 ComfyUI', '关掉本机 ComfyUI，下次出图会自动再开。没存的工作流先存好');
+  const btn = (act, label, tip) => `<button type="button" class="btn" data-comfyact="${act}" ${busy ? 'disabled' : ''} title="${busy ? '正在出图，完成后才能操作' : tip}">${label}</button>`;
+  return btn('free', '释放显存', '程序保持运行，下次首张稍慢') + btn('stop', '关闭 ComfyUI', '关掉本机 ComfyUI，下次出图时自动启动。请先保存未保存的工作流');
 }
 // 上面一排标签：ComfyUI（这台电脑选了本地模型才有）、自己加的网页（开窗口的带 ↗，点了直接开窗口），右边「加网页」；
 // 嵌着的网页「在窗口里打开」在网页上面那一行（showWebTab）
@@ -74,9 +74,9 @@ function paintWebTabs() {
   const comfy = st || webTabCur === 'comfy' || !(webPages || []).length
     ? `<a class="tool-chip${webTabCur === 'comfy' ? ' on' : ''}" href="#/comfy" ${st ? `data-state="${st}"` : ''} ${webTabCur === 'comfy' ? 'aria-current="page"' : ''} title="本机 ComfyUI">${st ? '<i aria-hidden="true"></i>' : ''}ComfyUI</a>` : '';
   const tabs = (webPages || []).map(p => p.openAs === 'window'
-    ? `<button type="button" class="tool-chip" data-webopen="${esc(p.id)}" title="点了在 Edge 窗口打开。${esc(p.openWhy === 'user' || !p.openWhy ? '设成了开窗口' : p.check?.why || '')}（「加网页」里能改成嵌进来）">${esc(p.name)} <span class="web-out" aria-label="开窗口">↗</span></button>`
+    ? `<button type="button" class="tool-chip" data-webopen="${esc(p.id)}" title="点击后在 Edge 窗口打开。${esc(p.openWhy === 'user' || !p.openWhy ? '设成了开窗口' : p.check?.why || '')}（「添加网页」里能改为嵌入显示）">${esc(p.name)} <span class="web-out" aria-label="开窗口">↗</span></button>`
     : `<a class="tool-chip${webTabCur === p.id ? ' on' : ''}" href="#/web/${encodeURIComponent(p.id)}" ${webTabCur === p.id ? 'aria-current="page"' : ''} title="${esc(p.url)}">${esc(p.name)}</a>`).join('');
-  const html = `<span class="web-tab-list">${comfy}${tabs}</span><span class="web-tabs-acts">${webTabCur === 'comfy' ? comfyActsHtml(comfyTabLast) : ''}<button type="button" class="btn" data-webmanage title="加网页、删网页、切换嵌进来还是开窗口">加网页</button></span>`;
+  const html = `<span class="web-tab-list">${comfy}${tabs}</span><span class="web-tabs-acts">${webTabCur === 'comfy' ? comfyActsHtml(comfyTabLast) : ''}<button type="button" class="btn" data-webmanage title="添加、删除网页，切换嵌入或窗口打开">添加网页</button></span>`;
   if (html !== paintWebTabs.last) bar.innerHTML = paintWebTabs.last = html;
 }
 
@@ -84,7 +84,7 @@ function paintWebTabs() {
 async function openWebPage(id) {
   const p = webPage(id);
   if (!p) return;
-  toast(`正在打开${p.name}，要几秒…`);
+  toast(`正在打开${p.name}，请稍候…`);
   try {
     const r = await api('POST', '/api/open-site', { page: id });
     if (!r.ok) window.open(p.url, '_blank', 'noopener');
@@ -103,15 +103,15 @@ function webManageHtml() {
   const chip = p => p.check?.frame === false ? `<span class="state-chip" title="${esc(p.check.why)}">不让嵌</span>`
     : p.check?.login === false || (p.openWhy === 'login') ? `<span class="state-chip" title="${esc(p.check?.login === false ? p.check.why : '这个网站嵌着登录不上')}">要登录</span>`
     : p.check?.frame ? `<span class="state-chip" data-state="on" title="${esc(p.check.why)}">能嵌</span>`
-    : `<span class="state-chip" data-state="busy" title="${esc(p.check?.why || '还没查')}">不确定</span>`;
+    : `<span class="state-chip" data-state="busy" title="${esc(p.check?.why || '未检查')}">不确定</span>`;
   const rows = (webPages || []).map(p => `<div class="set-row web-row">
       <b>${esc(p.name)}</b><span class="muted small web-host" title="${esc(p.url)}">${esc(p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</span>${chip(p)}
-      <button type="button" class="icon-link" data-webcheck="${esc(p.id)}" title="重新查能不能嵌" aria-label="重新查">↻</button>
-      <span class="web-row-acts"><select data-webmodesel="${esc(p.id)}" aria-label="${esc(p.name)}怎么打开" title="自动：网站不让嵌、要登录的开窗口，别的嵌进来">${Object.entries(WEB_MODE_NAME).map(([k, n]) => `<option value="${k}" ${p.mode === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <button type="button" class="btn" data-webdel="${esc(p.id)}" title="从列表里删掉（网站上的东西不受影响）">删</button></span></div>`).join('');
+      <button type="button" class="icon-link" data-webcheck="${esc(p.id)}" title="重新检查能不能嵌" aria-label="重新检查">↻</button>
+      <span class="web-row-acts"><select data-webmodesel="${esc(p.id)}" aria-label="${esc(p.name)}怎么打开" title="自动：不支持嵌入或需登录的网站在窗口中打开，其余嵌入显示">${Object.entries(WEB_MODE_NAME).map(([k, n]) => `<option value="${k}" ${p.mode === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <button type="button" class="btn" data-webdel="${esc(p.id)}" title="从列表里删除（网站上的东西不受影响）">删</button></span></div>`).join('');
   return `<div class="dlg form web-dlg"><div class="dlg-head"><b>网页</b><button type="button" class="btn" data-close>关闭</button></div>
-    ${rows || '<p class="muted small">还没有。加上常用的网站（Civitai、即梦……），在 ArtLoom 里切着看。</p>'}
-    <form class="set-row web-add" id="web-add"><input name="url" required placeholder="网址，比如 civitai.com" aria-label="网址">
+    ${rows || '<p class="muted small">暂无。加上常用的网站（Civitai、即梦……），在 ArtLoom 中切换查看。</p>'}
+    <form class="set-row web-add" id="web-add"><input name="url" required placeholder="网址，例如 civitai.com" aria-label="网址">
       <input name="name" placeholder="名字（可不填）" aria-label="名字"><button class="btn primary">加上</button></form>
     <p class="muted small" title="嵌进来的网页在沙箱里，碰不到 ArtLoom 的接口；嵌着登录不上，要登录的网站开窗口（用平常 Edge 的登录）">只开你加的网址；不让嵌、要登录的在窗口里打开。</p></div>`;
 }
@@ -129,7 +129,7 @@ modal.addEventListener('submit', async e => {
   try {
     const p = await api('POST', '/api/web-pages', { url: f.get('url'), name: f.get('name') });
     webPages = [...(webPages || []), p];
-    toast(p.openAs === 'window' ? `加好了：${p.name}${p.openWhy === 'login' ? '要登录' : '不让嵌进来'}，点它会开窗口` : `加好了：${p.name}`);
+    toast(p.openAs === 'window' ? `已添加：${p.name}${p.openWhy === 'login' ? '要登录' : '不让嵌进来'}，点它会开窗口` : `已添加：${p.name}`);
     paintWebTabs();
     modal.innerHTML = webManageHtml();
   } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = '加上'; }
@@ -161,7 +161,7 @@ document.addEventListener('click', async e => {
   const d = t.closest('[data-webdel]');
   if (d) {
     const p = webPage(d.dataset.webdel);
-    if (!p || !await askConfirm(`删掉「${p.name}」？`, '只是从 ArtLoom 的列表里拿掉，以后可以再加。', { ok: '删掉', danger: true })) return;
+    if (!p || !await askConfirm(`删除「${p.name}」？`, '只是从 ArtLoom 的列表里拿掉，以后可以再加。', { ok: '删除', danger: true })) return;
     try { await api('DELETE', '/api/web-pages/' + encodeURIComponent(p.id)); } catch (err) { return toast(err.message); }
     webPages = webPages.filter(x => x.id !== p.id);
     webPane()?.querySelector(`.web-body[data-tab="${CSS.escape(p.id)}"]`)?.remove();

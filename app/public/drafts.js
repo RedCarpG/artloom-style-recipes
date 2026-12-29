@@ -11,7 +11,7 @@ const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengMod
 async function pageDrafts() {
   setNav('drafts');
   if (!draftUi.data) view.innerHTML = '<h1>草稿</h1><p class="muted">加载中…</p>';
-  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>草稿</h1><div class="empty">读不到草稿：${esc(e.message)}</div>`; return; }
+  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>草稿</h1><div class="empty">无法读取草稿：${esc(e.message)}</div>`; return; }
   if (location.hash !== '#/drafts') return; // 等的时候切走了
   paintDrafts();
 }
@@ -21,17 +21,17 @@ const draftWho = it => it.characters.map(id => byId(LIB.characters, id)?.name ||
 function draftFig(g, it, cid = '') {
   const src = dataUrl(it.file), who = cid ? '' : draftWho(it);
   const cap = `${g.name} · ${draftTime(it.at)}${it.model ? ' · ' + draftModel(it) : ''} · ${it.file.split('/').pop()}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
-  const keep = `data-draftkeep="${esc(it.file)}" title="复制一份记进某个配方这一版的出图记录（草稿留着）"`;
+  const keep = `data-draftkeep="${esc(it.file)}" title="复制一份写入某个配方这一版的出图记录（草稿留着）"`;
   const pick = draftUi.select && !cid, on = pick && draftUi.picked.has(it.file); // 多选只在草稿页
   return `<figure class="${pick ? 'pickable' : ''} ${on ? 'picked' : ''}" data-draft="${esc(it.file)}">
       <img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">
       ${pick ? `<span class="pickmark" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
       <figcaption><span title="${esc(it.prompt)}">${cid ? esc(g.name) + ' · ' : ''}${esc(draftTime(it.at))}${it.model ? ' · ' + esc(draftModel(it)) : ''}${who ? ' · ' + esc(who) : ''}</span>
-        ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收进</span>` : ''}
-        ${pick ? '' : `<div class="acts">${cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（草稿留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收进配方</button>`}${cardMenuBtn()}
+        ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收入</span>` : ''}
+        ${pick ? '' : `<div class="acts">${cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（草稿留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收入配方</button>`}${cardMenuBtn()}
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
-          ${cid ? `<button type="button" ${keep}>收进配方…</button>` : ''}
-          <button type="button" data-draftwho="${esc(it.file)}" title="改这张草稿列在哪个角色的页面上">画的是谁…</button>
+          ${cid ? `<button type="button" ${keep}>收入配方…</button>` : ''}
+          <button type="button" data-draftwho="${esc(it.file)}" title="指定这张草稿归属的角色">指定角色…</button>
           <button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div>`}</figcaption></figure>`;
 }
 const draftMoreBtn = (id, more) => more > 0 ? `<p class="center"><button type="button" class="btn" data-draftmore="${esc(id)}">再显示 ${Math.min(DRAFT_PAGE, more)} 张（还有 ${more} 张）</button></p>` : '';
@@ -57,17 +57,17 @@ function paintDrafts() {
       <span class="muted small">${g.count} 张 · 最近 ${esc(draftTime(g.latest))}${g.folders.length > 1 ? ` · 并了 ${g.folders.length} 个来源` : ''}</span>
       <span class="acts">${sel ? `<button type="button" class="btn" data-draftall="${esc(g.id)}">${g.items.every(it => draftUi.picked.has(it.file)) ? '全不选' : '全选'}</button>` : `<button type="button" class="btn" data-draftname="${esc(g.id)}" title="给这个来源起个显示名（文件夹名不变）">改名</button>
         ${groups.length > 1 ? `<button type="button" class="btn" data-draftmerge="${esc(g.id)}" title="把这一组并进另一个来源，一起看">合并到…</button>` : ''}
-        ${g.folders.length > 1 ? `<button type="button" class="btn" data-draftsplit="${esc(g.id)}" title="并进来的来源各自回到自己一组">拆开</button>` : ''}`}</span></div>
+        ${g.folders.length > 1 ? `<button type="button" class="btn" data-draftsplit="${esc(g.id)}" title="合并的来源各自恢复为独立分组">拆开</button>` : ''}`}</span></div>
       <div class="refs">${g.items.slice(0, n).map(it => draftFig(g, it)).join('')}</div>
       ${draftMoreBtn(g.id, more)}</section>`;
   };
-  view.innerHTML = `<div class="panel-head"><h1>草稿</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${total} 张` : ''}</span>${any && !sel ? '<button type="button" class="btn" data-draftsel="on" title="勾选一批，一次指定画的是哪个角色">多选</button>' : ''}</span></div>
-    ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 只看没指定角色的</label>
-      <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>画的是谁…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
-    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收进配方或存进角色时才复制一份进会进 git 的地方">别的项目和 AI 对话用 ArtLoom 画的图先放在这里，满意的再收进配方或角色。</p>
+  view.innerHTML = `<div class="panel-head"><h1>草稿</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${total} 张` : ''}</span>${any && !sel ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色">多选</button>' : ''}</span></div>
+    ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 仅看未指定角色</label>
+      <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>指定角色…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
+    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">其他项目和 AI 对话中生成的图存放在此，可收入配方或角色。</p>
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
-      <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源搬进草稿：先复制、确认复制好了再删 tmp/quick 里的原图；可以反复点">搬进草稿</button></div>` : ''}
-    ${total ? groups.map(groupHtml).join('') : any ? '<div class="empty">草稿都指定过角色了。</div>' : '<div class="empty">还没有草稿。在 Claude、Codex 里说「用 ArtLoom 画一张……」，画好的图会出现在这里。</div>'}`;
+      <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入草稿：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入草稿</button></div>` : ''}
+    ${total ? groups.map(groupHtml).join('') : any ? '<div class="empty">草稿都指定过角色了。</div>' : '<div class="empty">暂无草稿。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处。</div>'}`;
   bindDrafts();
 }
 
@@ -96,10 +96,10 @@ function paintCharDrafts(cid, err = '') {
   const all = charDraftsOf(cid), todo = all.filter(x => !x.it.savedTo.length), done = all.filter(x => x.it.savedTo.length);
   const list = (items, key) => { const n = Math.max(draftUi.shown[key] || 0, DRAFT_PAGE); return `<div class="refs">${items.slice(0, n).map(x => draftFig(x.g, x.it, cid)).join('')}</div>${draftMoreBtn(key, items.length - n)}`; };
   const open = box.querySelector('.draft-done')?.open;
-  box.innerHTML = `<h2 title="别的项目用出图命令写了 --character、或者用了这个角色参考图的草稿。存进时复制一份，草稿留着">草稿 <span class="muted small">${todo.length ? `${todo.length} 张待挑` : ''}</span></h2>
-    ${err ? `<p class="warn">读不到草稿：${esc(err)}</p>` : ''}
-    ${todo.length ? list(todo, 'char:' + cid) : err ? '' : `<p class="muted">没有待挑的 ${esc(name)} 草稿。</p>`}
-    ${done.length ? `<details class="draft-done" data-key="drafts-done" ${open ? 'open' : ''}><summary class="small">已收进的 ${done.length} 张</summary>${list(done, 'done:' + cid)}</details>` : ''}`;
+  box.innerHTML = `<h2 title="其他项目通过出图命令指定了 --character，或使用了该角色参考图的草稿。存入时复制一份，保留草稿">草稿 <span class="muted small">${todo.length ? `${todo.length} 张待挑选` : ''}</span></h2>
+    ${err ? `<p class="warn">无法读取草稿：${esc(err)}</p>` : ''}
+    ${todo.length ? list(todo, 'char:' + cid) : err ? '' : `<p class="muted">暂无待挑选的 ${esc(name)} 草稿。</p>`}
+    ${done.length ? `<details class="draft-done" data-key="drafts-done" ${open ? 'open' : ''}><summary class="small">已收入的 ${done.length} 张</summary>${list(done, 'done:' + cid)}</details>` : ''}`;
   bindDrafts();
 }
 // 存进角色：挑造型、图类，写一句说明，复制成角色的参考图。造型先按这张用的参考图猜
@@ -108,26 +108,26 @@ async function saveDraftToChar(file, cid) {
   if (!it || !c) return;
   const used = it.refs.map(r => allRefs(c).find(f => f.look && `${c._dir}/${f.file}` === r.rel)?.look).find(Boolean) || '';
   const fd = await askForm(`存进 ${c.name}`, `<img src="${dataUrl(file)}" alt="">
-    <label>属于哪个造型${lookSelect(c, used)}</label>${viewSelect('')}
-    <label>说明<textarea name="note" placeholder="比如：半身，看服装"></textarea></label>`, null, '存进');
+    <label>所属造型${lookSelect(c, used)}</label>${viewSelect('')}
+    <label>说明<textarea name="note" placeholder="例如：半身，看服装"></textarea></label>`, null, '存进');
   if (!fd) return;
   try {
     const r = await api('POST', `/api/characters/${encodeURIComponent(cid)}/refs/from-drafts`, { file, look: fd.get('look'), view: fd.get('view'), note: fd.get('note').trim() });
     if (modal.open) modal.close(); // 从详情里点的
     it.savedTo = [...it.savedTo, `characters/${cid}/${r.file}`]; // 先按收过了画，重画时后台再读一遍
     await load(); render();
-    toast(r.duplicate ? `${c.name} 已经有这张图了（${r.file.split('/').pop()}），没再存` : `存进 ${c.name} 的「${fd.get('look') ? lookName(c, fd.get('look')) : '共用'}」了`);
+    toast(r.duplicate ? `${c.name} 这张图已存在（${r.file.split('/').pop()}），未重复保存` : `存进 ${c.name} 的「${fd.get('look') ? lookName(c, fd.get('look')) : '共用'}」了`);
   } catch (e) { toast(e.message); }
 }
 // 一张或一批草稿画的是谁。一批的先勾上大家都有的，存的时候都改成勾的这些
 async function editDraftWho(files) {
   const items = files.map(f => draftItemOf(f).it).filter(Boolean), cs = LIB.characters || [];
   if (!items.length) return;
-  if (!cs.length) return toast('还没有角色');
-  const fd = await askForm(items.length > 1 ? `这 ${items.length} 张画的是谁` : '画的是谁', `${cs.map(c => `<label class="check"><input type="checkbox" name="who" value="${esc(c.id)}" ${items.every(it => it.characters.includes(c.id)) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}
-    <p class="muted small">勾了谁，就列在谁的角色页${items.length > 1 ? '；这几张原来指定的会换成勾的这些' : ''}。</p>`);
+  if (!cs.length) return toast('暂无角色');
+  const fd = await askForm(items.length > 1 ? `这 ${items.length} 张指定角色` : '指定角色', `${cs.map(c => `<label class="check"><input type="checkbox" name="who" value="${esc(c.id)}" ${items.every(it => it.characters.includes(c.id)) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}
+    <p class="muted small">勾了谁，就列在谁的角色页${items.length > 1 ? '；这些草稿原来指定的角色会被替换' : ''}。</p>`);
   if (!fd) return;
-  try { await api('POST', '/api/drafts/characters', { files: items.map(it => it.file), characters: fd.getAll('who') }); draftUi.picked.clear(); await reloadDrafts(items.length > 1 ? `改好了 ${items.length} 张` : '改好了'); } catch (e) { toast(e.message); }
+  try { await api('POST', '/api/drafts/characters', { files: items.map(it => it.file), characters: fd.getAll('who') }); draftUi.picked.clear(); await reloadDrafts(items.length > 1 ? `已修改 ${items.length} 张` : '已修改'); } catch (e) { toast(e.message); }
 }
 
 function bindDrafts() {
@@ -169,23 +169,23 @@ function bindDrafts() {
     const fd = await askForm('来源显示名', `<label>显示名 <input name="name" value="${esc(g.name === g.id ? '' : g.name)}" placeholder="${esc(g.id)}" maxlength="60"></label>
       <p class="muted small">文件夹 drafts/${esc(g.id)} 不变，出图命令照旧用 --from ${esc(g.id)}。留空就用文件夹名。</p>`);
     if (!fd) return;
-    try { await api('POST', '/api/drafts/source', { folder: g.id, name: fd.get('name') }); await reloadDrafts('改好了'); } catch (e) { toast(e.message); }
+    try { await api('POST', '/api/drafts/source', { folder: g.id, name: fd.get('name') }); await reloadDrafts('已修改'); } catch (e) { toast(e.message); }
   });
   on('[data-draftmerge]', async b => {
     const groups = draftUi.data.groups || [], g = groups.find(x => x.id === b.dataset.draftmerge);
     const fd = await askForm(`把「${g.name}」并进…`, `<label>并进 <select name="into">${groups.filter(x => x.id !== g.id).map(x => `<option value="${esc(x.id)}">${esc(x.name)}（${x.count} 张）</option>`).join('')}</select></label>
       <p class="muted small">只是放一起看，图不挪；之后能「拆开」。</p>`, null, '合并');
     if (!fd) return;
-    try { await api('POST', '/api/drafts/source', { folder: g.id, into: fd.get('into') }); await reloadDrafts('并好了'); } catch (e) { toast(e.message); }
+    try { await api('POST', '/api/drafts/source', { folder: g.id, into: fd.get('into') }); await reloadDrafts('已合并'); } catch (e) { toast(e.message); }
   });
   on('[data-draftsplit]', async b => {
-    try { await api('POST', '/api/drafts/split', { group: b.dataset.draftsplit }); await reloadDrafts('拆开了'); } catch (e) { toast(e.message); }
+    try { await api('POST', '/api/drafts/split', { group: b.dataset.draftsplit }); await reloadDrafts('已拆分'); } catch (e) { toast(e.message); }
   });
   on('[data-draftmigrate]', async b => {
     b.disabled = true;
     try {
       const r = await api('POST', '/api/drafts/migrate');
-      await reloadDrafts(`搬进草稿 ${r.moved} 张${r.log ? `，出图记录 ${r.log} 条` : ''}`);
+      await reloadDrafts(`移入草稿 ${r.moved} 张${r.log ? `，出图记录 ${r.log} 条` : ''}`);
     } catch (e) { toast(e.message); b.disabled = false; }
   });
 }
@@ -203,11 +203,11 @@ function draftInfo(file) {
     <img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">
     ${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
-    ${it.savedTo.length ? row('收进了', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
+    ${it.savedTo.length ? row('已收入', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
-    <div class="acts"><button type="button" class="btn danger" data-del>删除</button>${here ? `<button type="button" class="btn" data-keep>收进配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收进配方</button>'}</div></div>`;
+    <div class="acts"><button type="button" class="btn danger" data-del>删除</button>${here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
   if (here) modal.querySelector('[data-tochar]').onclick = () => saveDraftToChar(file, here);
   modal.querySelector('[data-close]').onclick = () => modal.close();
   modal.querySelector('[data-keep]').onclick = () => keepDraft(file);
@@ -219,21 +219,21 @@ function draftInfo(file) {
 // 收进配方：挑配方和版本，复制一份记进那一版的出图记录（复用 POST /api/recipes/:id/runs/from-drafts）
 async function keepDraft(file) {
   const rs = (LIB.recipes || []).filter(r => r.kind !== 'convert' && (r.versions || []).length);
-  if (!rs.length) return toast('还没有配方：先建一个配方再收');
+  if (!rs.length) return toast('暂无配方：先建一个配方再收');
   const last = keepDraft.last && rs.find(r => r.id === keepDraft.last) ? keepDraft.last : rs[0].id;
   const verOpts = r => (r.versions || []).slice().reverse().map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join('');
-  const fd = await askForm('收进配方', `<label>配方 <select name="recipe">${rs.map(r => `<option value="${esc(r.id)}" ${r.id === last ? 'selected' : ''}>${esc(recipeName(r))}</option>`).join('')}</select></label>
+  const fd = await askForm('收入配方', `<label>配方 <select name="recipe">${rs.map(r => `<option value="${esc(r.id)}" ${r.id === last ? 'selected' : ''}>${esc(recipeName(r))}</option>`).join('')}</select></label>
     <label>版本 <select name="version">${verOpts(byId(rs, last))}</select></label>
     <p class="muted small">复制一份进配方的出图记录，草稿留着。</p>`, form => {
     form.recipe.onchange = () => { form.version.innerHTML = verOpts(byId(rs, form.recipe.value)); };
-  }, '收进');
+  }, '收入');
   if (!fd) return;
   const rid = fd.get('recipe'), vid = fd.get('version');
   keepDraft.last = rid;
   try {
     const [r] = await api('POST', `/api/recipes/${encodeURIComponent(rid)}/runs/from-drafts`, { files: [file], version: vid });
     await load();
-    await reloadDrafts(r.duplicate ? `这张图已经在出图记录里了（${r.run.id}），没再记` : `收进了 ${recipeName(byId(LIB.recipes, rid))} 的 ${vid}（${r.id}）`);
+    await reloadDrafts(r.duplicate ? `这张图已在出图记录中（${r.run.id}），未重复记录` : `已收入 ${recipeName(byId(LIB.recipes, rid))} 的 ${vid}（${r.id}）`);
   } catch (e) { toast(e.message); }
 }
 
@@ -241,6 +241,6 @@ async function deleteDraft(file) {
   try {
     const r = await api('POST', '/api/drafts/delete', { files: [file] });
     await reloadDrafts();
-    toastUndo('删掉了一张草稿', r.undo); // 撤销后 render() 会重画这一页
+    toastUndo('已删除一张草稿', r.undo); // 撤销后 render() 会重画这一页
   } catch (e) { toast(e.message); }
 }

@@ -160,7 +160,7 @@ export async function installFile(b, ctx) {
   const fi = fileInfo(f);
   if (!fi.wanted) throw new Error('这种文件不下载：' + fi.name);
   if (fi.danger) throw new Error('Civitai 的扫描说这个文件有危险，不下载');
-  if (fi.pickle && !b.allowPickle) throw new Error('这是旧的 pickle 格式（.ckpt/.pt），打开时可能跑里面的代码。确认要下就勾「允许旧格式」；有 safetensors 版本最好换那个');
+  if (fi.pickle && !b.allowPickle) throw new Error('这是旧的 pickle 格式（.ckpt/.pt），打开时可能执行其中的代码。如仍需下载，请勾选「允许旧格式」；建议优先使用 safetensors 版本');
   const type = TYPES[v.model?.type] || TYPES.Checkpoint, wf = !!type.workflow;
   let folder = wf ? '' : String(b.folder || type.folder);
   if (!wf && !(folder in FOLDER_TYPE)) throw new Error('不能放进这个文件夹：' + folder);
@@ -171,7 +171,7 @@ export async function installFile(b, ctx) {
   const abs = path.join(root, name), tmp = abs + '.part';
   if (path.dirname(abs) !== root) throw new Error('文件名不对');
   if (fs.existsSync(abs)) throw new Error(`${folder || '工作流'} 里已经有 ${name} 了`);
-  if (fs.existsSync(tmp)) throw new Error('这个文件正在下载（或上次没下完留下了 .part，删掉再下）');
+  if (fs.existsSync(tmp)) throw new Error('这个文件正在下载（或上次下载未完成并留有 .part 文件，请删除后重新下载）');
   // 只下 Civitai 自己的地址（和我们查接口的是同一个网站），别的主机不信
   const dl = new URL(f.downloadUrl || `${baseOf()}/api/download/models/${vid}`, baseOf());
   if (dl.origin !== new URL(baseOf()).origin) throw new Error('下载地址不是 Civitai 的：' + dl.host);
@@ -191,7 +191,7 @@ export async function installFile(b, ctx) {
     await pipeline(Readable.fromWeb(r.body), tap, fs.createWriteStream(tmp), signal ? { signal } : {});
     const sha = hash.digest('hex');
     if (fi.sha256 && sha !== fi.sha256) throw new Error('下完了但哈希对不上（可能下坏了），已删掉');
-    if (total && n !== total && !r.headers.get('content-encoding')) throw new Error(`没下全：${n} / ${total} 字节`);
+    if (total && n !== total && !r.headers.get('content-encoding')) throw new Error(`下载不完整：${n} / ${total} 字节`);
     fs.renameSync(tmp, abs);
     return { abs, name, folder, bytes: n, sha256: sha, model: v.model || {}, version: v, file: fi, workflow: wf };
   } catch (e) {

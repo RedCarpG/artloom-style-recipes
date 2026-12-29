@@ -95,7 +95,7 @@ export function localDrawArgs(b, m) {
 
 // 「问 AI」出图提议（app/chat-draw.mjs）要的东西：每句话之前现取一次（硬件、ComfyUI 开没开、本机装了哪些文件要等），
 // 写好 .chat/draw-options.json；说完后校验提议用同一份
-const FIT_WORDS = { smooth: '流畅', runs: '能跑', no: '跑不动' };
+const FIT_WORDS = { smooth: '流畅', runs: '可运行', no: '无法运行' };
 async function drawPlanEnv() {
   const files = listModelFiles(DATA);
   const profiles = listModels().filter(m => !m._error).map(m => ({ ...m, _loras: defaultLoras(m, files) }));
@@ -179,7 +179,7 @@ Object.assign(routes, {
     if (dir) {
       abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
-      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：便携版选里面有 ComfyUI 和 python_embeded 的那一层；别的装法（自己克隆的、Stability Matrix 装的）选有 main.py 和 venv 的那一层');
+      if (!isComfyHome(abs)) throw new Error('这个文件夹里未找到 ComfyUI：便携版选里面有 ComfyUI 和 python_embeded 的那一层；别的装法（自己克隆的、Stability Matrix 装的）选有 main.py 和 venv 的那一层');
     }
     updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
     return comfyHomeView();
@@ -199,7 +199,7 @@ Object.assign(routes, {
     if (comfyBusy || await comfyQueueLen(c.url)) throw new Error('正在出图，等出完再释放');
     if (!(await comfyStatus(c.url))) return { freed: false };
     const r = await fetch(c.url + '/free', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
-    if (!r.ok) throw new Error('ComfyUI 没释放：' + r.status);
+    if (!r.ok) throw new Error('ComfyUI 释放失败：' + r.status);
     return { freed: true };
   },
   'POST /api/comfy/stop': async () => {
@@ -260,7 +260,7 @@ Object.assign(routes, {
     if (process.env.RECIPE_RESTART_DRYRUN) return { ok: true, dry: true, args }; // 测试用：不真重启
     if (process.platform !== 'win32') throw new Error('只有 Windows 上能在页面里重启，别的系统请在终端里重开 node app/server.mjs');
     // 等回复发出去再开，免得页面收不到
-    setTimeout(() => spawn('powershell.exe', args, { stdio: 'ignore', windowsHide: true, cwd: path.join(APP_DIR, '..') }).on('error', e => console.error('重启没开起来：', e.message)), 100);
+    setTimeout(() => spawn('powershell.exe', args, { stdio: 'ignore', windowsHide: true, cwd: path.join(APP_DIR, '..') }).on('error', e => console.error('重启失败：', e.message)), 100);
     return { ok: true, pid: process.pid };
   },
 
@@ -306,7 +306,7 @@ Object.assign(routes, {
     const b = await body(req);
     let args;
     const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
-    if (!b.resume && !m) throw new Error('这台电脑没有这个出图模型：' + b.model);
+    if (!b.resume && !m) throw new Error('本机没有这个出图模型：' + b.model);
     if (b.resume && /^api-/.test(b.resume)) {
       if (b.approve !== true) throw new Error('先看报价，同意了再出');
       args = ['--resume', String(b.resume), '--approve'];
@@ -380,7 +380,7 @@ Object.assign(routes, {
     const graph = parseWorkflowText(b.text);
     const id = workflowId(b.id || b.filename || 'workflow');
     if (!id) throw new Error('给工作流起个名字');
-    if (loadWorkflow(id) && !b.overwrite) throw Object.assign(new Error(`已经有叫「${id}」的工作流了：换个名字，或者勾上「覆盖同名的」`), { code: 409 });
+    if (loadWorkflow(id) && !b.overwrite) throw Object.assign(new Error(`已经有叫「${id}」的工作流了：请更换名称，或勾选「覆盖同名的」`), { code: 409 });
     // 工作流里自带 LoRA、又是从某个方案页导入的：默认「交给方案管」——从图里拿掉，LoRA 和强度写进这个方案的组成
     // （没登记的 LoRA 文件顺手登记成模型文件，架构照方案的底模）。loras: 'workflow' = 留在工作流里
     let g = graph, handed = [];
@@ -394,7 +394,7 @@ Object.assign(routes, {
       for (const l of found) {
         let f = fileByRef(l.name, files);
         if (!f) {
-          if (!base?.arch) throw new Error(`工作流里的 LoRA ${l.name} 还没登记，也认不出底模的架构：先在「模型」页登记它，或者选「留在工作流里」`);
+          if (!base?.arch) throw new Error(`工作流里的 LoRA ${l.name} 未登记，也认不出底模的架构：先在「模型」页登记它，或者选「留在工作流里」`);
           const fid = fileIdFor(l.name, new Set(files.map(x => x.id)));
           const entry = { name: l.name.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), type: 'lora', arch: base.arch, file: l.name, folder: 'loras', strength: l.strength, note: `导入工作流「${id}」时登记的`, checked: localDay() };
           const fp = inside(path.join(DATA, 'model-files'), fid + '.json');
@@ -455,11 +455,11 @@ Object.assign(routes, {
   // 出的图放在 data/.chat/workflow-tests，不记进任何配方的出图记录。缺节点或模型文件就不跑
   'POST /api/workflows/:wid/try': async (req, { wid }) => {
     const b = await body(req);
-    if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
+    if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const w = mustWorkflow(wid);
     const imgs = Array.isArray(b.images) ? b.images : [];
     let { url, home } = comfyConfig();
-    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 未运行：请先启动，待网页可打开（' + url + '）再点');
     const job = { id: Date.now().toString(36), try: wid, model: w.name || wid, count: 1, done: 0, state: 'running', runs: [], files: [], startedAt: Date.now(), step: '准备' };
     comfyJobs.push(job);
     setComfyBusy(job);
@@ -612,7 +612,7 @@ Object.assign(routes, {
     const isMain = resolveModelRef(v.settings?.['模型'], listModels()) === prof.id;
     const url = comfyUrlFor(prof); // 本机设置的 comfyPort → 档案的 comfy.url → 默认 8188
     const home = comfyHomeFor(prof);
-    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 未运行：请先启动，待网页可打开（' + url + '）再点');
     const refs = (v.uploads || []).map(u => resolveData(u.file));
     if (refs.some(p => !p || !fs.existsSync(p))) throw new Error('有参考图找不到，先在配方页看看是哪张');
     if (prof.maxRefs && refs.length > prof.maxRefs) throw new Error(`参考图 ${refs.length} 张，这个模型最多 ${prof.maxRefs} 张`);
@@ -651,7 +651,7 @@ Object.assign(routes, {
     const { op, prof } = opFor(b.op, b.model);
     const all = await chat.findCrops([src]);
     const found = all[src] ?? all;
-    if (!Array.isArray(found)) throw new Error('找手和脸没成功：' + (found?.error || '没说原因'));
+    if (!Array.isArray(found)) throw new Error('找手和脸失败：' + (found?.error || '未返回原因'));
     const regions = [];
     for (const [n, c] of found.filter(c => c.kind === op.region).entries()) {
       // 文件名带上出图编号和第几只手，用户在文件夹里一眼认得出；后面一截按原图和框算，原图变了就重裁
@@ -685,7 +685,7 @@ Object.assign(routes, {
   // 在线模型报完价：{ total } 和合计一样才出（用户看到多少就同意多少）；报不准的（按用量计费）合计是 null，要传 { approve: true }
   'POST /api/convert-batches/:bid/confirm': async (req, { bid }) => {
     const b = batchOf(bid), req1 = await body(req), t = Number(req1.total);
-    if (b.state !== 'quote') throw new Error('这一批没在等确认');
+    if (b.state !== 'quote') throw new Error('这一批不在等待确认状态');
     if (b.quote.total == null) { if (req1.approve !== true) throw new Error('这一批按用量计费，同意了再出'); }
     else if (req1.total == null || t !== b.quote.total) throw new Error(`合计是 ${b.quote.engine === 'api' ? quoteText(b.quote) : b.quote.total + ' 积分'}，同意的数要一样`);
     b.approve(true);
@@ -716,7 +716,7 @@ Object.assign(routes, {
   // 用 ComfyUI 跑修手、修脸：{ op, model, cropBox, crop（裁块在 data 里的路径）, prompt, refs? } → 后台任务（和出图一样在 /api/comfy/jobs 看进度）
   'POST /api/recipes/:id/runs/:run/op-comfy': async (req, { id, run }) => {
     const b = await body(req);
-    if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
+    if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const { op, prof } = opFor(b.op, b.model);
     const wfId = prof.operations[b.op]?.workflow;
     const wf = loadWorkflow(wfId);
@@ -729,7 +729,7 @@ Object.assign(routes, {
     if (refs.some(f => !f || !fs.existsSync(f))) throw new Error('参考图找不到');
     if (!String(b.prompt || '').trim()) throw new Error('提示词是空的');
     let url = comfyUrlFor(prof); const home = comfyHomeFor(prof);
-    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 未运行：请先启动，待网页可打开（' + url + '）再点');
     const job = { id: Date.now().toString(36), recipe: id, version: x.version, model: prof.name, op: op.name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备' };
     comfyJobs.push(job);
     setComfyBusy(job);

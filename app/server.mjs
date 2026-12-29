@@ -66,7 +66,7 @@ export const server = http.createServer(async (req, res) => {
       if (!text) throw new Error('说点什么再发');
       // 用哪家的 AI：chat.mjs 里的 PROVIDERS（claude、codex）。以后再接别的，在 chat.mjs 加，前端 chat.js 的 AI_PROVIDERS 同时打开
       const provider = b.provider || 'claude';
-      if (!PROVIDERS.includes(provider)) throw new Error('还没接这个 AI：' + provider);
+      if (!PROVIDERS.includes(provider)) throw new Error('暂不支持此 AI：' + provider);
       return chat.send(String(b.ctx || 'home'), text, res, req, { fresh: b.fresh === true, images: Array.isArray(b.images) ? b.images : [], model: String(b.model || 'sonnet'), show: String(b.show || '').trim().slice(0, 200), provider, crops: b.crops === true, blind: b.blind === true });
     }
     // 导出训练集打包成 zip：直接回文件，不是 JSON

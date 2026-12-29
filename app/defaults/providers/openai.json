@@ -1,6 +1,6 @@
 {
   "name": "OpenAI",
-  "goodFor": "ChatGPT 用的画图模型 GPT Image",
+  "goodFor": "OpenAI 的图像模型 GPT Image",
   "protocol": "openai-images",
   "baseUrl": "https://api.openai.com/v1",
   "keyEnv": "OPENAI_API_KEY",

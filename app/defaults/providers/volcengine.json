@@ -1,6 +1,6 @@
 {
   "name": "火山方舟",
-  "goodFor": "字节官方的 Seedream，和即梦同一个模型，按张付人民币",
+  "goodFor": "字节官方的 Seedream，与即梦模型相同，以人民币结算",
   "protocol": "openai-images",
   "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
   "keyEnv": "ARK_API_KEY",

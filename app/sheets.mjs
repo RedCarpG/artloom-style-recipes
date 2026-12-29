@@ -49,10 +49,10 @@ function tagPrompt(op, { variant, expression } = {}) {
   if (op === 'expression') {
     const e = TAG_EXPR[expression];
     return { prompt: `${TAG_HEAD}, portrait, upper body, looking at viewer${e ? ', ' + e : ''}, white background, simple background`,
-      todo: e ? '' : `表情「${expression || ''}」还没写成英文标签` };
+      todo: e ? '' : `表情「${expression || ''}」尚未写成英文标签` };
   }
   const body = TAG_BODY[op === 'base-body' && variant === 'mannequin' ? 'base-body:mannequin' : op];
-  return body ? { prompt: `${TAG_HEAD}, ${body}, white background, simple background`, todo: op === 'outfit' ? '想要的衣服还没写成英文标签' : '' } : null;
+  return body ? { prompt: `${TAG_HEAD}, ${body}, white background, simple background`, todo: op === 'outfit' ? '目标服装尚未写成英文标签' : '' } : null;
 }
 
 const clean = s => String(s || '').trim().replace(/[。；;，,\s]+$/, '');
@@ -190,7 +190,7 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, outfit,
   // 英文标签的模型：参考图、比例、存到哪照上面的，提示词换成标签；角色的样子写不进去，说一句
   if (style === 'tags-en') {
     const t = tagPrompt(op, { variant, expression });
-    const todo = ['角色的样子（发色、发型、眼睛、衣服）还没写成英文标签', t.todo].filter(Boolean).join('；');
+    const todo = ['角色的样子（发色、发型、眼睛、衣服）尚未写成英文标签', t.todo].filter(Boolean).join('；');
     return { refs: out, prompt: t.prompt, ratio, hiRes, target, note, missing, style, promptTodo: todo };
   }
   return { refs: out, prompt, ratio, hiRes, target, note, missing, style: 'multi-ref' };

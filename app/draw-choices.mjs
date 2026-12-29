@@ -36,7 +36,7 @@ export function modelCheck(m, { comfy = false } = {}) {
     const files = !parts ? [] : [
       ...[parts.base, ...parts.others].filter(Boolean).map(f => ({ ...look(FILE_TYPES[f.type]?.name || f.type, `${f.name}：${f.file}`, f.file, f.folder), ...(parts.optional.includes(f.id) ? { optional: true } : {}) })),
       ...parts.loras.map(l => look('LoRA', `${l.file.name}：${l.file.file}，强度 ${l.strength}${l.from === 'workflow' ? '（工作流自带）' : ''}`, l.file.file, l.file.folder)),
-      ...parts.unknown.map(f => ({ ...look('没登记的文件', f, f, ''), ...(parts.optional.includes(f) ? { optional: true } : {}) })),
+      ...parts.unknown.map(f => ({ ...look('未登记的文件', f, f, ''), ...(parts.optional.includes(f) ? { optional: true } : {}) })),
     ];
     return { home, installed: fs.existsSync(modelsDir), workflow, files, ...(parts?.error ? { error: parts.error } : {}) };
   }
@@ -57,11 +57,11 @@ export function localStatus(m) {
   const c = modelCheck(m, { comfy: true });
   // 只有图生图工作流的方案（转换配方的「AI 改图」用）：看图生图那份
   if (m.comfy?.workflow ? !c.workflow : !loadWorkflow(m.img2img?.workflow)) return { state: 'bad', text: '缺工作流', why: `模型档案写的 ComfyUI 工作流「${m.comfy?.workflow || m.img2img?.workflow}」找不到：在「模型」页重新导入工作流` };
-  if (!c.home) return { state: 'bad', text: '没找到 ComfyUI', why: '不知道这台电脑的 ComfyUI 装在哪：在「模型」页选 ComfyUI 的文件夹（便携版那一层），或双击 安装作图环境.cmd' };
-  if (c.installed === false) return { state: 'bad', text: '没找到 ComfyUI', why: `${c.home} 下面没有 ComfyUI\\models 文件夹：在「模型」页重新选 ComfyUI 的文件夹` };
+  if (!c.home) return { state: 'bad', text: '未找到 ComfyUI', why: '不知道这台电脑的 ComfyUI 装在哪：在「模型」页选 ComfyUI 的文件夹（便携版那一层），或双击 安装作图环境.cmd' };
+  if (c.installed === false) return { state: 'bad', text: '未找到 ComfyUI', why: `${c.home} 下面没有 ComfyUI\\models 文件夹：在「模型」页重新选 ComfyUI 的文件夹` };
   if (c.error) return { state: 'bad', text: '档案有问题', why: c.error };
   const missing = c.files.filter(f => f.found === false && !f.optional);
-  if (missing.length) return { state: 'bad', text: `缺 ${missing.length} 个文件`, why: `ComfyUI 里还没有：${missing.map(f => f.file).join('、')}。在「模型」页看去哪下、放进哪个文件夹（也可以双击 安装作图环境.cmd 看清单）` };
+  if (missing.length) return { state: 'bad', text: `缺 ${missing.length} 个文件`, why: `ComfyUI 中缺少：${missing.map(f => f.file).join('、')}。在「模型」页看去哪下、放进哪个文件夹（也可以双击 安装作图环境.cmd 看清单）` };
   return { state: 'on', text: '能用', why: `ComfyUI 在 ${c.home}，要的模型文件都在` };
 }
 

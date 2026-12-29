@@ -55,7 +55,7 @@ function fromComfy(j) {
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
   const x = { id: 'comfy:' + j.id, kind, ...pick(j, ['recipe', 'version', 'variant', 'character', 'op']), ...(j.try ? { label: j.model } : {}),
     model: j.model || '', count: j.count || 1, done: j.done || 0, state, step: j.step || '', progress: state === 'running' ? progressView(j.progress) : null,
-    error: state === 'failed' ? (j.error || '没出成') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
+    error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
   if (kind === 'chat') { x.ctx = j.origin.ctx; x.chat = true; }
   x.href = x.doneHref = hrefOf(x);
   x.dialog = kind === 'region';
@@ -68,7 +68,7 @@ function fromBatch(id, b, drawJobs) {
   const x = { id: 'batch:' + id, kind: 'batch', recipe: b.rid, version: b.version, model: b.model || b.engine, count: b.items.length, done,
     state: state === 'done' && failed && !done ? 'failed' : state, step: b.state === 'quoting' ? '报价' : '',
     progress: j?.state === 'running' ? progressView(j.progress) : null,
-    error: b.error || (failed ? `${failed} 张没转成` : null), startedAt: b.startedAt || null, endedAt: b.endedAt || null };
+    error: b.error || (failed ? `${failed} 张转换失败` : null), startedAt: b.startedAt || null, endedAt: b.endedAt || null };
   x.href = x.doneHref = hrefOf(x);
   x.dialog = false;
   return x;

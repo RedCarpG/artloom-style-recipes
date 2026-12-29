@@ -75,7 +75,7 @@ export function judge(e, q, hw, installed) {
   const download = files.reduce((a, b, i) => a + (have[i] ? 0 : b), 0);
   const out = { status: 'smooth', reasons: [], offload: 0, need: { vram: inVram, total }, download };
   if (hw?.shared && !hw.vram) return { ...out, status: 'no', reasons: ['没有独立显存（核显）'] };
-  if (!hw?.vram) return { ...out, status: 'unknown', reasons: ['不知道显存：点「手填…」'] };
+  if (!hw?.vram) return { ...out, status: 'unknown', reasons: ['不知道显存：点「手动填写…」'] };
   const vramU = hw.vram - VRAM_RESERVE, ramU = Math.max(0, (hw.ram || 0) - RAM_RESERVE);
   const no = r => ({ ...out, status: 'no', reasons: [r] });
   if (q.gpu && hw.gpu && !gpuMatches(q.gpu, hw.gpu)) return no(`只有 ${q.gpu} 系显卡能用`);
@@ -86,10 +86,10 @@ export function judge(e, q, hw, installed) {
   out.offload = mainVram ? Math.min(1, off / mainVram) : 0;
   if (out.offload > OFFLOAD_MAX) return { ...no(`主模型大半（约 ${gb(off)} GB）要放内存，太慢`), offload: out.offload };
   const slow = [];
-  if (out.offload > OFFLOAD_SMOOTH) slow.push(`主模型约 ${gb(off)} GB 放内存，慢一些`);
+  if (out.offload > OFFLOAD_SMOOTH) slow.push(`主模型约 ${gb(off)} GB 放入内存，速度较慢`);
   else if (off > 0) out.reasons.push(`主模型少量放内存`);
-  if (te > vramU) slow.push('文本编码器放内存（换提示词时慢一些）');
-  if (hw.ram && total > ramU) slow.push('内存放不下全部，每次要从硬盘重读');
+  if (te > vramU) slow.push('文本编码器放入内存（更换提示词时较慢）');
+  if (hw.ram && total > ramU) slow.push('内存不足以容纳全部文件，每次需从硬盘重新读取');
   if (slow.length) { out.status = 'runs'; out.reasons.unshift(...slow); }
   if (q.loadBytes && q.loadBytes < q.bytes) out.reasons.push('FP32 文件，按半精度加载算');
   if (hw.diskFree != null && download > hw.diskFree) out.reasons.push(`硬盘不够：要 ${gb(download)} GB，剩 ${gb(hw.diskFree)} GB`);

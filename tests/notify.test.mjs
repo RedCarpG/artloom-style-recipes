@@ -62,22 +62,22 @@ test('页面在前台：什么都不做', () => {
 test('页面隐藏：标题加「✓ 出好了 · 」，多件计数，失败另算；回到前台恢复', () => {
   const t = load();
   t.ctx.notifyDone({ ok: true, text: '出好 2 张' });
-  assert.equal(t.document.title, '✓ 出好了 · ArtLoom');
+  assert.equal(t.document.title, '✓ 已完成 · ArtLoom');
   t.ctx.notifyDone({ ok: true, text: '转好了' });
   t.ctx.notifyDone({ ok: true, text: '出好 1 张' });
-  assert.equal(t.document.title, '✓ 出好 3 件 · ArtLoom');
+  assert.equal(t.document.title, '✓ 完成 3 件 · ArtLoom');
   t.ctx.notifyDone({ ok: false, text: '没出成：显存不够' });
-  assert.equal(t.document.title, '✗ 没出成 1 件 · ✓ 出好 3 件 · ArtLoom');
+  assert.equal(t.document.title, '✗ 出图失败 1 件 · ✓ 完成 3 件 · ArtLoom');
   t.back();
   assert.equal(t.document.title, 'ArtLoom');
   // 只失败一件
   t.document.hidden = true;
   t.ctx.notifyDone({ ok: false, text: '没出成' });
-  assert.equal(t.document.title, '✗ 没出成 · ArtLoom');
+  assert.equal(t.document.title, '✗ 出图失败 · ArtLoom');
   // visibilitychange 回来、但窗口没焦点：不恢复（任务栏上还看得到）；有焦点才恢复
   t.document.hidden = false;
   t.listeners.document.visibilitychange();
-  assert.equal(t.document.title, '✗ 没出成 · ArtLoom');
+  assert.equal(t.document.title, '✗ 出图失败 · ArtLoom');
   t.document.hasFocus = () => true;
   t.listeners.document.visibilitychange();
   assert.equal(t.document.title, 'ArtLoom');
@@ -86,7 +86,7 @@ test('页面隐藏：标题加「✓ 出好了 · 」，多件计数，失败另
 test('窗口没焦点（没隐藏）也算不在前台', () => {
   const t = load({ hidden: false, focused: false });
   t.ctx.notifyDone({ ok: true, text: '出好 1 张' });
-  assert.equal(t.document.title, '✓ 出好了 · ArtLoom');
+  assert.equal(t.document.title, '✓ 已完成 · ArtLoom');
 });
 
 test('系统通知：标题是那句话、正文是在哪；点了拉回窗口、切到那一版、跳到配方页', () => {
@@ -131,7 +131,7 @@ test('授权：拒绝了不弹也不再问，标题照改', async () => {
   assert.equal(t.shown.length, 0);
   t.ctx.notifyDone({ ok: true, text: '出好 1 张' });
   assert.equal(t.asked.length, 1, '拒绝过不再问');
-  assert.equal(t.document.title, '✓ 出好 2 件 · ArtLoom');
+  assert.equal(t.document.title, '✓ 完成 2 件 · ArtLoom');
   assert.equal(t.ctx.notifyPerm(), 'denied');
 });
 
@@ -139,7 +139,7 @@ test('演示版、没有 Notification：只改标题，不问授权', () => {
   for (const opts of [{ demo: true, perm: 'default' }, { perm: null }]) {
     const t = load(opts);
     t.ctx.notifyDone({ ok: true, text: '出好 1 张' });
-    assert.equal(t.document.title, '✓ 出好了 · ArtLoom');
+    assert.equal(t.document.title, '✓ 已完成 · ArtLoom');
     assert.equal(t.asked.length, 0);
     assert.equal(t.shown.length, 0);
     assert.equal(t.ctx.notifyPerm(), 'unsupported');

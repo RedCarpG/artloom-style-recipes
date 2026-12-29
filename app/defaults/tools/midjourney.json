@@ -1,6 +1,6 @@
 {
   "name": "Midjourney",
-  "goodFor": "在它的网站上出图，再拖回来",
+  "goodFor": "在其网站出图后导入",
   "kind": "online",
   "aliases": ["Midjourney", "MJ"],
   "cost": "按月订阅",

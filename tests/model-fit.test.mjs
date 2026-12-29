@@ -38,14 +38,14 @@ test('8 GB 显存 + 32 GB 内存：小模型流畅，大模型能跑并说原因
   assert.equal(zi.quants.find(q => q.label === 'NVFP4').fit.status, 'no');
   const qw = rate('qwen-image-2.1-turbo', '8g');
   assert.equal(qw.status, 'runs');
-  assert.ok(qw.quants[0].fit.reasons.some(r => r.startsWith('文本编码器放内存')), qw.quants[0].fit.reasons.join('；'));
+  assert.ok(qw.quants[0].fit.reasons.some(r => r.startsWith('文本编码器放入内存')), qw.quants[0].fit.reasons.join('；'));
   // Wan 2.2 5B：推荐 Q4_K_M（FP16、Q8 都要放内存）
   const w5 = rate('wan2.2-ti2v-5b', '8g');
   assert.equal(recOf(w5).label, 'Q4_K_M');
   assert.equal(w5.quants.find(q => q.label === 'FP16').fit.status, 'runs');
   const w14 = rate('wan2.1-i2v-14b-480p', '8g');
   assert.equal(w14.status, 'runs');
-  assert.match(recOf(w14).fit.reasons[0], /主模型约 .* GB 放内存/);
+  assert.match(recOf(w14).fit.reasons[0], /主模型约 .* GB 放入内存/);
   const hf = rate('hyperflow-h3-flash', '8g');
   assert.equal(hf.status, 'no'); assert.match(recOf(hf).fit.reasons[0], /显存至少要 16 GB/);
 });
@@ -73,7 +73,7 @@ test('内存少（12 GB 显存 + 16 GB 内存）：放得下显存但内存缓�
 test('不知道显存：状态「不知道」，不推测', () => {
   const r = rateModel(byId('noobai-xl-1.1'), { gpu: '', vram: null, ram: 32 * G });
   assert.equal(r.status, 'unknown');
-  assert.match(r.quants[0].fit.reasons[0], /手填/);
+  assert.match(r.quants[0].fit.reasons[0], /手动填写/);
   assert.doesNotMatch(r.quants[0].fit.reasons[0], /ComfyUI/);
   const igpu = rateModel(byId('noobai-xl-1.1'), { gpu: 'Intel(R) UHD Graphics 770', vram: null, shared: true, ram: 32 * G });
   assert.equal(igpu.status, 'no'); assert.match(igpu.quants[0].fit.reasons[0], /核显/);

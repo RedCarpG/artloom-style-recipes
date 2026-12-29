@@ -74,7 +74,7 @@ test('本机正常运行（没有 data-demo）：api()、fetch、图片地址和
   assert.equal(t.DEMO, false);
   assert.equal(ctx.window.fetch.name, 'fetch', 'fetch 没被换掉');
   assert.deepEqual(inserted, [], '没有演示版说明条');
-  await assert.rejects(t.api('POST', '/api/draw', {}), /出错了/); // 假后台回 404：照常请求，照常报后台的错
+  await assert.rejects(t.api('POST', '/api/draw', {}), /出错/); // 假后台回 404：照常请求，照常报后台的错
   await t.libraryText();
   assert.deepEqual(calls, [{ url: '/api/draw', method: 'POST' }, { url: '/api/library', method: 'GET' }]);
   assert.equal(t.dataUrl('recipes/x.png'), '/data/recipes/x.png');

@@ -139,7 +139,7 @@ export function saveConvertVersion(id, b) {
   if (!base) throw new Error('这个配方还没有版本');
   const steps = normSteps(b.steps);
   let old = null; try { old = normSteps(base.steps); } catch { /* 旧的写坏了，算变了 */ }
-  if (JSON.stringify(steps) === JSON.stringify(old)) throw new Error('做法没变');
+  if (JSON.stringify(steps) === JSON.stringify(old)) throw new Error('做法无变化');
   const summary = String(b.summary ?? '').trim();
   const changes = (Array.isArray(b.changes) ? b.changes : []).filter(c => c && (c.problem || c.fix)).map(c => ({ problem: String(c.problem || ''), fix: String(c.fix || '') }));
   if (!r.runs.some(x => x.version === base.id)) {
@@ -178,7 +178,7 @@ export function startBatch(id, body) {
   const v = body.version ? r.versions.find(x => x.id === body.version) : r.versions.at(-1);
   if (!v) throw new Error('没有这个版本：' + (body.version ?? ''));
   const keys = [...new Set((Array.isArray(body.sources) ? body.sources : []).map(String))];
-  if (!keys.length) throw new Error('没选原图');
+  if (!keys.length) throw new Error('未选择原图');
   for (const k of keys) if (!r.sources[k]) throw new Error('没有这张原图：' + k);
   if ([...convertBatches.values()].some(b => b.rid === id && ['running', 'quoting', 'quote'].includes(b.state))) throw new Error('这个配方已经有一批在转了，等它转完（或停下）再开新的');
   const steps = normSteps(v.steps), ai = aiStepOf(steps);
@@ -202,7 +202,7 @@ export function startBatch(id, body) {
           if (b.stop) break;
           x.state = 'quoting';
           const j = await drawAndWait(b, ['--convert', id, '--input', x.input, '--version', v.id, '--quote']);
-          if (j.state !== 'quote' || !j.result?.resume) { x.state = 'failed'; x.error = j.error || j.result?.message || '没拿到报价'; continue; }
+          if (j.state !== 'quote' || !j.result?.resume) { x.state = 'failed'; x.error = j.error || j.result?.message || '报价失败'; continue; }
           if (engine === 'api') { const { known, total, currency } = j.result.quote || {}; Object.assign(x, { state: 'quote', quote: { engine, known: !!known, total, currency }, resume: j.result.resume }); continue; }
           Object.assign(x, { state: 'quote', credits: j.result.quote?.credits ?? null, resume: j.result.resume });
           balance = j.result.quote?.balance ?? balance;
@@ -240,7 +240,7 @@ export function startBatch(id, body) {
               : engine === 'jimeng' ? ['--resume', x.resume, '--max-credits', String(x.credits)]
               : ['--convert', id, '--input', x.input, '--version', v.id];
             const j = await drawAndWait(b, args);
-            if (j.state !== 'done' || !j.result?.run) throw new Error(j.error || j.result?.message || '没出成');
+            if (j.state !== 'done' || !j.result?.run) throw new Error(j.error || j.result?.message || '出图失败');
             x.run = j.result.run;
             if (x.run.failed) x.error = x.run.failed.error; // AI 那一步出好了、转像素没成功：结果上有「重试」
           }

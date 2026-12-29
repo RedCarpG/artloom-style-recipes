@@ -33,6 +33,6 @@ test('说明里没写换哪段：替换段以「xx：」开头就换主提示词
 test('拼不出来就报原因，不瞎拼', () => {
   assert.match(compose(MAIN, { label: '构图B：整段替换“构图：”到“完。”', text: '构图：新的。' }).error, /找不到「构图：」/);
   assert.match(compose('构图：旧的。\n风格。', { label: '整段替换“构图：”到“没有这句。”', text: '构图：新的。' }).error, /找不到「没有这句。」/);
-  assert.match(compose(MAIN, { label: '可选：加招牌道具', text: '加一把冰剑' }).error, /没写换主提示词的哪一段/);
+  assert.match(compose(MAIN, { label: '可选：加招牌道具', text: '加一把冰剑' }).error, /未填写换主提示词的哪一段/);
   assert.ok(compose(MAIN, { label: '场景B', text: '' }).error);
 });

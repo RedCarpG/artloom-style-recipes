@@ -1,6 +1,6 @@
 {
   "name": "NoobAI-XL 1.1 + 像素 LoRA（ComfyUI）",
-  "goodFor": "像素小人、Q 版角色",
+  "goodFor": "像素角色、Q 版角色",
   "aliases": [],
   "tool": "ComfyUI",
   "family": "本地工作流",

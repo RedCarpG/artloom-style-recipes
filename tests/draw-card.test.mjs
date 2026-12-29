@@ -172,7 +172,7 @@ test('页面：出好了——见过它在出才报「出好了」，点了去�
   c2.dcTake([recipeJob()]);
   c2.dcTake([recipeJob({ state: 'done', done: 2 })]);
   c2.dcPaint();
-  assert.match(c2.el.innerHTML, /data-state="on"[^>]*>出好了</);
+  assert.match(c2.el.innerHTML, /data-state="on"[^>]*>已完成</);
   assert.match(c2.el.innerHTML, /data-dcx="comfy:1"/, '出好了有 ✕');
   c2.dcGo(c2.dc.jobs[0]);
   assert.equal(c2.ctx.location.hash, '#/recipe/r1');
@@ -216,7 +216,7 @@ test('页面：没出成显示原因和 ✕；几个任务合成一行「出图�
   c.dcTake([recipeJob(), sheetJob(), recipeJob({ id: 'comfy:3', kind: 'fix', op: '修手', state: 'failed', error: '显存不够' })]);
   c.dcPaint();
   assert.match(c.el.innerHTML, /data-dctoggle aria-expanded="false"/);
-  assert.match(c.el.innerHTML, /出图中 2 · 没出成 1/);
+  assert.match(c.el.innerHTML, /出图中 2 · 出图失败 1/);
   assert.match(c.el.innerHTML, /data-state="bad"[^>]*>3 件/);
   assert.doesNotMatch(c.el.innerHTML, /dc-row/, '收着时不列');
   c.dc.open = true;

@@ -9,7 +9,7 @@
 // 普通脚本（不是模块），用 core.js 的 api、esc、LIB、toast、load，chat.js 的 chatUi、panel、sendChat，recipe-draw.js、draw-bar.js 的出图函数（运行时才调）。
 'use strict';
 
-const CD_STATES = { running: ['在出', 'busy'], done: ['出好了', 'on'], failed: ['没出成', 'bad'], dropped: ['不要了', ''], stopped: ['停了', ''] };
+const CD_STATES = { running: ['在出', 'busy'], done: ['已完成', 'on'], failed: ['出图失败', 'bad'], dropped: ['已放弃', ''], stopped: ['已停止', ''] };
 // 每张卡片在页面上的东西（不进对话记录）：key → { bar, open, quote: { phase: quoting|quote|failed|needlogin|loggingin, quote, resume, msg }, progress, polling, starting }
 const cdLive = new Map();
 const cdKey = (turn, i) => `${chatUi.ctx}|${turn}|${i}`;
@@ -79,7 +79,7 @@ function cdInner(key) {
   const head = [
     plan.model ? `<b class="cd-title">${bar?.count ?? plan.count ?? 1} 张 · <span class="cd-model"${tip ? ` title="${esc(tip)}"` : ''}>${esc(name)}</span></b>` : '<b class="cd-title">出图提议</b>',
     where ? `<span class="small muted cd-where">${esc(where)}</span>` : '',
-    plan.fit === '跑不动' ? '<span class="state-chip" data-state="bad" title="按这台电脑的显卡、内存估的">跑不动</span>' : '',
+    plan.fit === '无法运行' ? '<span class="state-chip" data-state="bad" title="按本机显卡和内存估算">无法运行</span>' : '',
     plan.secs ? `<span class="small muted">${cdSecs(plan.secs)}</span>` : '',
   ].filter(Boolean).join(' ');
   const close = st === 'proposed' ? '<button type="button" class="cd-x" data-cddrop aria-label="不要" title="不要这一份">✕</button>' : chip;
@@ -101,40 +101,40 @@ function cdBody(key, plan, live, bar) {
   const st = plan.state || 'proposed';
   if (st === 'running') {
     const jimeng = plan.job?.jimeng;
-    const stop = `<button type="button" class="btn" data-cdstop ${jimeng ? 'disabled title="已经交给在线模型了，停不了（照样花钱）"' : 'title="停下这一批，出好的照样记下"'}>停下</button>`;
+    const stop = `<button type="button" class="btn" data-cdstop ${jimeng ? 'disabled title="已经交给在线模型了，无法停止（仍会计费）"' : 'title="停止本批，已完成的仍会保存"'}>停止</button>`;
     return `<div class="cd-run">${drawProgressHtml(live.progress, live.step || '准备中…')}${stop}</div>`;
   }
   if (st === 'done' || ((st === 'failed' || st === 'stopped') && (plan.runs?.length || plan.files?.length))) {
     const imgs = cdImages(plan);
-    const note = st === 'done' ? (plan.kind === 'recipe' ? `记进了 ${plan.version}${plan.variant ? ' · ' + plan.variant : ''} 的出图记录` : '在「草稿」页') : '';
+    const note = st === 'done' ? (plan.kind === 'recipe' ? `已写入 ${plan.version}${plan.variant ? ' · ' + plan.variant : ''} 的出图记录` : '在「草稿」页') : '';
     const pickRuns = plan.kind === 'recipe' ? cdRuns(plan) : [];
     const grid = pickRuns.length ? pickGridHtml(cdRecipe(plan), pickRuns) : `<div class="cd-thumbs">${imgs.map(x => `<button type="button" class="cd-thumb" data-cdimg="${esc(x.src)}" title="${esc(x.label)}"><img src="${esc(dataUrl(x.src))}" alt="${esc(x.label)}" loading="lazy"></button>`).join('')}</div>`;
     return `${st !== 'done' ? cdFailLine(plan) : ''}${grid}
-      ${note ? `<div class="small muted">${note}${plan.kind === 'recipe' ? ` · <a href="#/recipe/${encodeURIComponent(plan.recipe)}" data-cdgo>去配方页</a>` : ' · <a href="#/drafts">去草稿页</a>'}</div>` : ''}`;
+      ${note ? `<div class="small muted">${note}${plan.kind === 'recipe' ? ` · <a href="#/recipe/${encodeURIComponent(plan.recipe)}" data-cdgo>前往配方页</a>` : ' · <a href="#/drafts">前往草稿页</a>'}</div>` : ''}`;
   }
   if (st === 'failed' || st === 'stopped') return `${cdFailLine(plan)}<div class="cd-acts"><button type="button" class="btn" data-cdretry title="回到提议，可以改设置再出">再试</button></div>`;
-  if (st === 'dropped') return `<div class="cd-acts"><span class="small muted">没出</span><button type="button" class="btn" data-cdretry title="又想出了：回到提议">还是要出</button></div>`;
+  if (st === 'dropped') return `<div class="cd-acts"><span class="small muted">没出</span><button type="button" class="btn" data-cdretry title="恢复提议">还是要出</button></div>`;
   // 提议：改设置 ▸ / 出图（「不要」是右上角的 ✕）
   const q = live.quote || {}, local = cdIsLocal(plan);
   const other = typeof comfyJob !== 'undefined' && comfyJob?.state === 'running' && local;
   let main, before = '', after = '';
-  const blocked = plan.blocked || (!bar && '正在读出图模型…');
+  const blocked = plan.blocked || (!bar && '正在读取出图模型…');
   if (plan.blocked) main = { label: '出图', disabled: true, why: plan.blocked };
-  else if (local) main = { label: '出图', disabled: !!blocked || other || live.starting, why: blocked || (other ? '另一批在出，等那一批出完' : `点了让本机 ComfyUI 出${plan.startComfy ? '（ComfyUI 没开，会先自动启动，多等 1～2 分钟）' : ''}；出好的图${plan.kind === 'recipe' ? '记进出图记录' : '进草稿'}`) };
+  else if (local) main = { label: '出图', disabled: !!blocked || other || live.starting, why: blocked || (other ? '另一批正在出图，请等待完成' : `点击后由本机 ComfyUI 出图${plan.startComfy ? '（ComfyUI 未运行，会先自动启动，约需 1～2 分钟）' : ''}；完成的图${plan.kind === 'recipe' ? '写入出图记录' : '进草稿'}`) };
   else if (q.phase === 'quote') main = { label: `出图 · ${priceText(q.quote)}`, disabled: !!blocked || live.starting, why: q.quote?.engine === 'api' ? q.quote.note : `按这个价出（最多 ${priceText(q.quote)}）${q.quote?.balance != null ? `，余额 ${q.quote.balance}` : ''}` };
   else if (q.phase === 'needlogin' || q.phase === 'loggingin') {
     main = null;
-    after = q.phase === 'loggingin' ? `<span class="small muted">已在浏览器打开即梦的授权页，确认后这里接着报价</span>`
-      : `<span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录">没登录</span><button type="button" class="btn primary" data-cdlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>`;
-  } else if (q.phase === 'failed') { main = { label: '重新报价', attr: 'data-cdquote', disabled: !!blocked, why: '报价不扣费' }; before = `<span class="small err" title="${esc(q.msg || '')}">报价没成：${esc(q.msg || '')}</span>`; }
+    after = q.phase === 'loggingin' ? `<span class="small muted">已在浏览器中打开即梦授权页，确认后继续报价</span>`
+      : `<span class="state-chip" data-state="bad" title="ArtLoom 尚未登录即梦">未登录</span><button type="button" class="btn primary" data-cdlogin title="在浏览器中打开即梦授权页，确认后即可出图">登录即梦</button>`;
+  } else if (q.phase === 'failed') { main = { label: '重新报价', attr: 'data-cdquote', disabled: !!blocked, why: '报价不扣费' }; before = `<span class="small err" title="${esc(q.msg || '')}">报价失败：${esc(q.msg || '')}</span>`; }
   else main = { label: '正在报价…', disabled: true, why: '报价不扣费' };
   const mainHtml = main ? `<button type="button" class="btn primary" ${main.attr || 'data-cdgo-draw'} ${main.disabled ? 'disabled' : ''} title="${esc(main.why || '')}">${esc(main.label)}</button>` : '';
   const barHtml = live.open && bar ? `<div class="cd-bar">${drawBarHtml(bar, { refs: cdIsLocal(plan) && drawBarModel(bar)?.caps?.maxRefs === 0 ? null : plan.kind === 'recipe' ? (cdVersion(plan)?.uploads || []).length : (plan.refs || []).length, busy: live.starting })}</div>` : '';
   return `${barHtml}<div class="cd-acts">${before}
-    ${plan.model ? `<button type="button" class="cd-toggle" data-cdopen aria-expanded="${!!live.open}" ${bar ? '' : 'disabled'} title="${live.open ? '收起' : '换模型、张数、LoRA、参数，只管这一批'}">改设置 ${live.open ? '▾' : '▸'}</button>` : ''}
+    ${plan.model ? `<button type="button" class="cd-toggle" data-cdopen aria-expanded="${!!live.open}" ${bar ? '' : 'disabled'} title="${live.open ? '收起' : '换模型、张数、LoRA、参数，仅对本批生效'}">改设置 ${live.open ? '▾' : '▸'}</button>` : ''}
     ${mainHtml}${after}</div>`;
 }
-const cdFailLine = plan => { const head = plan.state === 'stopped' ? '停下了' : '没出成', e = String(plan.error || '');
+const cdFailLine = plan => { const head = plan.state === 'stopped' ? '已停止' : '出图失败', e = String(plan.error || '');
   return `<div class="small ${plan.state === 'stopped' ? 'muted' : 'err'}">${e.startsWith(head) ? esc(e) : head + (e ? '：' + esc(e) : '')}</div>`; };
 // 出好的图：配方出图看 LIB 里这几条出图记录（挑图格子，pick-grid.js），随手出图看草稿里的文件
 const cdRuns = plan => { const r = cdRecipe(plan); return r ? (plan.runs || []).map(id => byId(r.runs || [], id)).filter(Boolean) : []; };
@@ -152,7 +152,7 @@ async function cdSave(key, patch) {
   if (patch.state === 'proposed') { delete got.plan.job; delete got.plan.error; }
   cdPaint(key);
   try { await api('POST', '/api/chat/plan', { ctx: key.split('|')[0], turn: got.turn, index: got.i, ...patch }); }
-  catch (e) { toast('卡片状态没记下：' + e.message); }
+  catch (e) { toast('卡片状态保存失败：' + e.message); }
 }
 function cdPaint(key) {
   const el = [...panel.querySelectorAll('[data-cd]')].find(x => x.dataset.cd === key);
@@ -219,10 +219,10 @@ async function cdQuote(key) {
     const { m, run } = cdRequest(key);
     const { job } = await run();
     const j = await pollDrawJob(job);
-    if (!j.result?.resume) throw new Error(j.result?.message || '没报出价来');
+    if (!j.result?.resume) throw new Error(j.result?.message || '报价失败');
     const b = drawBarBody(live.bar);
     live.quote = { phase: 'quote', quote: j.result.quote || {}, resume: j.result.resume, how: { model: rdPid(m), params: { ratio: b.ratio, ...(b.resolution ? { resolution: b.resolution } : {}) } } };
-  } catch (e) { live.quote = { phase: !isApiModel(drawBarModel(live.bar)) && /没登录|authentication/i.test(e.message) ? 'needlogin' : 'failed', msg: e.message }; }
+  } catch (e) { live.quote = { phase: !isApiModel(drawBarModel(live.bar)) && /未登录|authentication/i.test(e.message) ? 'needlogin' : 'failed', msg: e.message }; }
   cdPaint(key);
 }
 async function cdLogin(key) {
@@ -240,7 +240,7 @@ async function cdStart(key) {
   try {
     const q = live.quote;
     const req = cdRequest(key, cdIsLocal(plan) ? {} : resumeBody(q?.resume, q?.quote));
-    if (!cdIsLocal(plan) && !q?.resume) throw new Error('还没报好价');
+    if (!cdIsLocal(plan) && !q?.resume) throw new Error('尚未完成报价');
     const res = await req.run();
     const job = res.kind === 'comfy' ? { type: 'comfy', id: res.job.id } : { type: 'draw', id: res.job, ...(cdIsLocal(plan) ? {} : { jimeng: true }) };
     drawCardTrack(`${job.type}:${job.id}`, location.hash);
@@ -268,7 +268,7 @@ async function cdWatch(key) {
     if (patch.runs?.length || patch.files?.length) { await load(); if (location.hash.startsWith('#/recipe/') || location.hash.startsWith('#/drafts')) render(); }
     await cdSave(key, patch);
     if (chatUi.open) refreshChatPlans();
-    toast(patch.state === 'done' ? `对话里的那一批出好了（${(patch.runs || patch.files || []).length} 张）` : patch.state === 'stopped' ? '那一批停下了' : '对话里的那一批没出成：' + (patch.error || ''));
+    toast(patch.state === 'done' ? `对话里的那一批已完成（${(patch.runs || patch.files || []).length} 张）` : patch.state === 'stopped' ? '那一批已停止' : '对话里的那一批出图失败：' + (patch.error || ''));
   };
   try {
     if (job.type === 'comfy') {
@@ -277,16 +277,16 @@ async function cdWatch(key) {
         const list = await api('GET', '/api/comfy/jobs').catch(() => null);
         if (!list) continue;
         const j = list.find(x => x.id === job.id);
-        if (!j) return finish({ state: 'failed', error: '后台重启过，这一批的进度接不上了，去配方页看出图记录' });
+        if (!j) return finish({ state: 'failed', error: '后台已重启，无法继续显示本批进度，请到配方页查看出图记录' });
         live.progress = j.progress; live.step = j.step;
         if (j.state === 'running') { cdPaint(key); continue; }
-        const stopped = /^停下了/.test(j.error || '');
+        const stopped = /^已停止/.test(j.error || '');
         return finish({ state: j.state === 'done' ? 'done' : stopped ? 'stopped' : 'failed', runs: j.runs || [], ...(j.state === 'done' ? {} : { error: j.error || '' }) });
       }
     }
     let j;
     try { j = await pollDrawJob(job.id, x => { live.progress = x.progress; live.step = x.log?.at(-1) || ''; cdPaint(key); }); }
-    catch (e) { return finish({ state: /停下了/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? '后台重启过，这一批的进度接不上了，去「草稿」页看' : e.message }); }
+    catch (e) { return finish({ state: /已停止/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? '后台已重启，无法继续显示本批进度，请到「草稿」页查看' : e.message }); }
     const files = j.result?.files || [];
     if (plan.kind !== 'recipe') return finish({ state: 'done', files });
     // 在线模型出的配方图：从草稿记进这一版的出图记录

@@ -31,7 +31,7 @@ test('EACCES（Windows）：说被 Windows 预留了，给查的命令和两种�
 
 test('EADDRINUSE 和别的错：说被别的程序占了、怎么查是谁', () => {
   const w = listenErrorMessage({ code: 'EADDRINUSE' }, 17567, 'win32');
-  assert.match(w, /端口 17567 被别的程序占着/);
+  assert.match(w, /端口 17567 被其他程序占用/);
   assert.match(w, /Get-NetTCPConnection -State Listen -LocalPort 17567/);
   assert.match(listenErrorMessage({ code: 'EADDRINUSE' }, 17567, 'darwin'), /lsof -i :17567/);
   assert.match(listenErrorMessage({ code: 'EADDRNOTAVAIL', message: 'x' }, 5, 'win32'), /端口 5 用不了（EADDRNOTAVAIL/);
@@ -56,7 +56,7 @@ test('端口被占着时后台说人话、退出码非 0，不抛未处理的 er
       child.on('exit', c => { clearTimeout(t); resolve(c); });
     });
     assert.notEqual(code, 0);
-    assert.match(err, new RegExp(`端口 ${port} 被别的程序占着`));
+    assert.match(err, new RegExp(`端口 ${port} 被其他程序占用`));
     assert.doesNotMatch(err, /Unhandled 'error' event|at Server\.|node:events/, err);
     assert.doesNotMatch(out, /ArtLoom 已打开/);
   } finally {

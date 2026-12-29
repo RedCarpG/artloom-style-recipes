@@ -39,7 +39,7 @@ test('ComfyUI 页：能释放显存、关闭；有图在出时不能点', { skip
     st.running = [['x']];
     await page.evaluate(() => pollComfyDot());
     await page.locator('#web-tabs [data-comfyact="stop"]:disabled').waitFor();
-    assert.match(await stop.getAttribute('title'), /出完才能点/);
+    assert.match(await stop.getAttribute('title'), /完成后才能操作/);
     const r = await srv.api('POST', '/api/comfy/stop');
     assert.match(JSON.stringify(r.json), /正在出图/, '后台也不让关');
 

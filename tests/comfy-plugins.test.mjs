@@ -74,12 +74,12 @@ test('可信名单：默认档案带 IPAdapter_plus；数据文件夹同名档�
 });
 
 test('本机环境：没找到 ComfyUI、不是便携版（没自带 Python）、没 git 都说清楚', async () => {
-  assert.match((await pluginEnv('')).reason, /没找到 ComfyUI/);
+  assert.match((await pluginEnv('')).reason, /未找到 ComfyUI/);
   const home = fakeHome();
   try {
     const old = process.env.RECIPE_GIT;
     process.env.RECIPE_GIT = path.join(home, 'no-such-git');
-    try { assert.match((await pluginEnv(home)).reason, /没找到 git/); } finally { if (old == null) delete process.env.RECIPE_GIT; else process.env.RECIPE_GIT = old; }
+    try { assert.match((await pluginEnv(home)).reason, /未找到 git/); } finally { if (old == null) delete process.env.RECIPE_GIT; else process.env.RECIPE_GIT = old; }
     fs.rmSync(path.join(home, 'python_embeded'), { recursive: true });
     assert.match((await pluginEnv(home)).reason, /自带的 Python/);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
@@ -103,7 +103,7 @@ test('装：clone 进 custom_nodes，有 requirements.txt 就用 python_embeded 
     await assert.rejects(doPluginTask('install', { dir: 'Foo', repo: 'https://example.org/Foo' }, home, { runner }), /已经有/);
     // clone 失败：不留半个文件夹
     const fail = async (cmd, args) => { if (args[0] === 'clone') { fs.mkdirSync(args.at(-1)); throw new Error('网断了'); } return { out: '' }; };
-    await assert.rejects(doPluginTask('install', { dir: 'Bar', repo: 'https://example.org/Bar' }, home, { runner: fail }), /下载没成功：网断了/);
+    await assert.rejects(doPluginTask('install', { dir: 'Bar', repo: 'https://example.org/Bar' }, home, { runner: fail }), /下载失败：网断了/);
     assert.ok(!fs.existsSync(path.join(home, 'ComfyUI', 'custom_nodes', 'Bar')));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
@@ -177,7 +177,7 @@ test('接口：检查本机时缺的节点带上可信插件；装、更新、�
   assert.match(fs.readFileSync(path.join(nodes, 'Plug_A', '__init__.py'), 'utf8'), /^A = 1\r?\n$/); // Windows 上 git 可能把换行改成 CRLF
   assert.deepEqual(await plugin('Plug_A').then(p => [p.installed, p.git]), [true, true]);
   assert.match((await srv.api('POST', '/api/comfy/plugins/install', { dir: 'Plug_A' })).json.error, /已经有/);
-  assert.match((await srv.api('POST', '/api/comfy/plugins/update', { dir: 'Plug_B' })).json.error, /还没装/);
+  assert.match((await srv.api('POST', '/api/comfy/plugins/update', { dir: 'Plug_B' })).json.error, /未安装/);
   assert.equal((await srv.api('GET', '/api/workflows/sdxl-t2i-ref/check')).json.plugins[0].installed, true, '装了，ComfyUI 还没重启：页面显示「要重启」');
 
   // 更新：作者加了新文件 → git pull 拉下来
@@ -188,11 +188,11 @@ test('接口：检查本机时缺的节点带上可信插件；装、更新、�
   assert.equal(j.state, 'done', JSON.stringify(j));
   assert.ok(fs.existsSync(path.join(nodes, 'Plug_A', 'new.py')));
 
-  // 有 requirements.txt：代码下好了，用假 python_embeded 装依赖失败 → 说清楚，插件留着（能点「更新」重试）
+  // 有 requirements.txt：代码下好了，用假 python_embeded 依赖安装失败 → 说清楚，插件留着（能点「更新」重试）
   r = await srv.api('POST', '/api/comfy/plugins/install', { dir: 'Plug_B' });
   j = await jobDone(r.json.id);
   assert.equal(j.state, 'error');
-  assert.match(j.error, /装依赖没成功/);
+  assert.match(j.error, /依赖安装失败/);
   assert.match(j.error, /python/i);
   assert.ok(fs.existsSync(path.join(nodes, 'Plug_B', 'requirements.txt')));
 
@@ -208,7 +208,7 @@ test('接口：检查本机时缺的节点带上可信插件；装、更新、�
 test('页面：插件面板和缺节点旁的按钮先弹确认框（说明是在本机跑别人的代码）；演示版有现成的「没开」回答', () => {
   assert.ok(PAGE_SCRIPTS().includes('comfy-plugins.js'));
   const js = pageJs();
-  assert.match(js, /装插件就是在这台电脑上跑别人写的代码/);
+  assert.match(js, /装插件即在本机运行第三方代码/);
   assert.match(js, /askConfirm\(`\$\{PLUG_ACT\[act\]\}插件/);
   assert.match(js, /'\/api\/comfy\/plugins': \{ home: '', reason: DEMO_MSG/);
   assert.match(js, /plugCheckHtml\(c\)/);

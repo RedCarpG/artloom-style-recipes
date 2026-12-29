@@ -62,7 +62,7 @@ test('页面接口：扫本机 models、登记没登记的、算哈希；只写�
     const saved = JSON.parse(fs.readFileSync(path.join(s.data, 'model-files', 'cirra-v1.json'), 'utf8'));
     assert.deepEqual([saved.file, saved.folder, saved.trigger, saved.strength, saved.bytes], ['chars/cirra-v1.safetensors', 'loras', ['cirra'], 0.8, 10]);
     assert.match((await s.api('POST', '/api/model-files', { folder: 'loras', rel: 'chars/cirra-v1.safetensors', type: 'lora', arch: 'sdxl' })).json.error, /登记过了/);
-    assert.match((await s.api('POST', '/api/model-files', { folder: 'loras', rel: '../../x.safetensors', type: 'lora', arch: 'sdxl' })).json.error, /没找到/, '只能登记扫到的文件');
+    assert.match((await s.api('POST', '/api/model-files', { folder: 'loras', rel: '../../x.safetensors', type: 'lora', arch: 'sdxl' })).json.error, /未找到/, '只能登记扫到的文件');
     const sc2 = (await s.api('GET', '/api/model-files/scan')).json;
     assert.deepEqual(sc2.extra, []);
     assert.equal(sc2.state['cirra-v1'].found, true);
@@ -90,7 +90,7 @@ test('方案的组成：改强度、加减 LoRA、架构不搭拒绝；另存为
     assert.ok(fs.existsSync(path.join(s.data, 'models', 'noobai-xl-1.1-pixel-lora.json')));
     assert.equal(fs.readFileSync(def, 'utf8'), before, '代码里的默认档案不动');
     assert.match((await put({ loras: [{ file: 'pixel-art-xl-1.5', strength: 9 }] })).json.error, /-2～2/);
-    assert.match((await put({ loras: [{ file: 'nope', strength: 1 }] })).json.error, /没登记/);
+    assert.match((await put({ loras: [{ file: 'nope', strength: 1 }] })).json.error, /未登记/);
     assert.match((await put({ checkpoint: 'pixel-art-xl-1.5' })).json.error, /底模要选/);
     fs.mkdirSync(path.join(s.data, 'model-files'), { recursive: true });
     fs.writeFileSync(path.join(s.data, 'model-files', 'qwen-style.json'), JSON.stringify({ name: 'Qwen 风格', type: 'lora', arch: 'qwen-image', file: 'qwen-style.safetensors' }));

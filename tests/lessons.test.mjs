@@ -46,8 +46,8 @@ test('同一版换模型、只看某个分支、跨配方', () => {
 });
 
 test('提醒：没写依据、文字里写死了分数、找不到版本和出图', () => {
-  assert.deepEqual(plain(Lessons.evidenceOf({ text: '提示词里不要留占位符' }, R, ALL)).warns, ['没写依据']);
-  assert.deepEqual(plain(Lessons.evidenceOf('旧的纯文字经验', R, ALL)).warns, ['没写依据']);
+  assert.deepEqual(plain(Lessons.evidenceOf({ text: '提示词里不要留占位符' }, R, ALL)).warns, ['无依据']);
+  assert.deepEqual(plain(Lessons.evidenceOf('旧的纯文字经验', R, ALL)).warns, ['无依据']);
   const w = plain(Lessons.evidenceOf({ text: 'AI 平均 3.6 → 3.75', evidence: { compare: ['v7', 'v99'], runs: ['r404'] } }, R, ALL)).warns;
   assert.ok(w.some(x => /写死了分数/.test(x)));
   assert.ok(w.includes('找不到 v99'));

@@ -80,7 +80,7 @@ test('存成新的一张：原来那条不动，新的带 from、op 和点的位
   await srv.api('GET', '/api/library');
   assert.equal(read().runs.filter(x => x.file === run.file).length, 1);
   const bad = async (b, u = url) => { const r = await srv.api('POST', u, b); assert.ok(r.status >= 400); return r.text; };
-  assert.match(await bad({ points: [] }), /还没点/);
+  assert.match(await bad({ points: [] }), /未选取/);
   assert.match(await bad({ points: [{ x: 'a', y: 0, tol: 10 }] }), /不对/);
-  assert.match(await bad({ points: [{ x: 0, y: 0, tol: 10 }] }, `/api/recipes/${id}/runs/${run.id}/cut-at`), /已经是透明/);
+  assert.match(await bad({ points: [{ x: 0, y: 0, tol: 10 }] }, `/api/recipes/${id}/runs/${run.id}/cut-at`), /已透明/);
 });

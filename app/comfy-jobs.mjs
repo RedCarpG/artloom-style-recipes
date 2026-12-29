@@ -84,7 +84,7 @@ export async function preflight(url, wf, stack) {
   if (!info) return null;
   // 按方案接好底模、LoRA 再查，缺 LoRA 文件也查得出来
   const c = checkWorkflow(stack ? buildGraph(wf.graph, wf.mapping, stack) : wf.graph, wf.mapping, info);
-  if (!c.ok) throw new Error(`工作流「${wf.name || wf.id}」在本机跑不了：` + problemText(c));
+  if (!c.ok) throw new Error(`工作流「${wf.name || wf.id}」无法在本机运行：` + problemText(c));
   return info;
 }
 // 出图设置里的步数、CFG、采样器（写在这一版或这份提示词的 settings 里）
@@ -126,7 +126,7 @@ export async function comfyIdleCheck(now = Date.now()) {
     try {
       res.stopped = !!(await stopComfy(url)).stopped;
       if (res.stopped) { console.log(`ComfyUI 闲了 ${Math.round(idle / 60e3)} 分钟，已自动关掉`); comfyIdle.upSince = 0; }
-    } catch (e) { console.log('ComfyUI 自动关闭没成功：' + e.message); res.stopped = false; }
+    } catch (e) { console.log('ComfyUI 自动关闭失败：' + e.message); res.stopped = false; }
     return res;
   }
   if (!min || idle < min * 60e3 || comfyIdle.freedAt >= since) return res;
@@ -233,7 +233,7 @@ export function saveSchemeAs(modelId, b) {
   const stem = want.length >= 3 ? want : modelId;
   let id = stem;
   for (let n = 2; taken.has(id); n++) id = stem + '-' + n;
-  const out = { name, tool: m.tool, ...(m.family ? { family: m.family } : {}), basedOn: modelId, status: '试验性：新方案，还没出过图',
+  const out = { name, tool: m.tool, ...(m.family ? { family: m.family } : {}), basedOn: modelId, status: '试验性：新方案，尚未出图',
     comfy: { ...(m.comfy || {}) }, ...(m.img2img ? { img2img: m.img2img } : {}), ...(m.operations ? { operations: m.operations } : {}) };
   // loras：配方页出图组的「存成方案」给的那组 LoRA 和强度（[{ file: 模型文件 id, strength }]），换掉方案里写的
   if (Array.isArray(b.loras)) {
@@ -260,7 +260,7 @@ export const hashCache = new Map(); // 路径|大小|修改时间 → sha256
 export const scannedItem = async b => {
   const sc = await scanModelFiles();
   const item = sc.files.find(x => x.folder === b.folder && x.rel === b.rel);
-  if (!item) throw new Error('本机 models 里没找到这个文件，先「↻」重新扫一遍');
+  if (!item) throw new Error('本机 models 里未找到这个文件，请先点「↻」重新扫描');
   return { sc, item };
 };
 const COMFY_LOG = path.join(APP_DIR, 'comfyui.log');
@@ -269,14 +269,14 @@ export let comfyStarting = null; // 正在启动时的 Promise，几个请求一
 // 返回实际连的地址：端口被 Windows 预留时会自动换一个（记进本机设置的 comfyPort，见 comfy-port.mjs），调用的地方之后要用返回的这个
 export async function ensureComfy(url, home, onStep) {
   if (await comfyStatus(url)) return url;
-  if (!home) throw new Error('ComfyUI 没开，也不知道装在哪（本机设置 comfyHome、模型档案 comfy.home 都没写，常见位置也没找到），没法自动启动：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
+  if (!home) throw new Error('ComfyUI 未运行，且未找到其安装位置（本机设置 comfyHome、模型档案 comfy.home 均未填写，常见位置也未找到），无法自动启动：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
   if (!comfyStarting) comfyStarting = (async () => {
     const lay = comfyLayout(home);
-    if (!lay) throw new Error('在 ' + home + ' 没找到 ComfyUI：要么是便携版那一层（里面有 python_embeded 和 ComfyUI），要么是有 main.py 和 venv 的那一层');
+    if (!lay) throw new Error('在 ' + home + ' 未找到 ComfyUI：要么是便携版那一层（里面有 python_embeded 和 ComfyUI），要么是有 main.py 和 venv 的那一层');
     const py = lay.python, main = path.join(lay.root, 'main.py');
     // 先查端口：被 Windows 预留就换一个（记进本机设置），被别的程序占着就等一会儿（可能是出图命令刚开的 ComfyUI 还没好），不行就报人话
     try {
-      url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => { const t = `端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`; console.log(t); onStep?.(t); } });
+      url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => { const t = `端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已保存到本机设置）`; console.log(t); onStep?.(t); } });
     } catch (e) {
       if (!/占着/.test(e.message)) throw e;
       for (const t0 = Date.now(); Date.now() - t0 < 15000;) { await new Promise(r => setTimeout(r, 1500)); if (await comfyStatus(url)) return url; }
@@ -296,11 +296,11 @@ export async function ensureComfy(url, home, onStep) {
       if (await comfyStatus(url)) return url;
       if (exited !== null) {
         const tail = fs.readFileSync(COMFY_LOG, 'utf8').trim().split('\n').slice(-3).join(' / ');
-        throw new Error((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 没启动起来：' + tail.slice(0, 300)) + '（完整的在 app/comfyui.log）');
+        throw new Error((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app/comfyui.log）');
       }
       onStep?.(`正在启动 ComfyUI，已经 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     }
-    throw new Error('ComfyUI 启动 3 分钟还没好，看看 app/comfyui.log');
+    throw new Error('ComfyUI 启动超过 3 分钟仍未就绪，请查看 app/comfyui.log');
   })().finally(() => { comfyStarting = null; });
   return (await comfyStarting) || url;
 }
@@ -313,7 +313,7 @@ export function stopComfy(url) {
   return new Promise((resolve, reject) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000 }, (err, out) => {
     if (err) return reject(new Error('关不掉 ComfyUI：' + err.message));
     const r = String(out).trim().split(/\s+/).pop();
-    if (r === 'other') return reject(new Error(`端口 ${port} 上跑的不是 ComfyUI，没有关`));
+    if (r === 'other') return reject(new Error(`端口 ${port} 上运行的不是 ComfyUI，未关闭`));
     resolve({ stopped: r === 'stopped' });
   }));
 }
@@ -343,7 +343,7 @@ export function comfyPlan(id, b) {
   const v = (r.versions || []).find(x => x.id === b.version);
   if (!v) throw new Error('没有这个版本：' + b.version);
   const prof = findProfile(b.model) || (id => listModels().find(m => m.id === id))(resolveModelRef(b.model, listModels())); // 名字、id，或松一点的写法（去掉「（ComfyUI）」这类）
-  if (!prof?.comfy?.workflow) throw new Error('这个模型还不能用 ComfyUI 出图（模型档案里没写 comfy.workflow）');
+  if (!prof?.comfy?.workflow) throw new Error('此模型暂不支持用 ComfyUI 出图（模型档案中未填写 comfy.workflow）');
   const withRef = !!((v.uploads || []).length && prof.comfy.refWorkflow);
   const wfKey = withRef ? 'refWorkflow' : 'workflow';
   const wf = loadWorkflow(prof.comfy[wfKey]);
@@ -352,10 +352,10 @@ export function comfyPlan(id, b) {
   // render：用哪一份提示词（'' = 主提示词，别的是 renders 里的模型名）；不写就用给这个模型写的那份（按名字找，再按档案 id 找）
   let rd = b.render != null ? (String(b.render) === '' ? renderFor(v, v.settings?.['模型'] || '') || { prompt: v.prompt || '', negative: v.negative, settings: v.settings || {}, main: true } : renderFor(v, b.render))
     : renderFor(v, b.model) || [v.settings?.['模型'], ...(v.renders || []).map(x => x.model)].filter(Boolean).map(n => resolveModelRef(n, listModels()) === prof.id ? renderFor(v, n) : null).find(Boolean);
-  if (!rd || !rd.prompt.trim()) throw new Error('这一版还没有给「' + (prof.name || b.model) + '」的提示词');
+  if (!rd || !rd.prompt.trim()) throw new Error('此版本尚无「' + (prof.name || b.model) + '」的提示词');
   // 「其他写法」里的替换段：页面拼好的完整提示词就是这一批的原样（不算改过提示词）
   if (b.variant) {
-    if (typeof b.variantPrompt !== 'string' || !b.variantPrompt.trim()) throw new Error('替换段「' + b.variant + '」没拼出完整提示词');
+    if (typeof b.variantPrompt !== 'string' || !b.variantPrompt.trim()) throw new Error('替换段「' + b.variant + '」未能拼出完整提示词');
     rd = { ...rd, prompt: b.variantPrompt };
   }
   return { r, v, prof, wf, stack, rd, withRef, defaults: comfyDefaults(rd, wf, withRef) };
@@ -366,7 +366,7 @@ export function saveComfyBatch(id, b) {
   const mine = (r.runs || []).filter(x => x.version === v.id && x.comfy?.batch === b.batch);
   if (!b.batch || !mine.length) throw new Error('找不到这一批出图');
   const g = mine.find(x => x.gen?.positive != null)?.gen;
-  if (!g) throw new Error('这一批没记下用的提示词');
+  if (!g) throw new Error('本批未保存所用提示词');
   const to = { prompt: g.positive, negative: g.negative ?? '' };
   const fix = promptChangeText(defaults, to);
   if (!fix) throw new Error('这一批的提示词和这一版一样，不用存');
@@ -420,7 +420,7 @@ export async function cancelComfyJob(id) {
   try { interrupted = (await fetch((comfyUrls.get(id) || comfyConfig().url) + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(5000) })).ok; } catch { /* ComfyUI 没开（还在启动）：下一张开始前也会停 */ }
   return { stopped: true, interrupted };
 }
-const STOPPED = '停下了';
+const STOPPED = '已停止';
 export async function runComfyJob(job, ctx) {
   const { wf, refs, prompt, negative, width, height, resolution, settings, stack = { loras: [] } } = ctx;
   let { url } = ctx;
@@ -475,7 +475,7 @@ export async function runComfyJob(job, ctx) {
     job.state = 'done';
   } catch (e) {
     job.state = 'error';
-    job.error = job.cancelled ? STOPPED + (job.done ? `（出好的 ${job.done} 张已经记下）` : '') : e.message;
+    job.error = job.cancelled ? STOPPED + (job.done ? `（已完成的 ${job.done} 张已保存）` : '') : e.message;
   } finally {
     job.step = '';
     job.endedAt = Date.now();

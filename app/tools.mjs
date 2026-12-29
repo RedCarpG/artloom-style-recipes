@@ -8,7 +8,7 @@ import path from 'node:path';
 import { layeredFiles, DEFAULTS } from './datadir.mjs';
 
 export const MODEL_KINDS = {
-  local: { name: '本地模型', hint: '在这台电脑上用显卡出图，不花钱' },
+  local: { name: '本地模型', hint: '使用本机显卡出图，免费' },
   online: { name: '在线模型', hint: '在网站或接口上出图，花积分或订阅' },
 };
 

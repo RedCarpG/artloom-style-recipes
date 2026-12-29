@@ -142,10 +142,10 @@ test('英文标签的模型（NoobAI 这类）：提示词换成英文标签的�
     assert.equal(zh.promptTodo, undefined);
     assert.deepEqual([p.refs, p.ratio, p.target, p.missing], [zh.refs, zh.ratio, zh.target, zh.missing], `${op}：只换提示词`);
   }
-  assert.match(sheetPlan(card, { op: 'outfit', outfit: '和服', style: 'tags-en' }).promptTodo, /衣服还没写成英文标签/);
+  assert.match(sheetPlan(card, { op: 'outfit', outfit: '和服', style: 'tags-en' }).promptTodo, /服装尚未写成英文标签/);
   const custom = sheetPlan(card, { op: 'expression', expression: '无奈地叹气', style: 'tags-en' });
   assert.ok(/^[\x20-\x7e]+$/.test(custom.prompt), '自己写的表情不塞中文进标签');
-  assert.match(custom.promptTodo, /表情「无奈地叹气」还没写成英文标签/);
+  assert.match(custom.promptTodo, /表情「无奈地叹气」尚未写成英文标签/);
 });
 
 test('图几的写法跟模型走；比例取最接近的常用比例', () => {

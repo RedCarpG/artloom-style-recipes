@@ -14,7 +14,7 @@ import { addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howPro
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
-import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, setSource, splitGroup } from './drafts.mjs';
+import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { appBrowser, siteWins } from './app-window.mjs';
 import { listPages, webPageRoutes } from './web-pages.mjs';
@@ -50,6 +50,8 @@ export const routes = {
   'POST /api/drafts/source': async req => { const b = await body(req); return setSource(DATA, b.folder, { name: b.name, into: b.into }); },
   // 拆开一组：{ group }，并进来的来源各自回到自己一组
   'POST /api/drafts/split': async req => { const b = await body(req); return splitGroup(DATA, String(b.group || '')); },
+  // 改一张草稿画的是谁：{ file, characters: [角色 id] }（空 = 谁都不是）；角色页的「草稿」照它列
+  'POST /api/drafts/characters': async req => { const b = await body(req); return setDraftCharacters(DATA, b.file, b.characters); },
   // 删草稿：{ files: [drafts/…] }，挪进那个来源的 _deleted，能撤销
   'POST /api/drafts/delete': async req => {
     const b = await body(req);

@@ -173,6 +173,7 @@ function pageCharacter(id) {
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
   view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
     <div class="split"><div class="col-img">${refsPanel('characters', c)}
+    ${charDraftsPanel(c)}
     <p class="section-title" id="sec-recipes">用到这个角色的配方</p>${usedBy('character', c.id)}</div><div class="col-text">
     ${charOverview(c)}
     ${aiOpsPanel(c)}
@@ -180,11 +181,12 @@ function pageCharacter(id) {
     ${lookPanels(c)}
     ${aiSpecPanel(c)}
     </div></div>`;
-  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-recipes', '用到的配方']]);
+  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-drafts', '草稿'], ['sec-recipes', '用到的配方']]);
   bindCard('characters', c);
   bindAiOps(c);
   bindPalette(c);
   bindCharMenu(c);
+  loadCharDrafts(c.id); // drafts.js
   // 概况卡上的格子：点了和顶上目录一样跳过去（右栏自己滚的时候也对）
   view.querySelectorAll('[data-jumpto]').forEach(b => b.onclick = () => {
     const t = view.querySelector(`.page-toc [data-jump="${b.dataset.jumpto}"]`);

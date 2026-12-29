@@ -8,6 +8,7 @@
 //   drafts/<来源>/_deleted/  删掉的草稿（不彻底删）
 //   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；草稿页不列：下划线开头的不是来源）
 // 来源 = 出图命令的 --from（没写用调用方当前目录名），做成安全的文件夹名（sourceFolder）。
+// 画的是哪个角色：出图命令的 --character 记进草稿 .json 的 characters（角色 id 的数组，页面上能改）；没写的看参考图用了谁的（charactersOf）
 // 收进配方、存进角色时才把图复制进会进 git 的地方；草稿 .json 的 savedTo 记着收到哪去了。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,8 +101,46 @@ const toRel = (data, f) => path.relative(data, f).split(path.sep).join('/');
 const sidecar = f => f.replace(/\.[^.]+$/, '.json');
 function readMeta(f) { try { return readJson(sidecar(f)); } catch { return null; } }
 
+// ---- 画的是哪个角色 ----
+// 数据文件夹里的角色：{ id, name, alias, refDir（关联的参考图文件夹） }；读不出来的卡片跳过
+export function draftCharacters(data) {
+  const base = path.join(data, 'characters');
+  let names = [];
+  try { names = fs.readdirSync(base); } catch { return []; }
+  return names.flatMap(id => {
+    try { const c = readJson(path.join(base, id, 'character.json')); return [{ id, name: c.name || id, alias: c.alias || '', refDir: c.refFolder || '' }]; } catch { return []; }
+  });
+}
+// 出图命令的 --character：写 id、名字、别名都行（不分大小写），返回 id；找不到返回 null。id 对得上的优先
+export function findCharacter(chars, name) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return null;
+  for (const k of ['id', 'name', 'alias']) { const c = chars.find(x => String(x[k]).trim().toLowerCase() === key); if (c) return c.id; }
+  return null;
+}
+const inside = (dir, f) => { const x = path.relative(dir, f); return !!x && !x.startsWith('..') && !path.isAbsolute(x); };
+// 这张草稿画的是谁：.json 写了 characters 就照它（空数组 = 用户说了谁都不是），没写就看参考图里有没有这个角色的图
+function charactersOf(data, meta, chars) {
+  if (Array.isArray(meta.characters)) return meta.characters.filter(id => chars.some(c => c.id === id));
+  const refs = (Array.isArray(meta.refs) ? meta.refs : []).map(String);
+  return chars.filter(c => refs.some(r => inside(path.join(data, 'characters', c.id), r) || (c.refDir && inside(c.refDir, r)))).map(c => c.id);
+}
+// 页面上改「画的是谁」：写进草稿的 .json（没有就建）
+export function setDraftCharacters(data, rel, ids) {
+  const f = draftFile(data, rel);
+  if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel);
+  const chars = draftCharacters(data), list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+  const bad = list.find(id => !chars.some(c => c.id === id));
+  if (bad) throw new Error('找不到这个角色：' + bad);
+  const j = sidecar(f), tmp = j + '.tmp';
+  const meta = fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() };
+  fs.writeFileSync(tmp, JSON.stringify({ ...meta, characters: list }, null, 2));
+  fs.renameSync(tmp, j);
+  return { file: rel, characters: list };
+}
+
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
-function draftItem(data, folder, f) {
+function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};
   let at = meta.createdAt;
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
@@ -110,11 +149,11 @@ function draftItem(data, folder, f) {
     return !x.startsWith('..') && !path.isAbsolute(x) ? { rel: x.split(path.sep).join('/'), name: path.basename(String(r)) } : { name: path.basename(String(r)), path: String(r) };
   });
   return { file: toRel(data, f), folder, at, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
-    from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
+    from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars), savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
 }
 // 所有草稿，按组（合并后的来源）分好：组按最近一张的时间倒序，组里也按时间倒序
 export function listDrafts(data) {
-  const dir = draftsDir(data), { sources } = readSources(data);
+  const dir = draftsDir(data), { sources } = readSources(data), chars = draftCharacters(data);
   const groups = new Map();
   let folders = [];
   try { folders = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !/^[._]/.test(e.name)).map(e => e.name); } catch { /* 还没有草稿 */ }
@@ -126,7 +165,7 @@ export function listDrafts(data) {
       for (const e of ents) {
         if (e.name.startsWith('.') || e.name === '_deleted') continue;
         const p = path.join(d, e.name);
-        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isImage(e.name)) items.push(draftItem(data, folder, p));
+        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isImage(e.name)) items.push(draftItem(data, folder, p, chars));
       }
     })(path.join(dir, folder), 0);
     if (!items.length) continue;

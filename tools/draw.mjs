@@ -23,6 +23,8 @@
 //   --out <文件夹>        另外复制一份到这里（草稿里总会留一份；报价时写了，--resume 接着出时不用再写）
 //   --name <名字>         文件名开头（默认按时间起）
 //   --from <名字>         谁要的图（别的项目、工具名）：草稿按它分文件夹（drafts/<来源>/），也记进出图记录；不写就用当前目录名
+//   --character <角色>    画的是 ArtLoom 里的哪个角色（id、名字、别名都行；画了几个就写几次）：这张草稿会列在那个角色的页面上，
+//                         用户在那里挑了「存进」才进角色。没有这个角色会报错并列出有哪些；不写就看 --ref 用了谁的参考图
 //   --json                最后一行输出 JSON 结果，给程序读
 // 即梦：
 //   --jimeng-model seedream_5.5   即梦里的模型（默认 seedream_5.5）
@@ -65,7 +67,7 @@ import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort 
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
-import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft } from '../app/drafts.mjs';
+import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft, draftCharacters, findCharacter } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
@@ -85,7 +87,7 @@ const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; 
 // ---------- 参数 ----------
 const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
-const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
+const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
   'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override']);
 function parseArgs(argv) {
   const o = { ref: [] };
@@ -98,7 +100,7 @@ function parseArgs(argv) {
     const v = argv[++i];
     // 忘了写值、后面直接是下一个选项（--name --quote）：不把选项当成值吃掉
     if (v === undefined || (v.startsWith('--') && (FLAGS.has(v.slice(2)) || VALUES.has(v.slice(2))))) fail(`${a} 后面要跟一个值`);
-    if (k === 'ref') o.ref.push(v); else if (k === 'lora') (o.lora ||= []).push(v); else o[k] = v;
+    if (k === 'ref') o.ref.push(v); else if (k === 'lora' || k === 'character') (o[k] ||= []).push(v); else o[k] = v;
   }
   return o;
 }
@@ -679,6 +681,13 @@ if (!o.convert && !DATA) {
   try { DATA = resolveDataDir({ create: true }); LOG = draftsLog(DATA); } catch (e) { fail('出好的图要存进数据文件夹的草稿，可是' + e.message); }
 }
 const draftOut = () => { ensureDrafts(DATA); return path.join(draftsDir(DATA), sourceFolder(from), day); };
+// 画的是哪个角色：写错了先说，不等花了积分才发现归不到人
+let characters = null;
+if (o.character) {
+  if (o.convert) fail('--character 用不上：转换配方的结果记进那个配方，不进草稿');
+  const chars = draftCharacters(DATA);
+  characters = [...new Set(o.character.map(n => findCharacter(chars, n) || fail(`ArtLoom 里没有角色「${n}」${chars.length ? `，有：${chars.map(c => c.id === c.name ? c.id : `${c.name}（${c.id}）`).join('、')}` : ''}`)))];
+}
 let prof = null;
 const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : 'jimeng'; })() : '';
 if (o.approve && pendEngine !== 'api') fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
@@ -709,6 +718,7 @@ if (o.resume) {
   Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
     out: draftOut(), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
   current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: countOf(o), refs: job.refs };
+  if (characters) job.characters = current.characters = characters;
 }
 
 T0 = Date.now();
@@ -718,6 +728,7 @@ try {
   files = await ENGINES[pendEngine || job.engine](o, job, prof);
 } catch (e) { fail(e.message); }
 if (job.convert) await finishConvert(o, job, files[0]?.file); // 转换配方：AI 那一步出好了，接着跑本机步骤、记进配方
+if (characters) job.characters = characters; // 接着出报过价的单时才写 --character：照这次写的
 fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报价那天的文件夹
 const meta = { createdAt: new Date().toISOString(), seconds: Math.round((Date.now() - T0) / 1000), ...job, files };
 delete meta.out; delete meta.base;

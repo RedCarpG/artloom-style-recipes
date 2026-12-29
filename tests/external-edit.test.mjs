@@ -107,14 +107,15 @@ test('页面：「⋯」里打开，回到窗口自动出现新的一张', { ski
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(Number(process.env.PW_MS) || 30000);
     await page.goto(`${t.srv.base}/#/recipe/${RECIPE}`);
+    await page.waitForFunction(() => drawModelsCache); // 模型清单取到后这一页会重画一次，等画完再点，免得拿着旧的图
     const img = page.locator('.run img[data-zoomrun]').first(), id = await img.getAttribute('data-zoomrun');
     // 滚动会收起菜单：先滚到位、停稳了再点
     await img.scrollIntoViewIfNeeded();
     await waitFor(async () => { await img.click({ button: 'right' }); await page.waitForTimeout(150); return page.locator('.imgmenu-pop [data-menu="external"]').isVisible(); }, { what: '右键菜单' });
     if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, 'menu.png') });
     await page.locator('.imgmenu-pop [data-menu="external"]').click();
-    await waitFor(() => t.copies().length === 1, { what: '拷出一份' });
-    await page.locator('#toast.show', { hasText: '返回此页' }).waitFor();
+    await page.locator('#toast.show', { hasText: '返回此页' }).waitFor(); // 出了提示，拷贝和记录就都写完了
+    assert.equal(t.copies().length, 1);
     fs.writeFileSync(t.copies()[0].img, png('page'));
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.locator('.op-tag', { hasText: `外部编辑 · 从 ${id} 改来` }).waitFor();

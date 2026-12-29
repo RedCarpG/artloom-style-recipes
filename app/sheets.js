@@ -138,7 +138,7 @@ function opsDialog(r, x, opId, t) {
 // 要挑参考图、按角色写提示词的，在右边对话框里填一句话交给 AI
 const SHEET_SLOTS = [
   { key: 'turnaround', view: 'body-turnaround', title: '全身三视图', op: 'turnaround', where: 'look', tip: '这个造型的正面、侧面、背面全身，一张图里画完，三个人一样高' },
-  { key: 'base', view: 'body-turnaround', title: '素体', op: 'base-body', where: 'base', tip: '人还是她，换成浅灰色合身训练服，看身材比例。照定好的三视图换衣服' },
+  { key: 'base', view: 'body-turnaround', title: '素体', op: 'base-body', where: 'base', tip: '还是同一个角色，换成浅灰色合身训练服，看身材比例。照定好的三视图换衣服' },
   { key: 'head', view: 'head-turnaround', title: '头部三视图', op: 'head-turnaround', where: 'shared', dropTo: 'look', tip: '正面、四分之三侧、侧面、背面的头和肩，四个头一样大。发型、发饰照这个造型' },
   { key: 'expr', view: 'expressions', title: '表情差分', op: 'expression', where: 'shared', tip: '定稿头像上一次只改一个表情（闭眼、张嘴……），做 Live2D 用' },
   { key: 'live2d', view: 'live2d-front', title: 'Live2D 立绘', op: 'live2d', where: 'look', tip: '给 Live2D 拆图层用的正面全身：A 字站姿、手离开身体、头发不挡身体，白底无投影' },

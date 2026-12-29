@@ -68,7 +68,7 @@ function lookGroups(c, fig) {
   const shared = [...up.filter(f => !f.look).map(f => [f, false]), ...fo.filter(f => !f.sub).map(f => [f, true])];
   let html = group('共用', '脸、五官这些换衣服也不变的图', shared, '', '');
   // 还没有素体：在共用下面留一个位置，点一下就建（建好后这里就是素体的分组，能直接拖图）
-  if (!looksOf(c).some(l => l.kind === 'base')) html += `<div class="look-group loose"><div class="look-title"><b title="素体是人还是她、换成浅灰色合身训练服的图，只用来看身材比例。建好后把素体图拖到这一组">素体</b> <span class="muted small">还没有</span>
+  if (!looksOf(c).some(l => l.kind === 'base')) html += `<div class="look-group loose"><div class="look-title"><b title="素体是同一个角色换成浅灰色合身训练服的图，只用来看身材比例。建好后把素体图拖到这一组">素体</b> <span class="muted small">还没有</span>
       <span class="acts"><button class="btn primary" data-newbase>新建素体造型</button></span></div>
       </div>`;
   for (const l of looksOf(c)) {

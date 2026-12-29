@@ -4,7 +4,7 @@
 'use strict';
 
 const DRAFT_PAGE = 24; // 每组先显示几张
-const draftUi = { shown: {}, data: null };
+const draftUi = { shown: {}, data: null, select: false, picked: new Set(), noWho: false }; // select：多选中；picked：选了哪些草稿；noWho：多选时只列没指定角色的
 const draftTime = at => { const d = new Date(at); return isNaN(d) ? '' : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model); // model-ref.js
 
@@ -22,36 +22,52 @@ function draftFig(g, it, cid = '') {
   const src = dataUrl(it.file), who = cid ? '' : draftWho(it);
   const cap = `${g.name} · ${draftTime(it.at)}${it.model ? ' · ' + draftModel(it) : ''} · ${it.file.split('/').pop()}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
   const keep = `data-draftkeep="${esc(it.file)}" title="复制一份记进某个配方这一版的出图记录（草稿留着）"`;
-  return `<figure data-draft="${esc(it.file)}">
+  const pick = draftUi.select && !cid, on = pick && draftUi.picked.has(it.file); // 多选只在草稿页
+  return `<figure class="${pick ? 'pickable' : ''} ${on ? 'picked' : ''}" data-draft="${esc(it.file)}">
       <img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">
+      ${pick ? `<span class="pickmark" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
       <figcaption><span title="${esc(it.prompt)}">${cid ? esc(g.name) + ' · ' : ''}${esc(draftTime(it.at))}${it.model ? ' · ' + esc(draftModel(it)) : ''}${who ? ' · ' + esc(who) : ''}</span>
         ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收进</span>` : ''}
-        <div class="acts">${cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（草稿留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收进配方</button>`}${cardMenuBtn()}
+        ${pick ? '' : `<div class="acts">${cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（草稿留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收进配方</button>`}${cardMenuBtn()}
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
           ${cid ? `<button type="button" ${keep}>收进配方…</button>` : ''}
           <button type="button" data-draftwho="${esc(it.file)}" title="改这张草稿列在哪个角色的页面上">画的是谁…</button>
-          <button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div></figcaption></figure>`;
+          <button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div>`}</figcaption></figure>`;
 }
 const draftMoreBtn = (id, more) => more > 0 ? `<p class="center"><button type="button" class="btn" data-draftmore="${esc(id)}">再显示 ${Math.min(DRAFT_PAGE, more)} 张（还有 ${more} 张）</button></p>` : '';
 
+// 草稿页要列的组：多选时可以只留没指定角色的
+function draftGroups() {
+  const all = draftUi.data?.groups || [];
+  if (!draftUi.select || !draftUi.noWho) return all;
+  return all.map(g => { const items = g.items.filter(it => !it.characters.length); return { ...g, items, count: items.length, latest: items[0]?.at }; }).filter(g => g.count);
+}
+const draftCount = () => {
+  const n = draftUi.picked.size;
+  view.querySelector('[data-draftcount]').textContent = `已选 ${n} 张`;
+  view.querySelector('[data-draftwhoall]').disabled = !n;
+};
 function paintDrafts() {
-  const { groups = [], oldQuick = 0 } = draftUi.data || {};
-  const total = groups.reduce((n, g) => n + g.count, 0);
+  const { oldQuick = 0 } = draftUi.data || {};
+  const sel = draftUi.select, groups = draftGroups();
+  const total = groups.reduce((n, g) => n + g.count, 0), any = !!draftUi.data?.groups?.length;
   const groupHtml = g => {
     const n = Math.max(draftUi.shown[g.id] || 0, DRAFT_PAGE), more = g.count - n;
     return `<section class="draft-group"><div class="look-title"><b title="${esc(g.folders.map(f => 'drafts/' + f).join('\n'))}">${esc(g.name)}</b>
       <span class="muted small">${g.count} 张 · 最近 ${esc(draftTime(g.latest))}${g.folders.length > 1 ? ` · 并了 ${g.folders.length} 个来源` : ''}</span>
-      <span class="acts"><button type="button" class="btn" data-draftname="${esc(g.id)}" title="给这个来源起个显示名（文件夹名不变）">改名</button>
+      <span class="acts">${sel ? `<button type="button" class="btn" data-draftall="${esc(g.id)}">${g.items.every(it => draftUi.picked.has(it.file)) ? '全不选' : '全选'}</button>` : `<button type="button" class="btn" data-draftname="${esc(g.id)}" title="给这个来源起个显示名（文件夹名不变）">改名</button>
         ${groups.length > 1 ? `<button type="button" class="btn" data-draftmerge="${esc(g.id)}" title="把这一组并进另一个来源，一起看">合并到…</button>` : ''}
-        ${g.folders.length > 1 ? `<button type="button" class="btn" data-draftsplit="${esc(g.id)}" title="并进来的来源各自回到自己一组">拆开</button>` : ''}</span></div>
+        ${g.folders.length > 1 ? `<button type="button" class="btn" data-draftsplit="${esc(g.id)}" title="并进来的来源各自回到自己一组">拆开</button>` : ''}`}</span></div>
       <div class="refs">${g.items.slice(0, n).map(it => draftFig(g, it)).join('')}</div>
       ${draftMoreBtn(g.id, more)}</section>`;
   };
-  view.innerHTML = `<div class="panel-head"><h1>草稿</h1><span class="muted small">${total ? `${groups.length} 个来源 · ${total} 张` : ''}</span></div>
+  view.innerHTML = `<div class="panel-head"><h1>草稿</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${total} 张` : ''}</span>${any && !sel ? '<button type="button" class="btn" data-draftsel="on" title="勾选一批，一次指定画的是哪个角色">多选</button>' : ''}</span></div>
+    ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 只看没指定角色的</label>
+      <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>画的是谁…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
     <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收进配方或存进角色时才复制一份进会进 git 的地方">出图命令出的图，按来源分组；满意的收进配方；画角色的也列在角色页。</p>
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源搬进草稿：先复制、确认复制好了再删 tmp/quick 里的原图；可以反复点">搬进草稿</button></div>` : ''}
-    ${total ? groups.map(groupHtml).join('') : '<div class="empty">还没有草稿。别的项目用出图命令（tools/draw.mjs）出的图会在这里。</div>'}`;
+    ${total ? groups.map(groupHtml).join('') : any ? '<div class="empty">草稿都指定过角色了。</div>' : '<div class="empty">还没有草稿。别的项目用出图命令（tools/draw.mjs）出的图会在这里。</div>'}`;
   bindDrafts();
 }
 
@@ -103,23 +119,50 @@ async function saveDraftToChar(file, cid) {
     toast(r.duplicate ? `${c.name} 已经有这张图了（${r.file.split('/').pop()}），没再存` : `存进 ${c.name} 的「${fd.get('look') ? lookName(c, fd.get('look')) : '共用'}」了`);
   } catch (e) { toast(e.message); }
 }
-async function editDraftWho(file) {
-  const { it } = draftItemOf(file), cs = LIB.characters || [];
-  if (!it) return;
+// 一张或一批草稿画的是谁。一批的先勾上大家都有的，存的时候都改成勾的这些
+async function editDraftWho(files) {
+  const items = files.map(f => draftItemOf(f).it).filter(Boolean), cs = LIB.characters || [];
+  if (!items.length) return;
   if (!cs.length) return toast('还没有角色');
-  const fd = await askForm('画的是谁', `${cs.map(c => `<label class="check"><input type="checkbox" name="who" value="${esc(c.id)}" ${it.characters.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}
-    <p class="muted small">勾了谁，就列在谁的角色页。</p>`);
+  const fd = await askForm(items.length > 1 ? `这 ${items.length} 张画的是谁` : '画的是谁', `${cs.map(c => `<label class="check"><input type="checkbox" name="who" value="${esc(c.id)}" ${items.every(it => it.characters.includes(c.id)) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}
+    <p class="muted small">勾了谁，就列在谁的角色页${items.length > 1 ? '；这几张原来指定的会换成勾的这些' : ''}。</p>`);
   if (!fd) return;
-  try { await api('POST', '/api/drafts/characters', { file, characters: fd.getAll('who') }); await reloadDrafts('改好了'); } catch (e) { toast(e.message); }
+  try { await api('POST', '/api/drafts/characters', { files: items.map(it => it.file), characters: fd.getAll('who') }); draftUi.picked.clear(); await reloadDrafts(items.length > 1 ? `改好了 ${items.length} 张` : '改好了'); } catch (e) { toast(e.message); }
 }
 
 function bindDrafts() {
   const on = (sel, fn) => view.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
+  if (draftUi.select && !draftsHere()) {
+    // 多选时点图是勾选，不放大；只改这一格，不重画整页
+    view.querySelectorAll('.refs').forEach(el => el.addEventListener('click', e => {
+      const f = e.target.closest('[data-draft]');
+      if (!f) return;
+      e.preventDefault(); e.stopPropagation();
+      const p = f.dataset.draft, yes = !draftUi.picked.has(p);
+      if (yes) draftUi.picked.add(p); else draftUi.picked.delete(p);
+      f.classList.toggle('picked', yes);
+      f.querySelector('.pickmark').textContent = yes ? '✓' : '';
+      const g = draftGroups().find(x => x.items.some(it => it.file === p));
+      view.querySelector(`[data-draftall="${CSS.escape(g.id)}"]`).textContent = g.items.every(it => draftUi.picked.has(it.file)) ? '全不选' : '全选';
+      draftCount();
+    }, true));
+    draftCount();
+    view.querySelector('[data-draftnowho]').onchange = e => { draftUi.noWho = e.target.checked; draftUi.picked.clear(); paintDrafts(); };
+  }
+  on('[data-draftsel]', b => { draftUi.select = b.dataset.draftsel === 'on'; draftUi.picked.clear(); paintDrafts(); });
+  // 全选一组：没显示出来的也选，所以一起展开，看得见选了哪些
+  on('[data-draftall]', b => {
+    const g = draftGroups().find(x => x.id === b.dataset.draftall), all = g.items.every(it => draftUi.picked.has(it.file));
+    for (const it of g.items) if (all) draftUi.picked.delete(it.file); else draftUi.picked.add(it.file);
+    if (!all) draftUi.shown[g.id] = g.count;
+    paintDrafts();
+  });
+  on('[data-draftwhoall]', () => editDraftWho([...draftUi.picked]));
   on('[data-draftmore]', b => { const id = b.dataset.draftmore; draftUi.shown[id] = Math.max(draftUi.shown[id] || 0, DRAFT_PAGE) + DRAFT_PAGE; if (draftsHere()) paintCharDrafts(draftsHere()); else paintDrafts(); });
   on('[data-draftinfo]', b => draftInfo(b.dataset.draftinfo));
   on('[data-draftkeep]', b => keepDraft(b.dataset.draftkeep));
   on('[data-draftchar]', b => saveDraftToChar(b.dataset.draftchar, b.dataset.cid));
-  on('[data-draftwho]', b => editDraftWho(b.dataset.draftwho));
+  on('[data-draftwho]', b => editDraftWho([b.dataset.draftwho]));
   on('[data-draftdel]', b => deleteDraft(b.dataset.draftdel));
   on('[data-draftname]', async b => {
     const g = (draftUi.data.groups || []).find(x => x.id === b.dataset.draftname);

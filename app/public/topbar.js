@@ -405,6 +405,10 @@ toolsMenu.addEventListener('click', async e => {
   if (what === 'models' || what === 'page') return closeToolsMenu();
   if (b.getAttribute('aria-disabled') === 'true') return;
   closeToolsMenu();
+  comfyAct(what);
+});
+// 启动、释放显存、关闭本机 ComfyUI（what：start / free / stop）：这个菜单和 ComfyUI 页右上角（web-tabs.js）共用。有图在出时后台不让关、不让释放
+async function comfyAct(what) {
   if (what === 'start') toast('正在启动 ComfyUI，要一两分钟');
   const done = api('POST', '/api/comfy/' + what);
   setTimeout(pollComfyDot, 300); // 启动要等很久，先让圆点变成「正在启动」
@@ -413,7 +417,7 @@ toolsMenu.addEventListener('click', async e => {
     toast(what === 'start' ? 'ComfyUI 开好了' : what === 'free' ? (r.freed ? '显存释放了，下次出图会重新读模型' : 'ComfyUI 本来就没开') : (r.stopped ? 'ComfyUI 关了' : 'ComfyUI 本来就没开'));
   } catch (err) { toast(err.message); }
   pollComfyDot();
-});
+}
 // ---------- 窗口够宽时「出图工具」横着摊开 ----------
 // 顶栏放得下就不收进菜单：本机 ComfyUI（点了去「ComfyUI」页，圆点是开没开）、能用的在线工具（点了打开或刷新它的窗口，带剩多少积分）一个个排开，
 // 行尾 ▾ 打开原来的菜单（释放显存、关闭、积分详情）。放不下（导航被挤、顶栏溢出）就收回成「出图工具」按钮

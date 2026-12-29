@@ -49,15 +49,21 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 
 **在线工具**：自带的是即梦（装好即梦 CLI、登录后，配方页和出图命令能直接出图，花积分，先报价再扣）。别的在线工具（Midjourney、GPT Image……）照 `app/defaults/tools/` 里的样子在数据文件夹的 `tools/` 加一份（没接出图命令的写 `"draw": null`），再给具体的模型建一份档案；在它的网站上出图，下好拖回 ArtLoom 记录。
 
-**更多在线接口（试用中）**：ArtLoom 不绑一家。OpenRouter（一个账号用很多家的模型）、谷歌 Gemini（Nano Banana）、OpenAI（GPT Image）、火山方舟（直连 Seedream）、fal、Replicate 各有一份档案（`app/defaults/providers/`；想加一家或改地址，在数据文件夹的 `providers/` 放一份同样的 JSON）。现在只能用命令试，还没接进配方页和出图命令：
+**更多在线接口**：ArtLoom 不绑一家。OpenRouter（一个账号用很多家的模型）、谷歌 Gemini（Nano Banana）、OpenAI（GPT Image）、火山方舟（直连 Seedream）、fal、Replicate 各有一份档案（`app/defaults/providers/`；想加一家或改地址，在数据文件夹的 `providers/` 放一份同样的 JSON）。用法：
+
+1. 到那一家的网站申请一个 key（钱直接付给它，按量收费）。
+2. ArtLoom「模型」页的「在线接口」里点「填 key」，贴进去保存。key 只存在这台电脑的 `app/settings.local.json`，不进 git；也可以用环境变量。
+3. 配方页、设定图、局部重绘、对话出图的模型下拉框里就有它的模型：先「报价」（不花钱），同意了再出，图和别的一样进草稿、记进出图记录。按用量计费的只能报个大概，以那一家的账单为准。
+
+转换配方的「AI 改图」还不能用它们。连不上、要走代理的，设环境变量 `HTTPS_PROXY` 和 `NODE_USE_ENV_PROXY=1` 再启动。命令行：
 
 ```
-node tools/provider-try.mjs --list                                        有哪几家、key 设了没有
-node tools/provider-try.mjs openrouter:bytedance-seed/seedream-4.5 "一只猫" --ratio 1:1          只报价
-node tools/provider-try.mjs openrouter:bytedance-seed/seedream-4.5 "一只猫" --ratio 1:1 --yes    真出一张（花钱），存到 tmp/provider-try/
+node tools/draw.mjs "一只猫" --model google:gemini-nano-banana-2.1 --ratio 1:1 --resolution 1K     只报价，给出续跑命令
+node tools/draw.mjs --resume <报价单号> --approve                                                  同意了，出图（花钱）
+node tools/provider-try.mjs --list                                                                 有哪几家、key 填了没有
 ```
 
-key 写在环境变量里（`--list` 会说每家叫什么），或 `app/settings.local.json` 的 `"providerKeys": { "openrouter": "…" }`（只在这台电脑上，不进 git）。Midjourney 没有官方接口，还是在它的网站出图再拖回来。
+Midjourney 没有官方接口，还是在它的网站出图再拖回来。
 
 ![模型页：出图方案和模型文件，缺的文件点「缺 ↗」打开下载页](https://raw.githubusercontent.com/RedCarpG/assets/main/artloom-style-recipes/04-models.png)
 

@@ -6,19 +6,90 @@
   "site": "https://openrouter.ai",
   "keyPage": "https://openrouter.ai/settings/keys",
   "pricePage": "https://openrouter.ai/models",
-  "checked": "2026-12-23",
+  "checked": "2026-12-29",
   "note": "一个账号用很多家的模型（Seedream、GPT Image、FLUX、Nano Banana……），按张或按量扣美元。单价能在出图前现查。下面只列了几个，别的模型直接写 openrouter:<它网站上的模型名> 也能用。",
   "models": [
     {
+      "id": "bytedance-seed/seedream-5-5",
+      "name": "Seedream 5.5",
+      "maxRefs": 10,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16"
+      ],
+      "single": true
+    },
+    {
       "id": "bytedance-seed/seedream-4.5",
       "name": "Seedream 4.5",
-      "maxRefs": 14
+      "maxRefs": 14,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9"
+      ],
+      "resolutions": [
+        "2K",
+        "4K"
+      ],
+      "single": true
     },
     {
       "id": "google/gemini-nano-banana-2.1",
       "name": "Nano Banana 2.1",
       "maxRefs": 14,
-      "note": "按用量计费，不是按张：报价只能给个大概，以账单为准"
+      "note": "按用量计费：报价是照谷歌公布的每张用量折算的，以账单为准",
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "5:4",
+        "4:5"
+      ],
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "single": true,
+      "price": {
+        "unit": "image",
+        "byResolution": {
+          "1K": 0.0336,
+          "2K": 0.0504,
+          "4K": 0.113
+        },
+        "currency": "USD",
+        "approx": true,
+        "checked": "2026-12-29"
+      }
+    },
+    {
+      "id": "openai/gpt-image-2.6-sunburst",
+      "name": "GPT Image 2.6 Sunburst",
+      "maxRefs": 16,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3"
+      ],
+      "single": true,
+      "note": "按用量计费"
     }
   ]
 }

@@ -20,7 +20,11 @@
         "prompt": "prompt",
         "count": "num_images",
         "seed": "seed"
-      }
+      },
+      "ratios": [
+        "4:3"
+      ],
+      "note": "这个模型的尺寸参数还没接，照它的默认 4:3 出"
     }
   ]
 }

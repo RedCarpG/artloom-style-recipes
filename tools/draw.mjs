@@ -12,7 +12,8 @@
 //
 // 必填（没有默认值，调用方要想清楚、和用户确认过再写）：
 //   --model <名字>        --list 里的一个：在线模型写工具名（jimeng = 即梦，花积分），本地模型写带 ComfyUI 工作流的
-//                         模型档案 id（如 qwen-image-2.1-turbo，本机出、不花钱）。出图工具的清单见 app/tools.mjs
+//                         模型档案 id（如 qwen-image-2.1-turbo，本机出、不花钱）。出图工具的清单见 app/tools.mjs。
+//                         在线接口（自己填 key、按量收费的）写「<接口>:<模型>」，如 google:gemini-nano-banana-2.1（app/providers.mjs）
 //   --ratio 16:9          画面比例
 // 选项：
 //   --ref <图片>          参考图，可写多次，按顺序是图1、图2……
@@ -28,6 +29,10 @@
 //   --resolution 2K               1.5K / 2K / 3K（默认 2K）
 //   --max-credits 6               用户同意花的积分上限。不写就只报价（同 --quote），超了也停下、不扣分
 //   --resume <submitId>           报过价（或超了上限）停下的那一单：带上 --max-credits 接着出，不会重复建
+// 在线接口：
+//   --resolution 2K               这个模型有的档位（不写用它的第一档）；--count 一批最多 4 张
+//   --resume <id> --approve       报过价的那一单，用户同意了：接着出。没有「直接出」的写法，一定先报价（不发请求、不花钱）。
+//                                 一份报价只能出一次；实际花多少以那一家的账单为准
 // ComfyUI：
 //   --seed 123                    固定 seed（默认随机）
 //   --negative "..."              负向提示词
@@ -47,7 +52,7 @@
 //   只有本机步骤（转像素）的直接出；有 AI 改图的照上面的规矩：即梦不写 --max-credits 只报价（退出码 10），同意了 --resume 接着出；
 //   ComfyUI 直接出。--json 的结果里 run 是记进配方的那条出图记录（file 相对配方文件夹），files 是结果图的完整路径
 //
-// 退出码：0 出好了（或 --quote 报完价）；1 出错；10 即梦要花积分、还没得到同意（没扣分，输出里有价钱和续跑命令）。
+// 退出码：0 出好了（或 --quote 报完价）；1 出错；10 在线模型要花钱、还没得到同意（没扣，输出里有价钱和续跑命令）。
 // 即梦的登录、任务记录：tools/setup.ps1 装好的 .local/bin/dreamina-canvas.exe、tmp/jimeng-state。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,6 +69,7 @@ import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLe
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
+import { listProviders, findModel, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）：自己加的模型档案和工作流、出好的图（草稿 drafts/）、出图记录。
@@ -77,7 +83,7 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
   'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override']);
@@ -171,16 +177,21 @@ const loadWf = id => { try { return findWorkflow(WF_DIRS, id); } catch { return 
 const partsLabel = m => { try { return schemeParts(m, listModelFiles(DATA), loadWf)?.label || ''; } catch { return ''; } };
 // 这台电脑选了哪些模型（ArtLoom 设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 app/settings.local.json 的 models）；没选过 = null，全都能用
 const chosen = Array.isArray(settings.models) ? settings.models : null;
-const isChosen = id => !chosen || chosen.includes(id);
+// 在线接口按「哪一家」勾（openrouter），模型写 openrouter:<模型名>
+const isChosen = id => !chosen || chosen.includes(id) || (apiModel(id) ? chosen.includes(apiModel(id).provider.id) : false);
+const providers = listProviders(DATA);
+const apiModel = id => findModel(providers, id);
 // 出图命令能出的：本地模型按有 ComfyUI 工作流的模型档案；在线模型按工具（接了引擎的，现在是即梦，具体模型用 --jimeng-model 选）。
 // 再接一个在线工具 = 在 app/defaults/tools（或数据文件夹的 tools/）给它写 draw，在下面 ENGINES 里加一个出图函数。
 // 没接的在线工具（如 Midjourney）列出来，但不能选
-const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof) };
+const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof), api: (o, job) => drawApi(o, job) };
 function catalog() {
   const online = listTools(DATA).filter(t => t.kind === 'online');
   return [
     ...comfyModels().map(m => ({ id: m.id, kind: 'local', engine: 'comfyui', prof: m, text: `${m.name || ''}（${partsLabel(m) ? partsLabel(m) + '；' : ''}本机 ComfyUI，不花钱，工作流 ${[m.comfy?.workflow, m.img2img?.workflow && `图生图 ${m.img2img.workflow}`].filter(Boolean).join('，')}）` })),
     ...online.filter(t => ENGINES[t.draw]).map(t => ({ id: t.id, kind: 'online', engine: t.draw, text: `${t.name}（${t.cost || '在线'}${t.id === 'jimeng' ? '；--jimeng-model 选具体模型，默认 seedream_5.5' : ''}）` })),
+    ...providers.flatMap(p => p.models.map(m => ({ id: `${p.id}:${m.id}`, kind: 'online', engine: 'api', name: m.name || m.id,
+      text: `${m.name || m.id}（${p.name}，按量收费${providerKey(p, { settings }) ? '' : `；还没填 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`}）` }))),
     ...online.filter(t => !ENGINES[t.draw]).map(t => ({ id: t.id, kind: 'online', engine: null, name: t.name, text: `${t.name}（${t.cost || '在线'}）` })),
   ];
 }
@@ -443,6 +454,72 @@ async function waitJimeng(pend, job) {
   }
 }
 
+// ---------- 在线接口（app/providers.mjs：OpenRouter、谷歌……，自己填 key、按量收费）----------
+// 先报价：不发出图请求，这一单写进 tmp/quick/pending/api-xxx.json，退出码 10；用户同意了 --resume <id> --approve 才真的发。
+// 发之前先删掉报价单：同一份报价跑两次，第二次找不到单子，不会花两份钱
+async function drawApi(o, job) {
+  if (o.resume) {
+    if (!o.approve) fail('这一单还没得到同意：用户看过报价、同意后加上 --approve 再运行');
+    let pend;
+    try { pend = readJson(pendingFile(o.resume)); fs.unlinkSync(pendingFile(o.resume)); } catch { fail('没找到这一单（出过了，或者报价单没了），重新报价：' + o.resume); }
+    Object.assign(job, pend.job);
+    current = { ...pend.record, quote: pend.quote };
+    if (!o.out && pend.outDir) o.out = pend.outDir;
+    checkOut(o);
+    const { provider: p, model: m } = apiModel(job.model) || {};
+    if (!p) fail('没有这个在线接口了：' + job.model);
+    const key = providerKey(p, { settings });
+    // 出错的话里别带 key
+    const clean = t => (key ? String(t).split(key).join('（key）') : String(t));
+    const lost = job.refs.filter(f => !fs.existsSync(f));
+    if (lost.length) fail('找不到参考图：' + lost.join('、'));
+    const estimate = typicalSeconds(job, { fallback: 40 }) || 40;
+    const step = label => progress({ stage: 'running', label, estimate, limit: '10 分钟' });
+    step(`${p.name}出图中`);
+    log(`交给${p.name}出了，等它出图……`);
+    let r;
+    try {
+      r = await runProvider(p, m, { ...job, refs: apiRefs(job.refs) }, { key, onStep: step, ...(process.env.RECIPE_API_POLL_MS ? { pollMs: Number(process.env.RECIPE_API_POLL_MS) } : {}) });
+    } catch (e) { fail(clean(e.message)); }
+    if (r.stopped) log(`只出好 ${r.images.length} 张，后面的没成：${clean(r.stopped)}`);
+    const files = r.images.map((im, i) => {
+      const file = claimName(job.out, `${job.base}${i ? '_' + (i + 1) : ''}`) + extOf(im.mime);
+      fs.writeFileSync(file, im.data);
+      const d = imageSize(file);
+      return { file, ...(d ? { width: d.width, height: d.height } : {}) };
+    });
+    job.api = { provider: p.id, name: p.name, model: m.id, ...(r.cost ? { cost: r.cost } : {}), ...(r.stopped ? { stopped: clean(r.stopped) } : {}) };
+    if (r.cost) log(`实际花了 ${quoteText({ known: true, total: r.cost.amount, currency: r.cost.currency })}`);
+    return files;
+  }
+  if (o.approve) fail('在线接口要先报价：去掉 --approve 运行一次，用户同意后照续跑命令出');
+  const { provider: p, model: m } = apiModel(job.model), caps = apiCaps(p, m), count = countOf(o);
+  const key = providerKey(p, { settings });
+  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  if (count > caps.count[1]) fail(`一批最多 ${caps.count[1]} 张`);
+  if (caps.ratios && !caps.ratios.includes(job.ratio)) fail(`${caps.name} 没有 ${job.ratio} 这个比例，能选：${caps.ratios.join('、')}`);
+  if (o.resolution && caps.resolutions && !caps.resolutions.includes(o.resolution)) fail(`${caps.name} 没有 ${o.resolution} 这一档，能选：${caps.resolutions.join('、')}`);
+  const resolution = o.resolution || caps.defaultResolution;
+  Object.assign(job, { count, ...(resolution ? { resolution } : {}), ...(o.seed != null ? { seed: Number(o.seed) } : {}) });
+  Object.assign(current, { resolution, count });
+  const bad = jobProblem(p, m, { ...job, refs: job.refs.map(() => ({})) });
+  if (bad) fail(bad);
+  progress({ stage: 'price', label: '查价钱', estimate: 3, kind: 'quote' });
+  // OpenRouter 的单价能现查；查不到（连不上、超过 8 秒）就用档案里写的，档案也没写就照实说不知道
+  let price = null;
+  try { price = await livePrice(p, m, key, { fetch: (u, x) => fetch(u, { ...x, signal: AbortSignal.timeout(8000) }) }); } catch { /* 用档案里的 */ }
+  const quote = { engine: 'api', provider: p.id, providerName: p.name, model: job.model, resolution, ratio: job.ratio, ...quoteJob(p, price ? { ...m, price } : m, job) };
+  const id = 'api-' + crypto.randomUUID().slice(0, 12);
+  fs.mkdirSync(path.dirname(pendingFile(id)), { recursive: true });
+  fs.writeFileSync(pendingFile(id), JSON.stringify({ engine: 'api', quote, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) }, null, 2));
+  const msg = `报价：${p.name} · ${caps.name} · ${[resolution, job.ratio].filter(Boolean).join(' · ')} · ${count} 张，${quoteText(quote)}。${quote.note}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
+  const extra = { needsApproval: true, quote, resume: id };
+  if (o.quote) done('quote', msg, extra);
+  fail(msg, 10, extra);
+}
+// 参考图读成 { data, mime }；太大的先压小（和传即梦一样）
+const apiRefs = files => files.map(smallerRef).map(f => { const data = fs.readFileSync(f); return { data, mime: mimeOf(data) }; });
+
 // ---------- ComfyUI ----------
 function sizeFor(ratio, mp = 1) {
   const [a, b] = ratio.split(':').map(Number);
@@ -567,7 +644,7 @@ if (o.history) {
   if (!lines.length) log('还没有出图记录');
   const word = { done: '出好', quote: '报价', failed: '出错' };
   for (const e of lines) {
-    const cost = e.engine === 'jimeng' || e.model === 'jimeng' ? ` ${e.credits ?? e.quote?.credits ?? '?'} 积分` : '';
+    const cost = e.quote?.engine === 'api' ? ` ${e.cost ? quoteText({ known: true, total: e.cost.amount, currency: e.cost.currency }) : quoteText(e.quote)}` : e.engine === 'jimeng' || e.model === 'jimeng' ? ` ${e.credits ?? e.quote?.credits ?? '?'} 积分` : '';
     const t = new Date(e.at), p2 = n => String(n).padStart(2, '0');
     log(`${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} ${p2(t.getHours())}:${p2(t.getMinutes())}  ${(word[e.status] || e.status).padEnd(2, '　')}  ${e.from}  ${e.model}${e.jimengModel ? '/' + e.jimengModel : ''}  ${e.ratio}${cost}${e.seconds != null ? `  ${e.seconds} 秒` : ''}  ${String(e.prompt || '').replace(/\s+/g, ' ').slice(0, 40)}`);
     for (const f of e.kept || []) log('      ' + f);
@@ -603,8 +680,10 @@ if (!o.convert && !DATA) {
 }
 const draftOut = () => { ensureDrafts(DATA); return path.join(draftsDir(DATA), sourceFolder(from), day); };
 let prof = null;
+const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : 'jimeng'; })() : '';
+if (o.approve && pendEngine !== 'api') fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
 if (o.resume) {
-  // 接着出报过价的即梦单：模型、比例、提示词都按报价时的（转换配方的单子，job.convert 也在报价单里）
+  // 接着出报过价的单：模型、比例、提示词都按报价时的（转换配方的单子，job.convert 也在报价单里）
   current = { id: o.resume, from, cwd };
   job.out = draftOut();
 } else if (o.convert) {
@@ -616,7 +695,8 @@ if (o.resume) {
   if (!o.model) { listModels(); fail('要用 --model 指定模型（没有默认值）：在线模型花积分或订阅，本地模型不花钱。先问用户用哪个'); }
   if (!o.ratio) fail('要用 --ratio 指定画面比例，如 1:1、3:4、16:9');
   if (!/^\d+:\d+$/.test(o.ratio)) fail('比例写成 16:9 这样');
-  const pick = catalog().find(m => m.id === o.model);
+  // 在线接口：档案里没列的模型也能用（只要写对 <接口>:<模型>）
+  const pick = catalog().find(m => m.id === o.model) || (apiModel(o.model) ? { id: o.model, kind: 'online', engine: 'api', name: o.model } : null);
   if (!pick) { listModels(); fail(`没有「${o.model}」这个模型（本地模型要有 ComfyUI 工作流）`); }
   if (!pick.engine) fail(`${pick.name} 还没接出图命令：在它的网站里出图，下载后拖回 ArtLoom`);
   prof = pick.prof || null;
@@ -635,7 +715,7 @@ T0 = Date.now();
 let files;
 try {
   if (!o.quote) fs.mkdirSync(job.out, { recursive: true });
-  files = await ENGINES[o.resume ? 'jimeng' : job.engine](o, job, prof); // --resume 只有即梦的报价单
+  files = await ENGINES[pendEngine || job.engine](o, job, prof);
 } catch (e) { fail(e.message); }
 if (job.convert) await finishConvert(o, job, files[0]?.file); // 转换配方：AI 那一步出好了，接着跑本机步骤、记进配方
 fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报价那天的文件夹
@@ -648,7 +728,7 @@ for (const f of files) {
   if (!/\.png$/i.test(f.file)) continue;
   try {
     const buf = fs.readFileSync(f.file);
-    const out = embedParameters(buf, a1111Text({ prompt: job.prompt, negative: job.negative, model: job.jimengModel || prof?.name || job.model, tool: job.engine, width: f.width, height: f.height, seed: f.seed }));
+    const out = embedParameters(buf, a1111Text({ prompt: job.prompt, negative: job.negative, model: job.jimengModel || prof?.name || job.api?.model || job.model, tool: job.api?.name || job.engine, width: f.width, height: f.height, seed: f.seed }));
     if (out !== buf) fs.writeFileSync(f.file, out);
   } catch { /* 图照样能用 */ }
 }
@@ -669,8 +749,8 @@ if (o.out) {
   delivered = kept.map(f => copyNew(f, dir));
 }
 const credits = job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : 0;
-record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
-if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
+record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, cost: job.api?.cost, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
+if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
 else {
   log(`出好了（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);
   log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「草稿」页能看到，满意的收进配方');
@@ -729,6 +809,7 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   // AI 改图：原图是图1，即梦后面接风格参考图；ComfyUI 图生图只接原图（风格参考图要 IP-Adapter，还没做）
   const refs = override.length ? override : aiRefs(DATA, r, ai).map(x => x.abs);
   const pick = catalog().find(m => m.id === ai.model);
+  if (pick?.engine === 'api') fail('转换配方的 AI 改图还不能用在线接口');
   if (!pick?.engine) fail(`转换配方用的模型「${ai.model}」这台电脑出不了（--list 看能用哪些）`);
   if (!isChosen(ai.model)) fail(`这台电脑没选「${ai.model}」：要用的话先在 ArtLoom「模型」页勾上，或运行 tools\\setup.ps1 -ChooseModels`);
   const dims = imageSize(job.convert.input);

@@ -18,7 +18,7 @@ export const MAX_PLANS = 3;
 // 卡片的状态（POST /api/chat/plan）：proposed 提议 · running 在出 · done 出好了 · failed 没出成 · dropped 不要了 · stopped 停了
 export const PLAN_STATES = ['proposed', 'running', 'done', 'failed', 'dropped', 'stopped'];
 // 提议里这些字段后台不认（积分上限只能由用户点了报价后的「出图」带上）
-const MONEY_KEYS = ['maxCredits', 'max_credits', 'credits', 'resume', 'quote'];
+const MONEY_KEYS = ['maxCredits', 'max_credits', 'credits', 'resume', 'quote', 'approve'];
 
 const str = (v, n = 200) => (v == null ? '' : String(v).trim().slice(0, n));
 const isLocal = m => (m?.caps?.kind || m?.kind) === 'local' || m?.engine === 'comfyui';

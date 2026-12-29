@@ -1,5 +1,5 @@
 // 设置里的「出图模型」：这台电脑用哪些出图模型（app/settings.local.json 的 models，tools/setup.ps1 -ChooseModels 也写这一项）。
-// 能选的 = 在线工具里接了出图命令的（现在是即梦）+ 有 ComfyUI 工作流的模型档案（本地模型），按 app/tools.mjs 分本地 / 在线。
+// 能选的 = 在线工具里接了出图命令的（现在是即梦）+ 在线接口（app/providers.mjs，一家一项，状态看 key 填没填）+ 有 ComfyUI 工作流的模型档案（本地模型），按 app/tools.mjs 分本地 / 在线。
 // models 没写过（null）= 全都能用；写了就只用写了的；空数组 = 一个都没选（出图对话框会指到设置）。
 // 本地模型的状态在这里查（ComfyUI 找没找到、工作流和模型文件齐不齐，和「模型」页的检查是同一个函数）；
 // 即梦登没登录、装没装 CLI 要问 CLI（几秒），页面另外问 /api/credits?tool=jimeng，不让这个接口等。
@@ -11,6 +11,7 @@ import { listModels } from './cards.mjs';
 import { listTools, MODEL_KINDS } from './tools.mjs';
 import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
 import { comfyModelsDir, extraModelDirs } from './comfy.mjs';
+import { listProviders, providerKey } from './providers.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 
 // 出图命令接了的在线引擎（tools/draw.mjs 的 ENGINES 里除了 comfyui 的）
@@ -66,7 +67,7 @@ export function localStatus(m) {
 
 // 能选的出图模型：[{ id, name, kind, engine, chosen, status? }]；chosen 是 settings 里的 models（没写过是 null）
 export function drawChoices({ status = true } = {}) {
-  const saved = readSettings().models;
+  const settings = readSettings(), saved = settings.models;
   const chosen = Array.isArray(saved) ? saved.map(String) : null;
   const on = id => !chosen || chosen.includes(id);
   const online = listTools(DATA).filter(t => t.kind === 'online' && ONLINE_ENGINES.has(t.draw))
@@ -74,7 +75,27 @@ export function drawChoices({ status = true } = {}) {
   const local = listModels().filter(m => !m._error && drawable(m))
     .map(m => ({ id: m.id, name: String(m.name || m.id).replace(/[（(]ComfyUI[）)]\s*$/, '').trim(), kind: 'local', engine: 'comfyui', chosen: on(m.id),
       ...(status ? { status: (() => { try { return localStatus(m); } catch (e) { return { state: 'bad', text: '查不了', why: e.message }; } })() } : {}) }));
-  return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online] };
+  // key 只说填没填、从哪来的，不给页面看
+  const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: '按量收费', chosen: on(p.id), keyPage: p.keyPage || p.site || '', note: p.note || '',
+    models: p.models.map(m => m.name || m.id), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
+      status: providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
+        : { state: 'bad', text: '没填 key', why: `到${p.name}的网站申请一个 key，点「填 key」贴进来` } } : {}) }));
+  return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online, ...apis] };
+}
+
+// 存一家在线接口的 key（空 = 删掉）：只写本机设置的 providerKeys，不进 git、不回给页面。填了 key 顺手勾上「用」
+export function saveProviderKey(id, key) {
+  const p = listProviders(DATA).find(x => x.id === id);
+  if (!p) throw new Error('没有这个在线接口：' + id);
+  const k = String(key ?? '').trim();
+  if (k && (/\s/.test(k) || k.length < 8 || k.length > 500 || /[^\x21-\x7e]/.test(k))) throw new Error('这不像一个 key：整段复制，中间不能有空格');
+  updateSettings(s => {
+    const keys = { ...(s.providerKeys || {}) };
+    if (k) keys[id] = k; else delete keys[id];
+    s.providerKeys = keys;
+    if (k && Array.isArray(s.models) && !s.models.includes(id)) s.models = [...s.models, id];
+  });
+  return drawChoices();
 }
 
 // 存这台电脑用哪些模型：只改 settings.local.json 的 models，别的键原样保留（原子写入）。

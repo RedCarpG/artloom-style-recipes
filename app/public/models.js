@@ -94,6 +94,7 @@ const canDraw = m => m.comfy?.workflow ? 'comfyui' : m._kind === 'online' && too
 // 能用来出图的（勾这台电脑用哪些）→ 装新模型、LoRA → 账号和余额 → ComfyUI 设置；后三段默认收起，标题行写着状态，展开了哪些记着（panelOpen）
 // 勾选存 app/settings.local.json 的 models（和 tools\\setup.ps1 -ChooseModels 同一项），勾上、取消马上存（POST /api/draw/choices），不用重启。
 // 本地模型的状态后台一起给；即梦的状态问 /api/credits（要几秒，先显示「查询中…」）
+let apiKeyOpen = ''; // 正在填哪一家在线接口的 key
 let drawChoicesLast = null; // 上次问到的 /api/draw/choices
 const SETUP_CMD_TIP = '命令行也能选：tools\\setup.ps1 -ChooseModels（还会装好它要的东西）';
 async function refreshModelsSection(fresh = false) {
@@ -157,17 +158,28 @@ function useModelsHtml(d) {
     return head(k, t?.cost || '', `<span class="muted small">${jm ? '花积分' : esc(t?.cost || '')}</span>${jm ? jimengChoiceState() + act : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 不能直接出：复制提示词去它的网站出，图拖回来">去网站出</span>'}`, jm ? pick(jc) : '')
       + list.map(m => row(m, { sub: true })).join('');
   }).join('');
-  const n = d?.choices?.filter(c => c.chosen).length;
+  // 在线接口（自己填 key、按量收费）：一家一行，名字下面写有哪些模型；没填 key 的给「填 key」
+  const apis = (d?.choices || []).filter(c => c.engine === 'api').sort((a, b) => (b.status?.state === 'on') - (a.status?.state === 'on'));
+  const apiHtml = !apis.length ? '' : head('在线接口', '用自己的 key 连各家的出图接口，一次报价、同意了才出。钱直接付给那一家', '<span class="muted small">自己的 key，按量收费</span>')
+    + apis.map(c => { const on = c.status?.state === 'on', open = apiKeyOpen === c.id;
+      return `<div class="ml-row ml-api"><span class="ml-name" title="${esc(c.note)}"><span class="ml-txt"><b>${esc(c.name)}</b><span class="muted small">${esc(c.models.join('、'))}</span></span></span>
+        <span class="state-chip"${on ? ' data-state="on"' : ''} title="${esc(c.status?.why || '')}">${esc(c.status?.text || '')}</span>
+        ${c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${open}">${on ? '换 key' : '填 key'}</button>`}${on ? pick(c) : '<span class="ml-pick"></span>'}</div>
+        ${open ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的 key" placeholder="${on ? '贴新的 key；留空保存 = 删掉' : '把 key 贴在这里'}">
+          <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">去申请 key ↗</a>` : ''}<span class="muted small">只存在这台电脑上</span></form>` : ''}`; }).join('');
+  const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || c.status?.state === 'on')).length;
   const note = !d ? '' : d.chosen == null ? '<span class="muted small" title="还没选过：全都列在出图的下拉框里。勾掉不用的就只列剩下的">还没选过，全都能用</span>'
     : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」：至少勾一个">一个都没选</span>' : '';
   return `<div class="panel-head"><h2 title="出图的下拉框只列勾了「用」的，马上生效。均分只算照方案（档案里挂的 LoRA 和强度）出的图。${esc(SETUP_CMD_TIP)}">能用来出图的 ${note}</h2></div>
-    ${localHtml + onlineHtml || '<p class="muted">还没有模型档案。在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</p>'}`;
+    ${localHtml + onlineHtml + apiHtml || '<p class="muted">还没有模型档案。在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</p>'}`;
 }
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
   if (!box) return;
   box.querySelectorAll('[data-pickmodel]').forEach(x => x.onchange = async () => {
-    const ids = [...box.querySelectorAll('[data-pickmodel]:checked')].map(i => i.dataset.pickmodel);
+    // 没填 key 的在线接口没有勾选框：本来选没选照旧
+    const ids = [...[...box.querySelectorAll('[data-pickmodel]:checked')].map(i => i.dataset.pickmodel),
+      ...(drawChoicesLast?.choices || []).filter(c => c.chosen && !box.querySelector(`[data-pickmodel="${CSS.escape(c.id)}"]`)).map(c => c.id)];
     box.querySelectorAll('[data-pickmodel]').forEach(i => i.disabled = true);
     try {
       const d = await api('POST', '/api/draw/choices', { models: ids });
@@ -179,6 +191,19 @@ function bindModelsSection() {
     } catch (e) { toast(e.message); }
     paintModelsSection();
   });
+  box.querySelectorAll('[data-apikey]').forEach(b => b.onclick = () => { apiKeyOpen = apiKeyOpen === b.dataset.apikey ? '' : b.dataset.apikey; paintModelsSection(); document.querySelector('.ml-keyform input')?.focus(); });
+  const kf = box.querySelector('[data-apikeyform]');
+  if (kf) kf.onsubmit = async e => {
+    e.preventDefault();
+    const id = kf.dataset.apikeyform, key = kf.elements.key.value.trim(), c = drawChoicesLast?.choices.find(x => x.id === id);
+    if (!key && c?.status?.state !== 'on') return toast('先把 key 贴进来');
+    try {
+      drawChoicesLast = await api('POST', `/api/providers/${encodeURIComponent(id)}/key`, { key });
+      apiKeyOpen = ''; drawModelsCache = null;
+      toast(key ? `${c?.name || id}的 key 存好了，出图的下拉框里有它的模型了` : `${c?.name || id}的 key 删掉了`);
+      paintModelsSection();
+    } catch (err) { toast(err.message); }
+  };
   box.querySelectorAll('[data-mlopen]').forEach(b => b.onclick = () => openModelSec(b.dataset.mlopen));
   const re = box.querySelector('[data-modelrecheck]');
   if (re) re.onclick = () => { re.classList.add('spin'); refreshModelsSection(true); };

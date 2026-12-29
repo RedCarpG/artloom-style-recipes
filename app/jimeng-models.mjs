@@ -75,9 +75,9 @@ export function refreshJimengModels(root) {
   return refreshing;
 }
 
-// 马上返回：{ list, pending（后台正在问、还没有一份问到的）, error }
+// 马上返回：{ list, pending（后台正在第一次问）, error }。问失败过就不算 pending（没装 CLI 的电脑每次都会失败，页面不能一直等），后台照样再问
 export function jimengModels(root) {
   if (!mem) { try { const d = JSON.parse(fs.readFileSync(cacheFile(root), 'utf8')); if (d?.list?.length) mem = d; } catch { /* 还没存过 */ } }
   if (!mem || Date.now() - mem.at > 3600e3) refreshJimengModels(root);
-  return { list: mem?.list || FALLBACK, pending: !mem && !!refreshing, error: lastError };
+  return { list: mem?.list || FALLBACK, pending: !mem && !lastError && !!refreshing, error: lastError };
 }

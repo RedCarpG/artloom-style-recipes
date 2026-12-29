@@ -114,6 +114,7 @@ const boxOf = v => {
 // 在线模型的显示名（「即梦 · Seedream 5.5（花积分）」）→ 记进出图记录的模型名：有档案用档案的名字
 function modelLabel(model) {
   const m = drawModels().models.find(x => x.id === model);
+  if (m?.engine === 'api') return m.id; // 在线接口：同一个模型几家都有，记 id，页面上换成名字（model-ref.js）
   const plain = String(m?.name || model || '').replace(/^即梦\s*·\s*/, '').replace(/[（(][^）)]*[）)]\s*$/, '').trim();
   return findProfile(plain)?.name || findProfile(model)?.name || plain || '';
 }

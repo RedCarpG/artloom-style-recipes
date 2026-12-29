@@ -21,7 +21,7 @@ import { body, imageDims } from './http.mjs';
 import { recipePath } from './recipes.mjs';
 import { drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
-import { drawChoices, saveDrawChoices, modelCheck } from './draw-choices.mjs';
+import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
@@ -295,16 +295,21 @@ Object.assign(routes, {
   'GET /api/draw/choices': () => drawChoices(),
   // 存选了哪些：{ models: [id] }，只改 settings.local.json 的 models；马上生效，不用重启（GET /api/draw/models 每次现读设置）
   'POST /api/draw/choices': async req => saveDrawChoices((await body(req)).models),
+  // 在线接口的 key：{ key }（空 = 删掉）。只存本机设置，回答里不带 key
+  'POST /api/providers/:id/key': async (req, { id }) => saveProviderKey(id, (await body(req)).key),
   // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）
   'GET /api/draw/models-status': () => { const d = drawModels(); return { pending: d.pending, jimengError: d.jimengError }; },
-  // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true } 或 { resume, maxCredits }
+  // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true } 或 { resume, maxCredits }（即梦）、{ resume, approve: true }（在线接口）
   // 即梦先 quote 报价（不扣分），页面上用户点了「出图」才带 maxCredits 续跑。返回任务 id，GET /api/draw/jobs/:id 看进度
   'POST /api/draw': async req => {
     const b = await body(req);
     let args;
     const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
     if (!b.resume && !m) throw new Error('这台电脑没有这个出图模型：' + b.model);
-    if (b.resume) {
+    if (b.resume && /^api-/.test(b.resume)) {
+      if (b.approve !== true) throw new Error('先看报价，同意了再出');
+      args = ['--resume', String(b.resume), '--approve'];
+    } else if (b.resume) {
       const n = parseInt(b.maxCredits, 10);
       if (!(n >= 0)) throw new Error('要写同意花的积分上限');
       args = ['--resume', String(b.resume), '--max-credits', String(n)];
@@ -320,9 +325,14 @@ Object.assign(routes, {
         const count = Math.min(m.countMax, Math.max(m.countMin, parseInt(b.count, 10) || m.countMin));
         args.push('--jimeng-model', m.jimengModel, '--resolution', res, '--count', String(count));
         if (b.loras && Object.keys(b.loras).length) throw new Error('即梦不能挂 LoRA');
+      } else if (m.engine === 'api') { // 比例、分辨率、张数超没超出图命令会查
+        const [lo, hi] = m.caps.count, res = m.caps.resolutions?.includes(b.resolution) ? b.resolution : m.caps.defaultResolution;
+        args.push('--count', String(Math.min(hi, Math.max(lo, parseInt(b.count, 10) || lo))), ...(res ? ['--resolution', res] : []));
+        if (b.loras && Object.keys(b.loras).length) throw new Error('在线模型不能挂 LoRA');
       } else args.push(...localDrawArgs(b, m));
       if (b.quote) args.push('--quote');
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
+      else if (m.engine === 'api') throw new Error('在线模型先报价，同意了再出');
     }
     // origin：从哪发起（配方、设定图、新造型、局部重绘），页面角落的「出图中」小卡用（app/running-jobs.mjs）；接着出报过价的单不用再给
     return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine });

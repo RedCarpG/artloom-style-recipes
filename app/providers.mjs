@@ -7,6 +7,7 @@
 //         price 也可以按分辨率写：{ unit: "image", byResolution: { "1K": 0.03, "2K": 0.05 }, approx?: true（按量计费、按平常用量折算的）, … }
 //         ratios?, resolutions?（能选的比例、分辨率档；第一档是默认）, single?: true（一次只出一张，要几张就问几次）,
 //         megapixels?: { "1K": 1, "2K": 4 }（各档分辨率大概多少百万像素，按比例算宽高用）, sizes?: { "1:1": "1024x1024" }（只收固定尺寸的）,
+//         edits?: true（带参考图走另一个地址 /images/edits，OpenAI 自己的）, tokens?: { text, image, output }（每百万 token 多少美元：出完按回答里的用量算实际花了多少）,
 //         input?: { prompt, refs, ratio, count, … }（fal、Replicate：每个模型的参数名不一样，写这里）, extra?: {…}（原样并进请求） }
 // 一单：{ model, prompt, refs: [{ data: Buffer, mime }], ratio: "16:9", resolution: "2K", count, seed? }
 // 出完：{ images: [{ data: Buffer, mime }], cost?: { amount, currency }, raw: 那家的回答（去掉图） }
@@ -93,17 +94,25 @@ function errorText(json, status) {
 export const PROTOCOLS = {
   // OpenAI 的 Images：POST <baseUrl>/images/generations，JSON。https://developers.openai.com/api/reference/resources/images/methods/generate
   // 火山方舟（Seedream）是同一个地址、同一个样子，参考图放 image（网址或 data URL）：https://docs.byteplus.com/docs/en/modelark/image-generation-api
-  // OpenAI 自己带参考图要走另一个地址 /images/edits（传文件），这里没接：档案里 maxRefs 写 0
+  // OpenAI 自己带参考图走另一个地址 POST <baseUrl>/images/edits，JSON 里 images: [{ image_url: data URL }]（模型写 edits: true 的）：
+  // https://developers.openai.com/api/reference/resources/images/methods/edit
   'openai-images': {
     request(p, m, job, key) {
       const body = { model: m.id, prompt: job.prompt, size: sizeFor(m, job.ratio, job.resolution), ...m.extra };
       if ((job.count || 1) > 1) body.n = job.count;
       if (job.seed != null && m.seed) body.seed = job.seed;
+      if (job.refs?.length && m.edits) return jsonReq(join(p.baseUrl, '/images/edits'), bearer(key), { ...body, images: job.refs.map(r => ({ image_url: dataUrl(r) })) });
       if (job.refs?.length) body.image = job.refs.length === 1 ? dataUrl(job.refs[0]) : job.refs.map(dataUrl);
       return jsonReq(join(p.baseUrl, '/images/generations'), bearer(key), body);
     },
     images: j => (j.data || []).filter(d => d.b64_json || d.url).map(d => (d.b64_json ? { b64: d.b64_json } : { url: d.url })),
-    cost: () => null,
+    // 回答里只有用量没有价钱：档案写了每百万 token 的价就算出来
+    cost(j, m) {
+      const t = m.tokens, u = j.usage, d = u?.input_tokens_details;
+      if (!t || typeof u?.output_tokens !== 'number') return null;
+      const image = d?.image_tokens || 0, text = d?.text_tokens ?? Math.max(0, (u.input_tokens || 0) - image);
+      return { amount: Math.round((text * t.text + image * t.image + u.output_tokens * t.output) / 100) / 1e4, currency: 'USD' };
+    },
   },
   // OpenRouter 的图像接口：POST <baseUrl>/images。https://openrouter.ai/docs/guides/overview/multimodal/image-generation
   'openrouter-images': {
@@ -271,7 +280,7 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
       const data = Buffer.from(await res.arrayBuffer());
       images.push({ data, mime: g.mime || mimeOf(data) });
     }
-    return { images, cost: proto.cost(json), raw: strip(json) };
+    return { images, cost: proto.cost(json, m), raw: strip(json) };
   };
   // 一次只出一张的（谷歌，或档案写了 single）：要几张问几次，花的钱加起来。中途有一张没成：已经出好的（花过钱了）照样给，原因放 stopped
   if (!(proto.single || m.single) || (job.count || 1) <= 1) return one(job);

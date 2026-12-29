@@ -65,7 +65,7 @@ function fromBatch(id, b, drawJobs) {
   const state = b.state === 'quote' ? 'wait' : ['running', 'quoting'].includes(b.state) ? 'running' : b.state === 'failed' ? 'failed' : 'done';
   const done = b.items.filter(x => x.state === 'done').length, failed = b.items.filter(x => x.state === 'failed').length;
   const j = b.job && drawJobs.get(b.job);
-  const x = { id: 'batch:' + id, kind: 'batch', recipe: b.rid, version: b.version, model: b.engine, count: b.items.length, done,
+  const x = { id: 'batch:' + id, kind: 'batch', recipe: b.rid, version: b.version, model: b.model || b.engine, count: b.items.length, done,
     state: state === 'done' && failed && !done ? 'failed' : state, step: b.state === 'quoting' ? '报价' : '',
     progress: j?.state === 'running' ? progressView(j.progress) : null,
     error: b.error || (failed ? `${failed} 张没转成` : null), startedAt: b.startedAt || null, endedAt: b.endedAt || null };

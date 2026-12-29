@@ -7,17 +7,17 @@
 // 出好的图直接拖回 ArtLoom。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
 // 资料（LIB）还没读完（刚打开页面就点了「出图工具」）时是空的，菜单里写「读取中…」，读完了再画
 const siteTools = () => (LIB?.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
-const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在 ArtLoom 旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），出好的图拖回 ArtLoom">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
+const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在 ArtLoom 旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），完成的图拖回 ArtLoom">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
 const siteOpening = new Set(); // 正在开的：开窗口要几秒，期间再点不会多开一个
 async function openSite(id) {
   const t = (LIB?.tools || []).find(t => t.id === id);
-  if (!t?.site) return toast('这个工具没写网址');
-  if (siteOpening.has(id)) return toast(`${t.name}正在打开，等几秒`);
+  if (!t?.site) return toast('这个工具未填写网址');
+  if (siteOpening.has(id)) return toast(`${t.name}正在打开，请稍候`);
   siteOpening.add(id);
-  toast(`正在打开${t.name}网页，要几秒…`);
+  toast(`正在打开${t.name}网页，请稍候…`);
   try {
     const r = await api('POST', '/api/open-site', { tool: id });
-    if (r.ok) { siteOpen.add(id); paintToolsStrip(); toast(`已在旁边打开${t.name}，出好的图拖进这里就能记下`); }
+    if (r.ok) { siteOpen.add(id); paintToolsStrip(); toast(`已在旁边打开${t.name}，将完成的图拖入此处即可保存`); }
     else window.open(t.site, '_blank', 'noopener');
   } catch (e) { toast(e.message); }
   finally { siteOpening.delete(id); }
@@ -29,7 +29,7 @@ async function refreshSite(id) {
   try {
     const r = await api('POST', '/api/open-site', { tool: id, refresh: true });
     if (r.refreshed) return;
-    if (r.focused === false) return toast(`${t.name}窗口没能切到前面，自己点一下它、按 F5 刷新`);
+    if (r.focused === false) return toast(`${t.name}窗口未能切换到前台，请手动切换并按 F5 刷新`);
     siteOpen.delete(id);
     if (r.ok && r.opened) { siteOpen.add(id); toast(`${t.name}窗口已经关了，在旁边重新打开了一个`); }
     else if (!r.ok) window.open(t.site, '_blank', 'noopener');
@@ -67,11 +67,11 @@ const editedInputs = () => [...document.querySelectorAll('textarea, input, selec
 });
 async function reloadPage() {
   const lose = [];
-  if (editedInputs().length) lose.push('页面上没保存的输入会丢掉。');
-  if (typeof chatUi !== 'undefined' && chatUi.busy) lose.push('「问 AI」正在回，刷新会让它停下。');
+  if (editedInputs().length) lose.push('页面上未保存的输入将丢失。');
+  if (typeof chatUi !== 'undefined' && chatUi.busy) lose.push('「问 AI」正在回复，刷新会中断。');
   let busy = null;
   try { busy = await api('GET', '/api/busy'); } catch { /* 问不到就当没有 */ }
-  if (busy?.draw) lose.push(`还有 ${busy.draw} 个出图任务在跑：图照样会出完、存进草稿，但不会自动记进出图记录。`);
+  if (busy?.draw) lose.push(`还有 ${busy.draw} 个出图任务在跑：图仍会出完、存进草稿，但不会自动写入出图记录。`);
   if (lose.length && !await askConfirm('刷新页面？', lose.join('\n'), { ok: '刷新' })) return;
   location.reload();
 }
@@ -93,9 +93,9 @@ let pageCode = null; // 页面打开时页面代码（app/public）的版本，�
 const verInfo = { restart: false, reload: false };
 function restartSection() {
   const hint = verInfo.restart ? '<span class="state-chip" data-state="busy" title="代码有更新，重启后生效">有更新</span>'
-    : verInfo.reload ? '<span class="state-chip" title="页面有更新，刷新页面就行，不用重启">页面有更新</span>' : '';
+    : verInfo.reload ? '<span class="state-chip" title="页面有更新，刷新即可，无需重启">页面有更新</span>' : '';
   return `<section class="set-group"><div class="set-row"><h3>重启后台</h3>${hint}
-    <button type="button" class="btn" id="restart-app" title="改了代码、拉了更新后点这里，不用再去双击 重启 ArtLoom.cmd。重启要几秒，页面会自动刷新">重启</button></div></section>`;
+    <button type="button" class="btn" id="restart-app" title="改了代码、拉了更新后点击此处，无需双击 重启 ArtLoom.cmd。重启约需几秒，完成后页面自动刷新">重启</button></div></section>`;
 }
 async function checkVersion() {
   let v;
@@ -104,13 +104,13 @@ async function checkVersion() {
   Object.assign(verInfo, { restart: !!v.restart, reload: !!v.reload });
   // 本机设置文件读不出来（比如写坏了）：ArtLoom 不会去改它，这里提醒一句，细节在悬停提示里
   const sh = document.getElementById('settings-hint');
-  if (sh) { sh.hidden = !v.settingsError; sh.textContent = v.settingsError ? '本机设置读不出来' : ''; sh.title = v.settingsError || ''; }
+  if (sh) { sh.hidden = !v.settingsError; sh.textContent = v.settingsError ? '本机设置无法读取' : ''; sh.title = v.settingsError || ''; }
   const el = document.getElementById('update-hint');
   if (!el) return;
   el.hidden = !v.restart && !v.reload;
   el.innerHTML = v.restart
     ? '<span class="uh-text">有更新，重启后生效</span> <button type="button" class="btn small-btn" title="有更新，重启后生效" data-restart>重启</button>'
-    : v.reload ? '<span class="uh-text">页面有更新，刷新就行</span> <button type="button" class="btn small-btn" title="页面有更新，刷新就行" data-reload>刷新</button>' : '';
+    : v.reload ? '<span class="uh-text">页面有更新，刷新即可</span> <button type="button" class="btn small-btn" title="页面有更新，刷新即可" data-reload>刷新</button>' : '';
   el.querySelector('[data-restart]')?.addEventListener('click', restartApp);
   el.querySelector('[data-reload]')?.addEventListener('click', () => location.reload());
 }
@@ -120,14 +120,14 @@ async function restartApp() {
   const n = busy?.running || 0, dl = busy?.download || 0;
   // 说法和 tools/start.ps1 -Restart 的弹窗一样
   const ok = await askConfirm('重启 ArtLoom 后台？', n
-    ? `还有 ${n} 个图在出，重启会丢进度：图照样会存进草稿，但页面上看不到进度，配方页出的图也不会自动记进出图记录。\n确定重启吗？`
-    : dl ? `还有 ${dl} 个 Civitai 文件在下，重启会中断，没下完的要重新下。\n确定重启吗？`
-    : '重启要几秒，好了页面会自动刷新。\n页面上没保存的输入会丢掉。', { ok: '重启', danger: n > 0 || dl > 0 });
+    ? `还有 ${n} 个图在出，重启会丢进度：图仍会存进草稿，但页面上看不到进度，配方页出的图也不会自动写入出图记录。\n确定重启吗？`
+    : dl ? `还有 ${dl} 个 Civitai 文件正在下载，重启会中断，未完成的需重新下载。\n确定重启吗？`
+    : '重启约需几秒，完成后页面自动刷新。\n页面上未保存的输入将丢失。', { ok: '重启', danger: n > 0 || dl > 0 });
   if (!ok) return;
   let old;
   try { old = await api('POST', '/api/restart'); } catch (e) { return toast(e.message); }
   if (modal.open) modal.close();
-  modal.innerHTML = `<div class="dlg form restarting"><b>正在重启…</b><p class="muted small" id="restart-msg">等新的后台起来，好了会自动刷新页面。</p></div>`;
+  modal.innerHTML = `<div class="dlg form restarting"><b>正在重启…</b><p class="muted small" id="restart-msg">正在等待后台启动，完成后自动刷新页面。</p></div>`;
   modal.showModal();
   modal.oncancel = e => e.preventDefault(); // 重启时不让按 Esc 关掉
   const t0 = Date.now();
@@ -141,8 +141,8 @@ async function restartApp() {
     if (Date.now() - t0 > 30e3) break;
   }
   modal.oncancel = null;
-  modal.innerHTML = `<div class="dlg form restarting"><b>30 秒了，新的后台还没连上</b>
-    <p>看一下 <code>app\\server-error.log</code> 里写了什么；没写的话，双击 <code>重启 ArtLoom.cmd</code> 再试一次。</p>
+  modal.innerHTML = `<div class="dlg form restarting"><b>已等待 30 秒，仍未连接到后台</b>
+    <p>看一下 <code>app\\server-error.log</code> 里写了什么；未填写的话，双击 <code>重启 ArtLoom.cmd</code> 再试一次。</p>
     <div class="acts"><button type="button" class="btn" data-close>关闭</button><button type="button" class="btn primary" id="restart-retry">刷新页面</button></div></div>`;
   document.getElementById('restart-retry').onclick = () => location.reload();
 }
@@ -159,13 +159,13 @@ const toolsMenu = document.getElementById('draw-tools-menu');
 const closeToolsMenu = () => { if (toolsMenu.matches(':popover-open')) toolsMenu.hidePopover(); };
 let comfyDotLast = null, comfyDotTimer = 0;
 const comfyState = c => !c ? null : c.starting ? 'starting' : !c.status ? 'off' : c.busy || c.queue ? 'busy' : 'on';
-const COMFY_STATE_NAME = { starting: '正在启动', off: '没开', busy: '正在出图', on: '开着' };
+const COMFY_STATE_NAME = { starting: '正在启动', off: '未运行', busy: '正在出图', on: '开着' };
 function paintComfyDot(c) {
   comfyDotLast = c;
   const st = c?.local ? comfyState(c) : null;
   toolsBtn.dataset.state = st || '';
   toolsBtn.innerHTML = `${st ? '<i aria-hidden="true"></i>' : ''}出图工具`;
-  toolsBtn.title = st ? `本机 ComfyUI ${COMFY_STATE_NAME[st]}。点开能释放显存、关闭，看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
+  toolsBtn.title = st ? `本机 ComfyUI ${COMFY_STATE_NAME[st]}。展开可释放显存、关闭程序、查看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
   toolsBtn.setAttribute('aria-label', st ? `出图工具（本机 ComfyUI ${COMFY_STATE_NAME[st]}）` : '出图工具');
   if (toolsMenu.matches(':popover-open')) fillToolsMenu();
   comfyTabSync(c); // 「ComfyUI」页（comfy-tab.js）
@@ -201,11 +201,11 @@ function comfyRowHtml(c) {
   const st = comfyState(c), busy = c.busy || c.queue;
   const idle = st === 'on' && c.idleSince ? Math.max(0, Math.round((Date.now() - c.idleSince) / 60e3)) : null;
   const left = idle != null && c.idleStopMinutes ? Math.max(0, c.idleStopMinutes - idle) : null;
-  const info = st === 'on' ? (idle != null ? `闲了 ${idle} 分钟${left != null ? `，再闲 ${left} 分钟自动关` : ''}` : '开着，没在出图')
+  const info = st === 'on' ? (idle != null ? `空闲 ${idle} 分钟${left != null ? `，再闲 ${left} 分钟自动关` : ''}` : '运行中，未在出图')
     : st === 'busy' ? '正在出图' : st === 'starting' ? '正在启动，要一两分钟' : `出图时会自动开${c.autoStoppedAt ? `（${hhmm(c.autoStoppedAt)} 闲着自动关的）` : ''}`;
-  const why = busy ? '有图在出，出完才能点' : '';
+  const why = busy ? '正在出图，完成后才能操作' : '';
   const acts = st === 'on' || st === 'busy'
-    ? menuBtn('data-toolsact="free"', '释放显存', '程序还开着，下次第一张慢一些', why) + menuBtn('data-toolsact="stop"', '关闭', '关掉 ComfyUI，下次出图会自动再开', why) : '';
+    ? menuBtn('data-toolsact="free"', '释放显存', '程序保持运行，下次首张稍慢', why) + menuBtn('data-toolsact="stop"', '关闭', '关掉 ComfyUI，下次出图时自动启动', why) : '';
   const page = '<a role="menuitem" class="tool-btn" href="#/comfy" data-toolsact="page" title="在 ArtLoom 里打开 ComfyUI 的网页">打开</a>';
   return toolRow({ id: 'comfyui', name: 'ComfyUI', label: '本机 ComfyUI', state: `<span class="state-chip" data-state="${st}">${COMFY_STATE_NAME[st]}</span>`,
     act: (st === 'off' && c.home ? menuBtn('data-toolsact="start"', '启动', '要一两分钟；不点的话出图时也会自动开') : '') + page,
@@ -217,12 +217,12 @@ let jmLogin = null; // 在等授权时有值：{ login: { url, userCode }, msg }
 const jimengLoginRow = (t, c) => {
   if (jmLogin && !jmLogin.msg) {
     const l = jmLogin.login;
-    return toolRow({ id: t.id, name: t.name, state: '<span class="state-chip" data-state="starting">等你确认…</span>', act: menuBtn('data-jmstop', '不登了', '先不登了'),
-      more: `<span>已在浏览器打开即梦的授权页，确认后这里会自动变好（最多等 5 分钟）。</span>${l?.url ? `<span class="muted">没打开的话<a href="${esc(l.url)}" target="_blank" rel="noopener">点这里</a>${l.userCode ? `，验证码 <b>${esc(l.userCode)}</b>` : ''}。</span>` : ''}` });
+    return toolRow({ id: t.id, name: t.name, state: '<span class="state-chip" data-state="starting">等待确认…</span>', act: menuBtn('data-jmstop', '取消登录', '先取消登录'),
+      more: `<span>已在浏览器中打开即梦授权页，确认后这里会自动更新（最多等 5 分钟）。</span>${l?.url ? `<span class="muted">未打开时<a href="${esc(l.url)}" target="_blank" rel="noopener">点击此处</a>${l.userCode ? `，验证码 <b>${esc(l.userCode)}</b>` : ''}。</span>` : ''}` });
   }
-  const msg = jmLogin?.msg || c.error || 'ArtLoom 这边的即梦还没登录，出图会报「没登录」。';
-  return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(msg)}">没登录</span>`,
-    act: menuBtn('data-jmlogin', '登录', '在浏览器里打开即梦的授权页，确认后 ArtLoom 就能用即梦出图'), more: `<span class="muted">${esc(msg)}</span>`, warn: msg });
+  const msg = jmLogin?.msg || c.error || 'ArtLoom 尚未登录即梦，出图会提示「未登录」。';
+  return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(msg)}">未登录</span>`,
+    act: menuBtn('data-jmlogin', '登录', '在浏览器中打开即梦授权页，确认后即可在 ArtLoom 中使用即梦出图'), more: `<span class="muted">${esc(msg)}</span>`, warn: msg });
 };
 async function jimengMenuLogin() {
   const tab = window.open('', '_blank');
@@ -239,14 +239,14 @@ async function jimengMenuLogin() {
       await new Promise(res => setTimeout(res, 2000));
       if (jmLogin !== me) return; // 点了「不登了」
       a = await api('GET', '/api/jimeng/auth');
-      if (a.login?.state === 'failed') throw new Error(a.login.error || '没登录上');
+      if (a.login?.state === 'failed') throw new Error(a.login.error || '登录失败');
     }
-    if (!a.loggedIn) throw new Error('5 分钟内没在浏览器里确认，再点一次「登录」');
+    if (!a.loggedIn) throw new Error('5 分钟内未在浏览器中确认，请重新点击「登录」');
     jmAuth = { ...a, at: Date.now() }; // 配方页的即梦框也用这份
-    jmLogin = null; toast('即梦登录好了');
+    jmLogin = null; toast('即梦登录成功');
   } catch (e) {
     try { tab?.close(); } catch { /* 用户自己关了 */ }
-    if (jmLogin === me) jmLogin = { msg: '即梦没登录上：' + e.message };
+    if (jmLogin === me) jmLogin = { msg: '即梦登录失败：' + e.message };
   }
   await loadCredits(true, 'jimeng'); repaint();
 }
@@ -260,27 +260,27 @@ function siteRowHtml(t) {
   if (c && (c.state === 'nocli' || c.state === 'login')) {
     if (!t.draw) return null;
     // 接了出图命令的工具：没装、没登录也留一行红色小标，点「去设置」到模型页装、登录
-    const msg = c.state === 'nocli' ? '没装 CLI' : '没登录';
+    const msg = c.state === 'nocli' ? '未安装 CLI' : '未登录';
     if (t.draw === 'jimeng' && c.state === 'login') return jimengLoginRow(t, c);
     return toolRow({ id: t.id, name: t.name, state: `<span class="state-chip" data-state="bad" title="${esc(c.error || msg)}">${msg}</span>`,
       act: '', more: `<span class="muted">${esc(c.error || msg)}</span>`, warn: c.error || msg });
   }
   // 从 ArtLoom 开的窗口还开着：这行的按钮换成「刷新」，展开里留「再开一个」
   const isOpen = siteOpen.has(t.id);
-  const open = isOpen ? menuBtn(`data-siterefresh="${esc(t.id)}"`, '刷新', `切到已经开着的${t.name}窗口，刷新它（F5）`)
-    : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在 ArtLoom 旁边开一个${t.name}窗口（${domain}），要几秒；出好的图拖回 ArtLoom`, siteOpening.has(t.id) ? '正在打开，等几秒' : '');
+  const open = isOpen ? menuBtn(`data-siterefresh="${esc(t.id)}"`, '刷新', `切换到已打开的${t.name}窗口，刷新它（F5）`)
+    : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在 ArtLoom 旁边开一个${t.name}窗口（${domain}），需几秒；完成的图拖回 ArtLoom`, siteOpening.has(t.id) ? '正在打开，请稍候' : '');
   const another = isOpen ? menuBtn(`data-opensite="${esc(t.id)}"`, '再开一个', `在 ArtLoom 旁边再开一个${t.name}窗口`) : '';
-  const again = `<button type="button" role="menuitem" class="tool-btn" data-credits-refresh="${esc(t.id)}" title="现在去查一次（要几秒）">↻ 重新查</button>${another}`;
+  const again = `<button type="button" role="menuitem" class="tool-btn" data-credits-refresh="${esc(t.id)}" title="立即查询（需几秒）">↻ 重新检查</button>${another}`;
   let state, more, warn = '';
   if (!c) { state = '<span class="muted">查询中…</span>'; more = `<span class="muted">正在查积分</span>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
-  else if (c.state === 'site') { state = `<span class="muted">${esc(t.cost || '')}</span>`; more = `<span class="muted">余额去网站看：</span><a href="${esc(t.site)}" target="_blank" rel="noopener" role="menuitem">${esc(domain)}</a>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
+  else if (c.state === 'site') { state = `<span class="muted">${esc(t.cost || '')}</span>`; more = `<span class="muted">余额请在网站查看：</span><a href="${esc(t.site)}" target="_blank" rel="noopener" role="menuitem">${esc(domain)}</a>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
   else if (c.state === 'ok') {
-    const cli = t.draw ? `<span class="state-chip" data-state="on" title="ArtLoom 已连上${esc(t.name)} CLI（登录好了，能直接出图）">CLI 已连接</span> ` : '';
-    state = `${cli}<span class="credit-num">剩 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
+    const cli = t.draw ? `<span class="state-chip" data-state="on" title="ArtLoom 已连上${esc(t.name)} CLI（登录成功，能直接出图）">CLI 已连接</span> ` : '';
+    state = `${cli}<span class="credit-num">剩余 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
     more = `<span class="muted">${c.expiring ? `<span class="credit-soon">${esc(String(c.expiring.credits))} 积分 ${monthDay(c.expiring.at)}过期</span> · ` : ''}${agoText(c.checkedAt)}</span><span class="tool-more-acts">${again}</span>`;
   } else {
     warn = c.error || '查不到积分';
-    state = `${t.draw ? '<span class="state-chip" data-state="bad" title="没连上这个工具的 CLI，或查询出错了">CLI 异常</span> ' : ''}<span class="muted">查不到</span>`;
+    state = `${t.draw ? '<span class="state-chip" data-state="bad" title="无法连接此工具的 CLI，或查询出错">CLI 异常</span> ' : ''}<span class="muted">查询失败</span>`;
     more = `<span class="muted">${esc(String(c.error || '查不到积分').replace(/^查不到积分：/, ''))} · ${agoText(c.checkedAt)}</span><span class="tool-more-acts">${again}</span>`;
   }
   return toolRow({ id: t.id, name: t.name, state, act: open, more, warn });
@@ -303,12 +303,12 @@ function fillToolsMenu() {
   const sites = siteTools(), rows = sites.map(t => [t, siteRowHtml(t)]);
   const ready = rows.filter(([, h]) => h), notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
   const pages = typeof webPages !== 'undefined' ? webPages || [] : [];
-  const web = `<div class="tools-menu-head" title="自己加的网页：在 ArtLoom 里切着看，不让嵌的开新窗口">网页</div>${pages.map(webRowHtml).join('')}
-    ${menuBtn('data-webmanage', pages.length ? '加网页、管理…' : '加网页（Civitai……）', '加常用的网站，在 ArtLoom 里切着看')}<hr>`;
+  const web = `<div class="tools-menu-head" title="自行添加的网页：在 ArtLoom 中切换查看，不支持嵌入的在新窗口打开">网页</div>${pages.map(webRowHtml).join('')}
+    ${menuBtn('data-webmanage', pages.length ? '添加网页、管理…' : '添加网页（Civitai……）', '加常用的网站，在 ArtLoom 中切换查看')}<hr>`;
   const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') + web +
-    `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，出好的图拖回 ArtLoom">在线</div>
-      ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都还没装好' : '工具清单里还没有在线工具'}</p>`}
-    ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">还没装好：${esc(notReady.join('、'))}</a>` : ''}
+    `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，完成的图拖回 ArtLoom">在线</div>
+      ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都未安装完成' : '工具清单里暂无在线工具'}</p>`}
+    ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">未安装完成：${esc(notReady.join('、'))}</a>` : ''}
     <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">更多设置（模型页）</a>`;
   if (html === fillToolsMenu.last && toolsMenu.childElementCount) return; // 没变就不重画：免得正要点的那项被换掉
   toolsMenu.innerHTML = fillToolsMenu.last = html;
@@ -336,21 +336,21 @@ toolsMenu.addEventListener('beforetoggle', e => {
 // GET /api/credits：后台记着上次查的（即梦查一次要 5～7 秒），先给旧的、过期了自己在后台重查（refreshing），这边过几秒再问一次。
 // 没有查余额办法的工具（Midjourney 这类，工具清单没写 balance）写它怎么收费、余额去网站看，不编数字
 let creditsLast = {}, creditsTimer = 0; // 工具 id → 后台给的那一项
-const agoText = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? '刚查的' : m < 60 ? `${m} 分钟前查的` : `${hhmm(t)} 查的`; };
+const agoText = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? '刚刚查询' : m < 60 ? `${m} 分钟前查询` : `${hhmm(t)} 查询`; };
 const monthDay = t => { const d = new Date(t); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
-const CREDIT_SHORT = { login: '没登录', nocli: '没装', error: '查不到' };
+const CREDIT_SHORT = { login: '未登录', nocli: '未安装', error: '查不到' };
 // 「模型」页一个工具的余额：醒目的一个词或数（「剩 418」「查不到」）加原因，几点查的进悬停提示（菜单里的见 siteRowHtml）
 function creditHtml(id) {
   const c = creditsLast[id];
   const t = (LIB?.tools || []).find(x => x.id === id);
   if (!c) return '<span class="muted" title="正在查积分">查询中…</span>';
-  if (c.state === 'site') return '<span class="muted">余额去网站看</span>';
+  if (c.state === 'site') return '<span class="muted">余额请在网站查看</span>';
   const ok = c.state === 'ok';
   const tip = `${ok ? '' : esc(c.error || '查不到积分') + '\n'}${c.refreshing ? '正在更新' : agoText(c.checkedAt)}`;
-  const main = ok ? `<span class="credit-num" title="${tip}">剩 <b>${esc(String(c.available))}</b></span>`
+  const main = ok ? `<span class="credit-num" title="${tip}">剩余 <b>${esc(String(c.available))}</b></span>`
     : `<span class="credit-bad" title="${tip}">${CREDIT_SHORT[c.state] || '查不到'}</span> <span class="muted">${esc(String(c.error || '').replace(/^查不到积分：/, ''))}</span>`;
   const soon = ok && c.expiring ? `<span class="credit-soon" title="${esc(String(c.expiring.credits))} 积分 ${monthDay(c.expiring.at)}过期">${esc(String(c.expiring.credits))} 分快过期</span>` : '';
-  const again = `<button type="button" class="icon-link${c.refreshing ? ' spin' : ''}" data-credits-refresh="${esc(id)}" title="重新查（要几秒）" aria-label="重新查${t ? esc(t.name) : ''}积分">↻</button>`;
+  const again = `<button type="button" class="icon-link${c.refreshing ? ' spin' : ''}" data-credits-refresh="${esc(id)}" title="重新查询（需几秒）" aria-label="重新检查${t ? esc(t.name) : ''}积分">↻</button>`;
   return `${main}${again}${soon}`;
 }
 function paintCredits() {
@@ -414,7 +414,7 @@ async function comfyAct(what) {
   setTimeout(pollComfyDot, 300); // 启动要等很久，先让圆点变成「正在启动」
   try {
     const r = await done;
-    toast(what === 'start' ? 'ComfyUI 开好了' : what === 'free' ? (r.freed ? '显存释放了，下次出图会重新读模型' : 'ComfyUI 本来就没开') : (r.stopped ? 'ComfyUI 关了' : 'ComfyUI 本来就没开'));
+    toast(what === 'start' ? 'ComfyUI 已启动' : what === 'free' ? (r.freed ? '显存释放了，下次出图会重新读模型' : 'ComfyUI 未在运行') : (r.stopped ? 'ComfyUI 已关闭' : 'ComfyUI 未在运行'));
   } catch (err) { toast(err.message); }
   pollComfyDot();
 }
@@ -424,14 +424,14 @@ async function comfyAct(what) {
 const toolsStrip = document.getElementById('tools-strip');
 function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
-  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在 ArtLoom 里打开它的网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
+  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
   const sites = siteTools().filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
-    const num = cr?.state === 'ok' ? `<span class="credit-num">剩 <b>${esc(String(cr.available))}</b></span>` : '';
+    const num = cr?.state === 'ok' ? `<span class="credit-num">剩余 <b>${esc(String(cr.available))}</b></span>` : '';
     const dot = !t.draw ? '' : `<i aria-hidden="true"></i>`;
-    const tip = t.draw ? (cr?.state === 'ok' ? `${t.name} CLI 已连接` : bad ? `${t.name} CLI ${cr.state === 'nocli' ? '没装' : '没登录'}` : `${t.name} CLI 状态查询中`) : t.name;
-    return `<button type="button" class="tool-chip" popovertarget="draw-tools-menu" ${t.draw ? `data-state="${cr?.state === 'ok' ? 'on' : bad ? 'bad' : ''}"` : ''} title="${esc(tip)}。点开菜单，里面有「打开网页」">${dot}${esc(t.name)}${bad ? `<span class="credit-num">${cr.state === 'nocli' ? '没装' : '没登录'}</span>` : num}</button>`;
+    const tip = t.draw ? (cr?.state === 'ok' ? `${t.name} CLI 已连接` : bad ? `${t.name} CLI ${cr.state === 'nocli' ? '未安装' : '未登录'}` : `${t.name} CLI 状态查询中`) : t.name;
+    return `<button type="button" class="tool-chip" popovertarget="draw-tools-menu" ${t.draw ? `data-state="${cr?.state === 'ok' ? 'on' : bad ? 'bad' : ''}"` : ''} title="${esc(tip)}。展开菜单可「打开网页」">${dot}${esc(t.name)}${bad ? `<span class="credit-num">${cr.state === 'nocli' ? '未安装' : '未登录'}</span>` : num}</button>`;
   }).join('');
   return `<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="出图工具：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">出图工具 ▾</button>${comfy}${sites}`;
 }

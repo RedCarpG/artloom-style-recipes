@@ -17,8 +17,8 @@ const pageAway = () => document.hidden || !document.hasFocus();
 const awayMarks = { ok: 0, bad: 0, title: null };
 function paintAwayTitle() {
   const { ok, bad } = awayMarks, parts = [];
-  if (bad) parts.push(bad === 1 && !ok ? '✗ 没出成' : `✗ 没出成 ${bad} 件`);
-  if (ok) parts.push(ok === 1 && !bad ? '✓ 出好了' : `✓ 出好 ${ok} 件`);
+  if (bad) parts.push(bad === 1 && !ok ? '✗ 出图失败' : `✗ 出图失败 ${bad} 件`);
+  if (ok) parts.push(ok === 1 && !bad ? '✓ 已完成' : `✓ 完成 ${ok} 件`);
   document.title = `${parts.join(' · ')} · ${awayMarks.title}`;
 }
 function clearAwayTitle() {
@@ -63,7 +63,7 @@ function notifyDone({ ok = true, text = '', where = '', href = '', recipe = '', 
   awayMarks[ok ? 'ok' : 'bad']++;
   paintAwayTitle();
   if (!canSysNotify()) return;
-  const show = () => showSysNotify(notifyClip(text || (ok ? '出好了' : '没出成'), 80), notifyClip(where, 120), () => notifyGo(href, recipe, version));
+  const show = () => showSysNotify(notifyClip(text || (ok ? '已完成' : '出图失败'), 80), notifyClip(where, 120), () => notifyGo(href, recipe, version));
   if (Notification.permission === 'granted') show();
   else if (Notification.permission === 'default') askNotifyPerm().then(p => { if (p === 'granted') show(); });
 }

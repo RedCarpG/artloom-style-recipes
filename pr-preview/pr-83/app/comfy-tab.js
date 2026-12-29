@@ -63,12 +63,12 @@ function paintComfyTab(c) {
   }
   // 还没问到（c 是 null 且第一次进）也先显示「查询中…」
   const st = !c ? null : c.starting ? 'starting' : 'off';
-  const tip = !c ? '' : c.home ? `装在 ${c.home}，网页在 ${c.url}` : '没找到 ComfyUI：在「模型」页看怎么装，或在设置里写 comfyHome';
-  const act = st === 'off' && c.home ? '<button class="btn primary" type="button" data-comfytab="start" title="要一两分钟；出图时也会自动开">启动</button>'
-    : st === 'off' ? '<a class="btn" href="#/models">去模型页</a>' : '';
-  const html = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>本机 ComfyUI ${st ? `<span class="state-chip" data-state="${st}" title="${esc(tip)}">${st === 'starting' ? '正在启动' : '没开'}</span>` : '<span class="muted small">查询中…</span>'}</h2>
+  const tip = !c ? '' : c.home ? `位于 ${c.home}，网页在 ${c.url}` : '未找到 ComfyUI：在「模型」页看怎么装，或在设置里写 comfyHome';
+  const act = st === 'off' && c.home ? '<button class="btn primary" type="button" data-comfytab="start" title="约需 1～2 分钟；出图时也会自动启动">启动</button>'
+    : st === 'off' ? '<a class="btn" href="#/models">前往模型页</a>' : '';
+  const html = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>本机 ComfyUI ${st ? `<span class="state-chip" data-state="${st}" title="${esc(tip)}">${st === 'starting' ? '正在启动' : '未运行'}</span>` : '<span class="muted small">查询中…</span>'}</h2>
     <span class="set-acts">${act}</span></div>
-    ${st === 'starting' ? '<p class="muted small">要一两分钟，开好了这里直接换成 ComfyUI 的网页。</p>' : ''}</div>`;
+    ${st === 'starting' ? '<p class="muted small">约需 1～2 分钟，启动后此处显示 ComfyUI 页面。</p>' : ''}</div>`;
   const old = pane.querySelector('.comfy-tab-off');
   if (old) old.outerHTML = html; else pane.insertAdjacentHTML('afterbegin', html);
   if (st === 'starting' || !c) comfyTabTimer = setTimeout(() => { if (comfyTabOn()) checkComfyTab(); }, 4000);
@@ -78,6 +78,6 @@ document.addEventListener('click', async e => {
   if (!b) return;
   b.disabled = true;
   comfyTabSync({ ...(comfyTabLast || {}), starting: true });
-  try { await api('POST', '/api/comfy/start'); } catch (err) { toast('ComfyUI 没启动：' + err.message); }
+  try { await api('POST', '/api/comfy/start'); } catch (err) { toast('ComfyUI 启动失败：' + err.message); }
   checkComfyTab();
 });

@@ -26,17 +26,17 @@ const runImg = ({ r, x }) => dataUrl(`${r._dir}/${x.file}`);
 const comfyModelsDir = home => { const sep = /\\/.test(home) || !home.includes('/') ? '\\' : '/'; return home.replace(/[\\/]+$/, '') + sep + 'ComfyUI' + sep + 'models'; };
 function comfyHomePanelHtml(h) {
   if (!h) return '<div class="panel comfy-panel"><div class="panel-head"><h2>位置和端口</h2></div><p class="muted small">读取中…</p></div>';
-  const where = h.home ? esc(h.home) : '<span class="warn">没找到</span>';
-  const src = h.setting ? '本机设置里写的' : h.home ? '自动找到的' : '';
+  const where = h.home ? esc(h.home) : '<span class="warn">未找到</span>';
+  const src = h.setting ? '本机设置指定' : h.home ? '自动找到的' : '';
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>位置和端口 <span class="muted small">${src}</span></h2>
-    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选 ComfyUI 的文件夹：便携版选里面有 ComfyUI 和 python_embeded 的那一层；自己克隆的、Stability Matrix 装的选有 main.py 和 venv 的那一层">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="不用写死的位置，改回自动去各盘根目录找">改回自动找</button>' : ''}</span></div>
-    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置里写的</span>' : ''} <button class="btn small-btn" data-comfyport>换端口…</button></span>` : ''}</div>
-    <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">开没开、启动、释放显存、关闭，在顶栏「出图工具」里。</p></div>`;
+    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选择 ComfyUI 文件夹：便携版选择包含 ComfyUI 和 python_embeded 的一级；自行克隆或由 Stability Matrix 安装的选择包含 main.py 和 venv 的一级">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="取消指定位置，恢复自动查找">恢复自动查找</button>' : ''}</span></div>
+    <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置指定</span>' : ''} <button class="btn small-btn" data-comfyport>更改端口…</button></span>` : ''}</div>
+    <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">查看状态、启动、释放显存和关闭，请使用顶栏「出图工具」。</p></div>`;
 }
 // 端口那一项的悬停说明：为什么会换、换了什么时候生效
 const comfyPortTip = h => `ArtLoom 启动 ComfyUI 时用这个端口（--port），连的地址是 ${h.url}。`
   + `Windows 有时会把一段端口预留掉（winnat），默认的 ${h.defaultPort} 被预留时 ArtLoom 会自动换一个并记下来。`
-  + '改了以后下次启动 ComfyUI 生效；现在开着的先在顶栏「出图工具」里关掉。';
+  + '改了以后下次启动 ComfyUI 生效；当前运行中的请先在顶栏「出图工具」里关掉。';
 let comfyHomeInfo = null;
 async function paintComfyPanel() {
   const el = view.querySelector('.comfy-panel');
@@ -54,7 +54,7 @@ async function paintComfyPanel() {
       b.disabled = false;
       if (!home) return;
     }
-    try { comfyHomeInfo = await api('POST', '/api/comfy/home', { home }); toast(home ? 'ComfyUI 位置记下了' : '改回自动找了'); }
+    try { comfyHomeInfo = await api('POST', '/api/comfy/home', { home }); toast(home ? 'ComfyUI 位置已保存' : '已恢复自动查找'); }
     catch (e) { toast(e.message); }
     paintComfyPanel(); pollComfyDot();
   });
@@ -62,10 +62,10 @@ async function paintComfyPanel() {
   if (pb) pb.onclick = async () => {
     const h = comfyHomeInfo;
     const fd = await askForm('ComfyUI 端口', `<label>端口<input name="port" type="number" min="1024" max="65535" value="${esc(String(h.portSetting || ''))}" placeholder="${esc(String(h.defaultPort))}"></label>`
-      + `<p class="muted small">空着就用默认的 ${esc(String(h.defaultPort))}。下次启动 ComfyUI 生效。</p>`);
+      + `<p class="muted small">留空则使用默认值 ${esc(String(h.defaultPort))}。下次启动 ComfyUI 生效。</p>`);
     if (!fd) return;
     const port = String(fd.get('port') || '').trim();
-    try { comfyHomeInfo = await api('POST', '/api/comfy/port', { port }); toast(port ? `ComfyUI 端口改成 ${comfyHomeInfo.port}` : '改回默认端口了'); }
+    try { comfyHomeInfo = await api('POST', '/api/comfy/port', { port }); toast(port ? `ComfyUI 端口改成 ${comfyHomeInfo.port}` : '已恢复默认端口'); }
     catch (e) { toast(e.message); }
     paintComfyPanel(); pollComfyDot();
   };
@@ -76,9 +76,9 @@ const hhmm = t => new Date(t).toTimeString().slice(0, 5);
 function comfyAutoText(c) {
   const free = c?.idleFreeMinutes, stop = c?.idleStopMinutes;
   const last = [c?.autoFreedAt && `上次自动释放是 ${hhmm(c.autoFreedAt)}`, c?.autoStoppedAt && `上次自动关是 ${hhmm(c.autoStoppedAt)}`].filter(Boolean).join('，');
-  const auto = [free && `闲 ${free} 分钟释放显存和内存（程序还开着，下次第一张慢一些）`, stop && `闲 ${stop} 分钟整个关掉（下次出图再自动开）`].filter(Boolean);
-  return '出图时（配方页、设定图、修手修脸、出图命令）没开会自动在后台启动，要一两分钟。开着会占几 GB 显存和十几 GB 内存，' +
-    (auto.length ? `所以闲着会自己收：${auto.join('；')}。在 ComfyUI 自己的网页上出图也算在用。` : '现在设成了闲着也不自动收。') +
+  const auto = [free && `闲 ${free} 分钟释放显存和内存（程序保持运行，下次首张稍慢）`, stop && `闲 ${stop} 分钟关闭程序（下次出图时自动启动）`].filter(Boolean);
+  return '出图时（配方页、设定图、修手修脸、出图命令）未运行时自动在后台启动，约需 1～2 分钟。占用几 GB 显存和十几 GB 内存，' +
+    (auto.length ? `空闲时自动释放：${auto.join('；')}。在 ComfyUI 网页中出图也计为使用中。` : '现在设成了闲着也不自动收。') +
     `时间在 app/settings.local.json 的 comfyIdleFreeMinutes、comfyIdleStopMinutes 改，写 0 不自动。${last ? last + '。' : ''}不出图了也可以马上「释放显存」或「关闭 ComfyUI」。`;
 }
 
@@ -96,7 +96,7 @@ const canDraw = m => m.comfy?.workflow ? 'comfyui' : m._kind === 'online' && too
 // 本地模型的状态后台一起给；即梦的状态问 /api/credits（要几秒，先显示「查询中…」）
 let apiKeyOpen = ''; // 正在填哪一家在线接口的 key
 let drawChoicesLast = null; // 上次问到的 /api/draw/choices
-const SETUP_CMD_TIP = '命令行也能选：tools\\setup.ps1 -ChooseModels（还会装好它要的东西）';
+const SETUP_CMD_TIP = '也可通过命令行设置：tools\\setup.ps1 -ChooseModels（会同时安装所需组件）';
 async function refreshModelsSection(fresh = false) {
   const [d, cr] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null),
     api('GET', '/api/credits?tool=jimeng' + (fresh ? '&fresh=1' : '')).catch(() => null)]);
@@ -115,25 +115,25 @@ function paintModelsSection() {
 // 即梦（在线模型）的状态：/api/credits 给的那一项（topbar.js 的 creditsLast）
 function jimengChoiceState() {
   const c = creditsLast.jimeng;
-  if (jmLogin && !jmLogin.msg) return '<span class="state-chip" data-state="starting" title="已在浏览器打开即梦的授权页，确认后这里会变成「能用」（最多等 5 分钟）">等你确认…</span>';
-  if (DEMO) return '<span class="state-chip" title="演示版查不了即梦">演示版</span>';
+  if (jmLogin && !jmLogin.msg) return '<span class="state-chip" data-state="starting" title="已在浏览器中打开即梦授权页，确认后这里会变为「可用」（最多等 5 分钟）">等待确认…</span>';
+  if (DEMO) return '<span class="state-chip" title="演示版无法检查即梦">演示版</span>';
   if (!c || (c.refreshing && !c.state)) return '<span class="state-chip">查询中…</span>';
-  if (c.state === 'ok') return `<span class="state-chip" data-state="on" title="ArtLoom 这边的即梦登录着">能用</span><span class="tool-credit small" data-credit-tool="jimeng">${creditHtml('jimeng')}</span>`;
-  if (c.state === 'login') return `<span class="state-chip" data-state="bad" title="${esc((jmLogin?.msg ? jmLogin.msg + '。' : '') + 'ArtLoom 这边的即梦还没登录：点「登录」，在浏览器里确认一下。在 Claude 会话里登录的即梦 ArtLoom 看不到；也可以在普通 PowerShell 里登录')}">没登录</span>`;
-  if (c.state === 'nocli') return '<span class="state-chip" data-state="bad" title="这台电脑没装即梦 CLI：双击 安装作图环境.cmd，选上即梦；装好点 ↻ 重新查">没装 CLI</span>';
-  return `<span class="state-chip" data-state="bad" title="${esc(c.error || '查不到即梦的状态')}">查不到</span>`;
+  if (c.state === 'ok') return `<span class="state-chip" data-state="on" title="ArtLoom 已登录即梦">可用</span><span class="tool-credit small" data-credit-tool="jimeng">${creditHtml('jimeng')}</span>`;
+  if (c.state === 'login') return `<span class="state-chip" data-state="bad" title="${esc((jmLogin?.msg ? jmLogin.msg + '。' : '') + 'ArtLoom 尚未登录即梦：点「登录」，并在浏览器中确认。Claude 会话中的即梦登录状态与 ArtLoom 不共享；也可在普通 PowerShell 中登录')}">未登录</span>`;
+  if (c.state === 'nocli') return '<span class="state-chip" data-state="bad" title="本机未安装即梦 CLI：双击 安装作图环境.cmd，选上即梦；装好点 ↻ 重新检查">未安装 CLI</span>';
+  return `<span class="state-chip" data-state="bad" title="${esc(c.error || '无法获取即梦状态')}">查询失败</span>`;
 }
 // 这个模型适合做什么：档案的 goodFor（一句大白话）；自己建的档案没写就用「擅长」的第一条
 const goodForOf = m => m?.goodFor || (m?.strengths || [])[0] || '';
-const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} 一张`; };
-const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '只能用文字描述';
+const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} / 张`; };
+const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '仅支持文字描述';
 // 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
 const mlOpen = new Set();
-const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '看有哪些模型'}">${open ? '▾' : '▸'}</button>`;
+const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '查看模型'}">${open ? '▾' : '▸'}</button>`;
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
-  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '出图时能选到它' : '出图时选不到它'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}> 用</label>` : '<span class="ml-pick"></span>';
+  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}> 启用</label>` : '<span class="ml-pick"></span>';
   const retiring = m => String(m.status || '').startsWith('即将下线');
   // 一个模型：示例图 · 名字和适合做什么（点进它那页）· 不能用时写原因 · 出过几张 · 用 ✓
   const row = (m, { chip = '', sub = false } = {}) => {
@@ -141,8 +141,8 @@ function useModelsHtml(d) {
     return `<div class="ml-row${sub ? ' sub' : ''}">
       <a class="ml-name" href="#/model/${encodeURIComponent(m.id)}" title="${esc([m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · '))}">
         <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}></span><span class="ml-txt"><b>${esc(modelLabel(m))}</b><span class="muted small">${esc(goodForOf(m))}</span></span></a>
-      ${retiring(m) ? '<span class="state-chip" title="官方要停掉这个模型了，新图别用它">即将下线</span>' : ''}${chip}
-      <span class="ml-num muted small" title="${st.avg ? `均分 ${st.avg}：只算照这个方案的 LoRA 和强度出的图` : ''}">${st.runs.length ? `出过 ${st.runs.length} 张` : ''}</span>
+      ${retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : ''}${chip}
+      <span class="ml-num muted small" title="${st.avg ? `均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${st.runs.length ? `已出图 ${st.runs.length} 张` : ''}</span>
       ${sub ? '' : pick(choice(m.id))}</div>`;
   };
   const head = (name, note, extra = '') => `<div class="panel-head"><h2>${esc(name)} <span class="muted small">${esc(note)}</span>${extra}</h2></div>`;
@@ -152,10 +152,10 @@ function useModelsHtml(d) {
   const bad = m => { const c = choice(m.id); return c ? c.status && c.status.state !== 'on' : !canDraw(m); };
   // 每个都是同一个毛病（没找到 ComfyUI）：标题下面说一次怎么办，不一行行重复
   const same = local.length > 1 && local.every(m => choice(m.id)?.status?.state === 'bad' && choice(m.id).status.text === choice(local[0].id).status.text) ? choice(local[0].id).status : null;
-  const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="还没挂出图的工作流：点名字进去，在「高级：工作流」里导入">没有工作流</span>' : ''; };
-  const localHtml = !local.length ? '' : `<div class="panel">${head('用这台电脑画', '不花钱，靠显卡')}
-    ${same ? `<div class="ml-note"><span class="state-chip" data-state="bad" title="${esc(same.why || '')}">${esc(same.text)}</span><span class="small">${/没找到 ComfyUI/.test(same.text) ? '要先装 ComfyUI（免费的本地画图软件）。装过了就告诉 ArtLoom 在哪。' : esc(same.why || '')}</span>
-      <span class="ml-end">${/没找到 ComfyUI/.test(same.text) ? '<a class="small" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ComfyUI ↗</a>' : ''}<button type="button" class="btn small-btn" data-mlopen="comfy">去设置</button></span></div>` : ''}
+  const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="未添加出图的工作流：点击名称进入，在「高级：工作流」中导入">没有工作流</span>' : ''; };
+  const localHtml = !local.length ? '' : `<div class="panel">${head('本地模型', '免费，使用本机显卡')}
+    ${same ? `<div class="ml-note"><span class="state-chip" data-state="bad" title="${esc(same.why || '')}">${esc(same.text)}</span><span class="small">${/未找到 ComfyUI/.test(same.text) ? '需先安装 ComfyUI（免费的本地出图软件）。如已安装，请指定其位置。' : esc(same.why || '')}</span>
+      <span class="ml-end">${/未找到 ComfyUI/.test(same.text) ? '<a class="small" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ComfyUI ↗</a>' : ''}<button type="button" class="btn small-btn" data-mlopen="comfy">前往设置</button></span></div>` : ''}
     ${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => row(m, { chip: badChip(m) })).join('')}</div>`;
 
   // ---- 在线画：一行一家。能用的在前，没接的收在最后一行 ----
@@ -168,35 +168,35 @@ function useModelsHtml(d) {
   const jc = choice('jimeng');
   const toolRows = [...groups].map(([k, { t, list }]) => {
     const jm = t?.draw === 'jimeng', st = creditsLast.jimeng?.state, now = list.filter(m => !retiring(m)), old = list.filter(retiring);
-    const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn small-btn" data-modellogin title="在浏览器里打开即梦的授权页，确认后 ArtLoom 就能用即梦出图">登录</button>'
-      : st && st !== 'ok' ? '<button type="button" class="icon-link" data-modelrecheck title="重新查" aria-label="重新查即梦">↻</button>' : '';
+    const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn small-btn" data-modellogin title="在浏览器中打开即梦授权页，确认后即可在 ArtLoom 中使用即梦出图">登录</button>'
+      : st && st !== 'ok' ? '<button type="button" class="icon-link" data-modelrecheck title="重新检查" aria-label="重新检查即梦">↻</button>' : '';
     const olds = 'old:' + k, more = !list.length ? '' : now.map(m => row(m, { sub: true })).join('')
       + (old.length ? `<p class="small fit-more"><button type="button" data-mlrow="${esc(olds)}">${mlOpen.has(olds) ? '收起' : ''}即将下线的 ${old.length} 个</button></p>${mlOpen.has(olds) ? old.map(m => row(m, { sub: true })).join('') : ''}` : '');
     return service('tool:' + k, k, [t?.goodFor, t?.draw ? t.cost : ''].filter(Boolean).join(' · ') || t?.cost || '', {
-      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 不能替你点：复制提示词去它的网站出，图拖回来">去网站出</span>',
+      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 无法直接调用：请复制提示词到其网站出图，再将图片拖回">需在网站出图</span>',
       act: act + (t?.site ? siteBtn(t, 'btn small-btn') : ''), pickHtml: jm ? pick(jc) : '', more });
   }).join('');
   // 自己填 key 的几家（app/providers.mjs）：没填的收成一行「还能接 N 家」
   const apis = (d?.choices || []).filter(c => c.engine === 'api'), isOn = c => c.status?.state === 'on';
   const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = info.map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
     const more = info.map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note || '')}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(refsWord(m.maxRefs))}</span></span></span>
-        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价钱看官网'}</span></div>`).join('')
-      + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价钱 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
-    return service('api:' + c.id, c.name, [c.goodFor, one ? priceWord({ ...one, high: one.low }) + '起' : '按量付费'].filter(Boolean).join(' · '), {
-      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户里要有余额才出得了图，余额去官网看">已填 key</span>` : '',
-      act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '换 key' : '填 key'}</button>`,
+        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
+      + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
+    return service('api:' + c.id, c.name, [c.goodFor, one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
+      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户需有余额才能出图，余额请在官网查看">密钥已填写</span>` : '',
+      act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
       pickHtml: on ? pick(c) : '', more })
-      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">key 是那家给你的一串密码，ArtLoom 拿它去出图，钱从你在那家的账户里扣。只存在这台电脑上。</span>
-          <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的 key" placeholder="${on ? '贴新的 key；留空保存 = 删掉' : '把 key 贴在这里'}">
-          <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">去申请 key ↗</a>` : ''}</form>` : ''); };
+      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型出图，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
+          <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的密钥" placeholder="${on ? '粘贴新密钥；留空保存即删除' : '粘贴密钥'}">
+          <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
   const off = apis.filter(c => !isOn(c)), offOpen = mlOpen.has('off') || off.some(c => c.id === apiKeyOpen);
-  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('看有哪些模型', '看有哪几家')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>还能接 ${off.length} 家</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 要去它的网站申请 key</span></span></span></div>
+  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('查看模型', '查看服务列表')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>更多在线服务（${off.length}）</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 需在其网站申请密钥</span></span></span></div>
     ${offOpen ? `<div class="ml-more">${off.map(apiRow).join('')}</div>` : ''}`;
-  const onlineHtml = toolRows || apis.length ? `<div class="panel">${head('在线画', '花钱或花积分，不用显卡；出图前先报价')}${toolRows}${apis.filter(isOn).map(apiRow).join('')}${offHtml}</div>` : '';
+  const onlineHtml = toolRows || apis.length ? `<div class="panel">${head('在线模型', '按金额或积分计费，不占用显卡；出图前先报价')}${toolRows}${apis.filter(isOn).map(apiRow).join('')}${offHtml}</div>` : '';
 
   const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || isOn(c))).length;
-  const none = d && d.chosen != null && !n ? '<p class="ml-lead"><span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」">一个都没选</span> 至少勾一个「用」，不然出不了图。</p>' : '';
-  return none + (localHtml + onlineHtml || '<div class="panel"><p class="muted">还没有模型档案。点顶栏「问 AI」，说「给模型 X 建档案」。</p></div>');
+  const none = d && d.chosen != null && !n ? '<p class="ml-lead"><span class="state-chip" data-state="bad" title="出图对话框会提示「未选择出图模型」">未选择任何模型</span> 请至少启用一个模型，否则无法出图。</p>' : '';
+  return none + (localHtml + onlineHtml || '<div class="panel"><p class="muted">暂无模型档案。点顶栏「问 AI」，说「给模型 X 建档案」。</p></div>');
 }
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
@@ -211,7 +211,7 @@ function bindModelsSection() {
       drawChoicesLast = d;
       drawModelsCache = null; // 出图对话框下次重新要列表（sheets.js）
       const c = d.choices.find(y => y.id === x.dataset.pickmodel);
-      toast(`${x.checked ? '用' : '不用'}「${c?.name || x.dataset.pickmodel}」了${x.checked && c?.status?.state === 'bad' ? `（现在还不能出：${c.status.text}）` : ''}`);
+      toast(`${x.checked ? '已启用' : '已停用'}「${c?.name || x.dataset.pickmodel}」${x.checked && c?.status?.state === 'bad' ? `（暂时无法出图：${c.status.text}）` : ''}`);
       if (x.checked && c?.engine === 'jimeng' && !creditsLast.jimeng) refreshModelsSection();
     } catch (e) { toast(e.message); }
     paintModelsSection();
@@ -221,11 +221,11 @@ function bindModelsSection() {
   if (kf) kf.onsubmit = async e => {
     e.preventDefault();
     const id = kf.dataset.apikeyform, key = kf.elements.key.value.trim(), c = drawChoicesLast?.choices.find(x => x.id === id);
-    if (!key && c?.status?.state !== 'on') return toast('先把 key 贴进来');
+    if (!key && c?.status?.state !== 'on') return toast('请先粘贴密钥');
     try {
       drawChoicesLast = await api('POST', `/api/providers/${encodeURIComponent(id)}/key`, { key });
       apiKeyOpen = ''; drawModelsCache = null;
-      toast(key ? `${c?.name || id}的 key 存好了，出图的下拉框里有它的模型了` : `${c?.name || id}的 key 删掉了`);
+      toast(key ? `${c?.name || id}的密钥已保存，出图时可选择其模型` : `${c?.name || id}的密钥已删除`);
       paintModelsSection();
     } catch (err) { toast(err.message); }
   };
@@ -254,9 +254,9 @@ const modelSecHtml = (key, title, tip, body) => `<section class="ml-sec" data-ml
 function paintModelSums() {
   const put = (k, html) => { const el = document.querySelector(`[data-mlsum="${k}"]`); if (el) el.innerHTML = html; };
   const more = fit.r ? fit.r.models.filter(m => !m.installed && ['smooth', 'runs'].includes(m.status)).length : 0;
-  put('install', more ? `<span class="small muted">这台电脑还能跑 ${more} 个</span>` : '');
+  put('install', more ? `<span class="small muted">本机还可运行 ${more} 个</span>` : '');
   // 收起时只报要处理的：没找到 ComfyUI、方案要用的文件缺了
-  put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<span class="state-chip" data-state="bad" title="展开选它的文件夹。不用这台电脑画就不用管">没找到 ComfyUI</span>'
+  put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<span class="state-chip" data-state="bad" title="请展开并选择其文件夹。不使用本地模型时可忽略">未找到 ComfyUI</span>'
     : mfMissing().length ? mfHeadChip() : '<span class="small muted">ComfyUI、模型文件、插件</span>');
 }
 function openModelSec(key) {
@@ -277,11 +277,11 @@ function bindModelSecs() {
 function pageModels() {
   setNav('models');
   view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1></div>
-    <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">勾了「用」的，出图时才能选到。</p>
+    <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">仅已启用的模型会出现在出图选项中。</p>
     <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
-    ${modelSecHtml('install', '加本地模型', '按这台电脑的显卡和内存挑好的，或者自己去 Civitai 找', '<div class="panel" id="model-fit"></div>')}
-    ${modelSecHtml('comfy', '本地画图的设置', 'ComfyUI 装在哪、模型文件齐不齐、插件；平时不用管', `<div class="panel comfy-panel"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
-      <p class="muted small">导入工作流：点上面某个本地模型的名字，在它那页的「高级：工作流」里。</p>`)}</div>`;
+    ${modelSecHtml('install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索', '<div class="panel" id="model-fit"></div>')}
+    ${modelSecHtml('comfy', 'ComfyUI 设置', 'ComfyUI 位置、模型文件和插件；通常无需调整', `<div class="panel comfy-panel"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
+      <p class="muted small">导入工作流：点击上方本地模型的名称，在详情页的「高级：工作流」中导入。</p>`)}</div>`;
   bindModelSecs();
   bindModelsSection();
   refreshModelsSection();
@@ -293,16 +293,16 @@ function pageModels() {
 
 function modelCheckHtml(c) {
   const flow = c.workflow ? '<p>✓ 有出图用的工作流：配方页能直接「用 ComfyUI 出图」。</p>'
-    : '<p class="muted">还没有出图用的工作流，配方页不能直接出图。在 ComfyUI 里用「导出 (API)」存一份工作流，拖到下面「高级：工作流」里。</p>';
-  if (!c.home) return `<p class="muted">不知道本机 ComfyUI 装在哪（本机设置 comfyHome、模型档案 comfy.home 都没写，常见位置也没找到），没法检查文件。</p>${flow}`;
+    : '<p class="muted">暂无出图用的工作流，配方页不能直接出图。在 ComfyUI 里用「导出 (API)」存一份工作流，拖到下面「高级：工作流」里。</p>';
+  if (!c.home) return `<p class="muted">未找到本机 ComfyUI 的安装位置（本机设置 comfyHome、模型档案 comfy.home 均未填写，常见位置也未找到），无法检查文件。</p>${flow}`;
   if (!c.installed) return `<p class="warn">在 ${esc(c.home)} 下面找不到 ComfyUI\\models 文件夹。</p>${flow}`;
-  if (!c.files.length) return `<p class="muted">档案里没写需要哪些文件（files），没法检查安装情况。</p>${flow}`;
+  if (!c.files.length) return `<p class="muted">档案中未填写需要哪些文件（files），无法检查安装情况。</p>${flow}`;
   // optional：只有配方用参考图（IP-Adapter）时才要的文件，缺了不算缺
   const miss = c.files.filter(f => f.found === false && !f.optional).length, unknown = c.files.filter(f => f.found == null).length;
   const head = miss ? `<p class="warn">缺 ${miss} 个文件</p>`
-    : unknown === c.files.length ? '<p class="muted">档案里的文件都没写文件名（如 xxx.safetensors），没法检查。</p>'
-    : unknown ?`<p>能查的文件都在，${unknown} 个档案里没写文件名、查不了。</p>` : '<p>✓ 文件都在。</p>';
-  return `${head}<ul class="check-list">${c.files.map(f => `<li>${f.found ? '<span class="tag ok">在</span>' : f.found === false ? (f.optional ? '<span class="tag" title="只有配方这一版带参考图时才用（IP-Adapter）；不用参考图可以不装">可选</span>' : '<span class="tag bad-tag">缺</span>') : '<span class="tag">查不了</span>'}
+    : unknown === c.files.length ? '<p class="muted">档案里的文件都未填写文件名（如 xxx.safetensors），无法检查。</p>'
+    : unknown ?`<p>可检查的文件均已安装，${unknown} 个档案中未填写文件名、无法检查。</p>` : '<p>✓ 文件齐全。</p>';
+  return `${head}<ul class="check-list">${c.files.map(f => `<li>${f.found ? '<span class="tag ok">已安装</span>' : f.found === false ? (f.optional ? '<span class="tag" title="仅在配方版本带参考图时使用（IP-Adapter）；不使用参考图时无需安装">可选</span>' : '<span class="tag bad-tag">缺</span>') : '<span class="tag">无法检查</span>'}
     <b>${esc(f.label)}</b> ${f.found ? `<code>${esc(f.path)}</code> <span class="muted small">${fmtBytes(f.bytes)}</span>` : `<span class="small">${esc(f.text)}</span>`}</li>`).join('')}</ul>${flow}`;
 }
 
@@ -317,25 +317,25 @@ function pageModel(id) {
   const recent = st.runs.slice().reverse().sort((a, b) => String(b.x.date || '').localeCompare(String(a.x.date || ''))).slice(0, 12);
   const li = a => (a || []).map(t => `<li>${esc(t)}</li>`).join('');
   const isComfy = m.tool === 'ComfyUI' || !!m.comfy;
-  view.innerHTML = `<a class="back-link" href="#/models" title="回到模型列表（也可以按 Alt+←）">← 所有模型</a>
+  view.innerHTML = `<a class="back-link" href="#/models" title="返回模型列表（Alt+←）">← 所有模型</a>
     <h1>${esc(modelLabel(m))}</h1>
     ${goodForOf(m) ? `<p class="ml-lead">适合：${esc(goodForOf(m))}</p>` : ''}
     <div class="tags model-tags">${modelStatusTag(m)}<span class="tag" title="${esc(LIB.kinds?.[m._kind]?.hint || '')}">${esc(kindName(m._kind))}</span>${m.tool ? `<span class="tag" title="${esc(toolOfModel(m)?.cost || '')}">${esc(m.tool)}</span>` : ''}${m.family ? `<span class="tag">${esc(m.family)}</span>` : ''}
       <span class="tag">${st.runs.length} 张图${st.recipes ? ` · ${st.recipes} 个配方` : ''}</span>${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div>
     ${m._error ? `<p class="warn">${esc(m._error)}</p>` : ''}
-    ${recent.length ? `<div class="panel"><h2>最近出的图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
+    ${recent.length ? `<div class="panel"><h2>最近出图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
       <div class="refs">${recent.map(it => { const src = runImg(it), sc = runScore(it.x);
         return `<figure><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(it.r.id)}" data-zoomrun="${esc(it.x.id)}" data-caption="${esc(`${recipeName(it.r)} · ${it.x.version}`)}" alt="">
           <figcaption><a href="#/recipe/${encodeURIComponent(it.r.id)}">${esc(recipeName(it.r))}</a> · ${esc(it.x.version)}${sc != null ? ` · ${sc} 分` : ''}${it.x.date ? ` <span class="muted">${esc(it.x.date)}</span>` : ''}</figcaption></figure>`;
       }).join('')}</div></div>` : ''}
-    <div class="panel"><h2>用过它的配方</h2>
+    <div class="panel"><h2>使用此模型的配方</h2>
       ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs, main }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
         <span class="muted small">${runs.length} 张${avgOfRuns(main) ? ` · 均分 ${avgOfRuns(main)}` : ''}</span></li>`).join('')}</ul>`
-        : '<p class="muted">还没有记成这个模型的出图。</p>'}</div>
+        : '<p class="muted">暂无此模型的出图。</p>'}</div>
     ${isComfy ? '<div class="panel"><div id="model-comp"></div><div id="model-check"></div></div>' : ''}
-    ${isComfy ? `<details class="panel fold-panel" id="wf-fold" ${wfUi.open ? 'open' : ''}><summary title="出图、修手、修脸各用哪个工作流；导入、看映射、试跑">高级：工作流</summary><div id="model-workflows"></div></details>` : ''}
-    <details class="panel fold-panel" ${isComfy ? '' : 'open'}><summary title="能做什么、提示词怎么写、有哪些坑">${isComfy ? '看档案原文' : '档案'}</summary>${modelProfileBody(m)}
-      ${m.params?.length ? `<p class="small"><b>能调的参数</b> ${esc(m.params.join('、'))}</p>` : ''}
+    ${isComfy ? `<details class="panel fold-panel" id="wf-fold" ${wfUi.open ? 'open' : ''}><summary title="出图、修手、修脸所用的工作流；导入、查查看映射、试跑">高级：工作流</summary><div id="model-workflows"></div></details>` : ''}
+    <details class="panel fold-panel" ${isComfy ? '' : 'open'}><summary title="功能、提示词写法、注意事项">${isComfy ? '查看档案原文' : '档案'}</summary>${modelProfileBody(m)}
+      ${m.params?.length ? `<p class="small"><b>可调参数</b> ${esc(m.params.join('、'))}</p>` : ''}
       ${m.install ? `<p class="small"><b>安装位置和启动方式</b> ${esc(m.install)}</p>` : ''}
       ${m.aliases?.length ? `<p class="small"><b>别名</b> <span class="muted">${esc(m.aliases.join('、'))}（出图记录或图里的底模名是这些的，都算这个模型）</span></p>` : ''}
       ${m.files && !isComfy ? `<p class="small"><b>文件</b></p><ul class="list small">${li(Object.entries(m.files).map(([k, v]) => `${k}：${v}`))}</ul>` : ''}
@@ -351,7 +351,7 @@ function paintModelCheck(id) {
   el.innerHTML = `${last ? `<h3>安装情况${when}</h3>` : ''}
     ${!last ? ''
       : last.err ? `<p class="warn">${esc(last.err)}</p>` : modelCheckHtml(last.c)}
-    <p class="set-acts"><button class="btn" data-modelcheck title="看模型文件在不在本机 ComfyUI 的 models 文件夹里、有没有现成的工作流">${last ? '重新检查' : '检查文件'}</button></p>`;
+    <p class="set-acts"><button class="btn" data-modelcheck title="检查模型文件是否位于本机 ComfyUI 的 models 文件夹，以及是否有可用工作流">${last ? '重新检查' : '检查文件'}</button></p>`;
   el.querySelector('[data-modelcheck]').onclick = async e => {
     e.target.disabled = true; e.target.textContent = '正在查…';
     try { modelFileChecks[id] = { c: await api('GET', `/api/models/${encodeURIComponent(id)}/check`), at: Date.now() }; }
@@ -374,23 +374,23 @@ async function paintModelWorkflows(modelId) {
   const has = s => s.id === 'generate' || s.id === 'img2img' || (m.operations && s.id in m.operations);
   const slotSel = s => `<select data-wfslot="${esc(s.id)}">
     ${s.id === 'generate' || s.id === 'img2img' ? `<option value="" ${!cur(s) ? 'selected' : ''}>${s.id === 'img2img' ? '不用（转换配方的 AI 改图不能选它）' : '不用工作流（配方页不能直接出图）'}</option>`
-      : `<option value="-" ${!has(s) ? 'selected' : ''}>不做（配方页不列这个操作）</option><option value="" ${has(s) && !cur(s) ? 'selected' : ''}>手动做（给裁块和提示词，去别处出图）</option>`}
+      : `<option value="-" ${!has(s) ? 'selected' : ''}>不做（配方页不列这个操作）</option><option value="" ${has(s) && !cur(s) ? 'selected' : ''}>手动处理（提供裁切图和提示词，在其他工具中出图）</option>`}
     ${workflows.map(w => `<option value="${esc(w.id)}" ${cur(s) === w.id ? 'selected' : ''}>${esc(w.name)}（${esc(w.id)}）</option>`).join('')}
     ${cur(s) && !workflows.some(w => w.id === cur(s)) ? `<option value="${esc(cur(s))}" selected>${esc(cur(s))}（文件找不到了）</option>` : ''}</select>`;
-  el.innerHTML = `<p class="muted small" title="配方页只列这里能做的操作。工作流是 ComfyUI 里「导出 (API)」存的 JSON，放在数据文件夹的 workflows/">这个模型出图、修手、修脸各用哪个工作流。</p>
-    <table>${slots.map(s => `<tr><th>${esc(s.name)}</th><td>${slotSel(s)} ${cur(s) ? `<button class="btn" data-wfopen="${esc(cur(s))}">看映射</button>` : ''}</td></tr>`).join('')}</table>
-    <label class="drop" id="wfdrop" style="margin-top:12px">把 ComfyUI 导出的工作流 JSON 拖到这里，或者点这里选文件
+  el.innerHTML = `<p class="muted small" title="配方页只列这里能做的操作。工作流是 ComfyUI 里「导出 (API)」存的 JSON，放在数据文件夹的 workflows/">此模型出图、修手、修脸所用的工作流。</p>
+    <table>${slots.map(s => `<tr><th>${esc(s.name)}</th><td>${slotSel(s)} ${cur(s) ? `<button class="btn" data-wfopen="${esc(cur(s))}">查看映射</button>` : ''}</td></tr>`).join('')}</table>
+    <label class="drop" id="wfdrop" style="margin-top:12px">把 ComfyUI 导出的工作流 JSON 拖到此处，或点击选择文件
       <input type="file" id="wffile" accept=".json,application/json" hidden></label>
-    <p class="small" style="margin-top:8px">导入后挂到 <select data-wfimportslot><option value="">先不挂</option>${slots.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+    <p class="small" style="margin-top:8px">导入后关联到 <select data-wfimportslot><option value="">暂不关联</option>${slots.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
       <label><input type="checkbox" data-wfoverwrite> 覆盖同名的</label>
-      <label title="工作流里带了 LoRA 的：从图里拿掉，LoRA 和强度写进这个方案的组成（强度以后在「组成」里改）；不勾就留在工作流里，强度只能去 ComfyUI 改"><input type="checkbox" data-wfloras checked> LoRA 交给方案管</label></p>
-    ${workflows.length ? `<p class="small"><b>已导入的</b> ${workflows.map(w => `<a href="#" data-wfopen="${esc(w.id)}">${esc(w.name)}</a>${w.usedBy?.length ? ` <span class="muted">（${esc(w.usedBy.map(u => `${u.modelName} · ${u.slotName}`).join('、'))}）</span>` : ' <span class="muted">（没挂）</span>'}`).join('；')}</p>` : ''}
+      <label title="工作流里带了 LoRA 的：从工作流图中移除，LoRA 和强度写进这个方案的组成（强度以后在「组成」里改）；不勾选则保留在工作流中，强度只能在 ComfyUI 中修改"><input type="checkbox" data-wfloras checked> LoRA 交给方案管</label></p>
+    ${workflows.length ? `<p class="small"><b>已导入的</b> ${workflows.map(w => `<a href="#" data-wfopen="${esc(w.id)}">${esc(w.name)}</a>${w.usedBy?.length ? ` <span class="muted">（${esc(w.usedBy.map(u => `${u.modelName} · ${u.slotName}`).join('、'))}）</span>` : ' <span class="muted">（未添加）</span>'}`).join('；')}</p>` : ''}
     <div id="wf-detail"></div>`;
   el.querySelectorAll('[data-wfslot]').forEach(sel => sel.onchange = async () => {
     const v = sel.value;
     try {
       await api('POST', `/api/models/${encodeURIComponent(modelId)}/workflow`, { slot: sel.dataset.wfslot, workflow: v && v !== '-' ? v : null, remove: v === '-' });
-      await load(); toast('改好了，存在模型档案里'); paintModelWorkflows(modelId);
+      await load(); toast('已保存到模型档案'); paintModelWorkflows(modelId);
     } catch (e) { toast(e.message); paintModelWorkflows(modelId); }
   });
   el.querySelectorAll('[data-wfopen]').forEach(a => a.onclick = e => { e.preventDefault(); openWorkflow(a.dataset.wfopen, modelId); });
@@ -431,13 +431,13 @@ async function runWorkflowCheck(id, modelId) {
   paintWorkflowDetail(modelId);
 }
 function workflowCheckHtml(k) {
-  if (!k) return '<p class="muted">还没查。点「检查本机」：ComfyUI 开着就问它有没有这些节点、模型文件；没开只按 models 文件夹查模型文件。</p>';
+  if (!k) return '<p class="muted">未检查。点「检查本机」：ComfyUI 运行时检查节点和模型文件；未运行时仅检查 models 文件夹查模型文件。</p>';
   if (k.busy) return '<p class="muted">正在查…</p>';
   if (k.err) return `<p class="warn">${esc(k.err)}</p>`;
   const c = k.c, li = (a, f) => `<ul class="check-list">${a.map(f).join('')}</ul>`;
-  const how = c.by === 'object_info' ? '问了本机 ComfyUI（/object_info）' : c.by === 'disk' ? `ComfyUI 没开，只按 ${esc(c.home)}\\ComfyUI\\models 查了模型文件；节点要开着 ComfyUI 才查得了` : '不知道 ComfyUI 装在哪，也没开着，查不了';
-  return `<p class="small muted">${how}，${new Date(k.at).toTimeString().slice(0, 5)} 查的。</p>
-    ${c.ok ? `<p>✓ ${c.by === 'object_info' ? '节点和模型文件本机都有，可以试跑' : '模型文件都在'}</p>` : ''}
+  const how = c.by === 'object_info' ? '问了本机 ComfyUI（/object_info）' : c.by === 'disk' ? `ComfyUI 未运行，只按 ${esc(c.home)}\\ComfyUI\\models 查了模型文件；节点需在 ComfyUI 运行时检查` : '未找到 ComfyUI 的安装位置，且 ComfyUI 未运行，无法检查';
+  return `<p class="small muted">${how}，${new Date(k.at).toTimeString().slice(0, 5)} 查询。</p>
+    ${c.ok ? `<p>✓ ${c.by === 'object_info' ? '节点和模型文件齐全，可以试跑' : '模型文件齐全'}</p>` : ''}
     ${c.missingNodes.length ? plugCheckHtml(c) : ''}
     ${c.missingFiles.length ? `<p class="warn">本机没有 ${c.missingFiles.length} 个模型文件</p>${li(c.missingFiles, f => `<li><span class="tag bad-tag">缺</span> <code>${esc(f.value)}</code> <span class="muted small">#${esc(f.node)} ${esc(f.class_type)} 的 ${esc(f.input)}</span></li>`)}` : ''}
     ${c.badOptions.length ? `<p class="warn">${c.badOptions.length} 个选项本机 ComfyUI 不认</p>${li(c.badOptions, f => `<li><code>${esc(f.value)}</code> <span class="muted small">#${esc(f.node)} ${esc(f.class_type)} 的 ${esc(f.input)}；能选：${esc((f.options || []).join('、'))}</span></li>`)}` : ''}`;
@@ -454,7 +454,7 @@ function paintWorkflowDetail(modelId) {
     let ctl;
     if (f.kind === 'image') {
       ctl = `<input data-wfmap="images" value="${esc((t || []).map(x => x[0]).join(', '))}" placeholder="读图节点编号，按顺序用逗号分开" style="width:16em">
-        <span class="muted small">能选：${cand.image.length ? cand.image.map(c => `#${esc(c.node)}`).join('、') : '没有读图节点'}${t?.length ? `；接 ${t.length} 张，多的照最后一个复制（输入名带编号才行），少的去掉` : ''}</span>`;
+        <span class="muted small">能选：${cand.image.length ? cand.image.map(c => `#${esc(c.node)}`).join('、') : '没有读图节点'}${t?.length ? `；接 ${t.length} 张，多出的按最后一个复制（输入名须带编号），不足的移除` : ''}</span>`;
     } else {
       const list = f.kind === 'text' ? cand.text : cand.number;
       const opts = [...list.map(c => [c.node, c.input, c.value]), ...(t && !list.some(c => key([c.node, c.input]) === key(t)) ? [[t[0], t[1], '']] : [])];
@@ -468,20 +468,20 @@ function paintWorkflowDetail(modelId) {
   const j = wfUi.tryJob?.try === d.id ? wfUi.tryJob : null;
   box.innerHTML = `<h3 style="margin-top:18px">${esc(d.name || d.id)} <span class="muted small">data/workflows/${esc(d.id)}.json</span></h3>
     <p class="muted small">${[d.source && `来源：${esc(d.source)}`, d.imported && `${esc(d.imported)} 导入`, d.confirmed && `${esc(d.confirmed)} 确认过映射`,
-      d.usedBy?.length ? `在用：${esc(d.usedBy.map(u => `${u.modelName} · ${u.slotName}`).join('、'))}` : '没挂到哪个模型上'].filter(Boolean).join('；')}</p>
+      d.usedBy?.length ? `在用：${esc(d.usedBy.map(u => `${u.modelName} · ${u.slotName}`).join('、'))}` : '未添加到哪个模型上'].filter(Boolean).join('；')}</p>
     ${d.notes?.length ? `<ul class="list small muted">${d.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <p class="small"><b>映射</b>：出图时 ArtLoom 把这些值填进工作流（${d.unsure?.length ? `<span class="warn">${d.unsure.length} 项认不准，请选一下再保存</span>` : '自动认的，不对就改'}）</p>
     <table>${d.fields.map(row).join('')}</table>
     <p class="set-acts"><button class="btn primary" data-wfsave>保存映射</button> <button class="btn" data-wfredetect>重新自动认</button></p>
-    <h3>本机能不能跑</h3>${workflowCheckHtml(k)}
+    <h3>本机能否运行</h3>${workflowCheckHtml(k)}
     <p class="set-acts"><button class="btn" data-wfcheck ${k?.busy ? 'disabled' : ''}>检查本机</button></p>
     <h3>试跑一张</h3>
-    <p class="muted small">出的图放在 data/.chat/workflow-tests，不记进出图记录。${canTry ? '' : '先「检查本机」（要开着 ComfyUI），节点和模型文件都在才能试跑。'}</p>
+    <p class="muted small">出的图放在 data/.chat/workflow-tests，不写入出图记录。${canTry ? '' : '先「检查本机」（需运行 ComfyUI），节点和模型文件齐全后才能试跑。'}</p>
     <textarea data-wftry="prompt" rows="3" style="width:100%" placeholder="正向提示词">${esc(wfUi.tryPrompt || '')}</textarea>
     ${d.mapping.negative ? `<textarea data-wftry="negative" rows="2" style="width:100%;margin-top:6px" placeholder="负向提示词（空着就照工作流里写的）">${esc(wfUi.tryNegative || '')}</textarea>` : ''}
     ${d.mapping.images?.length ? `<p class="small">参考图（按顺序，${d.mapping.images.length} 个槽）<input type="file" data-wftryimgs accept="image/*" multiple></p>` : ''}
     <p class="set-acts"><button class="btn primary" data-wftrygo ${canTry && !(j && j.state === 'running') ? '' : 'disabled'}>试跑一张</button>
-      <span class="muted small" data-wftrystatus>${j ? (j.state === 'running' ? drawProgressHtml(j.progress, j.step || '出图中') : j.state === 'done' ? `出好了（seed ${j.seed}，${j.secs?.[0]} 秒）。不用了记得在上面「释放显存」` : '没跑成：' + esc(j.error)) : ''}</span></p>
+      <span class="muted small" data-wftrystatus>${j ? (j.state === 'running' ? drawProgressHtml(j.progress, j.step || '出图中') : j.state === 'done' ? `已完成（seed ${j.seed}，${j.secs?.[0]} 秒）。不再使用时可在上方「释放显存」` : '试跑失败：' + esc(j.error)) : ''}</span></p>
     ${j?.state === 'done' ? `<div class="refs">${j.files.map(f => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" alt=""></figure>`).join('')}</div>` : ''}`;
   const keep = () => { wfUi.tryPrompt = box.querySelector('[data-wftry=prompt]')?.value || ''; wfUi.tryNegative = box.querySelector('[data-wftry=negative]')?.value || ''; };
   box.querySelectorAll('[data-wftry]').forEach(t => t.oninput = keep);
@@ -491,7 +491,7 @@ function paintWorkflowDetail(modelId) {
       if (c.dataset.wfmap === 'images') mapping.images = c.value.split(/[,，\s]+/).map(s => s.replace(/^#/, '')).filter(Boolean).map(n => [n, 'image']);
       else if (c.value) mapping[c.dataset.wfmap] = c.value.split('|');
     }
-    try { wfUi.detail = await api('PUT', `/api/workflows/${encodeURIComponent(d.id)}/mapping`, { mapping }); toast('映射存好了'); paintWorkflowDetail(modelId); }
+    try { wfUi.detail = await api('PUT', `/api/workflows/${encodeURIComponent(d.id)}/mapping`, { mapping }); toast('映射已保存'); paintWorkflowDetail(modelId); }
     catch (e) { toast(e.message); }
   };
   box.querySelector('[data-wfredetect]').onclick = async () => {
@@ -524,8 +524,8 @@ function watchWorkflowTry(modelId) {
     const st = document.querySelector('[data-wftrystatus]');
     if (j.state === 'running') { if (st) st.innerHTML = drawProgressHtml(j.progress, j.step || '出图中'); return; }
     clearInterval(wfTryTimer);
-    toast(j.state === 'done' ? `试跑出好了（${j.secs?.[0]} 秒）` : '试跑没成：' + j.error);
-    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑出好了' : '试跑没成：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models' });
+    toast(j.state === 'done' ? `试跑完成（${j.secs?.[0]} 秒）` : '试跑失败：' + j.error);
+    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑完成' : '试跑失败：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models' });
     paintWorkflowDetail(modelId);
   }, 3000);
 }

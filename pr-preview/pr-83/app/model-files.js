@@ -7,7 +7,7 @@ const fileTypeName = t => LIB.fileTypes?.[t]?.name || t || '其他';
 const mfById = id => (LIB.modelFiles || []).find(f => f.id === id);
 const mfShort = f => f?.short || f?.name || f?.id || '';
 // 许可只显示一小段（「禁止商用」这种），全文进悬停
-const licShort = t => { const s = String(t || '').split(/[：:；;（(]/)[0].trim(); const k = String(t || '').match(/禁止[^，,；;。]*商用|不能商用|可以商用|只允许研究[^，,；;。]*|没写清/); return k ? k[0] : s.length > 16 ? s.slice(0, 15) + '…' : s; };
+const licShort = t => { const s = String(t || '').split(/[：:；;（(]/)[0].trim(); const k = String(t || '').match(/禁止[^，,；;。]*商用|不能商用|可以商用|只允许研究[^，,；;。]*|未写明/); return k ? k[0] : s.length > 16 ? s.slice(0, 15) + '…' : s; };
 // 哪些出图方案用到这个文件（按方案的组成 _parts 算）
 const schemesUsing = id => (LIB.models || []).filter(m => m._parts && [m._parts.base, ...(m._parts.loras || []), ...(m._parts.others || [])].some(f => f?.id === id));
 // 提示词里有没有这个触发词（不分大小写，按逗号、空格、括号分开的词认；和 app/schemes.mjs 的 hasTrigger 一样）
@@ -48,10 +48,10 @@ async function loadModelFiles(fresh = false) {
 const mfStateOf = id => mfScan?.r?.state?.[id] || null;
 // f：模型文件档案。缺的文件档案里写了下载页时，「缺」本身就是下载链接，悬停写放进哪个文件夹
 function mfChip(st, f) {
-  if (!mfScan?.r) return `<span class="state-chip" title="${mfScan?.busy ? '正在看本机 ComfyUI 的 models 文件夹' : '还没查'}">${mfScan?.busy ? '查…' : '没查'}</span>`;
-  if (!mfScan.r.found) return '<span class="state-chip" title="没找到本机 ComfyUI 的 models 文件夹">没查</span>';
-  if (st?.found) return `<span class="state-chip" data-state="on" title="在 models/${esc(st.folder)}/${esc(st.rel)}">在</span>`;
-  if (f && !schemesUsing(f.id).length) return '<span class="state-chip" title="这台电脑上没有；也没有方案要用它，不用管">没装</span>';
+  if (!mfScan?.r) return `<span class="state-chip" title="${mfScan?.busy ? '正在看本机 ComfyUI 的 models 文件夹' : '未检查'}">${mfScan?.busy ? '查…' : '未检查'}</span>`;
+  if (!mfScan.r.found) return '<span class="state-chip" title="未找到本机 ComfyUI 的 models 文件夹">未检查</span>';
+  if (st?.found) return `<span class="state-chip" data-state="on" title="在 models/${esc(st.folder)}/${esc(st.rel)}">已安装</span>`;
+  if (f && !schemesUsing(f.id).length) return '<span class="state-chip" title="本机缺少此文件，但没有方案使用，无需处理">未安装</span>';
   const dest = `ComfyUI 的 models/${esc(f?.folder || '对应文件夹')}/`;
   return f?.source?.length
     ? `<a class="state-chip mf-get" data-state="bad" href="${esc(f.source[0])}" target="_blank" rel="noopener" title="本机 ComfyUI 里没有这个文件。点开下载页，下好放进 ${dest}${f.file ? `（文件名 ${esc(f.file)}）` : ''}">缺 ↗</a>`
@@ -62,10 +62,10 @@ const mfMissing = () => (LIB.modelFiles || []).filter(f => mfStateOf(f.id)?.foun
 function mfHeadChip() {
   const s = mfScan;
   if (!s || (s.busy && !s.r)) return '<span class="state-chip" data-state="busy">正在查</span>';
-  if (s.err) return `<span class="state-chip" data-state="bad" title="${esc(s.err)}">查不到</span>`;
-  if (!s.r.found) return `<span class="state-chip" data-state="bad" title="${esc(s.r.home ? `在 ${s.r.home} 下面没有 ComfyUI\\models 文件夹` : '不知道本机 ComfyUI 装在哪：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>')}">没找到 ComfyUI</span>`;
+  if (s.err) return `<span class="state-chip" data-state="bad" title="${esc(s.err)}">查询失败</span>`;
+  if (!s.r.found) return `<span class="state-chip" data-state="bad" title="${esc(s.r.home ? `在 ${s.r.home} 下面没有 ComfyUI\\models 文件夹` : '未找到本机 ComfyUI 的安装位置：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>')}">未找到 ComfyUI</span>`;
   const miss = mfMissing().length;
-  return miss ? `<span class="state-chip" data-state="bad" title="出图要用、这台电脑上还没有的；排在每组最前面">缺 ${miss} 个文件</span>` : '<span class="state-chip" data-state="on">都在</span>';
+  return miss ? `<span class="state-chip" data-state="bad" title="出图需要但本机缺少的文件，排在每组最前">缺 ${miss} 个文件</span>` : '<span class="state-chip" data-state="on">齐全</span>';
 }
 const hhmmOf = t => new Date(t).toTimeString().slice(0, 5);
 function mfRowHtml(f) {
@@ -75,12 +75,12 @@ function mfRowHtml(f) {
   const hashLine = !st?.found ? '' : h?.sha ? (f.sha256 ? (h.sha === f.sha256 ? '<span class="state-chip" data-state="on">和档案一致</span>' : `<span class="state-chip" data-state="bad" title="本机 ${esc(h.sha)}">和档案不一样</span>`) : `<code>${esc(h.sha)}</code>`)
     : `<button class="btn" data-mfhash="${esc(hk)}" ${h?.busy ? 'disabled' : ''} title="${bytes > 1 << 30 ? '几 GB 的文件要十几秒' : '读一遍文件算 SHA-256'}">${h?.busy ? '正在算…' : '算哈希'}</button>${h?.err ? ` <span class="warn small">${esc(h.err)}</span>` : ''}`;
   return `<div class="mf-row">
-    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看文件名、下载页、许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name" title="${esc(f.name || f.id)}&#10;${open ? '收起' : '展开看文件名、下载页、许可全文'}">${esc(f.name || f.id)}</span></button>
+    <button type="button" class="mf-toggle" data-mfrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开查看文件名、下载页和许可全文'}"><span class="mf-caret">${open ? '▾' : '▸'}</span><span class="mf-name" title="${esc(f.name || f.id)}&#10;${open ? '收起' : '展开查看文件名、下载页和许可全文'}">${esc(f.name || f.id)}</span></button>
     ${mfChip(st, f)}
     <span class="mf-size muted small">${bytes ? fmtBytes(bytes) : ''}</span>
     <span class="mf-trig small" title="${f.trigger?.length ? '触发词：写提示词时放在开头' : ''}">${f.trigger?.length ? esc(f.trigger.join(', ')) : ''}</span>
-    <span class="mf-lic small muted" title="${esc(f.license || '档案里没写许可')}">${esc(f.license ? licShort(f.license) : '')}</span>
-    <span class="mf-used small" title="${esc(used.map(m => m.name).join('、') || '还没有方案用它')}">${used.length ? `${used.length} 个方案` : '<span class="muted">没用到</span>'}</span>
+    <span class="mf-lic small muted" title="${esc(f.license || '档案中未注明许可')}">${esc(f.license ? licShort(f.license) : '')}</span>
+    <span class="mf-used small" title="${esc(used.map(m => m.name).join('、') || '暂无方案用它')}">${used.length ? `${used.length} 个方案` : '<span class="muted">未使用</span>'}</span>
   </div>
   ${open ? `<div class="mf-more small">
     <div><code>${esc(f.file || '')}</code> → models/${esc(st?.folder || f.folder || '')}${f.arch ? ` · 架构 ${esc(f.arch)}` : ''}${f.trainedOn ? ` · 在 ${esc(f.trainedOn)} 上训的` : ''}${f.strength != null ? ` · 建议强度 ${esc(f.strength)}` : ''}</div>
@@ -97,10 +97,10 @@ function mfExtraHtml(x) {
   const hk = `${x.folder}/${x.rel}`;
   return `<div class="mf-row mf-extra">
     <span class="mf-toggle"><span class="mf-caret"></span><span class="mf-name" title="models/${esc(hk)}">${esc(x.rel)}</span></span>
-    <span class="state-chip" title="本机 ComfyUI 的 models 里有，ArtLoom 还没登记：登记了才能在方案里挂上、看用在哪">没登记</span>
+    <span class="state-chip" title="本机 ComfyUI 的 models 里有，ArtLoom 还未登记：登记后可在方案中添加并查看使用位置">未登记</span>
     <span class="mf-size muted small">${fmtBytes(x.bytes)}</span>
     <span class="mf-trig"></span><span class="mf-lic"></span>
-    <span class="mf-used"><button class="btn" data-mfreg="${esc(hk)}" title="写进数据文件夹的 model-files/">登记…</button></span>
+    <span class="mf-used"><button class="btn" data-mfreg="${esc(hk)}" title="保存到数据文件夹的 model-files/">登记…</button></span>
   </div>`;
 }
 function modelFilesHtml() {
@@ -110,16 +110,16 @@ function modelFilesHtml() {
   const when = mfScan?.at ? ` <span class="muted small">${files.length} 个 · ${hhmmOf(mfScan.at)}</span>` : '';
   const spin = mfScan?.busy ? ' spin' : '';
   const rank = f => mfStateOf(f.id)?.found === false && schemesUsing(f.id).length ? 0 : 1; // 缺的排前面
-  const head = `<div class="panel-head"><h2>${panelToggleHtml('files', '模型文件', '底模、LoRA、VAE 这些文件在不在本机 ComfyUI 的 models 文件夹里')} ${mfHeadChip()}${when}</h2>
-      <span class="set-acts"><button type="button" class="icon-link${spin}" data-mfrescan title="重新看一遍本机 ComfyUI 的 models 文件夹" aria-label="重新扫模型文件">↻</button></span></div>`;
+  const head = `<div class="panel-head"><h2>${panelToggleHtml('files', '模型文件', '检查底模、LoRA、VAE 等文件是否位于本机 ComfyUI 的 models 文件夹')} ${mfHeadChip()}${when}</h2>
+      <span class="set-acts"><button type="button" class="icon-link${spin}" data-mfrescan title="重新扫描本机 ComfyUI 的 models 文件夹" aria-label="重新扫模型文件">↻</button></span></div>`;
   if (!panelOpen.has('files')) return head;
   return `${head}
     ${types.map(t => {
       const list = files.filter(f => f.type === t).sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
       const ex = extra.filter(x => x.type === t);
-      return `<div class="mf-group"><div class="mf-type">${esc(fileTypeName(t))} <span class="muted">${list.length}${ex.length ? ` · 没登记 ${ex.length}` : ''}</span></div>
+      return `<div class="mf-group"><div class="mf-type">${esc(fileTypeName(t))} <span class="muted">${list.length}${ex.length ? ` · 未登记 ${ex.length}` : ''}</span></div>
         ${list.map(mfRowHtml).join('')}${ex.map(mfExtraHtml).join('')}</div>`;
-    }).join('') || '<p class="muted">还没有登记过的模型文件。</p>'}`;
+    }).join('') || '<p class="muted">暂无已登记的模型文件。</p>'}`;
 }
 function paintModelFiles() {
   paintModelSums(); // models.js
@@ -162,7 +162,7 @@ async function registerModelFile(hk) {
   try {
     const r = await api('POST', '/api/model-files', { folder: x.folder, rel: x.rel, ...Object.fromEntries(v) });
     await load();
-    toast(`登记好了：${r.name}`);
+    toast(`已登记：${r.name}`);
     await loadModelFiles();
   } catch (e) { toast(e.message); }
 }
@@ -177,7 +177,7 @@ function compositionHtml(m) {
   const st = id => mfScan?.r ? mfChip(mfStateOf(id), mfById(id)) : '';
   const baseRow = m.comfy?.checkpoint
     ? `<select data-compckpt title="换底模：同一份工作流换个 SDXL 底模">${ckpts.map(f => `<option value="${esc(f.id)}" ${f.id === base?.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>`
-    : `<span title="工作流里写死的，方案没填底模">${esc(base?.name || p.base?.name || '工作流里的')}</span>`;
+    : `<span title="工作流里写死的，方案未填写底模">${esc(base?.name || p.base?.name || '工作流里的')}</span>`;
   const loraRow = (l, i) => {
     const f = mfById(l.file) || files.find(x => x.file === l.file);
     const name = f?.name || l.file, tip = `${name}${f?.trigger?.length ? `\n触发词（提示词开头要写）：${f.trigger.join(', ')}` : ''}\n强度常用 0.5～1，改完离开输入框就存`;
@@ -190,17 +190,17 @@ function compositionHtml(m) {
   const wf = p.workflows || {};
   const basedOn = m.basedOn && byId(LIB.models || [], m.basedOn);
   return `<div class="panel-head"><h2>组成 <span class="muted small comp-label">${esc(p.label || '')}</span></h2>
-      <span class="set-acts"><button class="btn" data-compsaveas title="复制组成和工作流，存成数据文件夹里的新方案；没写的栏沿用这个方案">另存为新方案</button></span></div>
+      <span class="set-acts"><button class="btn" data-compsaveas title="复制组成和工作流，存成数据文件夹里的新方案；未填写的栏沿用这个方案">另存为新方案</button></span></div>
     ${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}
     <div class="comp">
       <span class="k">底模</span><span class="v">${baseRow}${st(base?.id)}</span>
       <span class="k">LoRA</span><span class="v comp-loras">${own.map(loraRow).join('')}
-        ${fixed.map(l => `<div class="comp-lora"><span>${esc(mfShort(mfById(l.id)) || l.name)}</span> <span class="muted small">强度 ${esc(l.strength)}</span> <span class="tag" title="写在工作流里的，强度只能去 ComfyUI 改">工作流自带</span></div>`).join('')}
-        ${canAdd.length ? `<select class="db-plus" data-compadd aria-label="加 LoRA" title="加一个登记过的 LoRA${arch ? `（${esc(arch)} 的）` : ''}，存进这个方案"><option value="">＋</option>${canAdd.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>` : !own.length && !fixed.length ? '<span class="muted small" title="在「模型」页的「模型文件」里登记 LoRA 后就能挂">没有</span>' : ''}</span>
-      <span class="k">工作流</span><span class="v small">${[['generate', '文生图'], ['img2img', '图生图']].filter(([k]) => wf[k]).map(([k, n]) => `${n} <code>${esc(wf[k])}</code>`).join(' · ') || '<span class="muted">没挂</span>'}
-        <span class="muted" title="在「高级：工作流」里换"><button type="button" class="btn small-btn" data-wfjump>换…</button></span></span>
+        ${fixed.map(l => `<div class="comp-lora"><span>${esc(mfShort(mfById(l.id)) || l.name)}</span> <span class="muted small">强度 ${esc(l.strength)}</span> <span class="tag" title="写在工作流里的，强度只能在 ComfyUI 中修改">工作流自带</span></div>`).join('')}
+        ${canAdd.length ? `<select class="db-plus" data-compadd aria-label="加 LoRA" title="添加登记过的 LoRA${arch ? `（${esc(arch)} 的）` : ''}，存进这个方案"><option value="">＋</option>${canAdd.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>` : !own.length && !fixed.length ? '<span class="muted small" title="在「模型」页的「模型文件」里登记 LoRA 后即可添加">没有</span>' : ''}</span>
+      <span class="k">工作流</span><span class="v small">${[['generate', '文生图'], ['img2img', '图生图']].filter(([k]) => wf[k]).map(([k, n]) => `${n} <code>${esc(wf[k])}</code>`).join(' · ') || '<span class="muted">未添加</span>'}
+        <span class="muted" title="在「高级：工作流」里换"><button type="button" class="btn small-btn" data-wfjump>更换…</button></span></span>
       ${lic.length ? `<span class="k">许可</span><span class="v small muted" title="${esc(lic.map(f => `${f.name}：${f.license}`).join('\n'))}">${esc(lic.map(f => `${mfShort(f)} ${licShort(f.license)}`).join(' · '))}</span>` : ''}
-      ${basedOn ? `<span class="k">沿用</span><span class="v small">没写的栏沿用 <a href="#/model/${encodeURIComponent(basedOn.id)}">${esc(basedOn.name)}</a></span>` : ''}
+      ${basedOn ? `<span class="k">沿用</span><span class="v small">未填写的栏沿用 <a href="#/model/${encodeURIComponent(basedOn.id)}">${esc(basedOn.name)}</a></span>` : ''}
     </div>`;
 }
 function paintComposition() {
@@ -210,7 +210,7 @@ function paintComposition() {
   el.innerHTML = compositionHtml(m);
   const own = () => (m.comfy?.loras || []).map(l => ({ ...l }));
   const save = async body => {
-    try { await api('PUT', `/api/models/${encodeURIComponent(m.id)}/composition`, body); await load(); toast('存好了（数据文件夹的 models/）'); render(); }
+    try { await api('PUT', `/api/models/${encodeURIComponent(m.id)}/composition`, body); await load(); toast('已保存（数据文件夹的 models/）'); render(); }
     catch (e) { toast(e.message); paintComposition(); }
   };
   el.querySelectorAll('[data-compstr]').forEach(inp => inp.onchange = () => { const ls = own(); ls[+inp.dataset.compstr].strength = Number(inp.value); save({ loras: ls }); });
@@ -224,9 +224,9 @@ function paintComposition() {
   el.querySelector('[data-compsaveas]').onclick = async () => {
     const v = await askForm('另存为新方案', `<label>新方案的名字<input name="name" value="${esc(m.name.replace(/[（(]ComfyUI[）)]\s*$/, ''))} 副本" required></label>
       <label>英文 id <span class="muted small">（文件名，可以不填）</span><input name="id" placeholder="noobai-pixel"></label>
-      <p class="muted small">组成和工作流照抄；提示词写法、默认参数这些没写的栏沿用「${esc(m.name)}」。存进数据文件夹的 models/。</p>`, null, '另存');
+      <p class="muted small">组成和工作流照抄；提示词写法、默认参数这些未填写的栏沿用「${esc(m.name)}」。存进数据文件夹的 models/。</p>`, null, '另存');
     if (!v) return;
-    try { const r = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, Object.fromEntries(v)); await load(); toast('新方案存好了'); location.hash = '#/model/' + encodeURIComponent(r.id); }
+    try { const r = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, Object.fromEntries(v)); await load(); toast('新方案已保存'); location.hash = '#/model/' + encodeURIComponent(r.id); }
     catch (e) { toast(e.message); }
   };
 }

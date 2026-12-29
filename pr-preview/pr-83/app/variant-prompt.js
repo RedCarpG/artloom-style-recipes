@@ -17,7 +17,7 @@ var VariantPrompt = (() => {
     main = String(main || ''); const text = String(extra?.text || '').trim();
     if (!text) return { error: '这一份是空的' };
     const s = span(extra?.label, text);
-    if (!s) return { error: '说明里没写换主提示词的哪一段' };
+    if (!s) return { error: '说明里未填写换主提示词的哪一段' };
     const i = main.indexOf(s.start);
     if (i < 0) return { error: `主提示词里找不到「${s.start}」` };
     let j;

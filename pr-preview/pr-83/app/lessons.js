@@ -49,7 +49,7 @@ var Lessons = (() => {
     const ev = lesson && typeof lesson === 'object' ? lesson.evidence : null;
     const warns = [];
     if (hasHardScore(lesson?.text ?? lesson)) warns.push('文字里写死了分数，以下面现算的为准');
-    if (!ev || (!ev.compare?.length && !ev.runs?.length)) { warns.unshift('没写依据'); return { sides: [], runs: [], delta: null, warns }; }
+    if (!ev || (!ev.compare?.length && !ev.runs?.length)) { warns.unshift('无依据'); return { sides: [], runs: [], delta: null, warns }; }
     const sides = (ev.compare || []).slice(0, 2).map(s => {
       const p = parseSide(s, recipe, recipes);
       if (p.missing) warns.push(`找不到 ${p.label}`);

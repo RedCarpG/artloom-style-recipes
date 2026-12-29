@@ -19,7 +19,7 @@ function recipeCard(r) {
       <div class="tags">${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
         <span class="tag">${(r.versions || []).length} 版 · ${(r.runs || []).length} 张图</span>
         ${b ? `<span class="tag">最高 ${b.score} 分</span>` : ''}
-        ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里还没挑过的图">${esc(latest)} 有 ${todo} 张没挑</span>` : ''}</div>
+        ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里未挑选过的图">${esc(latest)} 有 ${todo} 张未挑选</span>` : ''}</div>
       ${last ? `<div class="muted small card-date">最近出图 ${esc(last)}</div>` : ''}</div></a>`;
 }
 function refCard(kind, x) {
@@ -31,23 +31,23 @@ function refCard(kind, x) {
       <div class="muted small">${esc(x.summary || x.alias || '')}</div>
       <div class="tags">${builtinChip(x)}${x._builtin ? '' : `<span class="tag">${refs.length} 张参考图</span>`}
         ${x.refFolder ? `<span class="tag" title="${esc(x.refFolder)}">关联了文件夹</span>` : ''}
-        ${newRefs(x).length ? `<span class="tag new">${newRefs(x).length} 张新图没分析</span>` : ''}</div></div></a>`;
+        ${newRefs(x).length ? `<span class="tag new">${newRefs(x).length} 张新图未分析</span>` : ''}</div></div></a>`;
 }
 
 function emptyHint(what) {
   return what === '配方'
-    ? `<div class="empty">还没有配方。点上面的「新建配方」，选好角色和风格交给 AI 写。</div>`
-    : `<div class="empty">还没有${what}。点上面的「新建${what}」起个名字，再把参考图拖进去；<br>也可以在 AI 对话里说「用 ArtLoom skill 新建${what}」，把图发给它。</div>`;
+    ? `<div class="empty">暂无配方。点上面的「新建配方」，选好角色和风格交给 AI 写。</div>`
+    : `<div class="empty">暂无${what}。点上面的「新建${what}」并命名，再拖入参考图；<br>也可以在 AI 对话里说「用 ArtLoom skill 新建${what}」，把图发给它。</div>`;
 }
 
 function pageHome() {
   setNav('recipes');
   const rs = LIB.recipes.filter(r => !isConvert(r)), cs = convertRecipes();
-  view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选好角色、风格，交给 AI 写">新建配方</button></h1>
-    <p class="muted">一个配方 = 一个角色 × 一种风格。点进去出图、打分、改下一版。</p></div></div>
+  view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选择角色和风格，由 AI 编写">新建配方</button></h1>
+    <p class="muted">一个配方由一个角色和一种风格组成。打开后可出图、评分、改版。</p></div></div>
     ${rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : emptyHint('配方')}
-    <div class="panel-head convert-head"><h2>转换 <button class="btn" id="newconvert" title="一串固定的做法（比如转像素），每次放进一张图转">新建转换配方</button></h2></div>
-    ${cs.length ? `<div class="grid">${cs.map(convertCardHtml).join('')}</div>` : '<p class="muted small">还没有。转像素这类做法固定、每次换一张图的，建一个转换配方；图上右键「送去转换…」。</p>'}`;
+    <div class="panel-head convert-head"><h2>转换 <button class="btn" id="newconvert" title="固定的处理步骤（例如转像素），每次处理一张图片">新建转换配方</button></h2></div>
+    ${cs.length ? `<div class="grid">${cs.map(convertCardHtml).join('')}</div>` : '<p class="muted small">暂无。对图片重复执行固定处理（如转像素）时，可新建转换配方；也可右键图片选择「送去转换…」。</p>'}`;
   document.getElementById('newrecipe').onclick = newRecipeDialog;
   document.getElementById('newconvert').onclick = newConvertDialog;
 }
@@ -65,15 +65,15 @@ async function newRecipeDialog() {
     <label>造型<select name="look"></select></label>
     <label>风格<select name="style">${opts(ss, s => s.name + (s.summary ? `（${s.summary.slice(0, 20)}）` : ''))}</select></label>
     <label title="第一版先用这个模型写提示词；出图时随时能换">默认模型<select name="model"><option value="">让 AI 推荐</option>${modelOpts}</select></label>
-    <label>用途 <span class="muted small">（可以不写，比如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
+    <label>用途 <span class="muted small">（可以不写，例如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
     <p class="muted small" id="newrecipe-dup"></p>`, form => {
     form.querySelector('.acts .primary').title = '把这些拼成一句话填进右边的 AI 对话框，你看过再发';
     const look = form.elements.look, char = form.elements.char;
-    const fill = () => { const c = byId(cs, char.value); look.innerHTML = `<option value="">让 AI 挑</option>${looksOf(c || {}).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}`; };
+    const fill = () => { const c = byId(cs, char.value); look.innerHTML = `<option value="">让 AI 选择</option>${looksOf(c || {}).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}`; };
     // 已经有同一对角色 × 风格的配方：提醒一下，可能是想改那个配方（换模型不用另建）
     const dup = () => {
       const same = (LIB.recipes || []).filter(r => r.character === char.value && r.style === form.elements.style.value);
-      form.querySelector('#newrecipe-dup').innerHTML = same.length ? `已经有：${same.map(r => `<a href="#/recipe/${encodeURIComponent(r.id)}" data-close>${esc(recipeName(r))}</a>`).join('、')}。想在它上面改、换模型，进去就行。` : '';
+      form.querySelector('#newrecipe-dup').innerHTML = same.length ? `已经有：${same.map(r => `<a href="#/recipe/${encodeURIComponent(r.id)}" data-close>${esc(recipeName(r))}</a>`).join('、')}。可打开后修改或更换模型。` : '';
     };
     char.onchange = () => { fill(); dup(); };
     form.elements.style.onchange = dup;
@@ -94,23 +94,23 @@ function pageList(kind) {
   const textOnly = list.filter(x => x._builtin && !allRefs(x).length), mine = list.filter(x => !textOnly.includes(x));
   view.innerHTML = `<div class="head"><div><h1>${word} <button class="btn primary" id="newcard">新建${word}</button></h1></div></div>
     ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
-    ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 装好的，只有文字描述；加了参考图就排到上面">内置的风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
+    ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 提供，仅含文字描述；添加参考图后归入上方列表">内置风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
   document.getElementById('newcard').onclick = () => newCardDialog(kind);
 }
 // 新建角色、风格：先起名字建一张空卡片，进去拖参考图，再点「让 AI 分析」把特征、要点写进卡片
 async function newCardDialog(kind) {
   const isChar = kind === 'characters', word = isChar ? '角色' : '风格';
-  const v = await askForm(`新建${word}`, `<label>名字<input name="name" required placeholder="${isChar ? '比如 我的主角' : '比如 厚涂动态海报'}"></label>
-    <label>${isChar ? '别名或说明（显示在名字下面，可以不写）' : '一句话说明（显示在名字下面，可以不写）'}<input name="sub"></label>
+  const v = await askForm(`新建${word}`, `<label>名字<input name="name" required placeholder="${isChar ? '例如 我的主角' : '例如 厚涂动态海报'}"></label>
+    <label>${isChar ? '别名或说明（显示在名称下方，选填）' : '一句话说明（显示在名称下方，选填）'}<input name="sub"></label>
     <label>英文名（当文件夹名${isChar ? '，整理文件名也用它' : ''}；可以不写，只能小写字母、数字和 -）<input name="slug" placeholder="${isChar ? 'hero' : 'painterly-splash'}"></label>
     ${isChar ? '' : '<label class="check" title="画布 64×64 格、16 色、深色描边，建好后在风格页能改"><input type="checkbox" name="pixel"> 像素画风格</label>'}
-    <p class="muted small">建好后进到${word}页：把参考图拖进「参考图」，再点「让 AI 分析」，${isChar ? '特征、容易画错的地方和造型' : '风格要点和不要出现的东西'}由 AI 看图写进去。</p>`, null, '新建');
+    <p class="muted small">建好后进到${word}页：把参考图拖进「参考图」，再点「让 AI 分析」，${isChar ? '特征、易错点和造型' : '风格要点和不要出现的东西'}由 AI 看图写进去。</p>`, null, '新建');
   if (!v) return;
   try {
     const c = await api('POST', `/api/cards/${kind}`, { name: v.get('name'), [isChar ? 'alias' : 'summary']: v.get('sub'), slug: v.get('slug'), ...(v.get('pixel') ? { pixel: true } : {}) });
     await load();
     location.hash = `#/${isChar ? 'character' : 'style'}/${encodeURIComponent(c.id)}`;
-    toast(`建好了。把${word}的参考图拖进左边的「参考图」`);
+    toast(`已创建。把${word}的参考图拖进左边的「参考图」`);
   } catch (e) { toast(e.message); }
 }
 
@@ -166,11 +166,11 @@ function pageFavorites() {
   } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
-  view.innerHTML = `<h1>收藏</h1><p class="muted">在图上点 ♡ 收藏，再点一下取消（右键菜单里也有）。设成桌面背景、放进壁纸文件夹、设为封面的图会自动收藏。</p>
+  view.innerHTML = `<h1>收藏</h1><p class="muted">点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
     ${all.length ? `<div class="filter fav-bar"><div class="frow">
       <label class="small muted">来源 <select data-favui="from">${opt('', favUi.from, `全部（${all.length}）`)}
         ${[...sources.values()].sort((a, b) => b.n - a.n).map(s => opt(s.key, favUi.from, `${KIND[s.kind] || ''}：${s.name}（${s.n}）`)).join('')}</select></label>
-      <label class="small muted">收藏方式 <select data-favui="how">${opt('', favUi.how, '全部')}${opt('mine', favUi.how, '我点 ♡ 收藏的')}${opt('auto', favUi.how, '自动收藏的')}</select></label>
+      <label class="small muted">收藏方式 <select data-favui="how">${opt('', favUi.how, '全部')}${opt('mine', favUi.how, '手动收藏')}${opt('auto', favUi.how, '自动收藏')}</select></label>
       <label class="small muted">排序 <select data-favui="sort">${Object.entries(FAV_SORTS).map(([k, t]) => opt(k, favUi.sort, t)).join('')}</select></label>
       <label class="small muted check"><input type="checkbox" data-favgroup ${favUi.group ? 'checked' : ''}> 按来源分组</label>
       <span class="muted small fcount">${total === all.length ? `共 ${total} 张` : `${total} / ${all.length} 张`}</span>
@@ -180,11 +180,11 @@ function pageFavorites() {
           <button class="btn" data-favact="wall" ${nPicked ? '' : 'disabled'}>放进壁纸文件夹</button>
           <button class="btn danger" data-favact="unfav" ${nPicked ? '' : 'disabled'}>取消收藏</button>
           <button class="btn" data-favact="done">完成</button>`
-        : '<button class="btn" data-favact="select" title="勾选几张，一起取消收藏或放进壁纸文件夹">多选</button>'}</span>
+        : '<button class="btn" data-favact="select" title="多选后批量取消收藏或放入壁纸文件夹">多选</button>'}</span>
     </div></div>
     ${total ? grid : '<div class="empty">没有符合条件的收藏。</div>'}
     ${total > shownList.length ? `<p class="center"><button class="btn" data-favact="more">再显示 ${Math.min(FAV_PAGE, total - shownList.length)} 张（还有 ${total - shownList.length} 张）</button></p>` : ''}`
-    : '<div class="empty">还没有收藏的图。</div>'}`;
+    : '<div class="empty">暂无收藏的图。</div>'}`;
   bindFavorites(list);
 }
 function bindFavorites(list) {
@@ -228,7 +228,7 @@ function bindFavorites(list) {
         try { const r = await api('POST', '/api/wallpaper/copy', { path: p }); if (r.duplicate) dup++; else n++; } catch (e) { toast(e.message); break; }
       }
       render();
-      toast(`已放进壁纸文件夹 ${n} 张${dup ? `，${dup} 张里面已经有了、没再放` : ''}`);
+      toast(`已放进壁纸文件夹 ${n} 张${dup ? `，${dup} 张已存在，未重复添加` : ''}`);
     }
   });
 }

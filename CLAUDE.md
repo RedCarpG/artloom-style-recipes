@@ -8,7 +8,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 
 ## 数据在单独的文件夹
 - 用户数据（角色、风格、配方、出图、收藏）在单独的数据文件夹（最好是用户自己的私有 git 仓库），不在代码仓库里。下面说的「数据文件夹」都指它。
-- ArtLoom 和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，ArtLoom 第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
+- ArtLoom 和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：一张只有文字的示例角色卡，不放任何图）：`tools/setup.ps1` 建，ArtLoom 第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
 - 模型档案、出图工具清单、ComfyUI 工作流的默认值在代码的 `app/defaults/models`、`app/defaults/tools`、`app/defaults/workflows`；数据文件夹的 `models/`、`tools/`、`workflows/` 同名的优先。
 - 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。ArtLoom 改档案、导入工作流只写数据文件夹。
 - 在线接口不绑一家（`app/providers.mjs`）：每家一份档案在 `app/defaults/providers`（数据文件夹的 `providers/` 同名的优先），写用哪种「说法」（`protocol`）、地址、key 的环境变量名、模型；key 只从环境变量或 `settings.local.json` 的 `providerKeys` 读，档案里不放。加一家说法一样的只加档案；说法不一样的在 `PROTOCOLS` 里加，配假 `fetch` 的测试（`tests/providers.test.mjs`，不连网）。出图命令里是引擎 `api`（`drawApi`）：模型写 `<接口>:<模型>`，一定先报价，`--resume <id> --approve` 才出，一份报价只能出一次；页面上要勾了那一家、填了 key（模型页「填 key」，`POST /api/providers/:id/key`，回答里不带 key）才列。测试用本机假服务器（`tests/api-draw.test.mjs`）。转换配方还没接。
@@ -47,7 +47,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 ## 出图命令
 - `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），不经过 ArtLoom 后台，图存数据文件夹的草稿 `drafts/<来源>/<日期>/`（`app/drafts.mjs`；来源 = `--from`，没写用调用方当前目录名）。草稿不进 git（`drafts/.gitignore`，没有就自动写），只有来源的显示名、合并 `drafts/sources.json` 进；「草稿」页（`drafts.js`）按来源看，收进配方、设定图存进角色才复制进会进 git 的地方。`tmp/quick/` 只放出图命令干活用的东西（即梦报价单、参考图缓存、转换配方的中间图），旧版本存在那里的图用 `--migrate-quick` 或草稿页的「搬进草稿」搬。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
 - `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。
-- 画的是哪个角色记在草稿 `.json` 的 `characters`（出图命令的 `--character`、页面的「画的是谁…」写；没有这一项就按参考图用了谁的认，空数组 = 谁都不是，`app/drafts.mjs` 的 `charactersOf`）。角色页的「草稿」照它列，不自动存进角色。
+- 画的是哪个角色记在草稿 `.json` 的 `characters`（出图命令的 `--character`、页面的「画的是谁…」写；没有这一项就按参考图用了谁的认，空数组 = 谁都不是，`app/drafts.mjs` 的 `charactersOf`；草稿页「多选」能一次改一批）。角色页的「草稿」照它列，不自动存进角色。
 - 每一单记进数据文件夹的 `drafts/log.jsonl`（`--history` 看，不进 git），`--from` 记是哪个项目要的；`--out` 只是另外复制，草稿里总留一份。测试里跑出图命令的数据文件夹要用临时拷贝（会写 `drafts/`），别直接指 `tests/fixtures/data`。
 
 ## 项目 skill

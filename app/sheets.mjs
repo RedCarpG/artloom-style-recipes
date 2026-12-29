@@ -104,10 +104,10 @@ export function sheetPlan(card, { op, look: lookId, variant, expression, outfit,
     const rt = add(turn, turn?._view === 'body-turnaround' ? '全身三视图：发型、发饰、背面的头发照它' : '背面全身：背面的头发照它');
     const rs = add(side, '侧脸：侧面轮廓照它');
     const hair = sentences(look.promptBlock || look.outfit).find(x => /^发型/.test(x));
-    prompt = `画${rf || '参考图'}同一个角色的头部设定图，脸照${rf || '参考图'}，发型、发色、耳饰${rt ? `照${rt}` : '照参考图'}${hair ? `（${hair}）` : ''}。`
+    prompt = `画${rf || '参考图'}同一个角色的头部设定图，脸照${rf || '参考图'}，发型、发色、头上的配饰${rt ? `照${rt}` : '照参考图'}${hair ? `（${hair}）` : ''}。`
       + '纯白背景，从左到右四个头像：正面、四分之三侧面（脸朝画面左）、正侧面（脸朝画面左）、背面，都只画到肩膀和锁骨。'
       + '四个头一样大，头顶、眼睛、下巴在同一条水平线上；平视、正交视角，没有透视变形，侧面是整个头转过去、不是扭脖子。'
-      + `四个视图同一个平静的表情，不笑。头发长度、分缝、刘海、挑染位置四个视图对得上，背面画清后脑头发的走向${rs ? `，侧面轮廓照${rs}` : ''}。`
+      + `四个视图同一个平静的表情，不笑。头发长度、分缝、刘海、发色分布四个视图对得上，背面画清后脑头发的走向${rs ? `，侧面轮廓照${rs}` : ''}。`
       + (sidedTraits.length ? `只在一边的按角色自己的左右：${sidedTraits.join('；')}。` : '')
       + '不要身体、手、文字、道具。';
     target = { look: look.id, view: 'head-turnaround' };

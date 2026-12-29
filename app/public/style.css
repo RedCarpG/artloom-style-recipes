@@ -1331,6 +1331,8 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draft-group .refs, #sec-drafts .refs { align-items: start; }
 .draft-group .refs img, #sec-drafts .refs img { aspect-ratio: auto 4/3; max-height: 320px; object-position: 50% 20%; }
 .draft-group .refs figcaption > .state-chip, #sec-drafts .refs figcaption > .state-chip { margin-left: 6px; }
+.draft-head { display: inline-flex; align-items: center; gap: 12px; }
+#view .filter.draft-sel { position: sticky; } /* 多选的图很多，窄窗口也贴顶 */
 .draft-done { margin-top: 12px; }
 .draft-done > summary { cursor: pointer; min-height: 28px; line-height: 28px; color: var(--muted); }
 .draft-old { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }

@@ -2,17 +2,17 @@
 
 所有路径都相对数据文件夹（单独的数据文件夹，最好是私有 git 仓库；模型档案和工作流例外，默认的在代码的 `app/defaults/`，见「模型档案」）。新建时 id 用小写英文和连字符；配方 id 写成 `<角色>__<风格>`（以前的带 `__<工具>`，如 `__jimeng`，照旧，不改）。
 
-角色卡、风格卡的 id 永远等于它的文件夹名。用户可能在资源管理器里手动改文件夹名（比如 `characters/silver-blue` → `characters/Cirra`），小应用读库时会自动理顺：把卡片的 `id` 改成新文件夹名，配方的 `character`/`style` 和 `uploads[].file` 里的旧路径一起改；直接丢进 `refs/` 但没登记的图片，会补进 `refs` 并算新图。所以读卡片时认文件夹名，不要假定 id 是英文。配方的 id 和文件夹名不跟着改。
+角色卡、风格卡的 id 永远等于它的文件夹名。用户可能在资源管理器里手动改文件夹名（比如 `characters/old-name` → `characters/hero`），小应用读库时会自动理顺：把卡片的 `id` 改成新文件夹名，配方的 `character`/`style` 和 `uploads[].file` 里的旧路径一起改；直接丢进 `refs/` 但没登记的图片，会补进 `refs` 并算新图。所以读卡片时认文件夹名，不要假定 id 是英文。配方的 id 和文件夹名不跟着改。
 
 ## characters/<id>/character.json
 
 ```json
 {
-  "id": "Cirra",
-  "name": "Cirra",
-  "slug": "cirra（英文名，文件名用；可省，默认用 id）",
+  "id": "hero",
+  "name": "主角",
+  "slug": "hero（英文名，文件名用；可省，默认用 id）",
   "alias": "别名或说明，可省",
-  "refs": [{ "file": "refs/01-daily/cirra_daily_halfbody.webp", "note": "半身，看服装", "look": "daily", "view": "halfbody" }],
+  "refs": [{ "file": "refs/01-daily/hero_daily_halfbody.webp", "note": "半身，看服装", "look": "daily", "view": "halfbody" }],
   "refFolder": "D:\\画画\\KAI\\参考图（可省：关联的参考图文件夹，绝对路径）",
   "refFolderNotes": { "全身.png": "关联文件夹里某张图的说明，可省" },
   "analyzedRefs": ["refs/01-halfbody.webp", "@folder/全身.png"],
@@ -26,19 +26,19 @@
     { "id": "素体", "name": "素体", "kind": "base", "folder": "00-base", "linkFolder": "00-素体", "outfit": "", "promptBlock": "", "pitfalls": [] }
   ],
   "palette": [
-    { "name": "发色（主）", "hex": "#c8ccd6", "from": "refs/cirra_shared_portrait-front.png" },
-    { "name": "外套", "hex": "#1d1f24", "from": "refs/01-daily/cirra_daily_fullbody-front.png", "look": "daily", "note": "可省：取色时的说明" }
+    { "name": "发色（主）", "hex": "#c8ccd6", "from": "refs/hero_shared_portrait-front.png" },
+    { "name": "外套", "hex": "#1d1f24", "from": "refs/01-daily/hero_daily_fullbody-front.png", "look": "daily", "note": "可省：取色时的说明" }
   ],
   "ignoreFolders": ["90-外部参考", "99-归档"]
 }
 ```
 
-**色板（`palette`，只有角色有，可省）：** 角色的主色，给人画图、拆 Live2D 图层、核对颜色用（不写进出图提示词）。和 `refs` 一样是顶层的一个列表：不写 `look` 的是共用的（发色、挑染、瞳色、肤色、唇色、指甲），写了 `look` 的是那个造型的（衣服、配饰）。`name` 中文短名（「发色（主）」「挑染」「瞳色」「外套」）；`hex` 写成小写 `#rrggbb`；`from` 是从哪张参考图取的（写法和 `refs[].file` 一样，相对卡片文件夹）；`note` 可省。小应用里能改名、改色号、删、加；造型删了，那个造型的颜色变成共用的。
-- **「让 AI 取色板」**（角色页「色板」的按钮，话里会列要看的图）：亲眼看每张图，取 6～10 个主色：发色主色、挑染、发尾，瞳色，肤色、唇色、指甲，这个造型衣服的主色和配饰。每个颜色取**中间调**：避开高光（发亮、发白的地方）和阴影（暗部、交界线），取这块颜色面积最大、最平的那一片；看不准的宁可少取，别猜。已有的色板只增改（同名的改色号，没有的加），不删用户自己加的。用 Edit 改 `character.json` 的 `palette`（没有就加在 `looks` 后面），写完列一张表给用户核对：名字、色号、从哪张图、共用还是哪个造型。
+**色板（`palette`，只有角色有，可省）：** 角色的主色，给人画图、拆 Live2D 图层、核对颜色用（不写进出图提示词）。和 `refs` 一样是顶层的一个列表：不写 `look` 的是共用的（发色、瞳色、肤色、唇色、指甲），写了 `look` 的是那个造型的（衣服、配饰）。`name` 中文短名（「发色（主）」「瞳色」「外套」）；`hex` 写成小写 `#rrggbb`；`from` 是从哪张参考图取的（写法和 `refs[].file` 一样，相对卡片文件夹）；`note` 可省。小应用里能改名、改色号、删、加；造型删了，那个造型的颜色变成共用的。
+- **「让 AI 取色板」**（角色页「色板」的按钮，话里会列要看的图）：亲眼看每张图，取 6～10 个主色：发色（有几种都取），瞳色，肤色、唇色、指甲，这个造型衣服的主色和配饰。每个颜色取**中间调**：避开高光（发亮、发白的地方）和阴影（暗部、交界线），取这块颜色面积最大、最平的那一片；看不准的宁可少取，别猜。已有的色板只增改（同名的改色号，没有的加），不删用户自己加的。用 Edit 改 `character.json` 的 `palette`（没有就加在 `looks` 后面），写完列一张表给用户核对：名字、色号、从哪张图、共用还是哪个造型。
 
 **造型（`looks`，只有角色有）：** 一个角色可以有几套衣服。`kind: "outfit"` 是一套衣服；`kind: "base"` 是素体（不穿衣服、头发贴头皮的底子），只用来看脸和身材比例，不会被配方当成「要画的造型」。
 - **每个造型就是一个文件夹，文件在哪个文件夹就属于哪个造型。** 角色自己的图放在 `refs/`：顶层是共用，`refs/<looks[].folder>/` 是那个造型（比如 `refs/01-日常装/x.png`）。`refs[].look` 由小应用按所在文件夹自动填，要把图归到别的造型就把文件挪进那个文件夹（并改 `refs[].file`、`analyzedRefs` 和配方 `uploads[].file` 里的路径）；小应用每次读库都会理顺：用户在资源管理器里挪了文件，按文件名找到新位置并改所有引用；`refs/` 里新建的子文件夹自动变成新造型；新丢进去的图补进 `refs` 算新图。每个造型都有 `folder`（新建时默认就是造型名）。
-- **命名规则**（页面上「整理文件名」按钮：先列清单、用户确认后才改，改完自动改所有引用）：造型文件夹 `NN-<造型英文名>`（素体 00，其余按顺序 01、02……）；图片 `<角色英文名>_<造型英文名或 shared>_<图类>[_NN].<扩展名>`，比如 `cirra_daily_fullbody-back_02.png`。英文名：`slug` → 常见造型名的翻译（日常装 daily、战斗装 combat、素体 base、探索 explore……）→ 名字本身是英文 → id。
+- **命名规则**（页面上「整理文件名」按钮：先列清单、用户确认后才改，改完自动改所有引用）：造型文件夹 `NN-<造型英文名>`（素体 00，其余按顺序 01、02……）；图片 `<角色英文名>_<造型英文名或 shared>_<图类>[_NN].<扩展名>`，比如 `hero_daily_fullbody-back_02.png`。英文名：`slug` → 常见造型名的翻译（日常装 daily、战斗装 combat、素体 base、探索 explore……）→ 名字本身是英文 → id。
 - **图类**（`refs[].view`）只能用词表里的值：`portrait-front` 头像正面、`portrait-45`、`portrait-side`、`head-turnaround` 头部转面/三视图、`halfbody`、`fullbody-front`、`fullbody-45`、`fullbody-side`、`fullbody-back`、`body-turnaround`、`live2d-front` Live2D 立绘、`sheet` 设定表、`character-sheet` 拼好的设定表（小应用拼的，不当参考图用）、`expressions`、`closeup` 局部特写、`outfit-flats`、`scene`、`other`。不写时按文件名认（认不出的整理时只跟着文件夹挪、不改名）。用户让你「补图类」：逐张看图，只填 `view`，别的不动。新上传的图保留原文件名，不加编号。
 - 关联文件夹（`refFolder`）同理：顶层的图是共用；关联文件夹的**子文件夹**按造型的 `linkFolder`（没写就和 `folder` 同名）对到造型，`linkFolder: ""` 表示不对应；`ignoreFolders` 里的子文件夹不用（比如别人的作品、归档）。子文件夹只看一层。
 - 关联文件夹里子文件夹的图，路径写成 `@folder/<子文件夹>/<文件名>`（`analyzedRefs`、`refFolderNotes` 的键、`uploads[].file` 都这样写）。
@@ -53,7 +53,7 @@
   "id": "painterly-splash",
   "name": "厚涂动态海报",
   "summary": "一句话",
-  "refs": [{ "file": "refs/03-xxx.webp", "note": "女性半身，长发（适合长发女角色）" }],
+  "refs": [{ "file": "refs/03-xxx.webp", "note": "半身，长发（适合长发角色）" }],
   "aspects": [{ "name": "构图", "text": "……" }],
   "avoid": ["不要出现的东西"]
 }
@@ -69,9 +69,9 @@
 
 ```json
 {
-  "id": "silver-blue__painterly-splash__jimeng",
-  "name": "银发蓝挑染 × 厚涂动态海报",
-  "character": "silver-blue",
+  "id": "hero__painterly-splash__jimeng",
+  "name": "主角 × 厚涂动态海报",
+  "character": "hero",
   "look": "daily",
   "style": "painterly-splash",
   "target": "即梦",
@@ -128,7 +128,7 @@
   "name": "转像素 · 8 像素一格",
   "style": "pixel-sprite",
   "status": "试验中",
-  "sources": { "3fa9c2e1": { "file": "inputs/3fa9c2e1.png", "name": "v3-2.webp", "date": "2026-11-30", "from": { "recipe": "cirra__anime-cel__jimeng", "run": "r12" } } },
+  "sources": { "3fa9c2e1": { "file": "inputs/3fa9c2e1.png", "name": "v3-2.webp", "date": "2026-11-30", "from": { "recipe": "hero__anime-cel__jimeng", "run": "r12" } } },
   "versions": [{ "id": "v2", "date": "2026-11-30", "basedOn": "v1", "summary": "颜色 16 → 12",
                  "steps": [{ "type": "pixel", "cell": 8, "colors": 12, "cutBg": true }], "changes": [{ "problem": "", "fix": "颜色 16 → 12" }] }],
   "runs": [{ "id": "r7", "version": "v2", "date": "2026-11-30", "source": "3fa9c2e1", "file": "outputs/v2/3fa9c2e1-1.png",

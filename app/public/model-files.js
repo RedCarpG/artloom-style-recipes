@@ -220,7 +220,7 @@ function paintComposition() {
   if (ck) ck.onchange = () => save({ checkpoint: ck.value });
   el.querySelector('[data-compsaveas]').onclick = async () => {
     const v = await askForm('另存为新方案', `<label>新方案的名字<input name="name" value="${esc(m.name.replace(/[（(]ComfyUI[）)]\s*$/, ''))} 副本" required></label>
-      <label>英文 id <span class="muted small">（文件名，可以不填）</span><input name="id" placeholder="noobai-cirra-pixel"></label>
+      <label>英文 id <span class="muted small">（文件名，可以不填）</span><input name="id" placeholder="noobai-pixel"></label>
       <p class="muted small">组成和工作流照抄；提示词写法、默认参数这些没写的栏沿用「${esc(m.name)}」。存进数据文件夹的 models/。</p>`, null, '另存');
     if (!v) return;
     try { const r = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, Object.fromEntries(v)); await load(); toast('新方案存好了'); location.hash = '#/model/' + encodeURIComponent(r.id); }

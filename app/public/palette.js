@@ -43,7 +43,7 @@ async function paletteForm(c, i) {
   const cur = i == null ? { name: '', hex: '#888888', look: '' } : list[i];
   const looks = looksOf(c);
   const fd = await askForm(i == null ? '加一个颜色' : '改颜色', `
-    <label>名字 <input name="name" value="${esc(cur.name || '')}" placeholder="比如 发色（主）、挑染、外套" required maxlength="40"></label>
+    <label>名字 <input name="name" value="${esc(cur.name || '')}" placeholder="比如 发色（主）、瞳色、外套" required maxlength="40"></label>
     <label>色号 <span class="pal-hexin"><input type="color" data-colorpick value="${esc(normHexJs(cur.hex) || '#888888')}"><input name="hex" value="${esc(cur.hex || '')}" placeholder="#c8ccd6" required></span></label>
     <label>属于 <select name="look"><option value="">共用（发色、瞳色、肤色……）</option>${looks.map(l => `<option value="${esc(l.id)}" ${cur.look === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <label>说明 <input name="note" value="${esc(cur.note || '')}" placeholder="可以不写"></label>`, form => {
@@ -70,11 +70,11 @@ function paletteAsk(c, lookId) {
   const own = look ? refs.filter(f => f.look === look.id) : [];
   const body = ['fullbody-front', 'live2d-front', 'body-turnaround', 'halfbody'].map(v => own.find(f => f._view === v)).find(Boolean);
   const lines = [];
-  if (face) lines.push(`- ${path(face)}（定稿头像：取发色、挑染、瞳色、肤色、唇色）`);
-  if (body) lines.push(`- ${path(body)}（「${look.name}」的${body._view === 'fullbody-front' ? '正面全身' : '全身'}：取发尾、指甲、衣服和配饰的主色）`);
+  if (face) lines.push(`- ${path(face)}（定稿头像：取发色（有几种都取）、瞳色、肤色、唇色）`);
+  if (body) lines.push(`- ${path(body)}（「${look.name}」的${body._view === 'fullbody-front' ? '正面全身' : '全身'}：取发尾、衣服和配饰的主色）`);
   const pick = lines.length ? `看这几张图：\n${lines.join('\n')}` : `这个角色还没有标好图类的定稿头像和正面全身，先从 ${c._dir}/refs/ 里挑最清楚的头像和${look ? `「${look.name}」的` : ''}全身图，告诉我用的哪几张。`;
   return `给角色 ${c.name} 取色板。${pick}
-照 recipes skill 的 references/schema.md「色板」做：每张图亲眼看，取 6～10 个主色（发色主色、挑染、发尾、瞳色、肤色、唇色、指甲、衣服主色、配饰……），避开高光和阴影、取中间调，看不准的宁可少取。
+照 recipes skill 的 references/schema.md「色板」做：每张图亲眼看，取 6～10 个主色（发色（有几种都取）、瞳色、肤色、唇色、指甲、衣服主色、配饰……），避开高光和阴影、取中间调，看不准的宁可少取。
 用 Edit 写进 ${c._dir}/character.json 的 palette：共用的不写 look${look ? `，「${look.name}」的衣服和配饰写 "look": "${look.id}"` : ''}；from 写从哪张图取的（相对角色文件夹）；已经有的只增改，别删我自己加的。
 写完列一张表给我核对：名字、色号、从哪张图、共用还是哪个造型。`;
 }

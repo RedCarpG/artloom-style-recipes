@@ -1,6 +1,6 @@
 // 角色页「导出训练集」：按造型挑图（参考图 + 评分 8 分以上、没修过的出图），每张图配一个同名 .txt 标注，
 // 导出到一个文件夹，或者打包成 zip。只导出，不训练。
-// 标注写法：英文标签（danbooru 风格，SDXL / NoobAI 这类底模用）：触发词, 造型, 图类。比如「cirra, combat outfit, full body, standing, front view」。
+// 标注写法：英文标签（danbooru 风格，SDXL / NoobAI 这类底模用）：触发词, 造型, 图类。比如「hero, combat outfit, full body, standing, front view」。
 // 图类按参考图说明认（views.mjs），出图写「<风格> style」，要了标题字的加 text。页面上显示的中文图类（type）只给人看，不进标注。
 import fs from 'node:fs';
 import path from 'node:path';

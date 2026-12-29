@@ -711,7 +711,7 @@ function askRun(r, vid, f) {
       <label data-variantrow>分支<select name="variant"></select></label>
       <label>这张怎么样<select name="pick"><option value="">先不挑</option>${Object.entries(PICK_WORD).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
       <div class="notes2"><label><span class="good">好</span><textarea name="good" placeholder="比如：构图很好"></textarea></label>
-        <label><span class="bad">不好</span><textarea name="bad" placeholder="比如：挑染丢了；脸太动漫"></textarea></label></div>
+        <label><span class="bad">不好</span><textarea name="bad" placeholder="比如：配饰丢了；脸不像"></textarea></label></div>
       <div class="acts"><button type="button" class="btn" data-close>不存了</button><button class="btn primary" value="ok">保存</button></div></form>`;
     // 动作选项跟着选的版本变；那一版没有动作就不显示
     const verSel = modal.querySelector('[name=version]'), varSel = modal.querySelector('[name=variant]');

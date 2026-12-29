@@ -260,16 +260,24 @@ test('接口：没写角色的草稿按参考图认；「画的是谁」能改�
     const ref = path.join(srv.data, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
     const byRef = putDraft(srv.data, 'game', '2026-12-01', 'by-ref', { refs: [ref] });
     const none = putDraft(srv.data, 'game', '2026-12-02', 'none', { refs: [path.join(srv.data, 'styles', 'x.png')] });
+    // 数据文件夹搬过家：旧路径里 characters/<角色>/… 这一段对得上、文件还在就认，不在就不认
+    const moved = putDraft(srv.data, 'game', '2026-12-04', 'moved', { refs: ['Q:\\old\\place\\characters\\Cirra\\refs\\cirra_shared_portrait-front.png'] });
+    const lost = putDraft(srv.data, 'game', '2026-12-05', 'lost', { refs: ['/old/characters/Cirra/refs/nope.png', '/old/characters/../characters/Cirra/../../favorites.json'] });
     const gone = putDraft(srv.data, 'game', '2026-12-03', 'gone', { characters: ['删掉的角色'] });
     const who = async () => Object.fromEntries((await srv.api('GET', '/api/drafts')).json.groups.flatMap(g => g.items).map(x => [x.file, x.characters]));
-    assert.deepEqual(await who(), { [byRef]: ['Cirra'], [none]: [], [gone]: [] });
+    assert.deepEqual(await who(), { [lost]: [], [moved]: ['Cirra'], [byRef]: ['Cirra'], [none]: [], [gone]: [] });
 
     // 手动改：认不出的归上，认错的拿掉（空数组盖过参考图）；提示词等别的不动
-    const set = (file, characters) => srv.api('POST', '/api/drafts/characters', { file, characters });
+    const set = (file, characters) => srv.api('POST', '/api/drafts/characters', { files: [file].flat(), characters });
     assert.equal((await set(none, ['Cirra'])).status, 200);
     assert.equal((await set(byRef, [])).status, 200);
-    assert.deepEqual(await who(), { [byRef]: [], [none]: ['Cirra'], [gone]: [] });
+    assert.deepEqual(await who(), { [lost]: [], [moved]: ['Cirra'], [byRef]: [], [none]: ['Cirra'], [gone]: [] });
     assert.equal(JSON.parse(fs.readFileSync(path.join(srv.data, none.replace(/png$/, 'json')), 'utf8')).prompt, '提示词 none');
+    assert.equal((await set([lost, moved], ['Cirra'])).json.count, 2, '一次改一批');
+    assert.deepEqual((await who())[lost], ['Cirra']);
+    assert.equal((await set([lost, 'drafts/game/none.png'], [])).status, 400);
+    assert.deepEqual((await who())[lost], ['Cirra'], '有一张不对就都不改');
+    assert.equal((await set([], [])).status, 400);
     assert.equal((await set(none, ['nobody'])).status, 400);
     assert.equal((await set('characters/Cirra/refs/cirra_shared_portrait-front.png', [])).status, 400, '只能改草稿');
 
@@ -307,6 +315,20 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     assert.match(await p.textContent('#sec-drafts'), /没有待挑的 Cirra 草稿[^]*已收进的 1 张/);
     const card = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
     assert.equal(card.refs.at(-1).look, 'daily');
+    // 草稿页多选：只看没指定角色的，全选，一次指定
+    await p.goto(srv.base + '/#/drafts');
+    await p.click('[data-draftsel=on]');
+    await p.check('[data-draftnowho]');
+    assert.equal(await p.locator('figure[data-draft]').count(), 1);
+    assert.ok(await p.isDisabled('[data-draftwhoall]'));
+    await p.click('figure[data-draft] img');
+    assert.equal(await p.textContent('[data-draftcount]'), '已选 1 张', '点图是勾选，不放大');
+    await p.click('[data-draftwhoall]');
+    await p.check('dialog[open] [name=who]');
+    await p.click('dialog[open] button[value=ok]');
+    await p.waitForSelector('text=草稿都指定过角色了');
+    await p.click('[data-draftsel=off]');
+    assert.equal(await p.locator('figure[data-draft]').count(), 2);
     assert.deepEqual(errors, []);
   } finally { await b.close(); await srv.stop(); }
 });

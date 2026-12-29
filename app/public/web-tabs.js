@@ -57,6 +57,13 @@ function showWebTab(id) {
     <iframe class="comfy-frame web-frame" src="${esc(p.url)}" data-url="${esc(p.url)}" title="${esc(p.name)}" sandbox="${WEB_SANDBOX}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen"></iframe>`;
 }
 
+// 看着 ComfyUI 时右上角的「释放显存」「关闭 ComfyUI」：开着才有，正在出图时不能点（顶栏「出图工具」菜单里也有这两个）
+function comfyActsHtml(c) {
+  if (!c?.status || c.starting) return '';
+  const busy = c.busy || c.queue;
+  const btn = (act, label, tip) => `<button type="button" class="btn" data-comfyact="${act}" ${busy ? 'disabled' : ''} title="${busy ? '有图在出，出完才能点' : tip}">${label}</button>`;
+  return btn('free', '释放显存', '程序还开着，下次第一张慢一些') + btn('stop', '关闭 ComfyUI', '关掉本机 ComfyUI，下次出图会自动再开。没存的工作流先存好');
+}
 // 上面一排标签：ComfyUI（这台电脑选了本地模型才有）、自己加的网页（开窗口的带 ↗，点了直接开窗口），右边「加网页」；
 // 嵌着的网页「在窗口里打开」在网页上面那一行（showWebTab）
 function paintWebTabs() {
@@ -69,7 +76,7 @@ function paintWebTabs() {
   const tabs = (webPages || []).map(p => p.openAs === 'window'
     ? `<button type="button" class="tool-chip" data-webopen="${esc(p.id)}" title="点了在 Edge 窗口打开。${esc(p.openWhy === 'user' || !p.openWhy ? '设成了开窗口' : p.check?.why || '')}（「加网页」里能改成嵌进来）">${esc(p.name)} <span class="web-out" aria-label="开窗口">↗</span></button>`
     : `<a class="tool-chip${webTabCur === p.id ? ' on' : ''}" href="#/web/${encodeURIComponent(p.id)}" ${webTabCur === p.id ? 'aria-current="page"' : ''} title="${esc(p.url)}">${esc(p.name)}</a>`).join('');
-  const html = `<span class="web-tab-list">${comfy}${tabs}</span><span class="web-tabs-acts"><button type="button" class="btn" data-webmanage title="加网页、删网页、切换嵌进来还是开窗口">加网页</button></span>`;
+  const html = `<span class="web-tab-list">${comfy}${tabs}</span><span class="web-tabs-acts">${webTabCur === 'comfy' ? comfyActsHtml(comfyTabLast) : ''}<button type="button" class="btn" data-webmanage title="加网页、删网页、切换嵌进来还是开窗口">加网页</button></span>`;
   if (html !== paintWebTabs.last) bar.innerHTML = paintWebTabs.last = html;
 }
 
@@ -136,6 +143,8 @@ document.addEventListener('click', async e => {
   const inMenu = t.closest('#draw-tools-menu');
   if (inMenu && t.closest('[data-webmanage], [data-webopen]')) closeToolsMenu();
   if (t.closest('[data-webmanage]')) return webManageDialog();
+  const act = t.closest('[data-comfyact]');
+  if (act) { act.disabled = true; await comfyAct(act.dataset.comfyact); paintWebTabs.last = ''; return paintWebTabs(); }
   const o = t.closest('[data-webopen]');
   if (o) return openWebPage(o.dataset.webopen);
   const m = t.closest('[data-webmode]');

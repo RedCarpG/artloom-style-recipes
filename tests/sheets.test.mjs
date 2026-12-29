@@ -53,7 +53,7 @@ test('头部三视图：图1 正脸、图2 造型三视图、图3 侧脸，16:9�
   assert.equal(p.ratio, '16:9');
   assert.deepEqual(p.target, { look: 'daily', view: 'head-turnaround' });
   assert.deepEqual(p.missing, []);
-  assert.match(p.prompt, /^画图1同一个角色的头部设定图，脸照图1，发型、发色、耳饰照图2（发型：长发在右耳下扎成低马尾，黑色发圈，从右肩搭到胸前）/);
+  assert.match(p.prompt, /^画图1同一个角色的头部设定图，脸照图1，发型、发色、头上的配饰照图2（发型：长发在右耳下扎成低马尾，黑色发圈，从右肩搭到胸前）/);
   assert.match(p.prompt, /正面、四分之三侧面（脸朝画面左）、正侧面（脸朝画面左）、背面/);
   assert.match(p.prompt, /四个头一样大/);
   assert.match(p.prompt, /同一个平静的表情/);
@@ -69,7 +69,7 @@ test('头部三视图：缺正脸、缺全身三视图时说出来；没三视�
   assert.deepEqual(files(p), ['back.png']);
   assert.ok(p.missing.some(m => /正脸/.test(m)));
   assert.ok(p.missing.some(m => /全身三视图.*背面全身代替/.test(m)));
-  assert.match(p.prompt, /发型、发色、耳饰照图1/);
+  assert.match(p.prompt, /发型、发色、头上的配饰照图1/);
   assert.doesNotMatch(p.prompt, /只在一边/, '角色卡没写左右特征就不写这句');
 });
 

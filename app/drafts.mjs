@@ -119,24 +119,34 @@ export function findCharacter(chars, name) {
   return null;
 }
 const inside = (dir, f) => { const x = path.relative(dir, f); return !!x && !x.startsWith('..') && !path.isAbsolute(x); };
+// 参考图在数据文件夹里的相对路径；不在里面返回 null。数据文件夹搬过家（换了盘、换了电脑）的旧记录，
+// 路径里还有 characters/<角色>/… 这一段：现在的数据文件夹里真有这个文件就认
+function refRel(data, r) {
+  if (inside(data, r)) return toRel(data, r);
+  const parts = String(r).split(/[\\/]+/), i = parts.lastIndexOf('characters');
+  if (i < 0 || parts.length - i < 3 || parts.slice(i).some(p => p === '..' || p === '.')) return null;
+  const rel = parts.slice(i).join('/');
+  return fs.existsSync(path.join(data, rel)) ? rel : null;
+}
 // 这张草稿画的是谁：.json 写了 characters 就照它（空数组 = 用户说了谁都不是），没写就看参考图里有没有这个角色的图
 function charactersOf(data, meta, chars) {
   if (Array.isArray(meta.characters)) return meta.characters.filter(id => chars.some(c => c.id === id));
   const refs = (Array.isArray(meta.refs) ? meta.refs : []).map(String);
-  return chars.filter(c => refs.some(r => inside(path.join(data, 'characters', c.id), r) || (c.refDir && inside(c.refDir, r)))).map(c => c.id);
+  return chars.filter(c => refs.some(r => refRel(data, r)?.toLowerCase().startsWith(`characters/${c.id}/`.toLowerCase()) || (c.refDir && inside(c.refDir, r)))).map(c => c.id);
 }
-// 页面上改「画的是谁」：写进草稿的 .json（没有就建）
-export function setDraftCharacters(data, rel, ids) {
-  const f = draftFile(data, rel);
-  if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel);
+// 页面上改「画的是谁」（一张或一批）：写进草稿的 .json（没有就建）。先全查一遍再写，有一张不对就都不改
+export function setDraftCharacters(data, rels, ids) {
+  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
+  if (!files.length) throw new Error('没有要改的草稿');
   const chars = draftCharacters(data), list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
   const bad = list.find(id => !chars.some(c => c.id === id));
   if (bad) throw new Error('找不到这个角色：' + bad);
-  const j = sidecar(f), tmp = j + '.tmp';
-  const meta = fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() };
-  fs.writeFileSync(tmp, JSON.stringify({ ...meta, characters: list }, null, 2));
-  fs.renameSync(tmp, j);
-  return { file: rel, characters: list };
+  const metas = files.map(f => { const j = sidecar(f); return [j, fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() }]; });
+  for (const [j, meta] of metas) {
+    fs.writeFileSync(j + '.tmp', JSON.stringify({ ...meta, characters: list }, null, 2));
+    fs.renameSync(j + '.tmp', j);
+  }
+  return { count: files.length, characters: list };
 }
 
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
@@ -145,8 +155,8 @@ function draftItem(data, folder, f, chars) {
   let at = meta.createdAt;
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
   const refs = (Array.isArray(meta.refs) ? meta.refs : []).map(r => {
-    const x = path.relative(data, String(r));
-    return !x.startsWith('..') && !path.isAbsolute(x) ? { rel: x.split(path.sep).join('/'), name: path.basename(String(r)) } : { name: path.basename(String(r)), path: String(r) };
+    const rel = refRel(data, String(r));
+    return rel ? { rel, name: path.basename(String(r)) } : { name: path.basename(String(r)), path: String(r) };
   });
   return { file: toRel(data, f), folder, at, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
     from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars), savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };

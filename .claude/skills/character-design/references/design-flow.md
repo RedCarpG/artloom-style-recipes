@@ -46,7 +46,7 @@
 - **参考图只给脸，不给旧造型的全身图**，旧衣服会被带进来：图1 正脸或头部转面（`view` 是 `portrait-front`、`head-turnaround`）；有素体三视图（`kind: base` 的造型）就加上管身材比例。
 - 提示词 = 「画图1里的这位角色」+ 角色顶层 `promptBlock` + 方案的提示词草稿 + 「全身正面站姿，纯白背景，角色设定图，不要文字」。参考图写法跟模型走（即梦「图1」，Qwen `<image1>`）。
 - 每个方案用同样的比例（3:4 或 9:16 看得到全身）和同样的骨架句，只换衣服那段，方便并排比。
-- 出完亲眼看：角色还是不是她（对照 `pitfalls`：发色、挑染、泪痣、眼型），衣服是不是方案写的。拼成编号的一张图（img-inspect 的 `sheet`）给用户挑，可以混搭（「1 的外套 + 3 的配色」）。
+- 出完亲眼看：还是不是同一个角色（对照 `pitfalls`），衣服是不是方案写的。拼成编号的一张图（img-inspect 的 `sheet`）给用户挑，可以混搭（「1 的外套 + 3 的配色」）。
 
 ### 4. 细化到定稿
 
@@ -58,7 +58,7 @@
 **先写造型、再建文件夹**：小应用每次读卡片，看到 `refs/` 下有没有对应造型的子文件夹，会自己建一个空造型（名字是文件夹名去掉编号）；顺序反了、中间用户刚好刷新页面，就会多出一个空造型。
 
 1. 在 `character.json` 的 `looks` 加一项：`{ "id", "name", "slug", "kind": "outfit", "folder": "NN-<slug>", "outfit", "promptBlock", "pitfalls" }`（格式见 recipes skill `references/schema.md`「造型」）。`NN` 接着现有最大的编号（素体 00）。`outfit` 写完整描述，`promptBlock` 只写衣服配饰，`pitfalls` 写出概念图时反复画错的地方。
-2. 在数据文件夹建 `characters/<角色>/refs/NN-<slug>/`，把定稿图从 `tmp/` **复制**进去，命名 `<角色英文名>_<slug>_<图类>.png`（如 `cirra_winter_fullbody-front.png`、`..._body-turnaround.png`）。
+2. 在数据文件夹建 `characters/<角色>/refs/NN-<slug>/`，把定稿图从 `tmp/` **复制**进去，命名 `<角色英文名>_<slug>_<图类>.png`（如 `hero_winter_fullbody-front.png`、`..._body-turnaround.png`）。
 3. `refs` 加这几张图（`file` 写 `refs/NN-<slug>/<文件名>`、`note` 写看什么、`look` 写造型 id、`view` 写图类），路径加进 `analyzedRefs`。漏写了也没关系：小应用会把文件夹里的新图补进 `refs`（标「新」）。
 4. 写完用 JSON 解析检查一遍（在「问 AI」面板里没有命令行，就让用户刷新页面看有没有报错）。要用新造型出正式的图：照 recipes skill 新建配方（一个配方一套衣服）。
 

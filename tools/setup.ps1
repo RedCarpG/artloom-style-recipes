@@ -107,7 +107,7 @@ function Step-Data {
         if (-not (Has node)) { Warn '没装 Node.js，建不了数据文件夹：到 https://nodejs.org 装 LTS 版，装好重新运行'; return }
         $out = & node (Join-Path $Root 'app\datadir.mjs') --create $target 2>&1
         if ($LASTEXITCODE -ne 0) { Warn "新建数据文件夹没成功：$out"; return }
-        Ok "新建了数据文件夹 $target（里面有一张示例角色卡 Cirra，不要可以在 ArtLoom 里删掉）"
+        Ok "新建了数据文件夹 $target（里面有一张示例角色卡，不要可以在 ArtLoom 里删掉）"
         Info '想换电脑也能用：在这个文件夹里 git init，推到你自己的私有仓库（风格参考图多半是别人的作品，别公开）；换电脑时 tools\setup.ps1 -DataRepo <地址> -DataDir <放哪>'
     } else {
         if (-not (Has git)) { Warn '没装 git，拉不了数据仓库：装好 Git for Windows 再运行一次'; return }

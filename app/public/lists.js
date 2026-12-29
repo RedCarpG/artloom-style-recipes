@@ -98,9 +98,9 @@ function pageList(kind) {
 // 新建角色、风格：先起名字建一张空卡片，进去拖参考图，再点「让 AI 分析」把特征、要点写进卡片
 async function newCardDialog(kind) {
   const isChar = kind === 'characters', word = isChar ? '角色' : '风格';
-  const v = await askForm(`新建${word}`, `<label>名字<input name="name" required placeholder="${isChar ? '比如 Cirra' : '比如 厚涂动态海报'}"></label>
+  const v = await askForm(`新建${word}`, `<label>名字<input name="name" required placeholder="${isChar ? '比如 我的主角' : '比如 厚涂动态海报'}"></label>
     <label>${isChar ? '别名或说明（显示在名字下面，可以不写）' : '一句话说明（显示在名字下面，可以不写）'}<input name="sub"></label>
-    <label>英文名（当文件夹名${isChar ? '，整理文件名也用它' : ''}；可以不写，只能小写字母、数字和 -）<input name="slug" placeholder="${isChar ? 'cirra' : 'painterly-splash'}"></label>
+    <label>英文名（当文件夹名${isChar ? '，整理文件名也用它' : ''}；可以不写，只能小写字母、数字和 -）<input name="slug" placeholder="${isChar ? 'hero' : 'painterly-splash'}"></label>
     ${isChar ? '' : '<label class="check" title="画布 64×64 格、16 色、深色描边，建好后在风格页能改"><input type="checkbox" name="pixel"> 像素画风格</label>'}
     <p class="muted small">建好后进到${word}页：把参考图拖进「参考图」，再点「让 AI 分析」，${isChar ? '特征、容易画错的地方和造型' : '风格要点和不要出现的东西'}由 AI 看图写进去。</p>`, null, '新建');
   if (!v) return;

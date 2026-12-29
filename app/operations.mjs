@@ -52,7 +52,7 @@ export const OPERATIONS = {
   },
   'base-body': {
     name: '生成素体', input: 'ai',
-    hint: '在定好的三视图上把衣服换成浅灰色合身训练服，人还是她，姿势和比例不变',
+    hint: '在定好的三视图上把衣服换成浅灰色合身训练服，人还是同一个角色，姿势和比例不变',
   },
   expression: {
     name: '表情差分', input: 'ai',

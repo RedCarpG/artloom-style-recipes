@@ -56,16 +56,16 @@
 
 ## 二、目标体验（走三遍）
 
-### 场景 1：在风格页说「把冬装 Cirra 画成这个风格，出 4 张」
+### 场景 1：在风格页说「把冬装的主角 画成这个风格，出 4 张」
 
 1. 用户在「水彩」风格页打开「问 AI」，说这句话。
-2. AI 读角色卡、风格卡，看有没有「Cirra（冬装）× 水彩」的配方。没有就照 skill 建一个配方、写第一版提示词（和现在一样，算这一句的改动，能撤销）。
+2. AI 读角色卡、风格卡，看有没有「主角（冬装）× 水彩」的配方。没有就照 skill 建一个配方、写第一版提示词（和现在一样，算这一句的改动，能撤销）。
 3. AI 看 `.chat/draw-options.json`（后台准备的出图参考，见第三节）：这台电脑能用哪些模型、跑不跑得动、哪个出法均分高。挑一个，写一份出图提议。
 4. 对话里先是一两句话，下面一张卡：
 
    ```
    ┌──────────────────────────────────────────────┐
-   │ 出 4 张 · Cirra（冬装）× 水彩 v1               │
+   │ 出 4 张 · 主角（冬装）× 水彩 v1               │
    │ [本机] NoobAI-XL + 水彩 0.7   约 1 分 30 秒    │
    │ 为什么 ?                                        │
    │                 [改设置 ▸]  [不要]   [出图]     │
@@ -111,7 +111,7 @@ AI 写 `.chat/draw-plan.json`（数据文件夹里，`.chat/` 已经是「问 AI
 ```json
 {
   "kind": "recipe",
-  "recipe": "cirra-winter__watercolor",
+  "recipe": "hero-winter__watercolor",
   "version": "v1",
   "variant": "",
   "model": "noobai-xl-1.1",
@@ -154,7 +154,7 @@ AI 写 `.chat/draw-plan.json`（数据文件夹里，`.chat/` 已经是「问 AI
     { "id": "jimeng:seedream_5.5", "name": "即梦 · Seedream 5.5", "kind": "online", "paid": true, "caps": { "count": [1, 4], "resolutions": ["2K", "4K"] } }
   ],
   "recipe": {
-    "id": "cirra-winter__watercolor",
+    "id": "hero-winter__watercolor",
     "versions": [
       { "id": "v1", "default": { "model": "noobai-xl-1.1", "loras": [{ "file": "watercolor-xl", "strength": 0.7 }] },
         "groups": [{ "model": "noobai-xl-1.1", "loras": "watercolor-xl@0.7", "n": 12, "avg": 7.4, "best": 3, "drop": 2 }] }

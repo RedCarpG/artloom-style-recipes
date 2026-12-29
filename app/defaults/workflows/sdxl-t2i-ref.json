@@ -43,7 +43,7 @@
   "6": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo",
+      "text": "masterpiece, best quality, newest, absurdres, highres, safe, solo",
       "clip": [
         "4",
         1

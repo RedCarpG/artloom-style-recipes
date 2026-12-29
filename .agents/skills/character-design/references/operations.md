@@ -12,7 +12,7 @@
 
 ## 修手、修脸：裁出来修，再贴回去
 
-小应用自己做，不用 Claude 写提示词。出图卡片上点「修图」，先选修手还是修脸（选了才跑检测）：
+小应用自己做，不用 Claude 写提示词。出图上右键（或「⋯」）「修图…」，顶上选修手、修脸（打开就跑检测，默认修手，之后是上次用的）：
 
 1. 用 `app/crops.py`（deepghs 手、脸检测）找位置；找到几处就让用户挑。
 2. `app/patch.py crop` 按框往外多留一圈（手 1.2 倍框边、脸 0.6 倍），按原分辨率裁，长边不到 1024 就放大到 1024。
@@ -33,7 +33,7 @@
 
 ## 局部重绘：用户自己圈范围
 
-小应用自己做（`app/region.mjs`、页面 `public/region.js`）。图上右键「局部重绘…」，框一块或用画笔涂，写一句这块改成什么：
+小应用自己做（`app/region.mjs`、页面 `public/region.js`）。图上右键「修图…」→「自己圈」（角色参考图只有这一种），框一块或用画笔涂，写一句这块改成什么：
 
 1. `app/patch.py region`：圈的范围外扩一圈（长边的 60%，至少 48 像素）留上下文，凑成最接近的常见比例，缩到长边 1024（宽高是 8 的倍数）；另出给 ComfyUI 的带透明度裁块（透明 = 要重画）和给在线模型的标红图。
 2. 本地模型：档案 `operations.inpaint.workflow`（自带 `sdxl-inpaint`：LoadImage 的透明度当遮罩 → InpaintModelConditioning（noise_mask）+ DifferentialDiffusion → KSampler，只用 ComfyUI 自带节点，强度默认 0.9）。提示词写英文标签，只写这块是什么。

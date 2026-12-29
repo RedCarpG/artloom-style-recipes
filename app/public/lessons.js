@@ -37,7 +37,7 @@ var Lessons = (() => {
   }
   function stats(runs) {
     const avg = f => { const v = runs.map(f).filter(n => typeof n === 'number'); return v.length ? { n: v.length, avg: round1(v.reduce((a, b) => a + b, 0) / v.length) } : { n: 0, avg: null }; };
-    // 我的分：打了星看星，没打看挑的（和 core.js 的 myScore 一样折算）
+    // 我的分：打了分看分，没打看挑的（和 core.js 的 myScore 一样折算）
     const mine = avg(x => x.score ?? { best: 8, ok: 6, drop: 3 }[x.pick]), ai = avg(x => x.aiScore);
     return { n: runs.length, mineN: mine.n, mineAvg: mine.avg, aiN: ai.n, aiAvg: ai.avg };
   }

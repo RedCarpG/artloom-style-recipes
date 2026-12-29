@@ -164,8 +164,8 @@ test('触发词一键加到提示词开头：主提示词或给别的模型那�
   } finally { await s.stop(); }
 });
 
-test('页面脚本：模型页有「出图方案」「模型文件」两块，方案页有「组成」，配方页提醒缺触发词', () => {
+test('页面脚本：模型页有「能用来出图的」「模型文件」，方案页有「组成」，配方页提醒缺触发词', () => {
   const js = fs.readFileSync(path.join(ROOT, 'app', 'public', 'models.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-files.js'), 'utf8');
-  for (const t of ['出图方案', '模型文件', 'id="model-files"', 'id="model-comp"', '另存为新方案', '算哈希', '登记…', 'LoRA 交给方案管']) assert.ok(js.includes(t), t);
+  for (const t of ['能用来出图的', '高级：工作流', '模型文件', 'id="model-files"', 'id="model-comp"', '另存为新方案', '算哈希', '登记…', 'LoRA 交给方案管']) assert.ok(js.includes(t), t);
   assert.ok(fs.readFileSync(path.join(ROOT, 'app', 'public', 'recipe-draw.js'), 'utf8').includes('data-addtrigger'));
 });

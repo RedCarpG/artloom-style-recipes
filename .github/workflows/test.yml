@@ -36,5 +36,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm run check
+      # 页面测试（tests/*.test.mjs 里 require('playwright') 的）要 Playwright + Chromium；
+      # 不装就整段跳过，2026-12 「生成新造型」报价用旧提示词就是这样漏掉的。只在 CI 里临时装，不进 package.json
+      - name: Install Playwright (page tests)
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
       # 卡住的测试 3 分钟就报出名字，不等整个 job 超时
       - run: npm test -- --test-timeout=180000

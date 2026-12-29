@@ -1,0 +1,28 @@
+{
+  "name": "谷歌 Gemini",
+  "protocol": "gemini-interactions",
+  "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+  "keyEnv": "GEMINI_API_KEY",
+  "site": "https://ai.google.dev",
+  "keyPage": "https://aistudio.google.com/apikey",
+  "pricePage": "https://ai.google.dev/gemini-api/docs/pricing",
+  "checked": "2026-12-23",
+  "note": "直连谷歌的 Nano Banana，不经过中间商。按用量计费，一次出一张（要几张就问几次）。",
+  "models": [
+    {
+      "id": "gemini-nano-banana-2.1",
+      "name": "Nano Banana 2.1",
+      "maxRefs": 14
+    },
+    {
+      "id": "gemini-3-pro-image",
+      "name": "Nano Banana Pro",
+      "maxRefs": 14
+    },
+    {
+      "id": "gemini-3.1-flash-image",
+      "name": "Nano Banana 2",
+      "maxRefs": 14
+    }
+  ]
+}

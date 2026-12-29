@@ -270,14 +270,20 @@ panel.addEventListener('keydown', e => {
 });
 addEventListener('resize', applyChatWidth);
 applyChatWidth();
-const fab = document.createElement('button');
-fab.id = 'chat-fab'; fab.className = 'btn primary'; fab.textContent = '问 AI';
-document.body.appendChild(fab);
-fab.onclick = () => setChatOpen(true);
+// 顶栏的「问 AI」（index.html）：点一下打开，再点收起；窗口窄时只留图标
+const askBtn = document.getElementById('ask-ai');
+askBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>问 AI</span>';
+askBtn.onclick = () => setChatOpen(!chatUi.open);
+// 面板开没开：顶栏按钮跟着亮
+function markChatOpen(open) {
+  document.body.classList.toggle('chat-open', open);
+  askBtn.classList.toggle('on', open);
+  askBtn.setAttribute('aria-expanded', String(open));
+}
 
 function setChatOpen(open) {
   chatUi.open = open;
-  document.body.classList.toggle('chat-open', open);
+  markChatOpen(open);
   try { localStorage.setItem('chatOpen', open ? '1' : ''); } catch { /* 存不了就算了 */ }
   if (open) refreshChat(); else panel.addEventListener('transitionend', clearClosed); // 滑出去之后再清空，收起时内容还在
 }
@@ -290,7 +296,7 @@ function clearClosed(e) {
 // 打开面板，把一句话填进输入框（不发送），给页面上的按钮用
 async function prefillChat(text) {
   chatUi.open = true;
-  document.body.classList.add('chat-open');
+  markChatOpen(true);
   await refreshChat();
   const ta = document.getElementById('chat-text');
   if (!ta || ta.disabled) return toast('AI 还在回上一句，等它说完再发');

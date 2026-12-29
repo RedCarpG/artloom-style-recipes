@@ -10,7 +10,7 @@ import { FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, 
 import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES, settingSize } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
-import { retryConvertRun } from './convert.mjs';
+import { retryConvertRun, cutAtRun } from './convert.mjs';
 import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
 import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
@@ -178,7 +178,7 @@ Object.assign(routes, {
     if (dir) {
       abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
-      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：要选便携版那一层（里面有 ComfyUI 和 python_embeded 两个文件夹）');
+      if (!isComfyHome(abs)) throw new Error('这个文件夹里没找到 ComfyUI：便携版选里面有 ComfyUI 和 python_embeded 的那一层；别的装法（自己克隆的、Stability Matrix 装的）选有 main.py 和 venv 的那一层');
     }
     updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
     return comfyHomeView();
@@ -684,6 +684,7 @@ Object.assign(routes, {
     return batchView(bid, b);
   },
   // AI 那一步出好了、后面的本机步骤出错的：只重跑本机步骤（不再花钱）
+  'POST /api/recipes/:id/runs/:run/cut-at': async (req, { id, run }) => cutAtRun(DATA, id, run, await body(req), PATCH_DIR, localOpts()),
   'POST /api/recipes/:id/runs/:run/retry': async (req, { id, run }) => retryConvertRun(DATA, id, run, PATCH_DIR, localOpts()),
   // 修好的图拖回来：{ op, model, cropBox, filename, dataBase64 } → 贴回原图，记成原图的后续
   'POST /api/recipes/:id/runs/:run/patch': async (req, { id, run }) => {

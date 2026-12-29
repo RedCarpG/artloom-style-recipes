@@ -41,11 +41,30 @@ function pickItemHtml(r, x, top) {
   </div>`;
 }
 
+// 一张图的挑选：最好 / 一般 / 不要三个按钮（出图卡、转换结果卡、看大图右边都用它）。再点一次取消。
+// 打过具体分的（⋯ →「打分…」）旁边写分：平均分按分算，不看挑的
+const PICK_TIP = { best: '最好（按 8 分算；可以挑几张）', ok: '一般（按 6 分算）', drop: '不要（按 3 分算，图还留着）' };
+function pickSegHtml(r, x) {
+  return `<span class="pick3" role="group" aria-label="挑图" data-picksrecipe="${esc(r.id)}" data-picksrun="${esc(x.id)}">${Object.entries(PICK_WORD).map(([k, t]) =>
+    `<button type="button" data-pickset="${k}" aria-pressed="${x.pick === k}" title="${x.pick === k ? '再点一次取消' : PICK_TIP[k]}">${t}</button>`).join('')}</span>`
+    + (x.score != null ? `<span class="tag score-tag" title="我打的分，平均分按它算、不看挑的。在「⋯」→「打分…」里改或清掉">${esc(x.score)} 分</span>` : '');
+}
+// 「打分…」：要写具体分数时用（以前卡上那排星星）
+async function scoreDialog(r, x) {
+  const f = await askForm(`给 ${x.id} 打分`, `<label title="打了分，平均分就按分算，不看挑的">我的评分 <select name="score">${scoreOptions(x.score)}</select></label>`, null, '保存');
+  if (f) saveRun(r, x.id, { score: f.get('score') === '' ? null : Number(f.get('score')) }); // recipe.js
+}
+const scoreOptions = cur => ['', 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => `<option value="${n}" ${n === '' ? (cur == null ? 'selected' : '') : n === cur ? 'selected' : ''}>${n === '' ? '不打分，按挑的算' : n + ' 分'}</option>`).join('')
+  + (cur === 0 ? '<option value="0" selected>0 分</option>' : '');
+
 // 存一张的挑选：再点同一个就取消（回到一般；这一批第一次挑之前就是没挑）。存好重读 ArtLoom，配方页重画、对话里的出图卡重画
-async function savePick(r, x, val) {
-  const pick = x.pick === val ? 'ok' : val;
+// clear：三个按钮上再点一次是取消（没挑过），不是回到一般
+async function savePick(r, x, val, clear = false) {
+  const pick = x.pick === val ? (clear || val === 'ok' ? null : 'ok') : val;
   const { _draw, ...res } = await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}`, { pick });
+  if (!('pick' in res)) delete x.pick;
   Object.assign(x, res);
+  if (x.score != null && pick) toast(`记下了。这张打过 ${x.score} 分，平均分还按 ${x.score} 分算`);
   // 挑了「最好」：这一版还没有默认出法，后台记成了这张那组；已经有了、这张是另一组，给个按钮
   if (_draw?.set) { forgetDrawBars(r, x.version); drawUndoToast(r, x.version, '记成了这一版的默认', _draw.undo); }
   else if (_draw?.other) toastAct('这张和这一版的默认不是一种出法', '设成这一版的默认', () => setVersionDraw(r, x.version, x.id));
@@ -70,8 +89,8 @@ function drawUndoToast(r, vid, msg, token) {
     try { await api('POST', '/api/undo', { token }); forgetDrawBars(r, vid); await load(); render(); toast('已撤销'); } catch (e) { toast(e.message); }
   });
 }
-async function pickAndRefresh(r, x, val) {
-  try { await savePick(r, x, val); } catch (e) { return toast(e.message); }
+async function pickAndRefresh(r, x, val, clear = false) {
+  try { await savePick(r, x, val, clear); } catch (e) { return toast(e.message); }
   await load();
   if (location.hash.startsWith('#/recipe/')) render();
   if (typeof cdPaintAll === 'function') cdPaintAll();
@@ -79,6 +98,12 @@ async function pickAndRefresh(r, x, val) {
 
 // 点击挂在 document 上一次：格子在配方页（view）和对话面板里都有，重画了也不用重绑
 document.addEventListener('click', e => {
+  const s = e.target.closest?.('[data-pickset]'), box = s?.closest('.pick3');
+  if (box && !box.closest('.viewer-side')) { // 看大图里的由 images.js 管（关掉大图才重画页面）
+    const r = byId(LIB.recipes || [], box.dataset.picksrecipe), x = r && byId(r.runs || [], box.dataset.picksrun);
+    if (x) { s.disabled = true; pickAndRefresh(r, x, s.dataset.pickset, true); }
+    return;
+  }
   const g = e.target.closest?.('.pk-grid');
   if (!g) return;
   const r = byId(LIB.recipes || [], g.dataset.pkrecipe);
@@ -97,11 +122,13 @@ document.addEventListener('click', e => {
   if (i >= 0) showImage(items[i].src, items[i].caption, items[i].ctx, { items, i });
 });
 
-// 配方页：每一版最新的那一批（本地出图、即梦出的一批），没挑过也没打分的还有，或者已经挑过（好改主意），出图组上方放一排挑图格子
+// 配方页：每一版最新的那一批（本地出图、即梦出的一批），还有没挑也没打分的，出图组上方放一排挑图格子；挑完了这次打开页面期间还留着（好改主意），下次打开就不再出，卡片上照样能改
+const pkShown = new Set();
 function latestBatchRuns(g) {
   const own = g.runs.filter(x => !x.from);
   const b = own.find(x => runBatch(x)); // g.runs 新的在前
   if (!b) return [];
   const rs = own.filter(x => runBatch(x) === runBatch(b)).reverse(); // 格子里按出图顺序
-  return rs.some(x => x.pick || myScore(x) == null) ? rs : [];
+  if (rs.some(x => myScore(x) == null)) pkShown.add(runBatch(b));
+  return pkShown.has(runBatch(b)) ? rs : [];
 }

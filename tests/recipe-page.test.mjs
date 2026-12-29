@@ -61,22 +61,22 @@ test('配方页：标题行一行（名字、版本、版本详情、⋯），�
   assert.doesNotMatch(h, /class="split"/, '不再左右两栏');
 });
 
-test('出图区标题：当前版本的均分和「待打分 N」（点了从第一张开始评分）；参考图一排小缩略图', () => {
+test('出图区标题：当前版本的均分和「没挑的 N」（点了从第一张开始挑）；参考图一排小缩略图', () => {
   const r = recipe(), p = page({ ...LIB0, recipes: [r] });
   p.run('pageRecipe("c__s")');
   const h = p.view.innerHTML;
   assert.match(h, /<h2>出图 <span class="muted small rd-avg"[^>]*>v2 · 均分 8</);
-  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>待打分 2<\/button>/);
+  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>没挑的 2<\/button>/);
   assert.equal((h.match(/class="upload"/g) || []).length, 4);
   assert.match(h, /class="panel recipe-refs"/);
   assert.match(read('style.css'), /\.recipe-refs \.uploads \{ grid-template-columns: repeat\(auto-fill, 96px\)/, '参考图缩成小图，第一屏看得到出图');
   // 都打完了就不显示
   r.runs.forEach(x => { x.score ??= 6; });
   p.run('pageRecipe("c__s")');
-  assert.doesNotMatch(p.view.innerHTML, /待打分/);
+  assert.doesNotMatch(p.view.innerHTML, /没挑的 \d/);
 });
 
-test('出图条：顶上一行「模型 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {
+test('出图条：顶上一行「模型 · 比例 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {
   const r = recipe(), p = page({ ...LIB0, recipes: [r] });
   const jimeng = { id: 'jimeng:seedream_5.5', profile: 'seedream-5.5', name: '即梦 · Seedream 5.5', kind: 'online', caps: { kind: 'online', count: [1, 4], resolutions: ['2K'], params: [] } };
   p.ctx.m = [jimeng];
@@ -88,13 +88,15 @@ test('出图条：顶上一行「模型 · 张数 · 改设置 · 主按钮」�
   assert.match(strip, /class="draw-bar compact"/);
   assert.match(strip, /data-dbmodel/);
   assert.match(strip, /data-dbcount/);
+  assert.match(strip, /data-dbratio/);
   assert.match(strip, /data-drawer="use"[^>]*>改设置</);
   assert.match(strip, /data-rdquote/, '即梦先报价');
-  assert.doesNotMatch(strip, /data-dbratio|db-loras|data-dbtoggle/, 'LoRA、比例、改参数在抽屉里');
+  assert.doesNotMatch(strip, /db-loras|data-dbtoggle/, 'LoRA、改参数在抽屉里');
   const d = p.drawer.innerHTML;
   assert.match(d, /data-rdmode="set"/);
   const set = d.slice(d.indexOf('data-rdmode="set"'), d.indexOf('</div></div>', d.indexOf('data-rdmode="set"')) + 12);
   assert.match(set, /data-dbratio/);
+  assert.doesNotMatch(set, /data-dbmodel|data-dbcount/, '选模型只在顶上那一行');
   assert.doesNotMatch(set, /data-rdquote|data-rdgo|data-rddraw/, '抽屉里不放第二个出图按钮');
 });
 
@@ -104,7 +106,7 @@ test('「改设置」「版本详情」「经验」三个抽屉都在，原来�
   const d = p.drawer.innerHTML;
   // 改设置 = 原来的「出图」页签
   const use = d.slice(d.indexOf('data-rtab="use"'), d.indexOf('data-rtab="ver"'));
-  for (const [what, re] of [['目标模型', /目标模型/], ['设置', /<h2>设置<\/h2>/], ['提示词和复制', /data-copy="b"/], ['字数和档案检查', /class="checks"|模型档案|没法检查/]])
+  for (const [what, re] of [['提示词写给哪个模型', /提示词写给/], ['设置', /<h2>设置<\/h2>/], ['提示词和复制', /data-copy="b"/], ['字数和档案检查', /class="checks"|模型档案|没法检查/]])
     assert.match(use, re, `改设置里有${what}`);
   // 版本详情 = 原来的「这一版」页签 + 小标 + 版本说明
   const ver = d.slice(d.indexOf('data-rtab="ver"'), d.indexOf('data-rtab="lessons"'));

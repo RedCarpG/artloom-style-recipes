@@ -7,7 +7,7 @@
 // 配方提示词里的像素画要求按它生成（pixelPrompt），风格页显示、能复制；新建转换配方（app/convert.mjs）时选了这张风格卡，
 // 「转像素」那一步的颜色数、去不去背景按它填。
 //
-// 转换器不在本项目：用可选的 image-inspection skill 的 look.py（pixel 子命令，规则和真实图验证记录在那个 skill 的
+// 转换器不在本项目：用可选的 img-inspect skill 的 look.py（pixel 子命令，规则和真实图验证记录在那个 skill 的
 // references/pixel-art.md）。转换规则在那个 skill 里维护，抄一份进来会分叉，所以这里只负责找到它、调用它（app/pixel.py）。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -61,17 +61,15 @@ export function pixelPrompt(spec) {
 
 // 找 look.py：环境变量 RECIPE_LOOK_PY → 本机设置 lookPy → 已装的 skill（Claude、Codex）。
 // 返回 { path } 或 { path: null, tried }（页面上按钮变灰，悬停说去哪装）
-export function findLookPy({ env = process.env, settings = {} } = {}) {
-  const rel = ['skills', 'image-inspection', 'scripts', 'look.py'];
-  const home = os.homedir();
+// 那个 skill 改过名（image-inspection → img-inspect），旧名也认：本机的 skill 链接还没换过来时照样找得到。
+const LOOK_SKILLS = ['img-inspect', 'image-inspection'];
+export function findLookPy({ env = process.env, settings = {}, home = os.homedir() } = {}) {
   const explicit = env.RECIPE_LOOK_PY || settings.lookPy;
-  const tried = explicit ? [path.resolve(ROOT, explicit)] : [
-    path.join(home, '.claude', ...rel),
-    path.join(home, '.agents', ...rel),
-  ];
+  const tried = explicit ? [path.resolve(ROOT, explicit)] : ['.claude', '.agents'].flatMap(base =>
+    LOOK_SKILLS.map(skill => path.join(home, base, 'skills', skill, 'scripts', 'look.py')));
   const hit = tried.find(p => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   return hit ? { path: hit } : { path: null, tried };
 }
 
-export const LOOK_MISSING = '「转像素」要用像素画转换器 look.py（image-inspection skill 里的脚本，可选，不装不影响别的功能），这台电脑上没找到。'
+export const LOOK_MISSING = '「转像素」要用像素画转换器 look.py（img-inspect skill 里的脚本，可选，不装不影响别的功能），这台电脑上没找到。'
   + '有的话把那个 skill 放进 ~/.claude/skills 或 ~/.agents/skills，或者在 app/settings.local.json 里写 "lookPy": "<look.py 的路径>"，重启 ArtLoom';

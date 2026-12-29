@@ -10,7 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { layeredFiles, DEFAULTS } from './datadir.mjs';
-import { findWorkflow } from './comfy.mjs';
+import { findWorkflow, comfyModelsDir, modelFolderDirs } from './comfy.mjs';
 
 // 文件类型：页面上的叫法、放进 ComfyUI/models 的哪个文件夹
 export const FILE_TYPES = {
@@ -213,7 +213,7 @@ export const SCAN_FOLDERS = {
 };
 // 扫一遍：{ dir, found, files: [{ type, folder, rel: 文件夹里的相对路径（/ 分隔）, name: 文件名, bytes, mtime }] }。异步，不卡后台
 export async function scanModels(home) {
-  const dir = home ? path.join(home, 'ComfyUI', 'models') : '';
+  const dir = home ? comfyModelsDir(home) : '';
   if (!dir || !fs.existsSync(dir)) return { dir, found: false, files: [] };
   const files = [];
   const walk = async (type, folder, abs, rel, depth) => {
@@ -226,7 +226,8 @@ export async function scanModels(home) {
       try { const st = await fs.promises.stat(p); files.push({ type, folder, rel: r, name: e.name, bytes: st.size, mtime: st.mtimeMs }); } catch { /* 刚被删掉 */ }
     }
   };
-  for (const [type, folders] of Object.entries(SCAN_FOLDERS)) for (const f of folders) await walk(type, f, path.join(dir, f), '', 0);
+  // models 里的，加 extra_model_paths.yaml 里写的（放在别处共用的模型，如 Stability Matrix 的）
+  for (const [type, folders] of Object.entries(SCAN_FOLDERS)) for (const f of folders) for (const d of modelFolderDirs(home, f)) await walk(type, f, d, '', 0);
   return { dir, found: true, files };
 }
 // 登记过的文件在不在：{ 模型文件 id: { found, folder, rel, bytes } }；没登记的：扫到的文件里文件名对不上任何档案的

@@ -1,5 +1,5 @@
 // 转换配方（kind: "convert"，app/convert.mjs）：一串固定步骤，每次放进一张原图出一张结果。
-// 真转像素要可选的 image-inspection skill 的 look.py 和 Python（Pillow + NumPy），本机没有时那几条跳过。
+// 真转像素要可选的 img-inspect skill 的 look.py 和 Python（Pillow + NumPy），本机没有时那几条跳过。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -208,7 +208,7 @@ idx = np.zeros((20,16), int); idx[3:17,4:12] = 1; idx[4:16,5:11] = 2; idx[5:9,6:
 big = np.repeat(np.repeat(pal[idx], 8, 0), 8, 1).astype(int) + rng.integers(-4,5,(160,128,3))
 Image.fromarray(np.clip(big,0,255).astype(np.uint8)).save(sys.argv[1])
 `;
-test('转换：按这一版的做法转，结果存进 outputs/<版本>/<原图键>-N.png，记下每一步', { skip: (!LOOK && '本机没有 look.py（可选的 image-inspection skill）') || (!pyOk && '没有 Python + Pillow + NumPy') }, async () => {
+test('转换：按这一版的做法转，结果存进 outputs/<版本>/<原图键>-N.png，记下每一步', { skip: (!LOOK && '本机没有 look.py（可选的 img-inspect skill）') || (!pyOk && '没有 Python + Pillow + NumPy') }, async () => {
   const s = await startServer({ RECIPE_LOOK_PY: LOOK });
   try {
     const dir = path.join(s.data, 'recipes', CONVERT);

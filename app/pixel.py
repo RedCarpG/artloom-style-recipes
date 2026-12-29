@@ -6,7 +6,7 @@
 #   （NoobAI 实测：880×1184 的 Q 版小人，找格子要么找不到、要么猜成 22 像素一格糊成一团；
 #   按 8 像素一格（SDXL 的 VAE 一格潜空间对 8 像素）缩成 110×148 再并成 16 色，轮廓、发色、眼睛都留得住）。
 #
-# 转换本身不在这里：调可选的 image-inspection skill 的 look.py `pixel --snap`（找格子、按格心取样还原到原尺寸、
+# 转换本身不在这里：调可选的 img-inspect skill 的 look.py `pixel --snap`（找格子、按格心取样还原到原尺寸、
 # 在 Lab 里并颜色，规则和 18 张真实 AI 像素图的验证记录见那个 skill 的 references/pixel-art.md）。
 # 这里只做两件事：
 #   1. 拿 look.py 的 snapped.png（原尺寸，一格一像素）按整数倍最近邻放大到长边约 --long，存成输出：

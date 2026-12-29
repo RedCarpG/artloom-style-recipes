@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { normPixel } from './pixel.mjs';
+import { today } from './convert.mjs';
 import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
@@ -452,7 +453,7 @@ export const routes = {
     const nv = structuredClone(v);
     delete nv.draw; // 默认出法是挑这一版的图记的，新的一版重新挑
     nv.id = 'v' + (Math.max(0, ...nums) + 1);
-    nv.date = new Date().toISOString().slice(0, 10);
+    nv.date = today();
     nv.basedOn = v.id;
     nv.summary = `在 ${v.id} 基础上换了${b.slot}的参考图，提示词不变`;
     nv.changes = [change];

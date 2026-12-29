@@ -50,7 +50,7 @@ test('出图卡「模型」下拉和「给别的模型写」：别的工具的�
   const ctx = page({ ...LIB0, recipes: [r] });
   const sel = vm.runInNewContext('modelSelect(this.r, this.r.runs[0])', Object.assign(ctx, { r }));
   const opts = [...sel.matchAll(/<option[^>]*>([^<]+)</g)].map(m => m[1]);
-  assert.deepEqual(opts, ['Seedream 5.5（这一版设置的）', 'NoobAI-XL 1.1', 'Midjourney V7'], '以前只列 ComfyUI 的');
+  assert.deepEqual(opts, ['即梦 · Seedream 5.5（这一版设置的）', 'NoobAI-XL 1.1', 'Midjourney V7'], '以前只列 ComfyUI 的');
   const v = r.versions[0];
   const tabs = vm.runInNewContext('renderTabs(this.r, this.v, "v1", [{ model: "Seedream 5.5", main: true }], null)', Object.assign(ctx, { v }));
   const more = [...tabs.matchAll(/data-askclaude="[^"]*">([^<]+)/g)].map(m => m[1]);

@@ -1,0 +1,33 @@
+{
+  "name": "OpenAI",
+  "protocol": "openai-images",
+  "baseUrl": "https://api.openai.com/v1",
+  "keyEnv": "OPENAI_API_KEY",
+  "site": "https://platform.openai.com",
+  "keyPage": "https://platform.openai.com/api-keys",
+  "pricePage": "https://openai.com/api/pricing",
+  "checked": "2026-12-23",
+  "note": "GPT Image。按用量计费。这条接口只接了文字出图：带参考图要走它另一个地址（传文件），还没接，所以这里不收参考图；要带参考图先走 OpenRouter。",
+  "models": [
+    {
+      "id": "gpt-image-2.6-sunburst",
+      "name": "GPT Image 2.6 Sunburst",
+      "maxRefs": 0,
+      "sizes": {
+        "1:1": "1024x1024",
+        "3:2": "1536x1024",
+        "2:3": "1024x1536"
+      }
+    },
+    {
+      "id": "gpt-image-2.6-flare",
+      "name": "GPT Image 2.6 Flare",
+      "maxRefs": 0,
+      "sizes": {
+        "1:1": "1024x1024",
+        "3:2": "1536x1024",
+        "2:3": "1024x1536"
+      }
+    }
+  ]
+}

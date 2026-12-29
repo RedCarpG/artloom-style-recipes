@@ -36,7 +36,7 @@ function pickModel(ref, env) {
   const m = env.models.find(x => x.id === raw || pidOf(x) === id || x.id === id);
   if (m) return { m };
   const prof = env.profiles.find(p => p.id === id);
-  return { error: prof ? `「${prof.name || id}」没在设置里勾上（设置 → 出图模型）` : `没有这个出图模型：${raw}` };
+  return { error: prof ? `「${prof.name || id}」没勾上（在「模型」页勾）` : `没有这个出图模型：${raw}` };
 }
 // 一版里给这个模型的提示词：自己的（主提示词设置的模型、renders 里写的模型）→ 同一种写法的那份（caps.promptStyle）
 function promptFor(v, m, env) {

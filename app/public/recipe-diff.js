@@ -107,7 +107,7 @@ function diffScorePanel(r, A, B) {
   const tops = rs => rs.filter(x => runScore(x) != null).sort((x, y) => runScore(y) - runScore(x)).slice(0, 2);
   const thumbs = (v, rs) => { const t = tops(rs); return t.length ? `<div class="d-tops">${t.map(x => { const z = runZoom(r, x); return `<figure>
       <img src="${thumbOf(z.src)}" ${LAZY} data-zoom="${z.src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(z.caption)}" alt="">
-      <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分 ${fmtNum(x.score)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
+      <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分：${myScoreText(x)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
     : `<p class="muted small">${esc(v.id)} 还没有评过分的出图。</p>`; };
   return `<div class="panel"><h2>评分</h2>
     <table class="d-table d-score"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th><th>变化</th></tr>
@@ -244,7 +244,7 @@ function diffPromptPanel(r, A, B) {
   }
   return `<div class="panel" id="diff-prompts"><h2>提示词和设置
       <span class="h2-acts"><span class="seg">${[['side', '左右分开'], ['merge', '合在一起']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-diffmode="${k}">${t}</button>`).join('')}</span></span></h2>
-    <div class="render-tabs"><span class="flabel">目标模型</span>${tabs}</div>
+    <div class="render-tabs"><span class="flabel">提示词写给</span>${tabs}</div>
     <p class="muted small">绿底是 ${esc(B.id)} 加的，红底删除线是 ${esc(A.id)} 有、${esc(B.id)} 删掉的。中文按字比，英文按词比。</p>
     ${body}</div>`;
 }

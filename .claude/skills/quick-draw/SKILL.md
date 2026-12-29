@@ -13,7 +13,8 @@ node <ArtLoom>\tools\draw.mjs "提示词" --model <模型> --ratio <比例> [--r
 
 - **`--model` 和 `--ratio` 必须写，没有默认值。** `--list` 列出能用的模型；`--help` 看全部选项。
 - `--from` 写是哪个项目或工具要的（不写就用当前目录名）：草稿按它分文件夹（`drafts/<来源>/`，名字里不能做文件夹名的字符换成 `_`），出图记录里也按它查。同一个项目每次写同一个名字。
-- `--out` 把图另外复制到调用方要的位置；`--ref` 的相对路径按当前目录算。
+- `--out` 把图另外复制到调用方要的位置（报价时写了，照续跑命令 `--resume` 出时不用再写）；`--ref` 的相对路径按当前目录算。
+- 要好几张不同的图可以同时跑几条命令（即梦），文件名不会撞；本机 ComfyUI 一张一张画，同时交也只是排队。选项名、数字写错会直接报错，不会照默认出。
 - `--json` 时最后一行是 JSON：`{"ok":true,"files":[...],"kept":[...]}`（`files` 是给调用方的，`kept` 是草稿里那份的完整路径）。
 - `--credits` 看即梦还剩多少积分；`--history [--last 20] [--from 名字]` 看出图记录。
 - 以前的版本把图存在项目的 `tmp/quick/<日期>/`：`--migrate-quick` 按来源搬进草稿（先复制、确认好了再删原图，可以反复跑）；ArtLoom「草稿」页也有「搬进草稿」。
@@ -73,7 +74,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 |---|---|
 | 没找到即梦 CLI / 没登录 | 让用户双击 ArtLoom 的 `安装作图环境.cmd` |
 | `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到 ArtLoom 的 `tmp\jimeng-state`，同上 |
-| 这台电脑没选「X」 | 让用户在 ArtLoom 设置 →「出图模型」里勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
+| 这台电脑没选「X」 | 让用户在 ArtLoom「模型」页勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
 | 找不到 ComfyUI | `tools\setup.ps1 -ComfyHome <便携版文件夹>` |
 | 提交后超时 | 不重新提交；按输出里的 `operation wait` 命令接着等 |
 | 上传参考图超时 | 超过 2 MB 的参考图出图命令会先用 Python（Pillow）压成同尺寸 JPG 再传（存在 `tmp/quick/ref-cache`）；没装 Pillow 就照原图传，还超时就自己先压小 |

@@ -11,11 +11,13 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - ArtLoom 和出图命令按 `RECIPE_DATA` → `app/settings.local.json` 的 `dataDir` → 项目的 `data/` 找（`app/datadir.mjs`）。只有默认的 `data/` 会自动建（`createDataDir`，拷 `examples/data`：只有文字的 Cirra 角色卡，不放任何图）：`tools/setup.ps1` 建，ArtLoom 第一次启动也建；写了 `dataDir` 却不存在就报错，不悄悄建空的。`setup.ps1 -DataDir` 把数据放别处并写 `dataDir`，加 `-DataRepo` 从私有仓库克隆。`/data/` 在 `.gitignore` 里。
 - 模型档案、出图工具清单、ComfyUI 工作流的默认值在代码的 `app/defaults/models`、`app/defaults/tools`、`app/defaults/workflows`；数据文件夹的 `models/`、`tools/`、`workflows/` 同名的优先。
 - 模型分本地模型（ComfyUI）和在线模型（即梦、Midjourney……）两大类（`app/tools.mjs`）。即梦只是在线工具之一，别把它写成默认或唯一的；界面、skill 里说「在线模型」，具体到即梦的（积分、报价、CLI）才写即梦。ArtLoom 改档案、导入工作流只写数据文件夹。
+- 在线接口不绑一家（`app/providers.mjs`）：每家一份档案在 `app/defaults/providers`（数据文件夹的 `providers/` 同名的优先），写用哪种「说法」（`protocol`）、地址、key 的环境变量名、模型；key 只从环境变量或 `settings.local.json` 的 `providerKeys` 读，档案里不放。加一家说法一样的只加档案；说法不一样的在 `PROTOCOLS` 里加，配假 `fetch` 的测试（`tests/providers.test.mjs`，不连网）。还没接进出图命令，`tools/provider-try.mjs` 单独试。
 - 代码仓库是公开的：不放用户数据（没有 `data/`）、参考图、出图、真实界面截图、本机路径、私人仓库名。风格参考图多半是别人的作品，数据文件夹的仓库只能是私有的。
 
 ## 改代码
 - 一件事一条短分支，开 PR 合进 `main`；具体谁合并、要不要 draft，看 `dev/NOTES.md`。
 - 多个会话可能同时在改，开工前看清任务给的写入边界，别动别人在改的文件。
+- 版本号是 `package.json` 的 `version`（`x.y.z`），别的工具靠它显示和查新版。发新版时改：只修 bug 升 z，加功能升 y，旧数据或出图命令的用法不兼容升 x；平常的 PR 不改，免得几个分支撞在一起。
 
 ## 快速检查
 - `npm run check`：全部 .mjs 和页面 .js 过一遍 `node --check`（约 2 秒），改完先跑它。
@@ -31,15 +33,15 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - **数据文件夹是用户真实的角色、评分和出图，不要随手改。** 测试和试验写操作一律用临时数据目录（`RECIPE_DATA=<临时目录>`）。
 - fixture 要小：JSON 从数据文件夹精简而来，图片用 1×1 PNG，不要拷原图进仓库。
 - 改了 `app/server.mjs`（或 `app/` 里其他后台代码），用户要重启 ArtLoom（页面设置里的「重启后台」，或双击 `重启 ArtLoom.cmd`；`启动 ArtLoom.cmd` 和快捷方式不会重启）才生效，PR 里写明。
-- 加界面、改界面先读 `docs/DESIGN.md`（风格、颜色字号、例外、截哪些图），再照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）；有 `ui-baseline` skill 就一起用。
-- 完整的 `npm test` 本机可以不跑，交给 CI（改了 ComfyUI、即梦、数据文件夹相关的除外，见下面「只有本机能验证的」）；push 前检查必须过。PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 22）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
+- 加界面、改界面先读 `docs/DESIGN.md`（风格、颜色字号、例外、截哪些图），再照 `app/public/UI.md`（一行一件事、状态用小标、说明进悬停提示、按钮和链接怎么分）。
+- 完整的 `npm test` 本机可以不跑，交给 CI（改了 ComfyUI、即梦、数据文件夹相关的除外，见下面「只有本机能验证的」）；push 前检查必须过。PR 上有 Actions 跑同样的测试（`.github/workflows/test.yml`：`npm run check` + `npm test`，PR、推到 `main` 时跑，也能手动触发；Windows + Node 24 为主，另有 Linux 的 Node 24 和 22；CI 临时装 Playwright + Chromium，页面测试也跑）。CI 红了先修，别合。CI 上没有数据文件夹、ComfyUI、即梦、Python 模型，这些测试自己跳过，见下面「只有本机能验证的」；跳过条件写在测试里，别为 CI 加特殊分支。
 - 测试里等「后台做完某件事」用轮询到条件成立、按时间算的期限（不是固定次数 × 固定间隔）：全套并行跑、机器忙时起一个 node 子进程要好几秒，按次数算的期限会偶尔不够。
 
 ## 作图环境（每台电脑自己装，不进 git）
 - `tools/setup.ps1`（双击 `安装作图环境.cmd`）装：即梦 CLI → `.local/bin`（加进用户 PATH），即梦 Skill → `.claude/skills`、`.agents/skills`，检测模型 → `.local/models`；设用户环境变量 `DREAMINA_CANVAS_STATE_DIR` = `tmp/jimeng-state`。
 - 临时文件放项目的 `tmp/`（即梦出图下载到 `tmp/jimeng-out`），不往 C 盘放。
 - 从 Claude 桌面版里跑即梦 CLI，shell 没带上 `DREAMINA_CANVAS_STATE_DIR` 时先手动设好，否则写 `%APPDATA%` 会报 `local_state_io_failed`（MSIX 虚拟化）。
-- 用哪些出图模型由用户自己选：ArtLoom 设置里的「出图模型」（勾上马上生效，`app/draw-choices.mjs`、`POST /api/draw/choices`），或 `setup.ps1 -ChooseModels`（顺便装好要的东西）；两边写的都是 `app/settings.local.json` 的 `models`（没写过 = 全都能用，空数组 = 一个都不用），`draw.mjs` 和出图对话框只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
+- 用哪些出图模型由用户自己选：ArtLoom「模型」页第一段的「用」（勾上马上生效，`app/draw-choices.mjs`、`POST /api/draw/choices`），或 `setup.ps1 -ChooseModels`（顺便装好要的东西）；两边写的都是 `app/settings.local.json` 的 `models`（没写过 = 全都能用，空数组 = 一个都不用），`draw.mjs` 和出图对话框只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
 - 这台电脑的 ComfyUI 位置写在 `app/settings.local.json` 的 `comfyHome`（`setup.ps1 -ComfyHome`），优先于模型档案的 `comfy.home`；都没写就到各盘根目录、用户文件夹找 `ComfyUI`、`ComfyUI_windows_portable`（`app/comfy.mjs` 的 `detectComfyHome`）。默认档案里不写本机路径（测试会查）。
 
 ## 出图命令
@@ -63,7 +65,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - 端口 17567 上用户自己在跑的 ArtLoom（测试用随机端口，别去连、别重启 17567）。
 - ComfyUI：本机便携版、显卡出图。
 - 打分裁手脸：Python + `.local\models` 里的 onnx 模型（旧位置 `%LOCALAPPDATA%\style-recipes\models` 也认）。
-- 转像素：Python + Pillow + NumPy，加可选的 image-inspection skill 的 `look.py`（`app/pixel.mjs` 按 `RECIPE_LOOK_PY` → 设置 `lookPy` → `~/.claude/skills` → `~/.agents/skills` 找，找不到「转像素」变灰）。转换规则在那个 skill 里改，不抄进本项目。
+- 转像素：Python + Pillow + NumPy，加可选的 img-inspect skill 的 `look.py`（`app/pixel.mjs` 按 `RECIPE_LOOK_PY` → 设置 `lookPy` → `~/.claude/skills` → `~/.agents/skills` 找，找不到「转像素」变灰）。转换规则在那个 skill 里改，不抄进本项目。
 - 出图命令真出图：即梦（花积分、要登录）、ComfyUI（要显卡）。
 - 「问 AI」：本机登录的 Claude Code / Codex。
 - 桌面壁纸、资源管理器（PowerShell / explorer.exe，只支持 Windows）。

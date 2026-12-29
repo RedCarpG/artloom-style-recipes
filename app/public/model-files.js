@@ -119,6 +119,7 @@ function modelFilesHtml() {
     }).join('') || '<p class="muted">还没有登记过的模型文件。</p>'}`;
 }
 function paintModelFiles() {
+  paintModelSums(); // models.js
   const el = document.getElementById('model-files');
   if (!el) return;
   el.innerHTML = modelFilesHtml();
@@ -176,10 +177,8 @@ function compositionHtml(m) {
     : `<span title="工作流里写死的，方案没填底模">${esc(base?.name || p.base?.name || '工作流里的')}</span>`;
   const loraRow = (l, i) => {
     const f = mfById(l.file) || files.find(x => x.file === l.file);
-    return `<div class="comp-lora"><span>${esc(f?.name || l.file)}</span>
-      <label class="small">强度 <input type="number" step="0.05" min="-2" max="2" value="${esc(l.strength)}" data-compstr="${i}" title="常用 0.5～1；改完离开输入框就存"></label>
-      ${f?.trigger?.length ? `<span class="muted small" title="触发词：提示词开头要写">${esc(f.trigger.join(', '))}</span>` : ''}${st(f?.id)}
-      <button type="button" class="icon-link" data-compdel="${i}" title="去掉这个 LoRA" aria-label="去掉 ${esc(f?.name || l.file)}">✕</button></div>`;
+    const name = f?.name || l.file, tip = `${name}${f?.trigger?.length ? `\n触发词（提示词开头要写）：${f.trigger.join(', ')}` : ''}\n强度常用 0.5～1，改完离开输入框就存`;
+    return `<div class="comp-lora"><span class="db-lora" title="${esc(tip)}"><span>${esc(mfShort(f) || l.file)}</span><input type="number" step="0.05" min="-2" max="2" value="${esc(l.strength)}" data-compstr="${i}" aria-label="${esc(name)} 强度"><button type="button" class="db-x" data-compdel="${i}" title="去掉这个 LoRA" aria-label="去掉 ${esc(name)}">×</button></span>${st(f?.id)}</div>`;
   };
   const fixed = (p.loras || []).filter(l => l.from === 'workflow');
   const arch = base?.arch;
@@ -194,9 +193,9 @@ function compositionHtml(m) {
       <span class="k">底模</span><span class="v">${baseRow}${st(base?.id)}</span>
       <span class="k">LoRA</span><span class="v comp-loras">${own.map(loraRow).join('')}
         ${fixed.map(l => `<div class="comp-lora"><span>${esc(mfShort(mfById(l.id)) || l.name)}</span> <span class="muted small">强度 ${esc(l.strength)}</span> <span class="tag" title="写在工作流里的，强度只能去 ComfyUI 改">工作流自带</span></div>`).join('')}
-        ${canAdd.length ? `<select data-compadd><option value="">＋ 加 LoRA${arch ? `（${esc(arch)}）` : ''}</option>${canAdd.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>` : !own.length && !fixed.length ? '<span class="muted small" title="在「模型」页的「模型文件」里登记 LoRA 后就能挂">没有</span>' : ''}</span>
+        ${canAdd.length ? `<select class="db-plus" data-compadd aria-label="加 LoRA" title="加一个登记过的 LoRA${arch ? `（${esc(arch)} 的）` : ''}，存进这个方案"><option value="">＋</option>${canAdd.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select>` : !own.length && !fixed.length ? '<span class="muted small" title="在「模型」页的「模型文件」里登记 LoRA 后就能挂">没有</span>' : ''}</span>
       <span class="k">工作流</span><span class="v small">${[['generate', '文生图'], ['img2img', '图生图']].filter(([k]) => wf[k]).map(([k, n]) => `${n} <code>${esc(wf[k])}</code>`).join(' · ') || '<span class="muted">没挂</span>'}
-        <span class="muted" title="在下面「ComfyUI 工作流」里换">↓ 下面换</span></span>
+        <span class="muted" title="在「高级：工作流」里换"><button type="button" class="btn small-btn" data-wfjump>换…</button></span></span>
       ${lic.length ? `<span class="k">许可</span><span class="v small muted" title="${esc(lic.map(f => `${f.name}：${f.license}`).join('\n'))}">${esc(lic.map(f => `${mfShort(f)} ${licShort(f.license)}`).join(' · '))}</span>` : ''}
       ${basedOn ? `<span class="k">沿用</span><span class="v small">没写的栏沿用 <a href="#/model/${encodeURIComponent(basedOn.id)}">${esc(basedOn.name)}</a></span>` : ''}
     </div>`;
@@ -213,6 +212,8 @@ function paintComposition() {
   };
   el.querySelectorAll('[data-compstr]').forEach(inp => inp.onchange = () => { const ls = own(); ls[+inp.dataset.compstr].strength = Number(inp.value); save({ loras: ls }); });
   el.querySelectorAll('[data-compdel]').forEach(b => b.onclick = () => { const ls = own(); ls.splice(+b.dataset.compdel, 1); save({ loras: ls }); });
+  const wj = el.querySelector('[data-wfjump]');
+  if (wj) wj.onclick = () => { const d = document.getElementById('wf-fold'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
   const add = el.querySelector('[data-compadd]');
   if (add) add.onchange = () => { if (!add.value) return; const f = mfById(add.value); save({ loras: [...own(), { file: add.value, strength: f?.strength ?? 1 }] }); };
   const ck = el.querySelector('[data-compckpt]');

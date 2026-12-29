@@ -1,5 +1,5 @@
 // 像素画：风格卡的像素画要求、提示词；「转像素」把 AI 的「像素风」图转成严格像素画（转换配方的一步，见 convert.test.mjs）。
-// 转换用可选的 image-inspection skill 的 look.py：本机找不到它或 Python（Pillow + NumPy）时，真转换那条跳过。
+// 转换用可选的 img-inspect skill 的 look.py：本机找不到它或 Python（Pillow + NumPy）时，真转换那条跳过。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,6 +17,27 @@ const LOOK = findLookPy().path;
 // 下一个请求用上这条死连接就报 fetch failed / read ECONNRESET（查过：server 没崩，日志干净）
 const py = async (...args) => (await promisify(execFile)(PY, args, { encoding: 'utf8' })).stdout;
 const pyOk = (() => { try { execFileSync(PY, ['-c', 'import numpy, PIL'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+
+test('找 look.py：skill 新名 img-inspect 和旧名 image-inspection 都认，同一处里新名优先；都没有就列出找过的地方', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'look-home-'));
+  try {
+    const put = (base, skill) => {
+      const p = path.join(home, base, 'skills', skill, 'scripts', 'look.py');
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, '');
+      return p;
+    };
+    const none = findLookPy({ env: {}, home });
+    assert.equal(none.path, null);
+    assert.equal(none.tried.length, 4);
+    const old = put('.claude', 'image-inspection');
+    assert.equal(findLookPy({ env: {}, home }).path, old);
+    put('.agents', 'img-inspect'); // 先按 .claude、.agents 的顺序，同一处里新名在前
+    assert.equal(findLookPy({ env: {}, home }).path, old);
+    const claudeNew = put('.claude', 'img-inspect');
+    assert.equal(findLookPy({ env: {}, home }).path, claudeNew);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 
 test('像素画要求：各种写法理成 { size, colors, outline }，写坏的报清楚', () => {
   assert.deepEqual(normPixel(true), { size: [64, 64], colors: 16, outline: 'dark' });
@@ -102,7 +123,7 @@ print(json.dumps({ 'size': [w, h], 'uniform': uniform, 'colors': len(np.unique(a
   'alpha': sorted(set(np.unique(a[..., 3]).tolist())) }))
 `;
 
-test('转像素（转换配方的一步）：另存一张严格像素画，原图不动；按 8 像素一格、去背景也行', { skip: (!LOOK && '本机没有 look.py（可选的 image-inspection skill）') || (!pyOk && '没有 Python + Pillow + NumPy') }, async () => {
+test('转像素（转换配方的一步）：另存一张严格像素画，原图不动；按 8 像素一格、去背景也行', { skip: (!LOOK && '本机没有 look.py（可选的 img-inspect skill）') || (!pyOk && '没有 Python + Pillow + NumPy') }, async () => {
   const s = await startServer({ RECIPE_LOOK_PY: LOOK });
   try {
     const tmp = path.join(s.data, 'fake-pixel.png');

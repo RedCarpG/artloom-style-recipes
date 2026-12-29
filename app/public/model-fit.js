@@ -74,6 +74,7 @@ function fitRowHtml(m) {
 }
 
 function paintModelFit() {
+  paintModelSums(); // models.js
   const el = document.getElementById('model-fit');
   if (!el) return;
   const r = fit.r;

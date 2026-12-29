@@ -6,6 +6,7 @@ import { listModelFiles, fileIdFor, fileEntryFrom } from './schemes.mjs';
 import { installFile as civitaiInstall, apiKeyFrom, archOf, FOLDER_TYPE } from './civitai.mjs';
 import { DATA, inside, readSettings, writeJsonAtomic } from './paths.mjs';
 import { comfyConfig, resetModelScan } from './comfy-jobs.mjs';
+import { comfyModelsDir, comfyRoot } from './comfy.mjs';
 
 // ---- Civitai：搜、下载、装进本机 ComfyUI（app/civitai.mjs）----
 // 下载任务都在内存里（重启就没了，没下完的 .part 会删掉）；页面每秒问一次 /api/civitai/jobs
@@ -14,9 +15,9 @@ export const civitaiKey = () => apiKeyFrom(readSettings());
 export function civitaiDirs() {
   const home = comfyConfig().home;
   if (!home) throw new Error('不知道本机 ComfyUI 装在哪：先在「模型」页选好 ComfyUI 的文件夹');
-  const modelsDir = path.join(home, 'ComfyUI', 'models');
-  if (!fs.existsSync(modelsDir)) throw new Error(`${home} 下面没有 ComfyUI\\models 文件夹，ComfyUI 位置选对了吗？`);
-  return { modelsDir, workflowsDir: path.join(home, 'ComfyUI', 'user', 'default', 'workflows') };
+  const modelsDir = comfyModelsDir(home);
+  if (!fs.existsSync(modelsDir)) throw new Error(`没找到 ${modelsDir}，ComfyUI 位置选对了吗？`);
+  return { modelsDir, workflowsDir: path.join(comfyRoot(home), 'user', 'default', 'workflows') };
 }
 export const civitaiJobView = j => ({ id: j.id, name: j.name, folder: j.folder, state: j.state, bytes: j.bytes, total: j.total, error: j.error, rel: j.rel, registered: j.registered, workflow: j.workflow, at: j.at });
 // 装好以后在数据文件夹登记成「模型文件」（带触发词、下载页、许可），「模型」页就能直接用；登记不上不影响装好

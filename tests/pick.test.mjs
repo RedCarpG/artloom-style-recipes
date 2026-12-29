@@ -116,7 +116,17 @@ test('配方页：最新一批出图组上有挑图格子（★ 最好、✕ 不
   assert.match(grid, /<details class="pk-drop"><summary[^>]*>不要的 1 张/);
   assert.match(grid, /data-aiscore=[^>]*>让 AI 先排/, '4 张以上给「让 AI 先排」');
   assert.match(h, /class="run[^"]*dropped/, '出图卡上不要的变暗');
-  assert.match(h, /我的评分：挑了最好/, '出图卡上星星旁边写挑的');
+  assert.match(h, /data-picksrun="r5"[^>]*><button type="button" data-pickset="best" aria-pressed="true"/, '出图卡上三个按钮，挑的那个是按下的');
+  assert.match(h, /<span class="tag score-tag"[^>]*>8 分<\/span>/, '打过具体分的，分还在、写在旁边');
+  assert.doesNotMatch(h, /class="stars"/, '不再一排十颗星');
+
+  // 都挑完了：正看着的这次还留着格子；下次打开就不出了
+  runs.forEach(x => { x.pick ??= 'ok'; });
+  p.run('pageRecipe("c__s")');
+  assert.match(p.view.innerHTML, /class="pk-grid"/);
+  const p2 = page({ ...LIB0, recipes: [recipe(runs)] });
+  p2.run('pageRecipe("c__s")');
+  assert.doesNotMatch(p2.view.innerHTML, /class="pk-grid"/);
 
   // 旧批都打了分、新批没有 batch：不出格子
   const q = page({ ...LIB0, recipes: [recipe([{ id: 'r1', comfy: { batch: 'old' }, score: 7 }, { id: 'r2' }])] });

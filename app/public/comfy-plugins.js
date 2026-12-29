@@ -57,6 +57,7 @@ function pluginsPanelHtml() {
     ${info.bad?.length ? `<p class="small warn" title="${esc(info.bad.map(b => `${b.from}：${b.name}（${b.why}）`).join('\n'))}">${info.bad.length} 条插件写法不对，没列</p>` : ''}`;
 }
 function repaintPlugins() {
+  paintModelSums(); // models.js
   const el = document.getElementById('comfy-plugins');
   if (el) { el.hidden = !!plugUi.info && !plugUi.info.plugins?.length && !plugUi.err; el.innerHTML = pluginsPanelHtml(); }
   // 工作流「检查本机」里缺节点旁的按钮

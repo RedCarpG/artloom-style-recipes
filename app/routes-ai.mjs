@@ -11,6 +11,7 @@ import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef,
 import { parseOverrides, editedFields, FIELD_NAMES, settingSize } from './comfy-overrides.mjs';
 import { refOf, opDetail, faceRefOf } from './operations.mjs';
 import { retryConvertRun, cutAtRun } from './convert.mjs';
+import { quoteText } from './providers.mjs';
 import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
 import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
@@ -681,11 +682,12 @@ Object.assign(routes, {
   // 这个配方最近的一批（页面重新打开时接着看）；没有回 null
   'GET /api/recipes/:id/batch': (req, { id }) => { const e = [...convertBatches.entries()].filter(([, b]) => b.rid === id).pop(); return e ? batchView(...e) : null; },
   'GET /api/convert-batches/:bid': (req, { bid }) => batchView(bid, batchOf(bid)),
-  // 即梦报完价：{ total } 和合计一样才出（用户看到多少就同意多少）
+  // 在线模型报完价：{ total } 和合计一样才出（用户看到多少就同意多少）；报不准的（按用量计费）合计是 null，要传 { approve: true }
   'POST /api/convert-batches/:bid/confirm': async (req, { bid }) => {
-    const b = batchOf(bid), t = Number((await body(req)).total);
+    const b = batchOf(bid), req1 = await body(req), t = Number(req1.total);
     if (b.state !== 'quote') throw new Error('这一批没在等确认');
-    if (t !== b.quote.total) throw new Error(`合计是 ${b.quote.total} 积分，同意的数要一样`);
+    if (b.quote.total == null) { if (req1.approve !== true) throw new Error('这一批按用量计费，同意了再出'); }
+    else if (req1.total == null || t !== b.quote.total) throw new Error(`合计是 ${b.quote.engine === 'api' ? quoteText(b.quote) : b.quote.total + ' 积分'}，同意的数要一样`);
     b.approve(true);
     return batchView(bid, b);
   },

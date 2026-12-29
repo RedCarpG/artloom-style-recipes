@@ -65,7 +65,7 @@ import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
-import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES } from '../app/convert.mjs';
+import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES, apiAiModel, onlineAiModel } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
 import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft, draftCharacters, findCharacter } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
@@ -817,14 +817,14 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
     job.convert.reused = { run: old.id, file: old.steps[0].file, record: old.steps[0], ...(old.how ? { how: old.how } : {}) };
     return true;
   }
-  // AI 改图：原图是图1，即梦后面接风格参考图；ComfyUI 图生图只接原图（风格参考图要 IP-Adapter，还没做）
+  // AI 改图：原图是图1，在线模型后面接风格参考图；ComfyUI 图生图只接原图（风格参考图要 IP-Adapter，还没做）
   const refs = override.length ? override : aiRefs(DATA, r, ai).map(x => x.abs);
-  const pick = catalog().find(m => m.id === ai.model);
-  if (pick?.engine === 'api') fail('转换配方的 AI 改图还不能用在线接口');
+  const api = apiAiModel(ai.model) ? apiModel(ai.model) : null; // 档案里没列的模型也能用，和直接出图一样
+  const pick = catalog().find(m => m.id === ai.model) || (api ? { id: ai.model, engine: 'api' } : null);
   if (!pick?.engine) fail(`转换配方用的模型「${ai.model}」这台电脑出不了（--list 看能用哪些）`);
   if (!isChosen(ai.model)) fail(`这台电脑没选「${ai.model}」：要用的话先在 ArtLoom「模型」页勾上，或运行 tools\\setup.ps1 -ChooseModels`);
   const dims = imageSize(job.convert.input);
-  Object.assign(job, { engine: pick.engine, model: ai.model, prompt: ai.prompt, ratio: dims ? nearRatio(dims) : '1:1' });
+  Object.assign(job, { engine: pick.engine, model: ai.model, prompt: ai.prompt, ratio: dims ? nearRatio(dims, (api && apiCaps(api.provider, api.model).ratios) || undefined) : '1:1' });
   o.count = '1';
   if (ai.negative) o.negative = ai.negative;
   if (ov?.seed != null) o.seed = String(ov.seed);
@@ -833,6 +833,9 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
     if (ai.jimengModel) o['jimeng-model'] = ai.jimengModel;
     if (ai.resolution) o.resolution = ai.resolution;
     o.name ||= `转换-${src.key}`;
+  } else if (api) {
+    job.refs = [job.convert.input, ...refs];
+    if (ai.resolution) o.resolution = ai.resolution;
   } else {
     job.refs = [job.convert.input];
     if (refs.length) log(`${pick.prof?.name || ai.model} 的图生图只接原图，${refs.length} 张风格参考图这次用不上`);
@@ -840,15 +843,15 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
     o.denoise = ai.denoise;
     job.prof = pick.prof;
   }
-  if (ai.loras && pick.engine !== 'jimeng') o.lora = Object.entries(ai.loras).map(([k, s]) => `${k}=${s}`); // 做法里写的 LoRA 强度
+  if (ai.loras && pick.engine === 'comfyui') o.lora = Object.entries(ai.loras).map(([k, s]) => `${k}=${s}`); // 做法里写的 LoRA 强度
   Object.assign(current, { model: ai.model, refs: job.refs, ratio: job.ratio });
   return false;
 }
 // 这张图是怎么出的（run.how，和配方页一样）：模型（档案 id）、实际挂的 LoRA 和强度、参数。
-// 即梦记比例、分辨率（这一单的选择）；本地记和做法不一样的强度、负向提示词和固定的 seed
+// 在线模型记比例、分辨率（这一单的选择）；本地记和做法不一样的强度、负向提示词和固定的 seed
 function convertHow(ai0, ai, ov, job) {
   const params = {};
-  if (ai.model === 'jimeng') Object.assign(params, { ratio: job.ratio, ...(job.resolution ? { resolution: job.resolution } : {}) });
+  if (onlineAiModel(ai.model)) Object.assign(params, { ratio: job.ratio, ...(job.resolution ? { resolution: job.resolution } : {}) });
   else for (const k of ['denoise', 'negative']) if (ai0.model !== ai.model || (ai[k] ?? '') !== (ai0[k] ?? '')) if (ai[k] != null || ai0[k] != null) params[k] = ai[k] ?? '';
   if (ov?.seed != null) params.seed = ov.seed;
   return cleanHow({ model: resolveModelRef(ai, allProfiles()) || (ai.model === 'jimeng' ? 'jimeng:' + (ai.jimengModel || 'seedream_5.5') : ai.model),
@@ -871,7 +874,7 @@ async function finishConvert(o, job, aiFile) {
   } else if (ai) {
     if (!aiFile) fail('AI 那一步没出图');
     aiIn = aiFile;
-    aiRecord = { type: 'ai', model: ai.model, ...(job.jimeng ? { jimeng: { submitId: job.jimeng.submitId, nodeId: job.jimeng.nodeId } } : {}), ...(job.comfy ? { workflow: job.comfy.workflow, ...(job.comfy.loras ? { loras: job.comfy.loras } : {}) } : {}),
+    aiRecord = { type: 'ai', model: ai.model, ...(job.jimeng ? { jimeng: { submitId: job.jimeng.submitId, nodeId: job.jimeng.nodeId } } : {}), ...(job.api ? { api: job.api } : {}), ...(job.comfy ? { workflow: job.comfy.workflow, ...(job.comfy.loras ? { loras: job.comfy.loras } : {}) } : {}),
       ...(cv.override ? { override: cv.override } : {}) };
     how = convertHow(ai0, ai, cv.override, job);
   }
@@ -895,7 +898,7 @@ async function finishConvert(o, job, aiFile) {
   }
   const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」没成功：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
     : `转好了，记成 ${cv.id} 的 ${run.id}（${cv.version}）：${delivered[0]}`;
-  record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : undefined, jimeng: job.jimeng });
+  record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : undefined, jimeng: job.jimeng, cost: job.api?.cost });
   if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
   else log(msg);
   process.exit(0);

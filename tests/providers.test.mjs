@@ -124,15 +124,36 @@ test('火山方舟（和 OpenAI 一个样子）：尺寸算成宽高，参考图
   assert.ok(r.images[0].data.equals(PNG));
 });
 
-test('OpenAI：不收参考图时出之前就说，不发请求', async () => {
-  const { provider, model } = findModel(providers, 'openai:gpt-image-2.6-sunburst');
+test('不收参考图的模型：出之前就说，不发请求', async () => {
+  const { provider, model: m } = findModel(providers, 'openai:gpt-image-2.6-sunburst'), model = { ...m, maxRefs: 0 };
   assert.match(jobProblem(provider, model, { prompt: 'x', refs: [ref] }), /不收参考图/);
   const f = fake();
   await assert.rejects(runProvider(provider, model, { prompt: 'x', refs: [ref] }, opts(f)), /不收参考图/);
   assert.equal(f.calls.length, 0);
-  const g = fake({ data: [{ b64_json: B64 }] });
-  await runProvider(provider, model, { prompt: 'x', ratio: '2:3', count: 2 }, opts(g));
-  assert.deepEqual(g.calls[0].body, { model: 'gpt-image-2.6-sunburst', prompt: 'x', size: '1024x1536', n: 2 });
+});
+
+test('OpenAI：没参考图走 generations，带参考图走 edits；尺寸合它的规矩；按用量算出实际花的钱', async () => {
+  const { provider, model } = findModel(providers, 'openai:gpt-image-2.6-sunburst');
+  const usage = { input_tokens: 1100, input_tokens_details: { text_tokens: 100, image_tokens: 1000 }, output_tokens: 1000 };
+  const g = fake({ data: [{ b64_json: B64 }], usage });
+  let r = await runProvider(provider, model, { prompt: 'x', ratio: '2:3', count: 2 }, opts(g));
+  assert.equal(g.calls[0].url, 'https://api.openai.com/v1/images/generations');
+  assert.equal(g.calls[0].body.images, undefined);
+  assert.equal(g.calls[0].body.n, 2);
+  assert.deepEqual(r.cost, { amount: 0.0385, currency: 'USD' }); // 100×5 + 1000×8 + 1000×30，每百万
+  const e = fake({ data: [{ b64_json: B64 }] });
+  r = await runProvider(provider, model, { prompt: 'x', ratio: '1:1', refs: [ref, ref] }, opts(e));
+  assert.equal(e.calls[0].url, 'https://api.openai.com/v1/images/edits');
+  const url = 'data:image/png;base64,' + B64;
+  assert.deepEqual([e.calls[0].body.images, e.calls[0].body.image], [[{ image_url: url }, { image_url: url }], undefined]);
+  assert.equal(r.cost, null, '没给用量就不知道');
+  // 边是 16 的倍数、不超过 3840，总像素 655360～8294400
+  for (const ratio of model.ratios) for (const resolution of Object.keys(model.megapixels)) {
+    const f = fake({ data: [{ b64_json: B64 }] });
+    await runProvider(provider, model, { prompt: 'x', ratio, resolution }, opts(f));
+    const [w, h] = f.calls[0].body.size.split('x').map(Number);
+    assert.ok(w % 16 === 0 && h % 16 === 0 && Math.max(w, h) <= 3840 && w * h >= 655360 && w * h <= 8294400, `${ratio} ${resolution}：${w}x${h}`);
+  }
 });
 
 test('谷歌：key 放 x-goog-api-key；一次一张，要两张问两次；想的过程里的草图不算', async () => {

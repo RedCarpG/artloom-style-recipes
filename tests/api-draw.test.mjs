@@ -7,6 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { normSteps } from '../app/convert.mjs';
 import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'api-draw-test-'));
@@ -124,4 +125,72 @@ test('第二张没成：第一张照样给；一张都没成报那家的原话�
 test('删掉 key：出图的下拉框里就没有了', async () => {
   assert.equal((await srv.api('POST', '/api/providers/fakehub/key', { key: '' })).status, 200);
   assert.ok(!(await srv.api('GET', '/api/draw/models')).json.some(m => m.engine === 'api'));
+});
+
+// ---- 转换配方的「AI 改图」用在线接口 ----
+const CV = 'convert__pixel', SRC = '3bd00db7';
+const cvFile = () => path.join(srv.data, 'recipes', CV, 'recipe.json');
+const cvRead = () => JSON.parse(fs.readFileSync(cvFile(), 'utf8'));
+const cvVersion = steps => { const r = cvRead(), id = 'v' + (r.versions.length + 1); r.versions.push({ id, date: '2026-12-29', summary: '', steps }); fs.writeFileSync(cvFile(), JSON.stringify(r, null, 2)); return id; };
+const REFS = ['characters/Cirra/refs/cirra_shared_portrait-front.png'];
+const run = b => srv.api('POST', `/api/recipes/${CV}/convert`, b);
+
+test('转换配方：做法里的在线接口有分辨率，没有改动幅度、LoRA', () => {
+  const [s] = normSteps([{ type: 'ai', model: ID, prompt: 'x', resolution: '2K', denoise: 0.5, loras: { a: 1 }, jimengModel: 'y' }]);
+  assert.deepEqual([s.model, s.resolution, s.denoise, s.loras, s.jimengModel], [ID, '2K', undefined, undefined, undefined]);
+});
+
+test('转换配方：在线接口先报价，同意了才出；原图是图1，后面接参考图；记进配方带怎么出的、花了多少', async () => {
+  failAt = 0;
+  assert.equal((await srv.api('POST', '/api/providers/fakehub/key', { key: KEY })).status, 200); // 前面的测试清掉了
+  const v = cvVersion([{ type: 'ai', model: ID, prompt: '改成像素风', resolution: '2K', refs: REFS }]);
+  const n = calls.length;
+  const no = await run({ source: SRC, version: v });
+  assert.match(no.text, /先报价/);
+  const q = await run({ source: SRC, version: v, quote: true });
+  assert.equal(q.status, 200, q.text);
+  const j = await waitJob(q.json.job);
+  assert.equal(j.state, 'quote', JSON.stringify(j));
+  assert.deepEqual([j.result.quote.engine, j.result.quote.total, calls.length], ['api', 0.05, n]);
+  assert.match((await run({ resume: j.result.resume })).text, /同意了再出/);
+  assert.equal(calls.length, n);
+  const go = await run({ resume: j.result.resume, approve: true });
+  assert.equal(go.status, 200, go.text);
+  const d = await waitJob(go.json.job);
+  assert.equal(d.state, 'done', JSON.stringify(d));
+  assert.equal(calls.length, n + 1);
+  assert.deepEqual([calls.at(-1).body.resolution, calls.at(-1).body.input_references.length], ['2K', 2]);
+  const x = cvRead().runs.at(-1);
+  assert.equal(x.version, v);
+  assert.deepEqual([x.how.model, x.how.params.resolution, x.steps[0].api.cost], [ID, '2K', { amount: 0.03, currency: 'USD' }]);
+  assert.ok(!fs.readFileSync(cvFile(), 'utf8').includes(KEY));
+});
+
+test('转换配方：参考图连原图超过这个模型的上限，报价时就说', async () => {
+  const v = cvVersion([{ type: 'ai', model: ID, prompt: 'x', refs: REFS }]);
+  const q = await run({ source: SRC, version: v, quote: true, refs: [...REFS, 'recipes/' + CV + '/inputs/' + SRC + '.png'] });
+  const j = q.status === 200 ? await waitJob(q.json.job) : { error: q.text };
+  assert.match(j.error || '', /最多 2 张/);
+});
+
+test('批量重转用在线接口：合计多少确认了才出；报不准的要明说同意', async () => {
+  const waitBatch = id => waitFor(async () => (await srv.api('GET', '/api/convert-batches/' + id)).json, { until: b => !['running', 'quoting'].includes(b.state), what: '这一批', detail: srv.log });
+  for (const [model, total] of [[ID, 0.03], ['fakehub:lab/pic-2', null]]) {
+    const v = cvVersion([{ type: 'ai', model, prompt: 'x', refs: [] }]), n = calls.length;
+    const st = await srv.api('POST', `/api/recipes/${CV}/batch`, { sources: [SRC], version: v });
+    assert.equal(st.status, 200, st.text);
+    const id = st.json.batch || st.json.id;
+    const b = await waitBatch(id);
+    assert.equal(b.state, 'quote', JSON.stringify(b));
+    assert.deepEqual([b.engine, b.quote.total, b.quote.count, calls.length], ['api', total, 1, n]);
+    const confirm = x => srv.api('POST', `/api/convert-batches/${id}/confirm`, x);
+    assert.notEqual((await confirm({ total: 9 })).status, 200);
+    assert.notEqual((await confirm({})).status, 200);
+    assert.equal(calls.length, n);
+    const ok = await confirm({ total, approve: true });
+    assert.equal(ok.status, 200, ok.text);
+    const d = await waitBatch(id);
+    assert.equal(d.items[0].state, 'done', JSON.stringify(d));
+    assert.equal(calls.length, n + 1);
+  }
 });

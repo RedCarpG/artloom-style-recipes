@@ -13,8 +13,8 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 出的图带出图参数，别的看图、管图软件（Image MetaHub、Infinite Image Browsing……）读得到 | A1111 的 `parameters` 格式；ComfyUI 出的图本来就带节点图 | 做完：在线模型出的 PNG 写进去（`genmeta.mjs`、`tools/draw.mjs`），旧图不动；真软件里读不读得到待本机看 |
 | 装 ComfyUI、管模型文件 | Stability Matrix、自己克隆的 ComfyUI | 做完：认 `main.py` + `venv` 的装法，读 `extra_model_paths.yaml` 里放在别处共用的模型（`comfy.mjs` 的 `comfyLayout`、`modelFolderDirs`）；真 Stability Matrix 待本机试 |
 | 在线出图不绑一家（2026-12-23 用户定：通用化 = 多家接口都照顾到） | 每家一份档案（`app/defaults/providers`，数据文件夹的 `providers/` 能加、能盖），按「说法」翻成那家的请求：OpenAI 那种（OpenAI、火山方舟，别的照它写的中转也行）、OpenRouter、谷歌 Gemini（Nano Banana）、fal、Replicate | 第一半做完：`app/providers.mjs` + 假 fetch 的测试 + `tools/provider-try.mjs`（先报价、`--yes` 才出，和出图命令分开）。**都没有真调过**，等用户拿自己的 key 试 |
-| 把这些接口接进出图命令、出图条（和即梦、ComfyUI 一样选模型、先报价再出、记草稿和出图记录） | `draw.mjs` 的 `drawApi`、模型页「填 key」 | 做完，另加一条路，没动即梦、ComfyUI 的；转换配方还没接 |
-| OpenAI 带参考图（它要另一个传文件的地址） | — | 没做，先走 OpenRouter |
+| 把这些接口接进出图命令、出图条（和即梦、ComfyUI 一样选模型、先报价再出、记草稿和出图记录） | `draw.mjs` 的 `drawApi`、模型页「填 key」 | 做完，另加一条路，没动即梦、ComfyUI 的；转换配方的「AI 改图」、批量重转也接了 |
+| OpenAI 带参考图（它要走另一个地址 `/images/edits`） | — | 做完：档案里模型写 `edits: true`；没真调过 |
 | Midjourney | 没有官方接口，也不许自动操作 | 不接：网站出图再拖回来 |
 | 画布修图 | Krita、系统的图片软件 | 没做：图的「⋯」里加「用外部软件打开」，存回来记成原图的后续 |
 
@@ -22,7 +22,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 
 ## 接下来（2026-12-29 用户定：先接更多在线模型）
 
-1. **更多在线模型**：六家在线接口已经接进出图命令、模型页和各处的出图条，做法是另加一条路，即梦、ComfyUI 的出图代码没动。剩下：用户填一个真 key 各出一张（都只用假接口测过），再照结果修；转换配方的「AI 改图」、OpenAI 带参考图还没接。
+1. **更多在线模型**：六家在线接口已经接进出图命令、模型页和各处的出图条，做法是另加一条路，即梦、ComfyUI 的出图代码没动。剩下：用户填一个真 key 各出一张（都只用假接口测过），再照结果修。转换配方的「AI 改图」、OpenAI 带参考图也接好了。
 2. **本机验收**：本机 ComfyUI 出一张、修一次手，即梦报价后出一张。11 月底以后合进来的出图改动大多只用假模型测过。
 3. **拿一件真活从头做到交付**：用 ArtLoom 给别的项目出一套要用的图，中途只修挡路的问题，不加功能。
 4. **用外部软件打开**：图的「⋯」里打开图片软件，存回来记成原图的后续。

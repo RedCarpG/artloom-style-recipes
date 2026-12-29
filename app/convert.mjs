@@ -23,12 +23,16 @@ import { parseLoraOverrides } from './schemes.mjs';
 const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
 const str = v => String(v ?? '').trim();
 
+// AI 改图用的是不是在线模型：即梦（'jimeng'），或在线接口的「<接口>:<模型>」（app/providers.mjs）。别的是本地模型档案的 id，里面没有冒号
+export const apiAiModel = model => /^(?!jimeng:)[a-z][\w-]*:./.test(String(model || ''));
+export const onlineAiModel = model => model === 'jimeng' || apiAiModel(model);
+
 // local: true = 本机跑、不花钱、几秒；false = 要出图模型（在线的花积分、本地的占显卡）
 export const STEP_TYPES = {
   ai: {
     name: 'AI 改图', local: false,
-    hint: '拿出图模型改原图：即梦这类多图参考（原图是图1，风格参考图接在后面），或本机 ComfyUI 图生图（原图 + 强度）',
-    // { model: 'jimeng' 或带 img2img 工作流的模型档案 id, jimengModel?, resolution?（即梦）, prompt, negative?,
+    hint: '拿出图模型改原图：在线模型（原图是图1，风格参考图接在后面），或本机 ComfyUI 图生图（原图 + 强度）',
+    // { model: 'jimeng'、'<接口>:<模型>'（在线接口）或带 img2img 工作流的模型档案 id, jimengModel?（即梦）, resolution?（在线模型）, prompt, negative?,
     //   denoise?（ComfyUI 改多少，0.05～1，越大越不像原图；默认 0.55）, loras?（ComfyUI：{ 模型文件 id: 强度 }，和出图方案不一样的 LoRA 强度，0 = 不挂，方案里没有的是加上的；写在版本里）, refs: 'style'（风格卡的参考图，默认）| [数据文件夹里的路径] | [] }
     norm(p) {
       const model = str(p.model);
@@ -36,13 +40,11 @@ export const STEP_TYPES = {
       const prompt = str(p.prompt);
       if (!prompt) throw new Error('AI 改图要写提示词（prompt）');
       const out = { type: 'ai', model };
-      if (model === 'jimeng') {
-        if (str(p.jimengModel)) out.jimengModel = str(p.jimengModel);
-        if (str(p.resolution)) out.resolution = str(p.resolution);
-      }
+      if (model === 'jimeng' && str(p.jimengModel)) out.jimengModel = str(p.jimengModel);
+      if (onlineAiModel(model) && str(p.resolution)) out.resolution = str(p.resolution);
       out.prompt = prompt;
       if (str(p.negative)) out.negative = str(p.negative);
-      if (model !== 'jimeng') {
+      if (!onlineAiModel(model)) {
         const d = p.denoise == null || p.denoise === '' ? 0.55 : Number(p.denoise);
         if (!(d >= 0.05 && d <= 1)) throw new Error('强度（denoise）要写 0.05～1');
         out.denoise = Math.round(d * 100) / 100;
@@ -163,7 +165,7 @@ export const aiStepOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : nu
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- 页面出图条这一次改的模型、LoRA、参数（只管这一次，做法不改）----
-// spec：{ model?: 档案 id | 'jimeng' | 'jimeng:<即梦模型>', jimengModel?, resolution?, loras?: { 模型文件 id: 强度 }（完整的，不是只写改了的）,
+// spec：{ model?: 档案 id | 'jimeng' | 'jimeng:<即梦模型>' | '<接口>:<模型>', jimengModel?, resolution?, loras?: { 模型文件 id: 强度 }（完整的，不是只写改了的）,
 //         denoise?, negative?, seed? }，没写的照这一步做法里的（换了模型的话，强度、LoRA、分辨率不跟过去）。
 // 返回这一次的完整写法 { model, jimengModel?, resolution?, denoise?, negative?, loras?, seed? }（提示词、参考图不在里面，照做法），
 // 和做法里一模一样（也没固定 seed）返回 null。出图命令 --override 收的、AI 那一步记的 override 都是它

@@ -5,28 +5,58 @@
   "keyEnv": "OPENAI_API_KEY",
   "site": "https://platform.openai.com",
   "keyPage": "https://platform.openai.com/api-keys",
-  "pricePage": "https://openai.com/api/pricing",
-  "checked": "2026-12-23",
-  "note": "GPT Image。按用量计费。这条接口只接了文字出图：带参考图要走它另一个地址（传文件），还没接，所以这里不收参考图；要带参考图先走 OpenRouter。",
+  "pricePage": "https://developers.openai.com/api/docs/pricing",
+  "checked": "2026-12-29",
+  "note": "GPT Image，能带参考图（最多 16 张）。按用量计费，出图前只能说「按用量计费」；出完按回答里的用量算出实际花了多少。",
   "models": [
     {
       "id": "gpt-image-2.6-sunburst",
       "name": "GPT Image 2.6 Sunburst",
-      "maxRefs": 0,
-      "sizes": {
-        "1:1": "1024x1024",
-        "3:2": "1536x1024",
-        "2:3": "1024x1536"
+      "maxRefs": 16,
+      "edits": true,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9"
+      ],
+      "megapixels": {
+        "1K": 1,
+        "2K": 4
+      },
+      "tokens": {
+        "text": 5,
+        "image": 8,
+        "output": 30
       }
     },
     {
       "id": "gpt-image-2.6-flare",
       "name": "GPT Image 2.6 Flare",
-      "maxRefs": 0,
-      "sizes": {
-        "1:1": "1024x1024",
-        "3:2": "1536x1024",
-        "2:3": "1024x1536"
+      "maxRefs": 16,
+      "edits": true,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9"
+      ],
+      "megapixels": {
+        "1K": 1,
+        "2K": 4
+      },
+      "tokens": {
+        "text": 5,
+        "image": 8,
+        "output": 30
       }
     }
   ]

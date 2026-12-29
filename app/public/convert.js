@@ -14,6 +14,8 @@ const CIRCLED = '①②③④⑤⑥⑦⑧⑨';
 // 「改做法」里加一步的初值。去背景不去被围住的（holes 不写 = 0）：按面积分不出两腿间的背景和与背景同色的衣服、头发，白底白衣会被删
 const CONVERT_NEW_STEP = { 'cut-bg': { type: 'cut-bg', edge: 2 }, trim: { type: 'trim' }, pad: { type: 'pad', ratio: '1:1' }, resize: { type: 'resize', long: 1024, nearest: true }, pixel: { type: 'pixel', colors: 16 } };
 
+// AI 改图用的是在线模型（即梦，或在线接口的「<接口>:<模型>」）：先报价、能接参考图、有分辨率。和 app/convert.mjs 的 onlineAiModel 一样
+const aiOnline = s => s?.model === 'jimeng' || API_MODEL_REF.test(s?.model || '');
 const aiOf = steps => (steps || [])[0]?.type === 'ai' ? steps[0] : null;
 // AI 改图用的模型叫什么：即梦写即梦里的模型，本地写模型档案的名字
 function aiModelName(s) {
@@ -37,7 +39,7 @@ function stepLabel(s) {
   if (s.type === 'trim') return ['裁边', s.margin ? `留 ${s.margin} 像素` : ''].filter(Boolean).join(' · ');
   if (s.type === 'pad') return ['补边', s.px ? `每边 ${s.px} 像素` : '', s.ratio ? `补成 ${s.ratio}` : '', s.color || '透明'].filter(Boolean).join(' · ');
   if (s.type === 'resize') return ['缩放', s.long ? `长边 ${s.long}` : `×${s.scale}`, s.nearest ? '最近邻' : ''].filter(Boolean).join(' · ');
-  if (s.type === 'ai') return ['AI 改图', ...aiModelLoras(s, s.model !== 'jimeng' ? `改动幅度 ${s.denoise}` : ''), s.model === 'jimeng' && Array.isArray(s.refs) ? (s.refs.length ? `${s.refs.length} 张参考图` : '不用参考图') : ''].filter(Boolean).join(' · ');
+  if (s.type === 'ai') return ['AI 改图', ...aiModelLoras(s, aiOnline(s) ? s.resolution || '' : `改动幅度 ${s.denoise}`), aiOnline(s) && Array.isArray(s.refs) ? (s.refs.length ? `${s.refs.length} 张参考图` : '不用参考图') : ''].filter(Boolean).join(' · ');
   return LIB.convertSteps?.[s.type]?.name || s.type;
 }
 const stepTitle = s => [LIB.convertSteps?.[s.type]?.hint, s.prompt && `提示词：${s.prompt}`, s.negative && `负向：${s.negative}`].filter(Boolean).join('\n');
@@ -53,12 +55,12 @@ const convertLocal = r => stepsLocal((r.versions || []).at(-1)?.steps);
 function convertBlocked(steps) {
   if ((steps || []).some(s => s.type === 'pixel') && !LIB.pixelTool?.found) return LIB.pixelTool?.hint || '找不到像素画转换器';
   const ai = aiOf(steps);
-  if (ai && ai.model !== 'jimeng' && !(LIB.models || []).some(m => m.id === ai.model && m.img2img?.workflow)) return `「${aiModelName(ai)}」没有图生图工作流（模型档案的 img2img）`;
+  if (ai && !aiOnline(ai) && !(LIB.models || []).some(m => m.id === ai.model && m.img2img?.workflow)) return `「${aiModelName(ai)}」没有图生图工作流（模型档案的 img2img）`;
   return '';
 }
-// AI 那一步默认用哪几张参考图（只有即梦这类多图参考的接）：做法里写的路径，或者风格卡的参考图
+// AI 那一步默认用哪几张参考图（只有在线模型接）：做法里写的路径，或者风格卡的参考图
 function defaultRefs(r, ai) {
-  if (!ai || ai.model !== 'jimeng') return [];
+  if (!ai || !aiOnline(ai)) return [];
   if (Array.isArray(ai.refs)) return ai.refs;
   const st = styleOf(r);
   return (st?.refs || []).map(f => `${st._dir}/${f.file}`);
@@ -142,11 +144,11 @@ function pageConvert(r) {
 // AI 那一步记 override，不算这一版的做法、不能被沿用）；「改做法」里也是它，改了存进做法。张数、比例不给选：一张原图转一张，比例跟原图
 const CV_PARAMS = ['denoise', 'negative', 'seed']; // 出图命令图生图能传的（tools/draw.mjs --override）
 let cvModelsSrc, cvModelsList = [];
-// 能做 AI 改图的：即梦（多图参考，原图是图1）和写了图生图工作流的本地模型（能改的参数按图生图工作流，不给张数、不显示参考图张数）
+// 能做 AI 改图的：能带参考图的在线模型（原图是图1）和写了图生图工作流的本地模型（能改的参数按图生图工作流，不给张数、不显示参考图张数）
 function cvModels() {
   if (drawModelsCache !== cvModelsSrc) {
     cvModelsSrc = drawModelsCache;
-    cvModelsList = (drawModelsCache || []).filter(m => m.engine === 'jimeng' || m.img2img).map(m => m.engine === 'jimeng' ? m
+    cvModelsList = (drawModelsCache || []).filter(m => m.engine === 'jimeng' || (isApiModel(m) && m.maxRefs !== 0) || m.img2img).map(m => m.engine === 'jimeng' || isApiModel(m) ? m
       : { ...m, caps: { ...(m.caps || {}), params: m.caps?.img2imgParams || CV_PARAMS, count: null, maxRefs: null } });
   }
   return cvModelsList;
@@ -158,8 +160,8 @@ function cvModelsFor(ai) {
   const list = cvModels(), id = cvStepModelId(ai);
   if (list.some(m => m.id === id)) return list;
   const k = id + '|' + cvModelsSrc?.length;
-  if (!cvMissing.has(k)) { const jm = ai.model === 'jimeng';
-    cvMissing.set(k, [...list, { id, name: aiModelName(ai), kind: jm ? 'online' : 'local', engine: jm ? 'jimeng' : 'comfyui', missing: true, caps: { kind: jm ? 'online' : 'local', params: [], count: null } }]); }
+  if (!cvMissing.has(k)) { const on = aiOnline(ai);
+    cvMissing.set(k, [...list, { id, name: aiModelName(ai), kind: on ? 'online' : 'local', engine: ai.model === 'jimeng' ? 'jimeng' : on ? 'api' : 'comfyui', missing: true, caps: { kind: on ? 'online' : 'local', params: [], count: null } }]); }
   return cvMissing.get(k);
 }
 function cvBarNew(ai, params = CV_PARAMS) {
@@ -194,7 +196,7 @@ function cvSpec(bar) {
   if (drawBarParamKeys(bar).includes('negative') && (ps.negative ?? '').trim() !== (ai.negative || '').trim()) spec.negative = ps.negative ?? '';
   return Object.keys(spec).length ? { model: b.model, ...spec } : null;
 }
-const cvJimeng = bar => !drawBarCaps(drawBarModel(bar) || {}).local;
+const cvOnline = bar => !drawBarCaps(drawBarModel(bar) || {}).local;
 // 模型列表还没读到（第一次后台要问即梦 CLI，几秒）：读到了重画「转换」那一块
 let cvLoading = false;
 function cvLoadModels(r) {
@@ -206,13 +208,13 @@ function cvLoadModels(r) {
     .finally(() => { cvLoading = false; if (drawModelsCache && location.hash === at) render(); });
 }
 
-// 这次用哪几张参考图（AI 改图那一步）：即梦接原图 + 参考图；本地图生图只接原图。跟着出图条上选的模型
+// 这次用哪几张参考图（AI 改图那一步）：在线模型接原图 + 参考图；本地图生图只接原图。跟着出图条上选的模型
 function refsRowHtml(r, v) {
   const ai0 = aiOf(v.steps);
   if (!ai0) return '';
   const bar = drawModelsCache ? cvBar(r, v.id, ai0) : null;
-  const jimeng = bar ? cvJimeng(bar) : ai0.model === 'jimeng', ai = jimeng ? { ...ai0, model: 'jimeng' } : ai0;
-  if (!jimeng) return '<div class="muted small" title="风格参考图要接 IP-Adapter，还没做">参考图：本机图生图只用原图和提示词</div>';
+  const online = bar ? cvOnline(bar) : aiOnline(ai0), ai = online ? { ...ai0, model: 'jimeng' } : ai0; // 参考图怎么取和是哪个在线模型无关
+  if (!online) return '<div class="muted small" title="风格参考图要接 IP-Adapter，还没做">参考图：本机图生图只用原图和提示词</div>';
   const over = convertUi.refs[r.id], refs = over || defaultRefs(r, ai);
   return `<div class="convert-refs"><span class="small">参考图</span>
     ${refs.map(f => `<img src="${thumbUrl(f)}" title="${esc(f)}" alt="">`).join('')}
@@ -231,24 +233,24 @@ function goHtml(r, v, vid, pick, blocked) {
 // 有 AI 改图的版本：出图条（模型、LoRA、分辨率、改参数、参考图 n/上限）+ 报价 / 转换；报价、进度都在这一行
 function goAiHtml(r, v, vid, pick, ai) {
   if (!drawModelsCache) { cvLoadModels(r); return '<p class="muted small">正在读出图模型…</p>'; }
-  const bar = cvBar(r, vid, ai), m = drawBarModel(bar), jimeng = cvJimeng(bar), spec = cvSpec(bar);
+  const bar = cvBar(r, vid, ai), m = drawBarModel(bar), online = cvOnline(bar), spec = cvSpec(bar);
   const reuse = !spec && pick && !convertUi.refs[r.id] ? reusableOf(r, pick, ai, vid) : null;
   const useReuse = !!reuse && convertUi.reuse[r.id] !== false;
   const job = cj && cj.rid === r.id && cj.key === pick ? cj : null;
   const reuseRow = reuse ? `<label class="check small" title="${esc(vid)} 的 AI 那一步和 ${esc(reuse.version)} 一样：用 ${esc(reuse.id)} 那次 AI 出的图，只重跑后面的本机步骤"><input type="checkbox" id="reuseai" ${useReuse ? 'checked' : ''}> 沿用 ${esc(reuse.id)} 的 AI 结果（不花钱）</label>` : '';
-  // 参考图：即梦是原图 + 这次用的参考图；本地图生图只接原图，不显示
-  const refs = jimeng ? 1 + (convertUi.refs[r.id] || defaultRefs(r, { ...ai, model: 'jimeng' })).length : null;
+  // 参考图：在线模型是原图 + 这次用的参考图；本地图生图只接原图，不显示
+  const refs = online ? 1 + (convertUi.refs[r.id] || defaultRefs(r, { ...ai, model: 'jimeng' })).length : null;
   const px = (v.steps || []).some(s => s.type === 'pixel') && !LIB.pixelTool?.found ? LIB.pixelTool?.hint || '找不到像素画转换器' : '';
   const stop = m?.missing ? `这台电脑用不了「${aiModelName(ai)}」：在「模型」页勾上，或换一个模型` : px;
   const busy = !!job && (job.phase === 'quoting' || job.phase === 'drawing');
   let opts;
   if (busy) opts = { busy: true, main: { attr: 'id="doconvert"', label: job.phase === 'quoting' ? '报价中…' : '转换中…', disabled: true } };
-  else if (job?.phase === 'quote') opts = { before: quoteHtml(job.quote, '即梦 · '), after: '<button type="button" class="btn" id="cancelquote">不出了</button>',
-    main: { attr: 'id="paidconvert"', label: `按 ${job.quote?.credits ?? '?'} 积分出`, why: '还没扣分，点了才扣' } };
+  else if (job?.phase === 'quote') opts = { before: quoteHtml(job.quote, job.quote?.engine === 'api' ? esc(job.quote.providerName) + ' · ' : '即梦 · '), after: '<button type="button" class="btn" id="cancelquote">不出了</button>',
+    main: { attr: 'id="paidconvert"', label: job.quote?.engine === 'api' ? drawPriceLabel(job.quote) : `按 ${job.quote?.credits ?? '?'} 积分出`, why: job.quote?.engine === 'api' ? '还没花钱，点了才花' : '还没扣分，点了才扣' } };
   else {
-    const quote = jimeng && !useReuse;
+    const quote = online && !useReuse;
     opts = { main: { attr: 'id="doconvert"', label: quote ? '报价' : '转换', disabled: !pick || !!stop,
-      why: stop || (!pick ? '先放一张原图' : `用 ${vid} 的做法转这张${spec ? '（模型、LoRA、参数照出图条，只管这一次）' : ''}${useReuse ? '：沿用以前的 AI 结果，不花钱' : quote ? '：先问即梦要多少积分，还不扣' : '：本机 ComfyUI 出，不花钱'}`) } };
+      why: stop || (!pick ? '先放一张原图' : `用 ${vid} 的做法转这张${spec ? '（模型、LoRA、参数照出图条，只管这一次）' : ''}${useReuse ? '：沿用以前的 AI 结果，不花钱' : quote ? isApiModel(m) ? '：先报价，还不花钱' : '：先问即梦要多少积分，还不扣' : '：本机 ComfyUI 出，不花钱'}`) } };
   }
   return `${reuseRow}${job?.phase === 'failed' ? `<div class="credit-bad small">${esc(job.msg)}</div>` : ''}
     ${drawBarHtml(bar, { refs, ...opts })}${busy ? `<div class="convert-go">${drawProgressHtml(job.progress, job.log?.at(-1))}</div>` : ''}`;
@@ -279,10 +281,10 @@ function bindGo(r, vid, pick) {
   if (go) go.onclick = () => {
     const spec = bar ? cvSpec(bar) : null;
     const reuse = ai && !spec && !convertUi.refs[r.id] && reusableOf(r, pick, ai, vid) && convertUi.reuse[r.id] !== false;
-    startConvert(r, pick, vid, { reuse: !!reuse, refs: convertUi.refs[r.id] || undefined, quote: !!bar && cvJimeng(bar) && !reuse, ...(spec ? { override: spec } : {}) }, go);
+    startConvert(r, pick, vid, { reuse: !!reuse, refs: convertUi.refs[r.id] || undefined, quote: !!bar && cvOnline(bar) && !reuse, ...(spec ? { override: spec } : {}) }, go);
   };
   const paid = document.getElementById('paidconvert');
-  if (paid) paid.onclick = () => startConvert(r, pick, vid, { resume: cj.resume, maxCredits: cj.quote?.credits }, paid);
+  if (paid) paid.onclick = () => startConvert(r, pick, vid, resumeBody(cj.resume, cj.quote), paid);
   const cancel = document.getElementById('cancelquote');
   if (cancel) cancel.onclick = () => { cj = null; render(); };
 }
@@ -386,13 +388,14 @@ function bindConvert(r, vid, pick) {
 // 这次另选参考图：从风格卡、角色卡的参考图里勾（只换这一次，记在结果上）
 async function pickRefsDialog(r, ai) {
   const cur = new Set(convertUi.refs[r.id] || defaultRefs(r, ai));
+  const bar = drawModelsCache && cvBar(r, vid, aiOf(byId(r.versions || [], vid)?.steps)), max = (bar && drawBarCaps(drawBarModel(bar) || {}).maxRefs) || 10; // 连原图一起最多几张
   const groups = [...(LIB.styles || []), ...(LIB.characters || [])].filter(c => !c._error && (c.refs || []).length)
     .map(c => ({ title: c.name, items: c.refs.map(f => `${c._dir}/${f.file}`) }));
-  const f = await askForm('这次用哪几张参考图', `<p class="muted small" style="margin:0">原图总是图1，勾的接在后面（即梦最多 10 张）。只换这一次，做法不变。</p>
+  const f = await askForm('这次用哪几张参考图', `<p class="muted small" style="margin:0">原图总是图1，勾的接在后面（连原图最多 ${max} 张）。只换这一次，做法不变。</p>
     ${groups.map(g => `<p class="section-title">${esc(g.title)}</p><div class="pick-grid">${g.items.map(rel => `<label class="pick ${cur.has(rel) ? 'cur' : ''}"><input type="checkbox" name="ref" value="${esc(rel)}" ${cur.has(rel) ? 'checked' : ''}><img src="${thumbUrl(rel)}" ${LAZY} alt=""></label>`).join('')}</div>`).join('') || '<p class="muted">还没有带参考图的风格卡、角色卡。</p>'}`,
     form => form.querySelectorAll('[name=ref]').forEach(x => x.onchange = () => x.parentElement.classList.toggle('cur', x.checked)), '用这几张');
   if (!f) return;
-  const picked = f.getAll('ref').map(String).slice(0, 9);
+  const picked = f.getAll('ref').map(String).slice(0, max - 1);
   const def = defaultRefs(r, ai);
   convertUi.refs[r.id] = JSON.stringify(picked) === JSON.stringify(def) ? undefined : picked;
   if (!convertUi.refs[r.id]) delete convertUi.refs[r.id];
@@ -418,7 +421,7 @@ async function addSources(r, files) {
 }
 
 // 转一次。只有本机步骤（或沿用 AI 结果）：接口直接回新记录；有 AI 步骤：回一个出图任务，按 1.5 秒看进度，
-// 即梦先停在报价（cj.phase = 'quote'），用户点「按 N 积分出」再带 resume 出
+// 在线模型先停在报价（cj.phase = 'quote'），用户点「按 N 积分出」「出图（约 $0.05）」再带 resume 出
 async function startConvert(r, key, vid, extra, btn) {
   const was = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = '转换中…'; }
@@ -437,7 +440,7 @@ async function startConvert(r, key, vid, extra, btn) {
       if (j.state === 'running') { paintGo(); continue; }
       if (j.state === 'failed') throw new Error(j.error || '出图失败');
       if (j.state === 'quote') {
-        if (!j.result?.resume) throw new Error(j.result?.message || '即梦没给报价');
+        if (!j.result?.resume) throw new Error(j.result?.message || '没拿到报价');
         Object.assign(cj, { phase: 'quote', quote: j.result.quote, resume: j.result.resume });
         return paintGo();
       }
@@ -478,7 +481,7 @@ async function editStepsDialog(r, vid) {
       if (drawModelsCache) bars[i] = cvBarNew(s, ['denoise', 'negative']);
       return head + `<label>提示词<textarea name="prompt${i}" rows="3">${esc(s.prompt)}</textarea></label>
         ${bars[i] ? `<div class="cv-stepbar" data-stepbar="${i}"></div>` : `<p class="muted small">读不到出图模型：这次只能改提示词和参考图（${esc(aiModelName(s))}）</p>`}
-        <label title="即梦这类多图参考的接参考图：原图是图1，参考图接在后面">参考图<select name="refs${i}"><option value="style" ${s.refs === 'style' ? 'selected' : ''}>风格卡的参考图</option>${Array.isArray(s.refs) && s.refs.length ? `<option value="keep" selected>做法里的 ${s.refs.length} 张</option>` : ''}<option value="none" ${Array.isArray(s.refs) && !s.refs.length ? 'selected' : ''}>不用参考图</option></select></label>`;
+        <label title="在线模型才接参考图：原图是图1，参考图接在后面">参考图<select name="refs${i}"><option value="style" ${s.refs === 'style' ? 'selected' : ''}>风格卡的参考图</option>${Array.isArray(s.refs) && s.refs.length ? `<option value="keep" selected>做法里的 ${s.refs.length} 张</option>` : ''}<option value="none" ${Array.isArray(s.refs) && !s.refs.length ? 'selected' : ''}>不用参考图</option></select></label>`;
     }
     const del = `<label class="check"><input type="checkbox" name="del${i}"> 删掉这一步</label>`;
     if (s.type === 'cut-bg') return head + `<label title="和边上颜色差多少以内算背景（RGB 距离）。背景有渐变、阴影就调大；把人物身上的颜色也挖掉了就调小">色差（5～120）<input type="number" name="tol${i}" min="5" max="120" value="${esc(s.tol)}"></label>
@@ -523,8 +526,8 @@ async function editStepsDialog(r, vid) {
     const scheme = Object.fromEntries((prof?._parts?.loras || []).filter(l => l.from !== 'workflow').map(l => [l.id, Number(l.strength ?? 1)]));
     const lo = Object.fromEntries(Object.entries('loras' in spec ? spec.loras : same ? s.loras || {} : {}).filter(([id, x]) => scheme[id] !== Number(x)).map(([id, x]) => [id, Number(x)]));
     const res = spec.resolution ?? (same ? s.resolution : undefined), den = spec.denoise ?? (same ? s.denoise : undefined), neg = 'negative' in spec ? spec.negative : s.negative;
-    return { type: 'ai', model, ...(jm ? { jimengModel: jm[1] } : {}), ...(jm && res ? { resolution: res } : {}), ...base,
-      ...(neg ? { negative: neg } : {}), ...(!jm && den != null ? { denoise: Number(den) } : {}), ...(Object.keys(lo).length ? { loras: lo } : {}) };
+    return { type: 'ai', model, ...(jm ? { jimengModel: jm[1] } : {}), ...((jm || API_MODEL_REF.test(model)) && res ? { resolution: res } : {}), ...base,
+      ...(neg ? { negative: neg } : {}), ...(!jm && !API_MODEL_REF.test(model) && den != null ? { denoise: Number(den) } : {}), ...(Object.keys(lo).length ? { loras: lo } : {}) };
   };
   const num = (k, i) => f.get(k + i) === '' || f.get(k + i) == null ? undefined : Number(f.get(k + i));
   const fromForm = (s, i) => {
@@ -589,7 +592,7 @@ function convertCardHtml(r) {
 function openConvertMenu(rel, x, y) {
   const list = convertRecipes();
   imgMenu.innerHTML = '<div class="tools-menu-head">送去转换</div>'
-    + list.map(r => `<button type="button" role="menuitem" data-to="${esc(r.id)}">${esc(recipeName(r))}<span class="muted small">${convertLocal(r) ? '本机，直接转' : aiOf((r.versions || []).at(-1)?.steps)?.model === 'jimeng' ? '先看报价' : '打开，本地模型出'}</span></button>`).join('')
+    + list.map(r => `<button type="button" role="menuitem" data-to="${esc(r.id)}">${esc(recipeName(r))}<span class="muted small">${convertLocal(r) ? '本机，直接转' : aiOnline(aiOf((r.versions || []).at(-1)?.steps)) ? '先看报价' : '打开，本地模型出'}</span></button>`).join('')
     + (list.length ? '<hr>' : '') + '<button type="button" role="menuitem" data-to="">新建转换配方…</button>';
   imgMenu.onclick = async e => {
     const b = e.target.closest('[data-to]'); if (!b) return;
@@ -617,7 +620,9 @@ async function sendToConvert(id, rel) {
 // 提示条上带按钮的是 core.js 的 toastAct
 
 // ---------- 批量重转：选几张原图用某一版再转一遍（后台 POST /api/recipes/:id/batch）----------
-// 本机步骤直接一张张跑；ComfyUI 排队跑；即梦先给每张报价，合计积分用户确认了才出。进度每 1.5 秒问一次，只重画「批量重转」那一块
+// 本机步骤直接一张张跑；ComfyUI 排队跑；在线模型先给每张报价，合计多少用户确认了才出。进度每 1.5 秒问一次，只重画「批量重转」那一块
+// 合计多少：「12 积分」「约 $0.4」「按用量计费」
+const batchPrice = q => q.engine === 'api' ? priceText(q) : `${q.total} 积分`;
 let cb = null; // 正在看的那一批：{ rid, id, view }
 const BATCH_WORDS = { waiting: '等着', quoting: '报价中', quote: '报好价', running: '转换中', done: '好了', failed: '没成功', skipped: '没转' };
 const BATCH_STATE = { waiting: '', quoting: 'busy', quote: 'busy', running: 'busy', done: 'on', failed: 'bad', skipped: '' };
@@ -625,25 +630,25 @@ function batchHtml(r) {
   const b = cb && cb.rid === r.id ? cb.view : null;
   if (!b) return '';
   const active = ['running', 'quoting', 'quote'].includes(b.state);
-  const head = b.state === 'quote' ? `<span class="quote">合计 <b class="quote-num">${esc(b.quote.total)} 积分</b>（${esc(b.quote.count)} 张）<span class="${b.quote.balance == null ? 'credit-bad' : 'muted'}">余额 ${esc(b.quote.balance ?? '查不到')}</span></span>`
-    : b.state === 'quoting' ? '<span class="state-chip" data-state="busy">报价中</span><span class="muted small">先问每张要多少积分，还不扣</span>'
+  const head = b.state === 'quote' ? `<span class="quote">合计 <b class="quote-num">${esc(batchPrice(b.quote))}</b>（${esc(b.quote.count)} 张）${b.quote.engine === 'api' ? '' : `<span class="${b.quote.balance == null ? 'credit-bad' : 'muted'}">余额 ${esc(b.quote.balance ?? '查不到')}</span>`}</span>`
+    : b.state === 'quoting' ? '<span class="state-chip" data-state="busy">报价中</span><span class="muted small">先问每张要多少，还不花</span>'
     : b.state === 'running' ? '<span class="state-chip" data-state="busy">转换中</span>'
     : `<span class="state-chip" data-state="${b.state === 'done' ? 'on' : b.state === 'failed' ? 'bad' : ''}">${b.state === 'done' ? '转完了' : b.state === 'failed' ? '出错了' : '停了'}</span>`;
   const n = k => b.items.filter(x => x.state === k).length;
-  const acts = b.state === 'quote' ? `<button class="btn" data-batchstop>不出了</button><button class="btn primary" data-batchok title="每张按它自己报的价出，加起来不超过这个数">按 ${esc(b.quote.total)} 积分全部出</button>`
+  const acts = b.state === 'quote' ? `<button class="btn" data-batchstop>不出了</button><button class="btn primary" data-batchok title="${b.quote.engine === 'api' ? '还没花钱，点了才花；以那一家的账单为准' : '每张按它自己报的价出，加起来不超过这个数'}">${b.quote.engine === 'api' ? `全部出（${esc(batchPrice(b.quote))}）` : `按 ${esc(b.quote.total)} 积分全部出`}</button>`
     : active ? '<button class="btn" data-batchstop title="正在转的那张转完就停，后面的不转">停下</button>' : '<button class="btn" data-batchclose>关掉</button>';
   return `<div class="batch-box"><div class="panel-head"><h2>批量重转 · ${esc(b.version)} <span class="muted small">${b.done} / ${b.total}</span></h2>${head}<span class="sp"></span>${acts}</div>
     ${b.error ? `<div class="credit-bad small">${esc(b.error)}</div>` : ''}
     ${b.state === 'running' && b.current ? drawProgressHtml(b.progress, `正在转 ${b.current}`) : ''}
     ${!active ? `<div class="small muted">好了 ${n('done')} 张${n('failed') ? `，没成功 ${n('failed')} 张` : ''}${n('skipped') ? `，没转 ${n('skipped')} 张` : ''}</div>` : ''}
     <div class="batch-items">${b.items.map(x => `<span class="batch-item" title="${esc(x.error || '')}"><img src="${thumbUrl(sourceRel(r, x.key))}" alt="">
-      <span class="state-chip" data-state="${BATCH_STATE[x.state]}">${esc(BATCH_WORDS[x.state] || x.state)}${x.credits != null && x.state === 'quote' ? ` ${esc(x.credits)} 积分` : ''}${x.reuse ? ' · 沿用' : ''}</span></span>`).join('')}</div></div>`;
+      <span class="state-chip" data-state="${BATCH_STATE[x.state]}">${esc(BATCH_WORDS[x.state] || x.state)}${x.credits != null && x.state === 'quote' ? ` ${esc(x.credits)} 积分` : ''}${x.quote && x.state === 'quote' ? ' ' + esc(priceText({ engine: 'api', ...x.quote })) : ''}${x.reuse ? ' · 沿用' : ''}</span></span>`).join('')}</div></div>`;
 }
 function paintBatch(r) {
   const box = document.getElementById('convert-batch');
   if (!box || !location.hash.startsWith('#/recipe/' + encodeURIComponent(r.id))) return;
   box.innerHTML = batchHtml(r);
-  box.querySelector('[data-batchok]')?.addEventListener('click', () => batchAct(r, 'confirm', { total: cb.view.quote.total }));
+  box.querySelector('[data-batchok]')?.addEventListener('click', () => batchAct(r, 'confirm', { total: cb.view.quote.total, approve: true }));
   box.querySelector('[data-batchstop]')?.addEventListener('click', () => batchAct(r, 'stop'));
   box.querySelector('[data-batchclose]')?.addEventListener('click', () => { cb = null; paintBatch(r); });
 }
@@ -684,7 +689,7 @@ async function batchDialog(r, preVersion, preSources) {
   if (!keys.length) return toast('还没有原图：先拖一张进来');
   let v = byId(vs, preVersion) || byId(vs, ui.version[r.id]) || vs.at(-1);
   const doneIn = (k, vid) => (r.runs || []).some(x => x.source === k && x.version === vid && !x.failed);
-  const cost = ver => { const ai = aiOf(ver.steps); return !ai ? '本机转，不花钱，一张几秒。' : ai.model === 'jimeng' ? '即梦：先给勾上的每张报价（不扣分），合计多少积分你确认了才出；能沿用的不报价、不花钱。' : '本机 ComfyUI：排队一张张跑，占显卡；能沿用的不再出图。'; };
+  const cost = ver => { const ai = aiOf(ver.steps); return !ai ? '本机转，不花钱，一张几秒。' : ai.model === 'jimeng' ? '即梦：先给勾上的每张报价（不扣分），合计多少积分你确认了才出；能沿用的不报价、不花钱。' : aiOnline(ai) ? '在线模型：先给勾上的每张报价（不花钱），合计多少你确认了才出；能沿用的不报价。' : '本机 ComfyUI：排队一张张跑，占显卡；能沿用的不再出图。'; };
   const f = await askForm('批量重转', `<label>用哪一版<select name="version">${vs.map(x => `<option value="${esc(x.id)}" ${x.id === v.id ? 'selected' : ''}>${esc(x.id)} · ${esc(stepsHtml(x.steps).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())}</option>`).join('')}</select></label>
     <div class="row-btns"><button type="button" class="btn" data-selall>全选</button><button type="button" class="btn" data-selnew>只选这一版没转过的</button><button type="button" class="btn" data-selnone>都不选</button></div>
     <div class="pick-grid">${keys.map(k => `<label class="pick" title="${esc(r.sources[k].name || k)}"><input type="checkbox" name="src" value="${esc(k)}"><img src="${thumbUrl(sourceRel(r, k))}" ${LAZY} alt=""><span data-srcnote="${esc(k)}"></span></label>`).join('')}</div>

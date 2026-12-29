@@ -55,7 +55,7 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 2. ArtLoom「模型」页的「在线接口」里点「填 key」，贴进去保存。key 只存在这台电脑的 `app/settings.local.json`，不进 git；也可以用环境变量。
 3. 配方页、设定图、局部重绘、对话出图的模型下拉框里就有它的模型：先「报价」（不花钱），同意了再出，图和别的一样进草稿、记进出图记录。按用量计费的只能报个大概，以那一家的账单为准。
 
-转换配方的「AI 改图」还不能用它们。连不上、要走代理的，设环境变量 `HTTPS_PROXY` 和 `NODE_USE_ENV_PROXY=1` 再启动。命令行：
+转换配方的「AI 改图」也能选能带参考图的那些，一样先报价。连不上、要走代理的，设环境变量 `HTTPS_PROXY` 和 `NODE_USE_ENV_PROXY=1` 再启动。命令行：
 
 ```
 node tools/draw.mjs "一只猫" --model google:gemini-nano-banana-2.1 --ratio 1:1 --resolution 1K     只报价，给出续跑命令

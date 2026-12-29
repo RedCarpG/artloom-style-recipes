@@ -47,6 +47,7 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
     <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">桌面壁纸</h3>
       <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
+    <section class="set-group" id="set-editor">${editorSectionHtml(null)}</section>
     ${restartSection()}`;
   const about = `
     <div class="about">
@@ -75,6 +76,7 @@ async function settingsDialog(tab = 'settings') {
   const still = () => seq === settingsDialog.seq && modal.open;
   modal.querySelector('[data-gomodels]').onclick = openModelSettings;
   bindNotifySection();
+  bindEditorSection(still);
   api('GET', '/api/draw/choices').catch(() => null).then(d => {
     if (!still()) return;
     const el = document.getElementById('set-models');

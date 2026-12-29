@@ -432,7 +432,8 @@ function openImgMenu(img, x, y) {
   const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
   const fix = regionTargetOf(img); // region.js：配方出图、角色参考图能修
   imgMenu.innerHTML = (fix ? item('fix', '修图…', fixRun(fix) && regionOps().length ? '修手、修脸，或框选区域重绘' : '框选区域重绘') : '') + main + (main || fix ? '<hr>' : '')
-    + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
+    + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示')
+    + (fix && fixRun(fix) ? item('external', '用外部软件打开', '保存后存为新图') : '') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
     + item('convert', '送去转换…', '转像素这类，每次更换图')
     + (danger ? '<hr>' + danger : '');
@@ -442,7 +443,7 @@ function openImgMenu(img, x, y) {
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y), fix: () => fixDialog(fix) })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), fix: () => fixDialog(fix), external: () => openExternal(fixRun(fix)) })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;

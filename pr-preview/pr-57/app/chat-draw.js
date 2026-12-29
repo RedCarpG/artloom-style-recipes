@@ -72,7 +72,7 @@ function cdInner(key) {
   const bar = cdBar(key, plan);
   const chip = CD_STATES[st] ? `<span class="state-chip" data-state="${CD_STATES[st][1]}">${CD_STATES[st][0]}</span>` : '';
   const m = bar && drawBarModel(bar);
-  const name = m ? String(m.name || m.id).replace(/[（(][^）)]*[）)]\s*$/, '') : plan.modelName || plan.model || '';
+  const name = m ? modelLabel(m) : plan.modelName || modelLabel(plan.model);
   // 模型名的悬停：AI 为什么挑这个 + 完整出法（带 LoRA）
   const tip = [plan.why, bar && drawBarLabel(bar) !== name ? `出法：${drawBarLabel(bar)}` : ''].filter(Boolean).join('\n');
   const where = cdWhere(plan);

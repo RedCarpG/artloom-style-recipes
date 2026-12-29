@@ -45,6 +45,8 @@ function origOf(rr, run) {
 // nav：{ items, i }，有前后的图时左右两边有箭头，点画面最左、最右一条或按 ← → 切换
 // 评价默认在右边；横图在宽屏上放到下面不会让图变小时，放到图下面：收成一条半透明的栏，鼠标移上去才往上展开，盖在图上
 // swap：左右切图时带过来的 { dir, ghost（上一张的 img）, below（上一张评价在不在下面） }，用来做滑动、免得版面先跳一下
+const VIEWER_TIP = '滚轮：缩放\n拖动：平移\n双击：整张 / 放大\n← →：上一张、下一张\nF：收藏\n右键：更多';
+const RUN_TIP = '\nB 最好、N 一般、X 不要，再按一次取消（挑完跳下一张）\n数字键：打具体的分，0 是 10 分';
 function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   const dlg = viewerDialog();
   viewerAC?.abort(); viewerAC = new AbortController(); viewerHost = dlg;
@@ -58,16 +60,16 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   dlg.innerHTML = `<div class="dlg viewer ${run ? 'has-side' : ''} ${side ? 'side-open' : ''} ${swap?.below ? 'side-below' : ''}"><div class="dlg-head viewer-head"><span class="viewer-cap muted small" title="${esc(caption)}">${where}${esc(caption)}</span>
     <span class="viewer-mid"><span class="zoom-ctl"><button class="btn" data-zoomstep="-1" title="缩小（滚轮向下）">−</button><span class="zoom-pct muted small"></span><button class="btn" data-zoomstep="1" title="放大（滚轮向上）">+</button>
       <button class="btn" data-zoomfit title="整张显示">整张</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
-      <span class="muted small"${run ? ' title="数字键 1～9 评 1～9 分，0 是 10 分；B 挑最好、X 不要，再按一次取消。评完、挑完跳下一张"' : ''}>滚轮缩放 · 拖动平移 · F 收藏 · 右键更多${run ? ' · 数字键评分 · B 最好 · X 不要' : ''}</span></span>
+      <button type="button" class="btn viewer-help" aria-label="快捷操作" title="${esc(VIEWER_TIP + (run ? RUN_TIP : ''))}">?</button></span>
     <span class="viewer-right">${run ? '' : favBtn}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
     <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false"${run ? ` data-regionrecipe="${esc(rr.id)}" data-regionrun="${esc(run.id)}"` : ''}>
       ${prev ? '<button type="button" class="nav-zone prev" data-nav="-1" title="上一张（←）" aria-label="上一张"><span>‹</span></button>' : ''}
       ${next ? '<button type="button" class="nav-zone next" data-nav="1" title="下一张（→）" aria-label="下一张"><span>›</span></button>' : ''}</div>
-    ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(run, favBtn)}</aside>` : ''}</div></div>`;
+    ${run ? `<aside class="viewer-side" style="--cols: ${run.gen ? 3 : 2}">${viewerSideHtml(rr, run, favBtn)}</aside>` : ''}</div></div>`;
   if (!dlg.open) dlg.showModal();
-  const setScore = run ? bindViewerSide(rr, run, dlg) : null;
+  const { setScore, setPick } = run ? bindViewerSide(rr, run, dlg) : {};
   const viewer = dlg.querySelector('.viewer');
   const stage = dlg.querySelector('.zoom-stage'), img = stage.querySelector('img.big'), pct = dlg.querySelector('.zoom-pct');
   const aside = dlg.querySelector('.viewer-side');
@@ -133,18 +135,17 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       setScore(n).then(() => {
         going = false;
         if (sig.signal.aborted || run.score !== n) return; // 没存上（出错提示已经弹了）就不跳
-        if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到星星变了
+        if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180); // 停一下，看得到分数变了
         else toast(`评了 ${n} 分，这是最后一张`);
       });
     }
-    // 挑图（pick-grid.js）：B 最好、X 不要，再按一次取消；挑完跳下一张
-    else if (run && /^[bx]$/i.test(e.key) && !e.repeat && !going) {
+    // 挑图（pick-grid.js）：B 最好、N 一般、X 不要，再按一次取消；挑完跳下一张
+    else if (run && /^[bnx]$/i.test(e.key) && !e.repeat && !going) {
       e.preventDefault();
-      const val = /^b$/i.test(e.key) ? 'best' : 'drop';
+      const val = { b: 'best', n: 'ok', x: 'drop' }[e.key.toLowerCase()];
       going = true;
-      savePick(rr, run, val).then(() => {
-        going = false; viewerDirty = true;
-        const sum = dlg.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(run);
+      setPick(val, true).then(() => {
+        going = false;
         if (sig.signal.aborted || run.pick !== val) return toast(`${run.id}：${PICK_WORD[run.pick] || '没挑'}`);
         if (next) setTimeout(() => { if (!sig.signal.aborted) go(1); }, 180);
         else toast(`挑了${PICK_WORD[val]}，这是最后一张`);
@@ -214,6 +215,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
   dlg.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
   dlg.querySelector('[data-zoomfit]').onclick = fitNow;
   dlg.querySelector('[data-zoom1]').onclick = () => zoomTo(1);
+  dlg.querySelector('.viewer-help').onclick = e => toast(e.currentTarget.title.replace(/\n/g, ' · ')); // 触屏没有悬停，点一下也能看
   // 收藏：标题栏的 ♥/♡，按 F 也能切换；收藏了的图外面一圈粉色框，和格子里一样
   const fb = dlg.querySelector('.viewer-fav');
   if (fb) {
@@ -245,9 +247,11 @@ let viewerDirty = false;
 for (const d of [modal, viewerLayer]) d.addEventListener('close', async () => { if (!viewerDirty) return; viewerDirty = false; await load(); render(); });
 // 大图右边的评价：我打的分和我的评价、AI 的分和 AI 的评价，分开写、分开存
 // 评价放在图下面、收起时显示的一行
-const sideSummary = x => `我的评分：${x.score != null ? `${x.score} 分` : x.pick ? `挑了${PICK_WORD[x.pick]}` : '还没评'}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
-function viewerSideHtml(x, favBtn = '') {
-  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row">${starsHtml(x.score, x.id, x.pick)}</div>
+const sideSummary = x => `我的评分：${myScoreText(x)}${x.notes ? '，写了评价' : ''} · AI 评分：${x.aiScore != null ? `${x.aiScore} 分` : '还没评'}${x.gen ? ' · 出图参数' : ''}<span class="muted">　鼠标移上来展开</span>`;
+// 三个挑图按钮，后面是具体分数（不打就按挑的算）
+const sidePicks = (r, x) => `${pickSegHtml(r, { ...x, score: null })}<select data-vscore title="具体分数：打了分，平均分就按分算（数字键 1～9、0 是 10 分）" aria-label="具体分数">${scoreOptions(x.score)}</select>`;
+function viewerSideHtml(r, x, favBtn = '') {
+  return `<div class="side-summary small">${sideSummary(x)}</div><section><h3>我的评价</h3><div class="row picks">${sidePicks(r, x)}</div>
       ${notesHtml('data-vnotes="notes"', splitNotes(x.notes))}</section>
     <section><h3>AI 的评价 ${x.aiScore != null ? `<span class="aibadge static">AI ${x.aiScore} 分</span>` : '<span class="muted small">还没评分</span>'}</h3>
       ${notesHtml('data-vnotes="aiNotes"', splitNotes(x.aiNotes))}
@@ -284,14 +288,14 @@ function bindViewerSide(r, x, root = modal) {
     const box = t.closest('.notes2'), half = h => box.querySelector(`[data-half=${h}]`).value;
     save({ [t.dataset.vnotes]: joinNotes(half('good'), half('bad')) });
   }));
-  // 星星：点的时候用事件委托挂在外层，换掉星星的 HTML 也不用重新绑
-  const starRow = root.querySelector('.viewer-side .row');
-  const setScore = async n => { await save({ score: n }); if (starRow) starRow.innerHTML = starsHtml(x.score, x.id, x.pick); };
-  starRow?.addEventListener('click', async e => {
-    const btn = e.target.closest('.stars button'); if (!btn) return;
-    await setScore(Number(btn.dataset.i));
-  });
-  return setScore;
+  // 挑图、打分：事件委托挂在外层，换掉里面的 HTML 也不用重新绑
+  const row = root.querySelector('.viewer-side .picks');
+  const repaint = () => { if (row) row.innerHTML = sidePicks(r, x); const sum = root.querySelector('.side-summary'); if (sum) sum.innerHTML = sideSummary(x); };
+  const setScore = async n => { await save({ score: n }); repaint(); };
+  const setPick = async (val, clear) => { await savePick(r, x, val, clear); viewerDirty = true; repaint(); }; // pick-grid.js
+  row?.addEventListener('click', e => { const b = e.target.closest('[data-pickset]'); if (b) setPick(b.dataset.pickset, true).catch(err => toast(err.message)); });
+  row?.addEventListener('change', e => { if (e.target.matches('[data-vscore]')) setScore(e.target.value === '' ? null : Number(e.target.value)); });
+  return { setScore, setPick };
 }
 
 // ---------- 桌面壁纸：设成桌面背景、放进壁纸文件夹（只支持 Windows） ----------
@@ -308,7 +312,7 @@ const wallFolderText = w => w.folder
   ? `<code class="wall-path">${esc(w.folder)}</code> <span class="muted small">${w.source === 'own' ? '（你选的）' : '（Windows 幻灯片放映正在用的）'}</span>`
   : '<span class="muted">还没有。开了幻灯片放映的话会自动用它的文件夹，没开就自己选一个。</span>';
 
-// 顶栏「桌面壁纸」：看壁纸文件夹、打开、换一个
+// 设置里的「桌面壁纸」（settings.js）：看壁纸文件夹、打开、换一个
 async function wallpaperDialog() {
   const w = await wallpaperInfo();
   if (!w) return;
@@ -360,7 +364,6 @@ async function copyToWallpapers(rel) {
     toast(r.duplicate ? `壁纸文件夹里已经有这张了（${r.file.split(/[\\/]/).pop()}），没再放` : `已放进壁纸文件夹（${r.folder.split(/[\\/]/).pop()}）`);
   } catch (e) { toast(e.message); }
 }
-document.getElementById('wallpaper').onclick = wallpaperDialog;
 
 // ---------- 收藏：图上的 ♡，设成桌面背景、放进壁纸文件夹、设为封面时自动收藏 ----------
 // 改成功了返回 true（本来就是这个状态返回 false）
@@ -397,8 +400,28 @@ imgMenu.setAttribute('role', 'menu');
 document.body.append(imgMenu);
 // 图片卡片上不常用的操作（写说明、设为封面…）：按钮照常写、照常绑事件，只是藏起来，放进这张图的菜单里
 const menuActs = html => `<span class="menu-acts" hidden>${html}</span>`;
-const TRASH_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
-const trashBtn = (key, val, title) => `<button class="btn danger icon-btn" data-${key}="${esc(val)}" title="${esc(title)}" aria-label="${esc(title)}">${TRASH_SVG}</button>`;
+// 卡片上看得见的「⋯」：点开和图右上角的「⋯」、右键是同一个菜单
+const cardMenuBtn = () => '<button type="button" class="btn card-menu" data-cardmenu title="更多" aria-label="更多">⋯</button>';
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cardmenu]'); if (!b) return;
+  const card = b.closest('figure, .run, .upload, .look-card'), r = b.getBoundingClientRect();
+  if (card?.matches('.look-card')) return openActsMenu(card, r.left, r.bottom + 2); // 造型行：菜单里是这个造型的操作，不是缩略图的
+  const img = card?.querySelector('img[data-zoom]');
+  if (img) openImgMenu(img, r.left, r.bottom + 2);
+});
+// 卡片上藏着的操作（menuActs）→ 菜单项。写了 data-danger 的（删除）单独放最底下、红字，免得点错
+const actsOf = card => [...(card?.querySelectorAll('.menu-acts > button') || [])];
+function actItems(extras) {
+  const item = b => `<button type="button" role="menuitem" data-menu="extra${extras.indexOf(b)}"${'danger' in b.dataset ? ' class="danger"' : ''}>${esc(b.textContent.trim())}</button>`;
+  return { main: extras.filter(b => !('danger' in b.dataset)).map(item).join(''), danger: extras.filter(b => 'danger' in b.dataset).map(item).join('') };
+}
+// 不是图片的卡片（造型行）点「⋯」：只有这张卡自己的操作
+function openActsMenu(card, x, y) {
+  const extras = actsOf(card), { main, danger } = actItems(extras);
+  imgMenu.innerHTML = main + (main && danger ? '<hr>' : '') + danger;
+  imgMenu.onclick = e => { const b = e.target.closest('[data-menu]'); if (!b) return; closeImgMenu(); extras[Number(b.dataset.menu.slice(5))].click(); };
+  placeImgMenu(x, y);
+}
 
 function openImgMenu(img, x, y) {
   const src = img.dataset.zoom || img.getAttribute('src'); // 格子里显示的是小图，菜单里的操作都对原图
@@ -406,19 +429,20 @@ function openImgMenu(img, x, y) {
   if (!rel) return false;
   wallInfoQuiet().catch(() => {}); // 先在后台读，点菜单项时多半已经读好
   const item = (act, text, hint = '') => `<button type="button" role="menuitem" data-menu="${act}">${text}${hint ? `<span class="muted small">${hint}</span>` : ''}</button>`;
-  const extras = [...(img.closest('figure, .run, .upload')?.querySelectorAll('.menu-acts > button') || [])];
-  imgMenu.innerHTML = extras.map((b, i) => item('extra' + i, esc(b.textContent.trim()))).join('') + (extras.length ? '<hr>' : '')
+  const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
+  const fix = regionTargetOf(img); // region.js：配方出图、角色参考图能修
+  imgMenu.innerHTML = (fix ? item('fix', '修图…', fixRun(fix) && regionOps().length ? '修手、修脸，或自己圈一块重画' : '自己圈一块重画') : '') + main + (main || fix ? '<hr>' : '')
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('reveal', '在文件夹中显示') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
     + item('convert', '送去转换…', '转像素这类，每次换一张图')
-    + (regionTargetOf(img) ? item('inpaint', '局部重绘…', '自己圈一块，只重画那块') : ''); // region.js
+    + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
     closeImgMenu();
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y), inpaint: () => { const t = regionTargetOf(img); if (t) regionDialog(t); } })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), fix: () => fixDialog(fix) })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;
@@ -441,7 +465,7 @@ document.addEventListener('contextmenu', e => {
   if (img && openImgMenu(img, e.clientX, e.clientY)) e.preventDefault();
   else closeImgMenu();
 });
-document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu')) closeImgMenu(); }, true);
+document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu, [data-cardmenu]')) closeImgMenu(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && imgMenu.matches(':popover-open')) { e.preventDefault(); closeImgMenu(); } }, true);
 addEventListener('scroll', closeImgMenu, true);
 addEventListener('blur', closeImgMenu);
@@ -509,9 +533,10 @@ async function addSizeTag(img, orig) {
   img.after(tag);
 }
 // 页面上能点开放大的图（参考图、上传的图、出图记录）都加角标；页面重画时自动补上。
+// 造型行的小缩略图不加：它的外框是整行，角标会飘到行尾压住「⋯」
 // 先把所有图的外框是不是 static 一次读完，再一起改：读一个改一个的话，每张图都要浏览器重算一遍样式
 new MutationObserver(() => {
-  const imgs = [...view.querySelectorAll('img[data-zoom]:not([data-info])')];
+  const imgs = [...view.querySelectorAll('img[data-zoom]:not([data-info]):not(.look-thumb)')];
   const flat = imgs.map(i => getComputedStyle(i.parentElement).position === 'static');
   imgs.forEach((img, i) => addImageInfo(img, flat[i]));
 }).observe(view, { childList: true, subtree: true });

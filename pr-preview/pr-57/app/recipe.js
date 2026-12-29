@@ -32,7 +32,7 @@ function pageRecipe(id) {
   const branches = fv ? variantGroups(fv, (r.runs || []).filter(x => x.version === filter)) : null;
   const branch = branches && branches.some(b => b.id === ui.branch[id]) ? ui.branch[id] : null; // null = 全部分支
   const only = ui.only[id] || '';
-  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['待我评分', x => myScore(x) == null],
+  const ONLY = { fav: ['♥ 收藏', x => FAV.has(`${r._dir}/${x.file}`)], mine: ['还没挑', x => myScore(x) == null],
     ai: ['待 AI 评分', x => x.aiScore == null], good: ['8 分以上', x => (runScore(x) ?? 0) >= 8] };
   // 模型：这个范围里的出图用过不止一种模型 + LoRA 时才能按它筛，顺便看各组的平均分（分组和版本标题上的一样，model-ref.js 的 howGroups）
   const inScope = (r.runs || []).filter(x => (filter === 'all' || x.version === filter) && (branch == null || (x.variant || '') === branch));
@@ -87,8 +87,8 @@ function pageRecipe(id) {
         ${/^(characters|styles)\//.test(u.file) ? menuActs(`<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，换图会另存成新的一版，旧版本的评分不受影响' : '换成角色卡、风格卡里的另一张'}">换一张</button>`) : ''}</div>`).join('')}</div>
     </div>
 
-    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · 均分 ${vst.avg ?? (vst.aiAvg != null ? `AI ${vst.aiAvg}` : '—')}` : ' · 还没出图'}</span>
-      ${todo ? `<button type="button" class="chip todo-chip" data-nextscore title="从第一张开始评分：放大看图时按数字键，评完自动跳下一张">待打分 ${todo}</button>` : ''}</h2>
+    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · ${vst.avg != null ? `均分 ${vst.avg}` : vst.aiAvg != null ? `AI 均分 ${vst.aiAvg}` : '还没评'}` : ' · 还没出图'}</span>
+      ${todo ? `<button type="button" class="chip todo-chip" data-nextscore title="从第一张开始挑：放大看图，B 最好、N 一般、X 不要，挑完自动跳下一张">没挑的 ${todo}</button>` : ''}</h2>
       <label class="drop" id="drop">把出好的图拖到这里，或者点这里选文件，也可以直接 Ctrl+V 粘贴
         <input type="file" id="file" accept="image/*" multiple hidden></label>
       <div class="filter"><div class="frow">
@@ -99,7 +99,7 @@ function pageRecipe(id) {
           ${models.map(g => opt(g.key, modelSel, `${howGroupLabel(g.how)}${modelAvg(g) ? ` · 均分 ${modelAvg(g)}` : ''}（${g.runs.length}）`)).join('')}</select></label>` : ''}
         <span class="seg">${chip('data-only', '', !only, '不限')}${Object.entries(ONLY).map(([k, [t]]) => chip('data-only', k, only === k, t)).join('')}</span>
         <span class="muted small fcount">${filter === 'all' && !narrowed ? `共 ${total} 张` : `${runs.length} / ${total} 张`}</span>
-        <button class="btn" id="compare" style="margin-left:auto" title="在出图上点「选来对比」选两张" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button>
+        ${ui.picked.length ? `<span class="fcompare"><button class="btn" id="compare" title="${ui.picked.length === 2 ? '两张并排看' : '再选一张：图上的「⋯」→「选来对比」'}" ${ui.picked.length === 2 ? '' : 'disabled'}>并排对比 ${ui.picked.length}/2</button><button type="button" class="btn" id="uncompare" title="不对比了" aria-label="不对比了">✕</button></span>` : ''}
       </div></div>
       ${narrowed && !runs.length ? '<p class="muted">没有符合条件的出图。</p>' : ''}
       ${runGroups.map(g => runGroupHtml(r, g, best)).join('')}
@@ -276,11 +276,11 @@ function renderTabs(r, v, vid, renders, cur) {
   const have = new Set(renders.map(x => normName(x.model)));
   const others = recipeModels().filter(m => m.status !== '即将下线' && !have.has(normName(m.name)) && !(m.aliases || []).some(a => have.has(normName(a))))
     .sort((a, b) => (a.tool === r.target ? 0 : 1) - (b.tool === r.target ? 0 : 1));
-  const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(x.model || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
+  const tabs = renders.map(x => `<button class="chip ${x === cur ? 'on' : ''}" data-render="${esc(x.model)}">${esc(modelLabel(x.model) || '主提示词')}${x.main ? '<span class="n">主</span>' : ''}</button>`).join('');
   const more = others.length && v.intent ? `<details class="render-more"><summary>给别的模型写一份</summary><div class="render-more-list">${others.map(m =>
-    `<button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(vid)} 写一份「${esc(m.name)}」的提示词" data-askclaude="${esc(renderAsk(r, vid, m))}">${esc(m.name)}${m.tool && m.tool !== r.target && !m.name.includes(m.tool) ? `<span class="muted small">（${esc(m.tool)}）</span>` : ''}</button>`).join('')}</div></details>`
+    `<button class="btn" data-askfresh data-askshow="让 AI 给 ${esc(vid)} 写一份「${esc(modelLabel(m))}」的提示词" data-askclaude="${esc(renderAsk(r, vid, m))}">${esc(modelLabel(m, 'long'))}</button>`).join('')}</div></details>`
     : others.length ? '<span class="muted small">先写好「画面要求」，才能给别的模型写提示词</span>' : '';
-  return `<div class="render-tabs"><span class="flabel">目标模型</span>${tabs}${more}</div>
+  return `<div class="render-tabs"><span class="flabel">提示词写给</span>${tabs}${more}</div>
     ${renders.length > 1 ? '<p class="muted small model-pick-hint">下面的设置和提示词随选中的模型切换。</p>' : ''}`;
 }
 function intentAsk(r, vid) {
@@ -298,15 +298,15 @@ function modelChecks(v, prof) {
   const len = promptLen(v.prompt);
   if (prof.promptLimit && len > prof.promptLimit) out.push(`提示词 ${len} 字，超过官方建议的 ${prof.promptLimit} 字，太长可能丢细节。`);
   const n = (v.uploads || []).length;
-  if (prof.maxRefs && n > prof.maxRefs) out.push(`传了 ${n} 张参考图，${prof.name} 最多 ${prof.maxRefs} 张。`);
+  if (prof.maxRefs && n > prof.maxRefs) out.push(`传了 ${n} 张参考图，${modelLabel(prof)} 最多 ${prof.maxRefs} 张。`);
   const res = String(v.settings?.['分辨率'] || '').match(/^\s*([\d.]+K)/i)?.[1];
-  if (res && prof.resolutions && !prof.resolutions.some(x => normName(x) === normName(res))) out.push(`分辨率 ${res} 不在 ${prof.name} 的档位里（${prof.resolutions.join(' / ')}）。`);
-  if (prof.status && !isRecommended(prof.status)) out.push(`${prof.name} ${prof.status}。`);
+  if (res && prof.resolutions && !prof.resolutions.some(x => normName(x) === normName(res))) out.push(`分辨率 ${res} 不在 ${modelLabel(prof)} 的档位里（${prof.resolutions.join(' / ')}）。`);
+  if (prof.status && !isRecommended(prof.status)) out.push(`${modelLabel(prof)} ${prof.status}。`);
   return out;
 }
 // 配方页里折起来的模型档案；点名字能去「模型」页看全的
 function modelProfileHtml(m) {
-  return `<details class="model-prof"><summary>模型档案：${esc(m.name)}${m.status && !isRecommended(m.status) ? `（${esc(m.status)}）` : ''}</summary>
+  return `<details class="model-prof"><summary>模型档案：${esc(modelLabel(m))}${m.status && !isRecommended(m.status) ? `（${esc(m.status)}）` : ''}</summary>
     ${modelProfileBody(m)}<p class="small"><a href="#/model/${encodeURIComponent(m.id)}">在「模型」页看全部（安装情况、用过的配方、出过的图）</a></p></details>`;
 }
 function modelProfileBody(m) {
@@ -391,18 +391,19 @@ function runCard(r, x, best, variants) {
     <div class="run-img"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date)}" alt="">
       ${hoverNotes(x)}</div>
     <div class="meta">
-      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span><span>${starsHtml(x.score, x.id, x.pick)}</span></div>
+      <div class="row"><span><b>${esc(x.version)}</b> <span class="muted small" title="出图编号，AI 说的 ${esc(x.id)} 就是这张">${esc(x.id)} · ${esc(x.date)}</span></span></div>
+      <div class="row picks">${pickSegHtml(r, x)}</div>
       ${x.aiScore != null ? `<span class="aibadge" title="AI 打的分">AI ${x.aiScore} 分</span>` : ''}
       ${x.from ? `<span class="op-tag small" title="${esc(x.from)} 用「${esc(opName(x.op))}」改出来的，放大看图时可以点「看原图」前后对比">↳ ${esc(opName(x.op))} · 从 ${esc(x.from)} 改来</span>` : ''}
       ${x.pixel ? pixelTag(x.pixel) : ''}
-      ${x.how || x.comfy ? howTag(r, x) : modelSelect(r, x)}
-      ${variants ? `<label class="small muted">分支 <select data-variant="${esc(x.id)}">${variants.map(vg => `<option value="${esc(vg.id)}" ${vg.id === (x.variant || '') ? 'selected' : ''}>${esc(vg.id || '主提示词')}</option>`).join('')}</select></label>` : ''}
-      <div class="row"><span><button class="btn" data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '取消选择' : '选来对比'}</button>
-        ${regionOps().length ? `<button class="btn" data-ops="${esc(x.id)}" title="${esc(regionOps().map(opName).join('、'))}：把那块裁出来修，修好贴回原图">修图</button>` : ''}
-        ${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>
-        ${menuActs((r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
-          + aiScoreBtn(r, x.version, [x], x.variant || '', x.aiScore != null ? '让 AI 给这张重新打分' : '让 AI 给这张打分'))}
-        ${trashBtn('del', x.id, '删除这条出图记录')}</div>
+      <div class="row"><span class="run-how">${howTag(r, x)}${r.cover === x.id ? '<span class="tag ok" title="配方列表用这张当封面">封面</span>' : ''}</span>${cardMenuBtn()}
+        ${menuActs(`<button data-setscore="${esc(x.id)}">打分…</button>`
+          + `<button data-pick="${esc(x.id)}">${ui.picked.includes(x.id) ? '不选来对比' : '选来对比'}</button>`
+          + aiScoreBtn(r, x.version, [x], x.variant || '', x.aiScore != null ? '让 AI 重新打分' : '让 AI 打分')
+          + (r.cover === x.id ? '' : `<button data-runcover="${esc(x.id)}">设为封面</button>`)
+          + (variants ? `<button data-setvariant="${esc(x.id)}">改分支…</button>` : '')
+          + (x.how || x.comfy ? '' : `<button data-setmodel="${esc(x.id)}">改模型…</button>`)
+          + `<button data-danger data-del="${esc(x.id)}">删除</button>`)}</div>
     </div></div>`;
 }
 // 出图放在哪个文件夹：outputs/<版本>/，动作的放 outputs/<版本>/<动作>/（和服务器的 safeName 一样替换掉不能做文件名的字符）
@@ -491,7 +492,7 @@ const SCORE_RULES = `评分细则：
 
 // 版本栏贴顶：量出它的高度，下面贴顶的出图筛选、右栏跟着往下让（窄屏换行时会变高）
 function fitVersionBar() {
-  const bar = view.querySelector('.rhead') || view.querySelector('.versions'), split = view.querySelector('.recipe-body') || view.querySelector('.split');
+  const bar = view.querySelector('.page-toc') || view.querySelector('.rhead') || view.querySelector('.versions'), split = view.querySelector('.recipe-body') || view.querySelector('.split');
   if (bar && split) split.style.setProperty('--vbar', bar.offsetHeight + 'px');
 }
 window.addEventListener('resize', fitVersionBar);
@@ -524,7 +525,7 @@ function rerenderRecipe() {
 }
 
 const runZoom = (r, x) => ({ src: dataUrl(`${r._dir}/${x.file}`), caption: x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date, ctx: { recipe: r.id, run: x.id } });
-// 以前的「下一步」横条去掉了：「待打分 N」在出图区标题上，「让 AI 改下一版」在「⋯」里（对话面板的建议里也有），「让 AI 打分」在每一版出图的标题上
+// 以前的「下一步」横条去掉了：「没挑的 N」在出图区标题上，「让 AI 改下一版」在「⋯」里（对话面板的建议里也有），「让 AI 打分」在每一版出图的标题上
 function bindNextStep(r, vid) {
   const sc = view.querySelector('[data-nextscore]');
   if (sc) sc.onclick = () => {
@@ -537,6 +538,9 @@ function bindNextStep(r, vid) {
 
 function bindRecipe(r, vid) {
   fitVersionBar();
+  // 窄窗口版本小标排一行、左右滑：当前这版滑到看得见
+  const vs = view.querySelector('.rhead .versions'), von = vs?.querySelector('.on');
+  if (von && vs.scrollWidth > vs.clientWidth) vs.scrollLeft = von.offsetLeft - vs.offsetLeft - vs.clientWidth / 2 + von.offsetWidth / 2;
   bindEditedBatches(r);
   bindNextStep(r, vid);
   bindHowMore(view); // 「另外 N 组」
@@ -598,11 +602,13 @@ function bindRecipe(r, vid) {
   const ms = view.querySelector('[data-modelsel]');
   if (ms) ms.onchange = () => { ui.model[r.id] = ms.value; refilter(); };
   bindRenderTabs(r, byId(r.versions || [], vid) || {}, vid);
+  const uncmp = document.getElementById('uncompare');
+  if (uncmp) uncmp.onclick = () => { ui.picked = []; render(); };
   const cmp = document.getElementById('compare');
   if (cmp) cmp.onclick = () => {
     const [a, b] = ui.picked.map(id => byId(r.runs, id));
     if (!a || !b) return;
-    const cell = x => `<div><img src="${dataUrl(`${r._dir}/${x.file}`)}" alt=""><p class="small"><b>${esc(x.version)}</b> · 我的评分 ${x.score ?? '—'} · AI 评分 ${x.aiScore ?? '—'}</p>${[['我的评价', x.notes], ['AI 的评价', x.aiNotes]].map(([h, t]) => (n => `<p class="small"><b>${h}</b></p><div class="notes-view"><div><span class="good">好</span>${esc(n.good) || '—'}</div><div><span class="bad">不好</span>${esc(n.bad) || '—'}</div></div>`)(splitNotes(t))).join('')}</div>`;
+    const cell = x => `<div><img src="${dataUrl(`${r._dir}/${x.file}`)}" alt=""><p class="small"><b>${esc(x.version)}</b> · 我的评分：${myScoreText(x)} · AI 评分 ${x.aiScore ?? '—'}</p>${[['我的评价', x.notes], ['AI 的评价', x.aiNotes]].map(([h, t]) => (n => `<p class="small"><b>${h}</b></p><div class="notes-view"><div><span class="good">好</span>${esc(n.good) || '—'}</div><div><span class="bad">不好</span>${esc(n.bad) || '—'}</div></div>`)(splitNotes(t))).join('')}</div>`;
     modal.innerHTML = `<div class="dlg"><div class="dlg-head"><b>并排对比</b><button class="btn" data-close>关闭</button></div>
       <div class="compare">${cell(a)}${cell(b)}</div></div>`;
     modal.showModal();
@@ -629,16 +635,12 @@ function bindRecipe(r, vid) {
 }
 // 出图卡上的按钮：整页画完绑一遍，分批补上的卡（drainRuns）补上时再各绑各的
 function bindRunCards(root, r) {
-  root.querySelectorAll('[data-ops]').forEach(b => b.onclick = () => { const x = byId(r.runs, b.dataset.ops); if (x) opsDialog(r, x); });
   root.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
     const id = b.dataset.pick;
     ui.picked = ui.picked.includes(id) ? ui.picked.filter(x => x !== id) : [...ui.picked, id].slice(-2);
     render();
   });
-  root.querySelectorAll('.stars').forEach(st => st.addEventListener('click', async e => {
-    const btn = e.target.closest('button'); if (!btn) return;
-    await saveRun(r, st.dataset.run, { score: Number(btn.dataset.i) });
-  }));
+  root.querySelectorAll('[data-setscore]').forEach(b => b.onclick = () => { const x = byId(r.runs, b.dataset.setscore); if (x) scoreDialog(r, x); });
   root.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     // 不先问：图片只是移到 outputs/_deleted，提示条上可以撤销
     try { const res = await api('DELETE', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(b.dataset.del)}`); await load(); render(); toastUndo(`已删除 ${b.dataset.del}（图片移到了 _deleted 文件夹）`, res.undo); }
@@ -653,8 +655,16 @@ function bindRunCards(root, r) {
     }
     catch (e) { toast(e.message); }
   });
-  root.querySelectorAll('[data-variant]').forEach(sel => sel.onchange = () => saveRun(r, sel.dataset.variant, { variant: sel.value }));
-  root.querySelectorAll('[data-runmodel]').forEach(sel => sel.onchange = () => saveRun(r, sel.dataset.runmodel, { model: sel.value }));
+  // 记错了分支、模型时改（以前每张卡上各有一个下拉框）。模型只有旧图和拖进来的能改：出图条出的自己记着
+  root.querySelectorAll('[data-setvariant]').forEach(b => b.onclick = async () => {
+    const x = byId(r.runs, b.dataset.setvariant), ids = (variantGroups(byId(r.versions, x.version), (r.runs || []).filter(y => y.version === x.version)) || []).map(vg => vg.id);
+    const f = await askForm(`${x.id} 是哪个分支出的`, `<label>分支 <select name="v">${ids.map(id => `<option value="${esc(id)}" ${id === (x.variant || '') ? 'selected' : ''}>${esc(id || '主提示词')}</option>`).join('')}</select></label>`);
+    if (f) saveRun(r, x.id, { variant: f.get('v') });
+  });
+  root.querySelectorAll('[data-setmodel]').forEach(b => b.onclick = async () => {
+    const x = byId(r.runs, b.dataset.setmodel), f = await askForm(`${x.id} 是用哪个模型出的`, modelSelect(r, x));
+    if (f) saveRun(r, x.id, { model: f.get('model') });
+  });
 }
 
 // 把一组元素都变成拖图上传的地方：拖过子元素时 dragenter/dragleave 会成对触发，用计数判断真正离开
@@ -681,7 +691,7 @@ const fileToBase64 = f => new Promise((res, rej) => {
   const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f);
 });
 
-// 一张一张问：属于哪一版、几分、哪里不对
+// 一张一张问：属于哪一版、好不好、哪里不对
 async function addFiles(r, vid, files) {
   files = files.filter(f => f.type.startsWith('image/'));
   for (const f of files) {
@@ -699,7 +709,7 @@ function askRun(r, vid, f) {
       <img src="${url}" alt="">
       <label>提示词版本<select name="version">${r.versions.map(v => `<option ${v.id === vid ? 'selected' : ''}>${esc(v.id)}</option>`).join('')}</select></label>
       <label data-variantrow>分支<select name="variant"></select></label>
-      <label>我的评分<select name="score"><option value="">先不评</option>${[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => `<option>${n}</option>`).join('')}</select></label>
+      <label>这张怎么样<select name="pick"><option value="">先不挑</option>${Object.entries(PICK_WORD).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
       <div class="notes2"><label><span class="good">好</span><textarea name="good" placeholder="比如：构图很好"></textarea></label>
         <label><span class="bad">不好</span><textarea name="bad" placeholder="比如：挑染丢了；脸太动漫"></textarea></label></div>
       <div class="acts"><button type="button" class="btn" data-close>不存了</button><button class="btn primary" value="ok">保存</button></div></form>`;
@@ -720,9 +730,10 @@ function askRun(r, vid, f) {
       const fd = new FormData(modal.querySelector('form'));
       try {
         const res = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs`, {
-          version: fd.get('version'), variant: fd.get('variant') || '', score: fd.get('score') === '' ? null : Number(fd.get('score')),
+          version: fd.get('version'), variant: fd.get('variant') || '', score: null,
           notes: joinNotes(fd.get('good') || '', fd.get('bad') || ''), filename: f.name || 'paste.png', dataBase64: await fileToBase64(f),
         });
+        if (fd.get('pick') && !res.duplicate) await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent((res.run || res).id)}`, { pick: fd.get('pick') });
         toast(res.duplicate ? `这张图已经记过了（${res.run.version}${res.run.variant ? ' · ' + res.run.variant : ''}），没再存` : '已存进出图记录');
         resolve(true);
       } catch (e) { toast(e.message); resolve(false); }

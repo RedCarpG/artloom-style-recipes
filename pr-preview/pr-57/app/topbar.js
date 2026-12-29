@@ -109,8 +109,8 @@ async function checkVersion() {
   if (!el) return;
   el.hidden = !v.restart && !v.reload;
   el.innerHTML = v.restart
-    ? '有更新，重启后生效 <button type="button" class="btn small-btn" data-restart>重启</button>'
-    : v.reload ? '页面有更新，刷新就行 <button type="button" class="btn small-btn" data-reload>刷新</button>' : '';
+    ? '<span class="uh-text">有更新，重启后生效</span> <button type="button" class="btn small-btn" title="有更新，重启后生效" data-restart>重启</button>'
+    : v.reload ? '<span class="uh-text">页面有更新，刷新就行</span> <button type="button" class="btn small-btn" title="页面有更新，刷新就行" data-reload>刷新</button>' : '';
   el.querySelector('[data-restart]')?.addEventListener('click', restartApp);
   el.querySelector('[data-reload]')?.addEventListener('click', () => location.reload());
 }

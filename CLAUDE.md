@@ -47,6 +47,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 ## 出图命令
 - `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），不经过 ArtLoom 后台，图存数据文件夹的草稿 `drafts/<来源>/<日期>/`（`app/drafts.mjs`；来源 = `--from`，没写用调用方当前目录名）。草稿不进 git（`drafts/.gitignore`，没有就自动写），只有来源的显示名、合并 `drafts/sources.json` 进；「草稿」页（`drafts.js`）按来源看，收进配方、设定图存进角色才复制进会进 git 的地方。`tmp/quick/` 只放出图命令干活用的东西（即梦报价单、参考图缓存、转换配方的中间图），旧版本存在那里的图用 `--migrate-quick` 或草稿页的「搬进草稿」搬。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
 - `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。
+- 画的是哪个角色记在草稿 `.json` 的 `characters`（出图命令的 `--character`、页面的「画的是谁…」写；没有这一项就按参考图用了谁的认，空数组 = 谁都不是，`app/drafts.mjs` 的 `charactersOf`）。角色页的「草稿」照它列，不自动存进角色。
 - 每一单记进数据文件夹的 `drafts/log.jsonl`（`--history` 看，不进 git），`--from` 记是哪个项目要的；`--out` 只是另外复制，草稿里总留一份。测试里跑出图命令的数据文件夹要用临时拷贝（会写 `drafts/`），别直接指 `tests/fixtures/data`。
 
 ## 项目 skill

@@ -6,8 +6,12 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { ROOT, FIXTURE, RECIPE, startServer, pageJs } from './helpers.mjs';
-import { sourceFolder, migrateQuick, ensureDrafts, listDrafts, quickLeft, UNGROUPED } from '../app/drafts.mjs';
+import { sourceFolder, migrateQuick, ensureDrafts, listDrafts, quickLeft, draftCharacters, findCharacter, UNGROUPED } from '../app/drafts.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
 
 const PNG = path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
 let tmp;
@@ -226,6 +230,85 @@ test('接口：草稿按来源分组、时间倒序；改名、合并、拆开�
     assert.ok(d.groups.some(g => g.id === UNGROUPED && g.count === 1));
     assert.ok(fs.existsSync(path.join(srv.data, 'drafts', '.gitignore')));
   } finally { await srv.stop(); }
+});
+
+test('画的是哪个角色：--character 记进草稿，报价、续跑都带着；写错名字在报价前就停', () => {
+  const data = copyData('char-draw'), settings = path.join(tmp, 'char-settings.json'), state = path.join(tmp, 'char-jm.jsonl');
+  fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'] }));
+  const env = { ...process.env, RECIPE_DATA: data, RECIPE_QUICK: path.join(tmp, 'char-quick'), RECIPE_SETTINGS: settings, RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'),
+    FAKE_JIMENG_STATE: state, FAKE_JIMENG_IMAGE: PNG };
+  const draw = (...args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), ...args, '--json'], { encoding: 'utf8', env }); return { status: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
+  const base = ['站在雨里', '--model', 'jimeng', '--ratio', '1:1', '--from', 'game'];
+
+  const bad = draw(...base, '--character', '没这个人');
+  assert.equal(bad.status, 1);
+  assert.match(bad.out.error, /没有角色「没这个人」，有：Cirra/);
+  assert.ok(!fs.existsSync(state), '没去找即梦');
+
+  const q = draw(...base, '--character', 'cirra', '--character', '雲');
+  assert.equal(q.status, 10);
+  const d = draw('--resume', q.out.resume, '--max-credits', '6');
+  assert.equal(d.status, 0, JSON.stringify(d.out));
+  assert.deepEqual(JSON.parse(fs.readFileSync(d.out.kept[0].replace(/\.png$/, '.json'), 'utf8')).characters, ['Cirra'], '名字不分大小写、别名也认，同一个只记一次');
+  assert.deepEqual(listDrafts(data).groups[0].items[0].characters, ['Cirra']);
+  assert.equal(findCharacter(draftCharacters(data), ''), null);
+});
+
+test('接口：没写角色的草稿按参考图认；「画的是谁」能改；从草稿存进角色后标已收进', async () => {
+  const srv = await startServer({ RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json') });
+  try {
+    const ref = path.join(srv.data, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
+    const byRef = putDraft(srv.data, 'game', '2026-12-01', 'by-ref', { refs: [ref] });
+    const none = putDraft(srv.data, 'game', '2026-12-02', 'none', { refs: [path.join(srv.data, 'styles', 'x.png')] });
+    const gone = putDraft(srv.data, 'game', '2026-12-03', 'gone', { characters: ['删掉的角色'] });
+    const who = async () => Object.fromEntries((await srv.api('GET', '/api/drafts')).json.groups.flatMap(g => g.items).map(x => [x.file, x.characters]));
+    assert.deepEqual(await who(), { [byRef]: ['Cirra'], [none]: [], [gone]: [] });
+
+    // 手动改：认不出的归上，认错的拿掉（空数组盖过参考图）；提示词等别的不动
+    const set = (file, characters) => srv.api('POST', '/api/drafts/characters', { file, characters });
+    assert.equal((await set(none, ['Cirra'])).status, 200);
+    assert.equal((await set(byRef, [])).status, 200);
+    assert.deepEqual(await who(), { [byRef]: [], [none]: ['Cirra'], [gone]: [] });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(srv.data, none.replace(/png$/, 'json')), 'utf8')).prompt, '提示词 none');
+    assert.equal((await set(none, ['nobody'])).status, 400);
+    assert.equal((await set('characters/Cirra/refs/cirra_shared_portrait-front.png', [])).status, 400, '只能改草稿');
+
+    // 存进角色：复制进造型，草稿留着、标上收到哪；再存一次不存第二份
+    const card = () => JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
+    const n = card().refs.length, save = () => srv.api('POST', '/api/characters/Cirra/refs/from-drafts', { file: none, look: 'daily', view: '', note: '雨里' });
+    const r = await save();
+    assert.equal(r.status, 200, r.text);
+    assert.equal(card().refs.length, n + 1);
+    assert.equal(card().refs.at(-1).look, 'daily');
+    assert.ok(fs.existsSync(path.join(srv.data, none)));
+    assert.equal((await save()).json.duplicate, true);
+    assert.equal(card().refs.length, n + 1);
+    const it = (await srv.api('GET', '/api/drafts')).json.groups.flatMap(g => g.items).find(x => x.file === none);
+    assert.deepEqual(it.savedTo, [`characters/Cirra/${r.json.file}`]);
+  } finally { await srv.stop(); }
+});
+
+test('页面：角色页列出画这个角色的草稿，点「存进…」存进造型，挪到「已收进」', { skip: chromium ? false : '没装 playwright，跳过页面测试' }, async () => {
+  const srv = await startServer({ RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json') });
+  const b = await chromium.launch();
+  try {
+    const mine = putDraft(srv.data, 'game', '2026-12-02', 'mine', { characters: ['Cirra'] });
+    putDraft(srv.data, 'game', '2026-12-01', 'other');
+    const p = await b.newPage(), errors = [];
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(srv.base + '/#/character/Cirra');
+    await p.waitForSelector('#sec-drafts figure');
+    assert.deepEqual(await p.$$eval('#sec-drafts figure', fs => fs.map(f => f.dataset.draft)), [mine], '只列画这个角色的');
+    await p.click('#sec-drafts [data-draftchar]');
+    await p.selectOption('dialog[open] [name=look]', 'daily');
+    await p.click('dialog[open] button[value=ok]');
+    await p.waitForSelector('#sec-drafts .draft-done');
+    assert.match(await p.textContent('#sec-drafts'), /没有待挑的 Cirra 草稿[^]*已收进的 1 张/);
+    const card = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
+    assert.equal(card.refs.at(-1).look, 'daily');
+    assert.deepEqual(errors, []);
+  } finally { await b.close(); await srv.stop(); }
 });
 
 test('页面：顶栏有「草稿」，drafts.js 加进了 index.html，演示版给 /api/drafts 一个空的回答', () => {

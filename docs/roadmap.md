@@ -44,7 +44,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载没做，和上面「装模型」那块重复，等用户定） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
 | 选出图模型 | 「模型」页第一段：勾这台电脑用哪些（本地 / 在线），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
 | 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示 | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
-| 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方 | `drafts.mjs`、`public/drafts.js` |
+| 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`public/drafts.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、能跑、跑不动和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
 | 一键装 ComfyUI 插件 | 「检查本机」缺节点旁给出插件和「安装」，「模型」页「ComfyUI 插件」能更新、卸载；只装档案、工作流里写明的插件（`plugins`），每次先确认；git clone + 便携版自带 Python 装依赖，装完重启 ComfyUI | `comfy-plugins.mjs`、`public/comfy-plugins.js` |

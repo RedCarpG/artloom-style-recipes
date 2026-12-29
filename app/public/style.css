@@ -1328,9 +1328,11 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .head + .grid { margin-top: 12px; }
 .card-menu { min-width: 28px; padding-inline: 8px; }
 .draft-group { margin-top: 22px; }
-.draft-group .refs { align-items: start; }
-.draft-group .refs img { aspect-ratio: auto 4/3; max-height: 320px; object-position: 50% 20%; }
-.draft-group .refs figcaption > .state-chip { margin-left: 6px; }
+.draft-group .refs, #sec-drafts .refs { align-items: start; }
+.draft-group .refs img, #sec-drafts .refs img { aspect-ratio: auto 4/3; max-height: 320px; object-position: 50% 20%; }
+.draft-group .refs figcaption > .state-chip, #sec-drafts .refs figcaption > .state-chip { margin-left: 6px; }
+.draft-done { margin-top: 12px; }
+.draft-done > summary { cursor: pointer; min-height: 28px; line-height: 28px; color: var(--muted); }
 .draft-old { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .draft-info { max-width: min(760px, 92vw); }
 .draft-info .draft-big { cursor: zoom-in; display: block; max-width: 100%; max-height: 50vh; margin: 8px auto 12px; border-radius: 8px; }

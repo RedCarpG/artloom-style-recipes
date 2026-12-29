@@ -330,6 +330,9 @@ Object.assign(routes, {
         args.push('--count', String(Math.min(hi, Math.max(lo, parseInt(b.count, 10) || lo))), ...(res ? ['--resolution', res] : []));
         if (b.loras && Object.keys(b.loras).length) throw new Error('在线模型不能挂 LoRA');
       } else args.push(...localDrawArgs(b, m));
+      // 从角色页发起的（设定图、新造型）：记下画的是谁
+      const who = cleanOrigin(b.origin)?.character;
+      if (who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json'))) args.push('--character', who);
       if (b.quote) args.push('--quote');
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
       else if (m.engine === 'api') throw new Error('在线模型先报价，同意了再出');
@@ -358,13 +361,13 @@ Object.assign(routes, {
     if (!fs.existsSync(path.join(dir, name))) fs.writeFileSync(path.join(dir, name), buf);
     return { file: `drafts/_inspo/${name}` };
   },
-  // 设定图出好的草稿（drafts/…）存进角色：{ file（相对数据文件夹的路径）, look, view, note }；复制一份，草稿留着
+  // 草稿（设定图出好的、角色页「草稿」里挑的，drafts/…）存进角色：{ file（相对数据文件夹的路径）, look, view, note }；复制一份，草稿留着
   'POST /api/characters/:id/refs/from-drafts': async (req, { id }) => {
     const b = await body(req);
     const f = draftFile(DATA, b.file);
     if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + b.file);
     const r = addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: b.note, look: b.look || '', view: b.view || '', analyzed: true });
-    if (!r.duplicate) noteSaved(f, `characters/${id}/${r.file}`);
+    noteSaved(f, `characters/${id}/${r.file}`); // 角色里已经有一样的图也记：都算收过了
     return r;
   },
   // ---- 导入的 ComfyUI 工作流（「模型」页）----

@@ -6,8 +6,10 @@
 // 找法：先按 id、名字、别名比（大小写、空格不计较，和 core.js 的 modelProfile 一样）；对不上再松一点比：
 // 去掉开头的「即梦 · 」、结尾的括号（「（ComfyUI）」「（花积分）」），不计较 _ - ·（seedream_5.5 = Seedream 5.5 = seedream-5.5）。
 // 即梦的模型没建档案时（即梦新出的模型）返回 jimeng:<模型名>；别的对不上返回 ''。
+// 在线接口的模型（app/providers.mjs）没有档案，id 就是「<接口>:<模型>」（google:gemini-nano-banana-2.1），原样返回。
 // 普通脚本（页面按 index.html 的顺序加载）；后台的 app/model-caps.mjs 读同一个文件，两边一样。
 const MODEL_REF_JIMENG_DEFAULT = 'seedream_5.5';
+const API_MODEL_REF = /^(?!jimeng:|https?:)[a-z][a-z0-9_-]*:[A-Za-z0-9][\w.\/-]*$/;
 const modelRefKey = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
 const modelRefLoose = s => modelRefKey(s).replace(/^即梦·/, '').replace(/[（(][^（()）]*[)）]$/, '').replace(/[_\-·]/g, '');
 // ref：名字 / id / jimeng:xxx 的文字，或转换配方一步那样的 { model, jimengModel }；profiles：模型档案 [{ id, name, aliases }]
@@ -24,7 +26,7 @@ function resolveModelRef(ref, profiles) {
   const names = m => [m.id, m.name, ...(m.aliases || [])].filter(Boolean);
   const k = modelRefKey(s), l = modelRefLoose(s);
   const hit = list.find(m => names(m).some(n => modelRefKey(n) === k)) || (l && list.find(m => names(m).some(n => modelRefLoose(n) === l)));
-  return hit ? hit.id : jm ? 'jimeng:' + s : '';
+  return hit ? hit.id : jm ? 'jimeng:' + s : API_MODEL_REF.test(s) ? s : '';
 }
 
 // 给人看的模型名，全软件只有这一种叫法：'short'「Seedream 5.5」（卡片、草稿、句子里），'long'「即梦 · Seedream 5.5」（下拉框、悬停：几种模型混着列，要看得出是谁家的）。
@@ -36,6 +38,12 @@ function modelLabel(ref, size = 'short', profiles = (typeof LIB !== 'undefined' 
   const o = ref && typeof ref === 'object' ? ref : null;
   const id = o ? o.profile || (o.jimengModel ? 'jimeng:' + o.jimengModel : o.model || o.id || o.name) : ref;
   if (!id) return '';
+  // 在线接口的模型：名字从后台给的清单（LIB.apiModels）或这一项自己带的来，都没有就用模型名最后一段。长的带上是哪一家
+  if (API_MODEL_REF.test(String(id))) {
+    const a = ((typeof LIB !== 'undefined' && LIB?.apiModels) || []).find(x => x.id === id);
+    const name = (o?.engine === 'api' && o.name) || a?.name || String(id).split(/[:/]/).at(-1), from = o?.providerName || a?.provider || String(id).split(':')[0];
+    return size === 'long' ? `${from} · ${name}` : name;
+  }
   const rid = resolveModelRef(id === 'jimeng' ? { model: 'jimeng' } : id, profiles), prof = profiles.find(m => m && m.id === rid);
   const jm = /^jimeng[:|]/i.test(rid || id);
   const raw = prof?.name || o?.name || (jm ? String(rid || id).replace(/^jimeng[:|]/i, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : String(id));

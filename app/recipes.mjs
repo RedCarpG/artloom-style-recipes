@@ -7,6 +7,7 @@ import { listModelFiles, FILE_TYPES } from './schemes.mjs';
 import { OPERATIONS } from './operations.mjs';
 import { pixelPrompt, LOOK_MISSING, OUTLINES } from './pixel.mjs';
 import { STEP_TYPES, listTemplates, localDay } from './convert.mjs';
+import { listProviders } from './providers.mjs';
 import { listTools, MODEL_KINDS } from './tools.mjs';
 import { DATA, IMAGE_EXT, inside, readJson, within, writeJsonAtomic } from './paths.mjs';
 import { attachGen, favMoved, folderImages, fullHash, listKind, listModels, listStyles, partsView, readFavs, resolveData, safeName, subFolders } from './cards.mjs';
@@ -157,6 +158,8 @@ export function library() {
     // 出图工具（本地 / 在线两大类，见 app/tools.mjs）：模型页按它分组，新建配方时选
     tools: listTools(DATA),
     kinds: MODEL_KINDS,
+    // 在线接口的模型（<接口>:<模型>）叫什么：出图记录、草稿里显示名字用（model-ref.js 的 modelLabel）
+    apiModels: listProviders(DATA).flatMap(p => p.models.map(m => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, provider: p.name }))),
     // 操作（修手、修脸……）的名字和说明；每个模型能做哪些写在模型档案的 operations 里
     operations: Object.fromEntries(Object.entries(OPERATIONS).map(([id, o]) => [id, { name: o.name, input: o.input, region: o.region || null, hint: o.hint }])),
     favorites: readFavs().filter(f => { const a = resolveData(f.path); return a && fs.existsSync(a); }),

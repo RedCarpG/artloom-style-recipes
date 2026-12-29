@@ -1186,6 +1186,10 @@ span.mf-toggle { cursor: default; }
 .ml-num { flex: none; width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
 .ml-pick { flex: none; width: 56px; min-height: 28px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: pointer; }
 .ml-end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.ml-row .state-chip, .ml-row .btn { flex: none; white-space: nowrap; }
+.ml-row span.ml-name:hover b { color: inherit; }
+.ml-keyform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; }
+.ml-keyform input { flex: 1 1 240px; max-width: 420px; min-height: 28px; }
 .ml-acct:first-child { border-top: 0; }
 /* 后三段：标题一行，收起时右边写状态 */
 .ml-sec { margin-top: 14px; }

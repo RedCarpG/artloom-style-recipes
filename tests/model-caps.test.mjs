@@ -107,6 +107,8 @@ test('旧写法都解析到同一个档案 id：名字、别名、jimeng:xxx、j
   same('midjourney-v7', ['Midjourney V7', 'mj v7']);
   // 即梦没建档案的模型照旧是 jimeng:xxx；别的对不上是空的
   assert.equal(resolveModelRef('jimeng:jimeng_smart_image_v1', profiles), 'jimeng:jimeng_smart_image_v1');
+  assert.equal(resolveModelRef('google:gemini-nano-banana-2.1', profiles), 'google:gemini-nano-banana-2.1', '在线接口的模型原样认');
+  assert.equal(resolveModelRef('https://example.com', profiles), '');
   assert.equal(resolveModelRef('没有这个模型', profiles), '');
   assert.equal(resolveModelRef('', profiles), '');
   assert.equal(resolveModelRef(null, profiles), '');

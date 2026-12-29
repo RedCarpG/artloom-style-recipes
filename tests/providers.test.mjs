@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { ROOT } from './helpers.mjs';
-import { PROTOCOLS, listProviders, findModel, providerKey, sizeFor, quoteJob, livePrice, jobProblem, runProvider, extOf } from '../app/providers.mjs';
+import { PROTOCOLS, listProviders, findModel, providerKey, sizeFor, quoteJob, quoteText, livePrice, jobProblem, runProvider, extOf } from '../app/providers.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
 const B64 = PNG.toString('base64');
@@ -43,7 +44,7 @@ test('模型写成「接口:模型」；档案里没列的模型也能用；key 
   const hit = findModel(providers, 'openrouter:google/gemini-nano-banana-2.1');
   assert.equal(hit.provider.id, 'openrouter');
   assert.equal(hit.model.name, 'Nano Banana 2.1');
-  assert.deepEqual(findModel(providers, 'openrouter:some/new-model').model, { id: 'some/new-model' });
+  assert.deepEqual(findModel(providers, 'openrouter:some/new-model').model, { id: 'some/new-model', single: true }, '没列的不知道能不能一次几张，一张一张问');
   assert.equal(findModel(providers, 'nobody:x'), null);
   assert.equal(findModel(providers, 'jimeng'), null);
   const p = P('fal');
@@ -65,7 +66,7 @@ test('比例 → 宽高：按像素预算算成 16 的倍数；只收固定尺�
 test('OpenRouter：比例、分辨率、参考图照它的字段摆；图从 b64_json 读，花了多少从 usage.cost 读', async () => {
   const f = fake({ created: 1, data: [{ b64_json: B64, media_type: 'image/png' }], usage: { cost: 0.04 } });
   const { provider, model } = findModel(providers, 'openrouter:bytedance-seed/seedream-4.5');
-  const r = await runProvider(provider, model, { prompt: '猫', ratio: '16:9', resolution: '2K', count: 2, refs: [ref] }, opts(f));
+  const r = await runProvider(provider, { ...model, single: false }, { prompt: '猫', ratio: '16:9', resolution: '2K', count: 2, refs: [ref] }, opts(f));
   const c = f.calls[0];
   assert.equal(c.url, 'https://openrouter.ai/api/v1/images');
   assert.equal(c.headers.Authorization, 'Bearer k');
@@ -87,10 +88,26 @@ test('OpenRouter 现查单价：取按张的、最便宜那家；别家不查', 
 });
 
 test('报价：档案里没有单价就照实说不知道，不编', () => {
-  const q = quoteJob(P('google'), P('google').models[0], { count: 2 });
+  const q = quoteJob(P('openai'), P('openai').models[0], { count: 2 });
   assert.equal(q.known, false);
   assert.equal(q.total, undefined);
   assert.match(q.note, /pricing/);
+});
+
+test('报价：按分辨率写的单价挑那一档；折算的写「约」、说明另算；页面上和命令行一个写法', () => {
+  const g = P('google'), q = quoteJob(g, g.models[0], { count: 2, resolution: '2K' });
+  assert.deepEqual([q.known, q.approx, q.perImage, q.total], [true, true, 0.0504, 0.1008]);
+  assert.match(q.note, /折算/);
+  const page = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-bar.js'), 'utf8') + '\nthis.f = priceText; this.r = resumeBody;', page);
+  for (const [x, want] of [[q, '约 $0.1'], [{ known: true, total: 0.0336, currency: 'USD' }, '约 $0.034'], [{ known: true, total: 1.5, currency: 'EUR' }, '约 1.5 EUR']]) {
+    assert.equal(quoteText(x), want); assert.equal(page.f({ ...x, engine: 'api' }), want);
+  }
+  assert.match(quoteText({ known: false }), /按用量计费/);
+  assert.equal(page.f({ engine: 'api', known: false }), '按用量计费');
+  assert.equal(page.f({ engine: 'jimeng', credits: 6 }), '6 积分');
+  assert.deepEqual({ ...page.r('a', { engine: 'api' }) }, { resume: 'a', approve: true });
+  assert.deepEqual({ ...page.r('a', { credits: 6 }) }, { resume: 'a', maxCredits: 6 });
 });
 
 test('火山方舟（和 OpenAI 一个样子）：尺寸算成宽高，参考图放 image，一张是字符串、几张是数组', async () => {

@@ -6,23 +6,107 @@
   "site": "https://ai.google.dev",
   "keyPage": "https://aistudio.google.com/apikey",
   "pricePage": "https://ai.google.dev/gemini-api/docs/pricing",
-  "checked": "2026-12-23",
+  "checked": "2026-12-29",
   "note": "直连谷歌的 Nano Banana，不经过中间商。按用量计费，一次出一张（要几张就问几次）。",
   "models": [
     {
       "id": "gemini-nano-banana-2.1",
       "name": "Nano Banana 2.1",
-      "maxRefs": 14
+      "maxRefs": 14,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "5:4",
+        "4:5"
+      ],
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "price": {
+        "unit": "image",
+        "byResolution": {
+          "1K": 0.0336,
+          "2K": 0.0504,
+          "4K": 0.113
+        },
+        "currency": "USD",
+        "approx": true,
+        "checked": "2026-12-29"
+      }
     },
     {
       "id": "gemini-3-pro-image",
       "name": "Nano Banana Pro",
-      "maxRefs": 14
+      "maxRefs": 14,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "5:4",
+        "4:5"
+      ],
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "price": {
+        "unit": "image",
+        "byResolution": {
+          "1K": 0.134,
+          "2K": 0.134,
+          "4K": 0.24
+        },
+        "currency": "USD",
+        "approx": true,
+        "checked": "2026-12-29"
+      }
     },
     {
       "id": "gemini-3.1-flash-image",
       "name": "Nano Banana 2",
-      "maxRefs": 14
+      "maxRefs": 14,
+      "ratios": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "5:4",
+        "4:5"
+      ],
+      "resolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "price": {
+        "unit": "image",
+        "byResolution": {
+          "1K": 0.067,
+          "2K": 0.101,
+          "4K": 0.151
+        },
+        "currency": "USD",
+        "approx": true,
+        "checked": "2026-12-29"
+      }
     }
   ]
 }

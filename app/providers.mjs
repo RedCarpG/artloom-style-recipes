@@ -4,12 +4,14 @@
 //
 // 档案：{ name, protocol, baseUrl, keyEnv, site?, keyPage?, pricePage?, note?, checked?, models: [模型] }
 // 模型：{ id（发给接口的名字）, name?, maxRefs?（最多几张参考图，0 = 不收）, price?: { unit: "image", amount, currency, checked }（一张多少钱；没有 = 不知道，报价时照实说）,
+//         price 也可以按分辨率写：{ unit: "image", byResolution: { "1K": 0.03, "2K": 0.05 }, approx?: true（按量计费、按平常用量折算的）, … }
+//         ratios?, resolutions?（能选的比例、分辨率档；第一档是默认）, single?: true（一次只出一张，要几张就问几次）,
 //         megapixels?: { "1K": 1, "2K": 4 }（各档分辨率大概多少百万像素，按比例算宽高用）, sizes?: { "1:1": "1024x1024" }（只收固定尺寸的）,
 //         input?: { prompt, refs, ratio, count, … }（fal、Replicate：每个模型的参数名不一样，写这里）, extra?: {…}（原样并进请求） }
 // 一单：{ model, prompt, refs: [{ data: Buffer, mime }], ratio: "16:9", resolution: "2K", count, seed? }
 // 出完：{ images: [{ data: Buffer, mime }], cost?: { amount, currency }, raw: 那家的回答（去掉图） }
 //
-// 这个文件不碰出图命令和后台：只管「怎么跟各家说话」，fetch 从外面传进来，测试里用假的。
+// 这个文件只管「怎么跟各家说话」：出图命令（tools/draw.mjs 的 drawApi）、后台（draw-jobs.mjs 列模型、draw-choices.mjs 勾选和 key）都用它。fetch 从外面传进来，测试里用假的。
 // 接口的样子照各家 2026-12 的文档写，除了测试里的假回答没有真调过；每种说法旁边写了照的是哪份文档。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,10 +37,22 @@ export function findModel(providers, ref) {
   const p = i > 0 ? providers.find(x => x.id === s.slice(0, i)) : null;
   if (!p) return null;
   const id = s.slice(i + 1);
-  return id ? { provider: p, model: p.models.find(m => m.id === id) || { id } } : null;
+  return id ? { provider: p, model: p.models.find(m => m.id === id) || { id, single: true } } : null;
 }
 // key：环境变量优先，再是本机设置的 providerKeys（只在这台电脑上，不进 git）。没有返回 ''
 export const providerKey = (p, { env = process.env, settings = {} } = {}) => String(env[p.keyEnv] || settings.providerKeys?.[p.id] || '').trim();
+
+// 一个模型的能力，和 app/model-caps.mjs 的 profileCaps 同一个形状（出图条照它画）。一批最多 4 张：每张都花钱
+export const API_COUNT = [1, 4];
+export function apiCaps(p, m) {
+  const resolutions = m.resolutions || (m.megapixels ? Object.keys(m.megapixels) : null);
+  return { id: `${p.id}:${m.id}`, name: m.name || m.id, kind: 'online', engine: 'api', drawable: true, maxRefs: m.maxRefs ?? null,
+    ratios: m.ratios || (m.sizes ? Object.keys(m.sizes) : null), resolutions, ...(resolutions ? { defaultResolution: resolutions[0] } : {}), count: [...API_COUNT],
+    promptLimit: null, params: ['ratio', 'resolution'], loras: false, promptStyle: 'multi-ref' };
+}
+// /api/draw/models 的一项。name 不带哪一家，哪一家在 providerName（同一个模型几家都有）
+export const apiModelItem = (p, m) => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, engine: 'api', kind: 'online', provider: p.id, providerName: p.name, profile: null,
+  maxRefs: m.maxRefs ?? null, caps: apiCaps(p, m) });
 
 // ---- 小工具 ----
 export const dataUrl = r => `data:${r.mime || 'image/png'};base64,${r.data.toString('base64')}`;
@@ -54,7 +68,7 @@ export function sizeFor(model, ratio, resolution) {
   const px = mp * 1024 * 1024, w = Math.sqrt(px * want), r16 = x => Math.max(256, Math.round(x / 16) * 16);
   return `${r16(w)}x${r16(px / w)}`;
 }
-const mimeOf = buf => (buf[0] === 0x89 ? 'image/png' : buf[0] === 0xff ? 'image/jpeg' : buf.slice(0, 4).toString('latin1') === 'RIFF' ? 'image/webp' : buf.slice(0, 3).toString('latin1') === 'GIF' ? 'image/gif' : 'image/png');
+export const mimeOf = buf => (buf[0] === 0x89 ? 'image/png' : buf[0] === 0xff ? 'image/jpeg' : buf.slice(0, 4).toString('latin1') === 'RIFF' ? 'image/webp' : buf.slice(0, 3).toString('latin1') === 'GIF' ? 'image/gif' : 'image/png');
 export const extOf = mime => ({ 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' }[mime] || '.png');
 const fromB64 = (b64, mime) => { const data = Buffer.from(b64, 'base64'); return { data, mime: mime || mimeOf(data) }; };
 const join = (base, p) => String(base).replace(/\/+$/, '') + p;
@@ -180,11 +194,18 @@ function mappedInput(m, job) {
 // 出之前能说的：{ count, perImage?, total?, currency?, known, note }。只按档案里写的单价算，不知道就 known: false，照实说去哪看价
 export function quoteJob(p, m, job) {
   const count = job.count || 1, pr = m.price;
-  if (pr?.unit === 'image' && typeof pr.amount === 'number') {
-    return { count, perImage: pr.amount, total: Math.round(pr.amount * count * 1e4) / 1e4, currency: pr.currency || 'USD', known: true,
-      note: `单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
+  const per = pr?.unit !== 'image' ? null : pr.byResolution ? pr.byResolution[job.resolution] ?? Object.values(pr.byResolution)[0] : pr.amount;
+  if (typeof per === 'number') {
+    return { count, perImage: per, total: Math.round(per * count * 1e4) / 1e4, currency: pr.currency || 'USD', known: true, ...(pr.approx ? { approx: true } : {}),
+      note: `${pr.approx ? '按用量计费，这是折算的，参考图和提示词另算一点；' : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
   }
   return { count, known: false, note: `${p.name}这个模型没有按张的定价（或档案里没写）${p.pricePage ? '，价钱看 ' + p.pricePage : ''}` };
+}
+// 报价写成一句：约 $0.05 / ¥0.2 / 按用量计费。页面上的写法在 app/public/recipe-draw.js 的 priceText，两边一样
+export function quoteText(q) {
+  if (!q?.known) return '按用量计费，价钱不确定';
+  const sign = { USD: '$', CNY: '¥' }[q.currency], n = Number(q.total.toFixed(q.total < 0.1 ? 3 : 2));
+  return `约 ${sign ? sign + n : `${n} ${q.currency}`}`;
 }
 // OpenRouter 能现查单价：GET <baseUrl>/images/models/<id>/endpoints → endpoints[].pricing[]（{ billable, unit, cost_usd }）。取最便宜那家的按张价
 export async function livePrice(p, m, key, { fetch = globalThis.fetch } = {}) {
@@ -215,7 +236,7 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
   if (bad) throw new Error(bad);
   const call = async r => {
     let res;
-    try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body }); } catch (e) { throw new Error(`连不上${p.name}：${e.cause?.message || e.message}`); }
+    try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body }); } catch (e) { throw new Error(`连不上${p.name}：${e.cause?.message || e.message}。要走代理才能上的话，设环境变量 HTTPS_PROXY 和 NODE_USE_ENV_PROXY=1，再重启 ArtLoom`); }
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
@@ -252,12 +273,13 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
     }
     return { images, cost: proto.cost(json), raw: strip(json) };
   };
-  // 一次只出一张的（谷歌）：要几张问几次，花的钱加起来
-  if (!proto.single || (job.count || 1) <= 1) return one(job);
+  // 一次只出一张的（谷歌，或档案写了 single）：要几张问几次，花的钱加起来。中途有一张没成：已经出好的（花过钱了）照样给，原因放 stopped
+  if (!(proto.single || m.single) || (job.count || 1) <= 1) return one(job);
   const all = { images: [], cost: null, raw: [] };
   for (let i = 0; i < job.count; i++) {
     onStep?.(`${p.name}出第 ${i + 1}/${job.count} 张`);
-    const r = await one({ ...job, count: 1 });
+    let r;
+    try { r = await one({ ...job, count: 1, ...(job.seed != null ? { seed: job.seed + i } : {}) }); } catch (e) { if (!all.images.length) throw e; all.stopped = e.message; break; }
     all.images.push(...r.images); all.raw.push(r.raw);
     if (r.cost) all.cost = { amount: (all.cost?.amount || 0) + r.cost.amount, currency: r.cost.currency };
   }

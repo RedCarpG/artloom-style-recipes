@@ -40,7 +40,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 
 出图前问清楚（用户已经说了的不用再问）：
 
-1. **用哪个模型**：`--list` 分两类列——在线模型（现在接了即梦 `jimeng`，质量高、多图参考好，花积分）和本地模型（本机 ComfyUI，如 `qwen-image-2.1-turbo`，不花钱；没开会自动启动，占显存）。列在「没接出图命令」里的在线工具（如 Midjourney）这个命令出不了，让用户在它的网站出。
+1. **用哪个模型**：`--list` 分两类列——在线模型（现在接了即梦 `jimeng`，质量高、多图参考好，花积分）和本地模型（本机 ComfyUI，如 `qwen-image-2.1-turbo`，不花钱；没开会自动启动，占显存）。列在「没接出图命令」里的在线工具（如 Midjourney）这个命令出不了，让用户在它的网站出。`<接口>:<模型>` 这样的（如 `google:gemini-nano-banana-2.1`）是**在线接口**：用户自己的 key、按量收钱，见下面。
 2. **尺寸**：比例（`--ratio`），即梦还有分辨率（`--resolution 1.5K/2K/3K`，默认 2K）；几张（`--count`）。
 3. **花多少**：先加 `--quote` 报价，把报价原样告诉用户，同意了再出。
 
@@ -55,6 +55,14 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 - 用户事先给了上限（「最多花 20 积分」）可以直接写 `--max-credits 20` 出；超了照样停下报价。
 - 参考价：Seedream 5.5 一张 1.5K 约 4 积分、2K 约 6 积分，以报价为准。
 - 报价要等一会儿（几十秒，参考图多更久）：要先把参考图传上去、建好节点，即梦才算得出价。同一张参考图 7 天内再报价、再出不重传（记在 `tmp/quick/jimeng-uploads.json`）；`--history` 里每单都有用了几秒。
+
+## 在线接口（OpenRouter、谷歌……）
+
+- 要先在 ArtLoom「模型」页填 key 并勾上「用」。key 让用户自己填，**别让用户把 key 发到对话里**，也别去读设置文件里的 key。
+- 一定先报价：不发出图请求、不花钱，退出码 10，输出里有大概多少钱和续跑命令。把价钱告诉用户，同意了才运行 `--resume <id> --approve`；没同意别自己加 `--approve`。
+- 一份报价只能出一次。出错了要重新报价、重新问用户：那一家可能已经收过钱。
+- 「按用量计费」的报不准，照实说「大概」；实际花的（那一家给了的话）记在图旁边 `.json` 的 `api.cost`。
+- 一批最多 4 张；`--ratio`、`--resolution` 只能写这个模型有的，写错会列出能选的。转换配方不能用。提示词里参考图写「图1」「图2」。
 
 ## 用自己的角色
 
@@ -76,6 +84,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 | `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到 ArtLoom 的 `tmp\jimeng-state`，同上 |
 | 这台电脑没选「X」 | 让用户在 ArtLoom「模型」页勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
 | 找不到 ComfyUI | `tools\setup.ps1 -ComfyHome <便携版文件夹>` |
+| 没填 key | 让用户在 ArtLoom「模型」页那一家点「填 key」 |
 | 提交后超时 | 不重新提交；按输出里的 `operation wait` 命令接着等 |
 | 上传参考图超时 | 超过 2 MB 的参考图出图命令会先用 Python（Pillow）压成同尺寸 JPG 再传（存在 `tmp/quick/ref-cache`）；没装 Pillow 就照原图传，还超时就自己先压小 |
 

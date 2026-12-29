@@ -6,7 +6,7 @@
   "site": "https://fal.ai",
   "keyPage": "https://fal.ai/dashboard/keys",
   "pricePage": "https://fal.ai/pricing",
-  "checked": "2026-12-23",
+  "checked": "2026-12-29",
   "note": "开源模型多（FLUX 等），按张或按秒扣美元。每个模型的参数名不一样，加模型时照它页面上的 API 说明填 input。",
   "models": [
     {
@@ -19,12 +19,25 @@
       "input": {
         "prompt": "prompt",
         "count": "num_images",
-        "seed": "seed"
+        "seed": "seed",
+        "size": "image_size",
+        "sizeObject": true
       },
       "ratios": [
-        "4:3"
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "5:4",
+        "4:5"
       ],
-      "note": "这个模型的尺寸参数还没接，照它的默认 4:3 出"
+      "extra": {
+        "output_format": "png"
+      }
     }
   ]
 }

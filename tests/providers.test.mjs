@@ -84,6 +84,11 @@ test('OpenRouter 现查单价：取按张的、最便宜那家；别家不查', 
   assert.equal(f.calls[0].url, 'https://openrouter.ai/api/v1/images/models/bytedance-seed/seedream-4.5/endpoints');
   assert.equal(pr.amount, 0.04);
   assert.deepEqual(quoteJob(provider, { ...model, price: pr }, { count: 3 }).total, 0.12);
+  const tiered = fake({ endpoints: [{ pricing: [{ billable: 'output_image', unit: 'image', cost_usd: 0.03, variant: '2k' }, { billable: 'output_image', unit: 'image', cost_usd: 0.06, variant: '4k' }, { billable: 'input_image', unit: 'image', cost_usd: 0.008 }] }] });
+  const t = await livePrice(provider, model, 'k', { fetch: tiered.fetch });
+  assert.deepEqual([t.byResolution, t.perRef], [{ '2K': 0.03, '4K': 0.06 }, 0.008], '按分辨率分档的价也认');
+  const half = fake({ endpoints: [{ pricing: [{ billable: 'output_image', unit: 'image', cost_usd: 0.03, variant: '2k' }] }] });
+  assert.equal(await livePrice(provider, model, 'k', { fetch: half.fetch }), null, '有的档没标价：不猜');
   assert.equal(await livePrice(P('fal'), { id: 'x' }, 'k', { fetch: f.fetch }), null);
 });
 
@@ -115,13 +120,50 @@ test('火山方舟（和 OpenAI 一个样子）：尺寸算成宽高，参考图
   let f = fake({ data: [{ b64_json: B64, size: '2048x2048' }], usage: { generated_images: 1 } });
   await runProvider(provider, model, { prompt: '猫', ratio: '1:1', resolution: '2K', refs: [ref] }, opts(f));
   assert.equal(f.calls[0].url, 'https://ark.cn-beijing.volces.com/api/v3/images/generations');
-  assert.deepEqual(f.calls[0].body, { model: 'doubao-seedream-5-5-261028', prompt: '猫', size: '2048x2048', response_format: 'b64_json', image: 'data:image/png;base64,' + B64 });
+  assert.deepEqual(f.calls[0].body, { model: 'doubao-seedream-5-5-261028', prompt: '猫', size: '2048x2048', response_format: 'b64_json', watermark: false, image: 'data:image/png;base64,' + B64 });
   f = fake({ data: [{ url: 'https://img.example/1.png' }] }, { bytes: PNG });
   const r = await runProvider(provider, model, { prompt: '猫', refs: [ref, ref] }, opts(f));
   assert.equal(f.calls[0].body.image.length, 2);
   assert.equal(f.calls[1].url, 'https://img.example/1.png');
   assert.equal(f.calls[1].headers.Authorization, undefined, '下载图不带 key');
   assert.ok(r.images[0].data.equals(PNG));
+});
+
+test('火山方舟一次只出一张：要两张问两次；报价按档位，参考图每次另收', async () => {
+  const { provider, model } = findModel(providers, 'volcengine:doubao-seedream-5-5-261028');
+  const f = fake({ data: [{ b64_json: B64 }] }, { data: [{ b64_json: B64 }] });
+  const r = await runProvider(provider, model, { prompt: '猫', count: 2 }, opts(f));
+  assert.equal(r.images.length, 2);
+  assert.equal(f.calls[0].body.n, undefined);
+  const q = quoteJob(provider, model, { count: 2, resolution: '2K', refs: [ref, ref, ref] });
+  assert.deepEqual([q.total, q.refsTotal, q.currency], [0.76, 0.3, 'CNY']);
+  assert.match(q.note, /含参考图/);
+  assert.equal(quoteJob(provider, model, { count: 1, resolution: '1K' }).total, 0.13);
+  // 总像素 921600～8294400
+  for (const ratio of model.ratios) for (const res of Object.keys(model.megapixels)) {
+    const [w, h] = sizeFor(model, ratio, res).split('x').map(Number);
+    assert.ok(w * h >= 921600 && w * h <= 8294400, `${ratio} ${res}：${w}x${h}`);
+  }
+});
+
+test('单子交了以后断网、那家临时出错：再问，不白花钱；交单本身不重发', async () => {
+  const { provider, model } = findModel(providers, 'replicate:black-forest-labs/flux-schnell');
+  const get = 'https://api.replicate.com/v1/predictions/p1';
+  const f = fake({ status: 'starting', urls: { get } }, { http: 502, json: {} }, { status: 'succeeded', output: ['https://replicate.delivery/a.png'] }, { http: 503, json: {} }, { bytes: PNG });
+  let drop = true;
+  const flaky = async (u, init) => { if (init?.method === 'GET' && drop) { drop = false; throw new Error('断了'); } return f.fetch(u, init); };
+  const r = await runProvider(provider, model, { prompt: 'x' }, { key: 'k', fetch: flaky, pollMs: 1 });
+  assert.ok(r.images[0].data.equals(PNG));
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+  const bad = fake({ http: 503, json: { detail: 'busy' } });
+  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(bad)), /503/);
+  assert.equal(bad.calls.length, 1);
+});
+
+test('fal 没出成：状态是 COMPLETED 但带 error，说原话', async () => {
+  const { provider, model } = findModel(providers, 'fal:fal-ai/flux/schnell');
+  const f = fake({ status: 'IN_QUEUE', status_url: 'https://queue.fal.run/s', response_url: 'https://queue.fal.run/r' }, { status: 'COMPLETED', error: 'Invalid prompt', error_type: 'bad_request' });
+  await assert.rejects(runProvider(provider, model, { prompt: 'x' }, opts(f)), /Invalid prompt/);
 });
 
 test('不收参考图的模型：出之前就说，不发请求', async () => {
@@ -183,7 +225,7 @@ test('fal：交单 → 问状态 → 好了再取结果 → 下载', async () =>
     'GET https://queue.fal.run/fal-ai/flux/requests/r1/status', 'GET https://queue.fal.run/fal-ai/flux/requests/r1/status',
     'GET https://queue.fal.run/fal-ai/flux/requests/r1', 'GET https://v3.fal.media/files/a.png']);
   assert.equal(f.calls[0].headers.Authorization, 'Key k');
-  assert.deepEqual(f.calls[0].body, { prompt: 'a cat', num_images: 2, seed: 5 });
+  assert.deepEqual(f.calls[0].body, { prompt: 'a cat', num_images: 2, seed: 5, image_size: { width: 1024, height: 1024 }, output_format: 'png' });
   assert.ok(r.images[0].data.equals(PNG));
   assert.ok(steps.length >= 1);
 });
@@ -195,7 +237,7 @@ test('Replicate：先等 60 秒，没好拿 urls.get 接着问；下载图带 ke
   const r = await runProvider(provider, model, { prompt: 'a cat', ratio: '3:2' }, opts(f));
   assert.equal(f.calls[0].url, 'https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions');
   assert.equal(f.calls[0].headers.Prefer, 'wait=60');
-  assert.deepEqual(f.calls[0].body, { input: { prompt: 'a cat', aspect_ratio: '3:2' } });
+  assert.deepEqual(f.calls[0].body, { input: { prompt: 'a cat', aspect_ratio: '3:2', output_format: 'png' } });
   assert.equal(f.calls[2].headers.Authorization, 'Bearer k');
   assert.equal(r.images.length, 1);
   const g = fake({ id: 'p2', status: 'failed', error: 'NSFW content detected', urls: {} });

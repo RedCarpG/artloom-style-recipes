@@ -106,8 +106,8 @@ test('启动前：设置文件写坏了不覆盖，报错里说想换成哪个',
 });
 
 test('启动参数带 --port；ComfyUI 自己退出时 WinError 10013 换成人话', () => {
-  assert.deepEqual(comfyLaunchArgs('main.py', 'http://127.0.0.1:18188'), ['-s', 'main.py', '--windows-standalone-build', '--port', '18188']);
-  assert.deepEqual(comfyLaunchArgs('main.py', 'http://192.168.1.5:8188'), ['-s', 'main.py', '--windows-standalone-build']);
+  assert.deepEqual(comfyLaunchArgs('main.py', 'http://127.0.0.1:18188'), ['-s', 'main.py', '--windows-standalone-build', '--disable-auto-launch', '--port', '18188']);
+  assert.deepEqual(comfyLaunchArgs('main.py', 'http://192.168.1.5:8188'), ['-s', 'main.py', '--windows-standalone-build', '--disable-auto-launch']);
   const tail = "PermissionError: [WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。";
   assert.match(explainComfyExit(tail, 8188), /端口 8188 系统不让用.*net stop winnat/);
   assert.match(explainComfyExit('OSError: [WinError 10048] 通常每个套接字地址只允许使用一次', 8188), /被别的程序占着/);

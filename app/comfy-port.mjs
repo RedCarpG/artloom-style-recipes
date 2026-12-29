@@ -121,9 +121,10 @@ export async function prepareComfyPort(url, { settingsFile, onSwitch, ranges, li
   return u.origin;
 }
 
-// 启动 ComfyUI 便携版的参数：本机地址就加 --port，和连的地址一致
+// 启动 ComfyUI 便携版的参数：本机地址就加 --port，和连的地址一致。
+// --disable-auto-launch：--windows-standalone-build 会让 ComfyUI 开好后自己在默认浏览器里弹出网页；ArtLoom 里有「ComfyUI」页，不用它弹
 export function comfyLaunchArgs(main, url) {
-  const args = ['-s', main, '--windows-standalone-build'];
+  const args = ['-s', main, '--windows-standalone-build', '--disable-auto-launch'];
   if (isLoopbackUrl(url)) args.push('--port', String(urlPort(url)));
   return args;
 }

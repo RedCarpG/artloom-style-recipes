@@ -5,10 +5,11 @@
 // 档案：{ name, protocol, baseUrl, keyEnv, site?, keyPage?, pricePage?, note?, checked?, models: [模型] }
 // 模型：{ id（发给接口的名字）, name?, maxRefs?（最多几张参考图，0 = 不收）, price?: { unit: "image", amount, currency, checked }（一张多少钱；没有 = 不知道，报价时照实说）,
 //         price 也可以按分辨率写：{ unit: "image", byResolution: { "1K": 0.03, "2K": 0.05 }, approx?: true（按量计费、按平常用量折算的）, … }
+//         perRef?（price 里：每张参考图另收多少，按请求次数算）,
 //         ratios?, resolutions?（能选的比例、分辨率档；第一档是默认）, single?: true（一次只出一张，要几张就问几次）,
 //         megapixels?: { "1K": 1, "2K": 4 }（各档分辨率大概多少百万像素，按比例算宽高用）, sizes?: { "1:1": "1024x1024" }（只收固定尺寸的）,
 //         edits?: true（带参考图走另一个地址 /images/edits，OpenAI 自己的）, tokens?: { text, image, output }（每百万 token 多少美元：出完按回答里的用量算实际花了多少）,
-//         input?: { prompt, refs, ratio, count, … }（fal、Replicate：每个模型的参数名不一样，写这里）, extra?: {…}（原样并进请求） }
+//         input?: { prompt, refs, ratio, count, size, sizeObject: true（宽高写成 { width, height }）, … }（fal、Replicate：每个模型的参数名不一样，写这里）, extra?: {…}（原样并进请求） }
 // 一单：{ model, prompt, refs: [{ data: Buffer, mime }], ratio: "16:9", resolution: "2K", count, seed? }
 // 出完：{ images: [{ data: Buffer, mime }], cost?: { amount, currency }, raw: 那家的回答（去掉图） }
 //
@@ -160,7 +161,8 @@ export const PROTOCOLS = {
       return jsonReq(join(p.baseUrl, '/' + m.id), { Authorization: 'Key ' + key }, mappedInput(m, job));
     },
     done: j => !!(j.images || j.image), // 状态说好了还要再取一次结果，拿到图才算完
-    failed: j => (/FAIL|ERROR|CANCEL/i.test(j.status || '') ? j.status : ''),
+    // 没出成的状态也是 COMPLETED，多一句 error
+    failed: j => (typeof j.error === 'string' && j.error ? j.error : /FAIL|ERROR|CANCEL/i.test(j.status || '') ? j.status : ''),
     // 交单的回答里带着问状态、取结果的地址（status_url、response_url）；状态好了再取一次结果
     poll(p, m, j, key, first) {
       const headers = { Authorization: 'Key ' + key };
@@ -177,7 +179,7 @@ export const PROTOCOLS = {
       return jsonReq(join(p.baseUrl, `/models/${m.id}/predictions`), { ...bearer(key), Prefer: 'wait=60' }, { input: mappedInput(m, job) });
     },
     done: j => j.status === 'succeeded',
-    failed: j => (j.status === 'failed' || j.status === 'canceled' ? (j.error || j.status) : ''),
+    failed: j => (/^(failed|canceled|aborted)$/.test(j.status) ? (j.error || j.status) : ''),
     poll: (p, m, j, key) => ({ url: j.urls?.get, method: 'GET', headers: bearer(key) }),
     images: j => [j.output].flat().filter(u => typeof u === 'string' && /^https?:/.test(u)).map(url => ({ url, auth: true })),
     cost: () => null,
@@ -188,7 +190,10 @@ function mappedInput(m, job) {
   const k = m.input || { prompt: 'prompt' }, out = { ...m.extra };
   if (k.prompt) out[k.prompt] = job.prompt;
   if (k.ratio && job.ratio) out[k.ratio] = job.ratio;
-  if (k.size) out[k.size] = sizeFor(m, job.ratio, job.resolution);
+  if (k.size) {
+    const size = sizeFor(m, job.ratio, job.resolution), [width, height] = size.split('x').map(Number);
+    out[k.size] = k.sizeObject ? { width, height } : size;
+  }
   if (k.resolution && job.resolution) out[k.resolution] = job.resolution;
   if (k.count && (job.count || 1) > 1) out[k.count] = job.count;
   if (k.seed && job.seed != null) out[k.seed] = job.seed;
@@ -205,8 +210,10 @@ export function quoteJob(p, m, job) {
   const count = job.count || 1, pr = m.price;
   const per = pr?.unit !== 'image' ? null : pr.byResolution ? pr.byResolution[job.resolution] ?? Object.values(pr.byResolution)[0] : pr.amount;
   if (typeof per === 'number') {
-    return { count, perImage: per, total: Math.round(per * count * 1e4) / 1e4, currency: pr.currency || 'USD', known: true, ...(pr.approx ? { approx: true } : {}),
-      note: `${pr.approx ? '按用量计费，这是折算的，参考图和提示词另算一点；' : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
+    const refs = (job.refs?.length || 0) * (pr.perRef || 0); // 参考图另收钱的：每问一次收一次
+    const asks = PROTOCOLS[p.protocol]?.single || m.single ? count : 1;
+    return { count, perImage: per, total: Math.round((per * count + refs * asks) * 1e4) / 1e4, ...(refs ? { refsTotal: Math.round(refs * asks * 1e4) / 1e4 } : {}), currency: pr.currency || 'USD', known: true, ...(pr.approx ? { approx: true } : {}),
+      note: `${pr.approx ? '按用量计费，这是折算的，参考图和提示词另算一点；' : ''}${refs ? '已包含参考图费用；' : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
   }
   return { count, known: false, note: `${p.name}这个模型没有按张的定价（或档案中未填写）${p.pricePage ? '，价钱看 ' + p.pricePage : ''}` };
 }
@@ -216,14 +223,25 @@ export function quoteText(q) {
   const sign = { USD: '$', CNY: '¥' }[q.currency], n = Number(q.total.toFixed(q.total < 0.1 ? 3 : 2));
   return `约 ${sign ? sign + n : `${n} ${q.currency}`}`;
 }
-// OpenRouter 能现查单价：GET <baseUrl>/images/models/<id>/endpoints → endpoints[].pricing[]（{ billable, unit, cost_usd }）。取最便宜那家的按张价
+// OpenRouter 能现查单价：GET <baseUrl>/images/models/<id>/endpoints → endpoints[].pricing[]（{ billable, unit, cost_usd, variant? }）。取最便宜那家的按张价。
+// variant 是分辨率档（2k、4k）；input_image / input_reference 是每张参考图另收的
 export async function livePrice(p, m, key, { fetch = globalThis.fetch } = {}) {
   if (p.protocol !== 'openrouter-images') return null;
   const res = await fetch(join(p.baseUrl, `/images/models/${m.id}/endpoints`), { headers: key ? bearer(key) : {} });
   if (!res.ok) return null;
   const j = await res.json().catch(() => null);
-  const per = (j?.endpoints || []).flatMap(e => (e.pricing || []).filter(x => x.billable === 'output_image' && x.unit === 'image' && typeof x.cost_usd === 'number' && !x.variant).map(x => x.cost_usd));
-  return per.length ? { unit: 'image', amount: Math.min(...per), currency: 'USD', checked: new Date().toISOString().slice(0, 10) } : null;
+  const found = (j?.endpoints || []).map(e => {
+    const lines = (e.pricing || []).filter(x => x.unit === 'image' && typeof x.cost_usd === 'number');
+    const out = lines.filter(x => x.billable === 'output_image'), plain = out.find(x => !x.variant);
+    const tiers = Object.fromEntries(out.filter(x => /^[\d.]+k?$/i.test(x.variant || '')).map(x => [x.variant.toUpperCase(), x.cost_usd]));
+    const ref = Math.max(0, ...lines.filter(x => /^input_(image|reference)$/.test(x.billable) && !x.variant).map(x => x.cost_usd));
+    // 模型有的分辨率档没全标价、又没有不分档的价：不猜
+    const byResolution = Object.keys(tiers).length && (m.resolutions || []).length && m.resolutions.every(r => (tiers[r] ?? plain?.cost_usd) != null)
+      ? Object.fromEntries(m.resolutions.map(r => [r, tiers[r] ?? plain.cost_usd])) : null;
+    if (!plain && !byResolution) return null;
+    return { sort: plain ? plain.cost_usd : Math.min(...Object.values(byResolution)), price: { ...(byResolution ? { byResolution } : { amount: plain.cost_usd }), ...(ref ? { perRef: ref } : {}) } };
+  }).filter(Boolean).sort((a, b) => a.sort - b.sort)[0];
+  return found ? { unit: 'image', ...found.price, currency: 'USD', checked: new Date().toISOString().slice(0, 10) } : null;
 }
 
 // ---- 出图 ----
@@ -243,9 +261,19 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
   if (!key) throw new Error(`未填写${p.name}的密钥（API Key）：设环境变量 ${p.keyEnv}，或写进本机设置的 providerKeys.${p.id}`);
   const bad = jobProblem(p, m, job);
   if (bad) throw new Error(bad);
+  // 问状态、取结果、下载图都不另外花钱，断了、那家临时出错就再试两次：单子已经交了，不能因为一次断网白花钱。交单的 POST 不重试，免得花两份
+  const again = async (url, init) => {
+    for (let n = 0; ; n++) {
+      try {
+        const res = await fetch(url, init);
+        if (n >= 2 || !(res.status === 429 || res.status >= 500)) return res;
+      } catch (e) { if (n >= 2) throw e; }
+      await new Promise(r => setTimeout(r, pollMs * (n + 1)));
+    }
+  };
   const call = async r => {
     let res;
-    try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body }); } catch (e) { throw new Error(`连不上${p.name}：${e.cause?.message || e.message}。要走代理才能上的话，设环境变量 HTTPS_PROXY 和 NODE_USE_ENV_PROXY=1，再重启 ArtLoom`); }
+    try { res = await (r.method === 'GET' ? again : fetch)(r.url, { method: r.method, headers: r.headers, body: r.body }); } catch (e) { throw new Error(`连不上${p.name}：${e.cause?.message || e.message}。要走代理才能上的话，设环境变量 HTTPS_PROXY 和 NODE_USE_ENV_PROXY=1，再重启 ArtLoom`); }
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
@@ -275,7 +303,7 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
     for (const g of got) {
       if (g.b64) { images.push(fromB64(g.b64, g.mime)); continue; }
       let res;
-      try { res = await fetch(g.url, g.auth ? { headers: bearer(key) } : {}); } catch (e) { throw new Error(`图片已生成但下载失败：${e.message}`); }
+      try { res = await again(g.url, g.auth ? { headers: bearer(key) } : {}); } catch (e) { throw new Error(`图片已生成但下载失败：${e.message}`); }
       if (!res.ok) throw new Error(`图片已生成但下载失败（${res.status}）：${g.url}`);
       const data = Buffer.from(await res.arrayBuffer());
       images.push({ data, mime: g.mime || mimeOf(data) });

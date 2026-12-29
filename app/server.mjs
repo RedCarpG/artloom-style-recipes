@@ -6,7 +6,7 @@
 //   cards 收藏、角色卡、风格卡 · charfiles 参考图按造型分文件夹、自动命名 · recipes 配方、出图整理、读整个库（library）
 //   draw-jobs 出图任务、出图模型列表 · model-caps 模型能力（参考图、比例、分辨率、张数、能改的参数、LoRA，名字和旧写法 → 档案 id）· draw-choices 设置里选出图模型 · drafts 草稿（出图命令出的图，按来源分组；draw.mjs 也用）· jimeng 即梦登录、余额 · civitai-jobs Civitai 下载 · comfy-jobs 本机 ComfyUI 出图、工作流、模型文件 · comfy-plugins ComfyUI 插件（可信名单、装、更新、卸载）
 //   running-jobs 正在出的图（几种任务合成一张表，页面角落的「出图中」小卡用）· ops AI 改图 · convert-jobs 转换配方 · lora-split 导出训练集、按造型拆配方 · wallpaper 桌面壁纸 · app-window 应用窗口
-//   web-pages「网页」标签的列表（自己加的外部网页，查能不能嵌）· routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）· region 局部重绘（自己圈范围，裁出来重画、只在圈里贴回）· external-edit 用外部软件打开出图、存盘后收成后续
+//   web-pages「网页」标签的列表（自己加的外部网页，查能不能嵌）· routes 大部分接口 · routes-ai「问 AI」和其余接口（接在 routes 后面，路由表先到先得）· region 局部重绘（自己圈范围，裁出来重画、只在圈里贴回）· external-edit 用外部软件打开出图、存盘后收成后续 · lan 局域网访问（单独的监听、单独的小页面 app/lan/，只能看图、挑图、打分、收藏）
 // 这个文件只剩路由匹配、请求入口和启动。加接口：写进 routes.mjs 或 routes-ai.mjs 的路由表。
 // 只有直接运行（node app/server.mjs）才 listen，被导入不占端口；别的模块也不要反向导入这个入口（tests/no-listen.test.mjs 查）。
 import http from 'node:http';
@@ -28,6 +28,7 @@ import { comfyIdleCheck } from './comfy-jobs.mjs';
 import { modelChosen } from './draw-jobs.mjs';
 import { chat } from './routes-ai.mjs';
 import './region.mjs'; // 局部重绘的接口（接在 routes-ai 后面）
+import { lanBoot } from './lan.mjs';
 import './external-edit.mjs'; // 用外部软件打开、收回改过的图
 import { loraFiles } from './lora-split.mjs';
 export function match(method, url) {
@@ -114,6 +115,7 @@ if (isMain()) server.listen(PORT, '127.0.0.1', () => {
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);
   // 先在后台查一遍 Claude、Codex 装了没有、登录了没有（要一两秒），第一次打开设置就不用等；选了即梦就顺便查还剩多少积分。
   // 测试里关掉（RECIPE_WARM=0），免得每个测试都去跑真的 claude 和即梦 CLI
+  lanBoot(); // 设置里开了局域网访问才有
   if (process.env.RECIPE_WARM !== '0') { chat.warm(); if (jimengOn) credits('jimeng').catch(() => {}); }
   // 一启动就先把数据理一遍（真实数据上约 250 毫秒，之后没改动就不再理）：不然第一次打开页面要等它
   if (process.env.RECIPE_WARM !== '0') setTimeout(() => { try { tidyIfChanged(); } catch (e) { console.error('整理卡片时出错：', e.message); } }, 0);

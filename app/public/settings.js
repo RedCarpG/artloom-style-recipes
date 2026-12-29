@@ -47,6 +47,7 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
     <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">桌面壁纸</h3>
       <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
+    <section class="set-group" id="set-lan">${lanSectionHtml(null)}</section>
     <section class="set-group" id="set-editor">${editorSectionHtml(null)}</section>
     ${restartSection()}`;
   const about = `
@@ -77,6 +78,7 @@ async function settingsDialog(tab = 'settings') {
   modal.querySelector('[data-gomodels]').onclick = openModelSettings;
   bindNotifySection();
   bindEditorSection(still);
+  bindLanSection(still);
   api('GET', '/api/draw/choices').catch(() => null).then(d => {
     if (!still()) return;
     const el = document.getElementById('set-models');
@@ -184,6 +186,34 @@ function cacheSectionHtml(caches) {
   const tip = `「问 AI」看图、打分时现做的图，放在 data/.chat/：${caches.map(c => `${c.name} ${c.files} 个文件、${fmtBytes(c.bytes)}`).join('；')}。清理掉不影响配方和出图，下次用到再做，第一次会慢一点。对话记录和用量记录不会删。`;
   return `<div class="set-row" title="${esc(tip)}"><h3>缓存</h3><b>${total ? fmtBytes(total) : '没有'}</b>
     <button type="button" class="btn" id="cache-clear" ${total ? '' : 'disabled'}>清理</button></div>`;
+}
+// 设置里的「局域网访问」（后台 app/lan.mjs）：默认关；开了显示手机要打开的地址和口令
+const LAN_TIP = '在手机、平板的浏览器中查看出图、挑选、评分和收藏，不能出图或更改设置。设备需与本机连接同一网络。首次开启时 Windows 防火墙可能询问，请允许专用网络';
+function lanSectionHtml(d) {
+  const chip = !d ? '<span class="muted small">查询中…</span>' : d.running ? '<span class="state-chip" data-state="on">已开启</span>'
+    : d.on ? `<span class="state-chip" data-state="bad" title="${esc(d.problem)}">开启失败</span>` : '<span class="state-chip">未开启</span>';
+  return `<div class="set-row"><h3 title="${esc(LAN_TIP)}">局域网访问</h3>${chip}
+      <button type="button" class="btn" data-lan ${d ? '' : 'disabled'}>${d?.on ? '关闭' : '开启…'}</button></div>
+    ${d?.on && d.problem ? `<p class="warn small">${esc(d.problem)}</p>` : ''}
+    ${d?.running ? `<dl class="lan-info"><dt>地址</dt><dd>${d.urls.map(u => `<code>${esc(u)}</code> <button type="button" class="btn" data-copy="${esc(u)}">复制</button>`).join('<br>') || '<span class="muted">未找到局域网地址，请检查网络连接</span>'}</dd>
+      <dt>口令</dt><dd><code class="lan-code">${esc(d.code)}</code> <button type="button" class="btn" data-lanrenew title="已登录的设备都需要重新输入口令">更换</button></dd></dl>` : ''}`;
+}
+async function bindLanSection(still) {
+  const el = document.getElementById('set-lan');
+  const paint = d => {
+    el.innerHTML = lanSectionHtml(d);
+    const post = async body => { try { paint(await api('POST', '/api/lan', body)); } catch (e) { toast(e.message); } };
+    el.querySelector('[data-lan]').onclick = async () => {
+      if (d.on) return post({ on: false });
+      if (await askConfirm('开启局域网访问？', '同一网络中知道口令的设备可以查看你的出图，并能挑选、评分和收藏。\n传输未加密，请仅在家庭等可信网络中开启，不要在公共 Wi-Fi 下使用。', { ok: '开启' })) post({ on: true });
+    };
+    el.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy).then(() => toast('已复制'), () => toast('复制失败，请手动输入')));
+    const re = el.querySelector('[data-lanrenew]');
+    if (re) re.onclick = () => post({ renew: true });
+  };
+  const d = await api('GET', '/api/lan').catch(() => null);
+  if (!still() || !el.isConnected) return;
+  if (d) paint(d); else el.remove(); // 旧后台没有这个接口
 }
 // 设置里的「出图完成时提醒」（notify.js）：开关存在这个浏览器的 localStorage；小标说系统通知现在能不能弹
 function notifySectionHtml() {

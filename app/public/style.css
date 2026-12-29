@@ -1536,3 +1536,9 @@ label.check[hidden] { display: none; }
 body.drag-files .look-group.sub.no-runs { display: block; }
 body.drag-files .no-runs-line { display: none; }
 .no-runs-line { margin: 10px 0 4px; }
+
+/* 设置里的「局域网访问」：开着时列地址和口令 */
+.lan-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; margin: 8px 0 0; font-size: 14px; }
+.lan-info dt { color: var(--muted); }
+.lan-info dd { margin: 0; }
+.lan-code { font-size: 18px; font-weight: 600; letter-spacing: .12em; }

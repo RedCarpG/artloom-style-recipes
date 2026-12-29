@@ -50,26 +50,29 @@ function fitRowHtml(m) {
   const act = q.installed
     ? (m.missingExtras ? `<span class="state-chip" data-state="bad" title="主模型在，配套的文本编码器、VAE 缺 ${m.missingExtras} 个：展开看是哪几个">缺配套</span>` : `<span class="state-chip" data-state="on" title="本机 ComfyUI 里有">已装</span>`)
     : m.installed ? `<span class="state-chip" data-state="on" title="本机装的是 ${esc(m.installed)}">已装 ${esc(m.installed)}</span>`
-    : q.source ? `<a class="small" href="${esc(q.source)}" target="_blank" rel="noopener" title="去下载页：${esc(q.file || '')} 放进 ComfyUI 的 models/${esc(q.folder || '')}；配套文件展开看">下载 ↗</a>` : '';
+    : q.source ? `<a class="small" href="${esc(q.source)}" target="_blank" rel="noopener" title="去下载页：${esc(q.file || '')} 放进 ComfyUI 的 models/${esc(q.folder || '')}；配套文件展开看">去下载 ↗</a>` : '';
   const opt = (x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(x.label)} · ${gbOf(x.bytes * (x.copies || 1))}${x.fit.status === 'unknown' ? '' : ' · ' + FIT_WORD[x.fit.status]}${k === m.rec ? '（推荐）' : ''}</option>`;
   const li = (x, extra = '') => `<li>${x.installed === true ? '<span class="tag ok">在</span>' : x.installed === false ? '<span class="tag">没装</span>' : ''} ${esc(x.name)} <span class="muted">${gbOf(x.bytes)}${x.approx ? '（约）' : ''}${x.file ? ` · ${esc(x.file)}` : ''}${x.folder ? ` → models/${esc(x.folder)}` : ''}</span>${extra}</li>`;
+  // 下好以后在 ArtLoom 里能不能直接选：清单写了出图方案（schemes）的能，别的要自己导入工作流；视频还没接
+  const ready = m.schemes?.length > 0, video = m.uses.includes('video');
+  const after = ready ? '下好就能在 ArtLoom 里选' : video ? 'ArtLoom 还不能出视频，下好在 ComfyUI 里用' : '下好先在 ComfyUI 里跑通，再把工作流导进来（见 README「用自己的模型和工作流」）';
   return `<div class="fit-row">
-    <button type="button" class="mf-toggle fit-name" data-fitrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看原因、包含的文件、许可'}"><span class="mf-caret">${open ? '▾' : '▸'}</span>
-      <span class="fit-title" title="${esc([m.note, m.license].filter(Boolean).join('。'))}"><b>${esc(m.name)}</b><span class="muted small">${esc([m.licenseShort, m.note].filter(Boolean).join(' · '))}</span></span></button>
-    <span class="muted small fit-date">${esc(m.released || '')}</span>
+    <button type="button" class="mf-toggle fit-name" data-fitrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开看要下哪些文件、放哪、许可'}"><span class="mf-caret">${open ? '▾' : '▸'}</span>
+      <span class="fit-title" title="${esc([m.note, m.license].filter(Boolean).join('。'))}"><b>${esc(m.name)}</b><span class="muted small">${esc([m.note, m.licenseShort].filter(Boolean).join(' · '))}</span></span></button>
+    ${ready ? '' : `<span class="state-chip" title="${esc(after)}">${video ? '只能在 ComfyUI 用' : '要自己配工作流'}</span>`}
     ${fitChip(f)}
-    <span class="small muted fit-why" title="${esc(f.reasons.join('；'))}">${f.status === 'unknown' ? '' : esc(f.reasons[0] || '')}</span>
-    ${m.quants.length > 1 ? `<select class="fit-quant" data-fitq="${esc(key)}" aria-label="量化版本" title="量化越小越省显存，画质掉一点；推荐的是这台电脑上最合适的">${m.quants.map(opt).join('')}</select>` : `<span class="small fit-quant" title="只有这一个版本">${esc(q.label)}</span>`}
-    <span class="small fit-size" title="${esc(sizeTip)}">${gbOf(total)}</span>
-    <span class="small fit-speed" title="${measured ? `出图记录实测：最近 ${m.measured.n} 单每${m.unit || '张'}的中位数` : '没实测：按参数量、量化、放内存多少和显卡估的'}">${esc(speed)}${speed && !measured ? ' <span class="muted">估</span>' : ''}</span>
+    <span class="small fit-size" title="${esc('要下载的全部文件：' + sizeTip)}">${gbOf(total)}</span>
+    <span class="small fit-speed" title="${measured ? `出图记录实测：最近 ${m.measured.n} 单每${m.unit || '张'}的中位数` : '没实测：按参数量、量化、放内存多少和显卡估的'}">${esc(speed)}</span>
     <span class="fit-act">${act}</span>
   </div>
   ${open ? `<div class="mf-more small">
+    ${m.quants.length > 1 ? `<div><b>版本</b> <select class="fit-quant" data-fitq="${esc(key)}" aria-label="版本" title="越小越省显存，画质掉一点；推荐的是这台电脑上最合适的">${m.quants.map(opt).join('')}</select></div>` : ''}
+    <div><b>下好以后</b> ${esc(after)}。</div>
     <div><b>判断</b> ${f.reasons.length ? esc(f.reasons.join('；')) : '显存、内存都够'}。出图时显卡里约要 ${gbOf(f.need.vram)}，全部文件 ${gbOf(f.need.total)}${f.download ? `，还要下 ${gbOf(f.download)}` : ''}。</div>
     <div><b>包含</b></div><ul class="list">${li(files[0], q.source ? ` <a href="${esc(q.source)}" target="_blank" rel="noopener">下载页 ↗</a>` : '')}${m.extras.map(x => li(x)).join('')}</ul>
     ${m.recipes ? `<div><b>适合</b> ${esc(m.recipes)}</div>` : ''}
     ${m.needs?.length ? `<div><b>要装的插件</b> ${esc(m.needs.join('、'))}</div>` : ''}
-    <div><b>许可</b> ${esc(m.license || '没写')}</div>
+    <div><b>许可</b> ${esc(m.license || '没写')}</div>${m.released ? `<div><b>发布</b> ${esc(m.released)}</div>` : ''}
     ${m._from === 'data' ? '<div class="muted">这条在数据文件夹的 model-catalog.json</div>' : ''}</div>` : ''}`;
 }
 
@@ -78,28 +81,25 @@ function paintModelFit() {
   const el = document.getElementById('model-fit');
   if (!el) return;
   const r = fit.r;
-  const open = panelOpen.has('fit');
-  // 收起时标题行只给个数：流畅几个、能跑几个
-  const count = st => r ? r.models.filter(m => m.status === st).length : 0;
-  const sum = open ? '' : !r ? (fit.err ? `<span class="state-chip" data-state="bad" title="${esc(fit.err)}">查不到</span>` : '') : [['smooth', 'on'], ['runs', 'busy']].filter(([k]) => count(k)).map(([k, s]) => `<span class="state-chip" data-state="${s}">${FIT_WORD[k]} ${count(k)}</span>`).join(' ');
-  const head = `<div class="panel-head"><h2>${panelToggleHtml('fit', '适合这台电脑', '按 app/defaults/model-catalog.json 里的精选清单，看哪些模型这台电脑跑得动；量化下拉里标了推荐的')} ${r ? fitHwHtml(r) : ''} ${sum}</h2>
-    <span class="set-acts"><button class="btn small-btn" data-fithw title="显卡、显存读不到，或想看换一张卡会怎样">${r?.manual ? '改硬件…' : '手填…'}</button>
-      <button class="icon-link${fit.busy ? ' spin' : ''}" data-fitre title="重新读硬件、重新扫本机文件">↻</button></span></div>`;
-  if (!r || !open) { el.innerHTML = head + (!open ? '' : fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
+  const head = `<div class="panel-head"><h2 title="按精选清单（app/defaults/model-catalog.json）和这台电脑的显卡、内存算的">这台电脑能跑的 ${r ? fitHwHtml(r) : ''}</h2>
+    <span class="set-acts"><a class="btn small-btn" href="#/civitai" title="在 Civitai（最大的模型分享网站）上搜底模、LoRA、工作流，下载装进 ComfyUI">去 Civitai 找更多</a><button class="btn small-btn" data-fithw title="显卡、显存读不到，或想看换一张卡会怎样">${r?.manual ? '改硬件…' : '手填硬件…'}</button>
+      <button class="icon-link${fit.busy ? ' spin' : ''}" data-fitre title="重新读硬件、重新扫本机文件" aria-label="重新读硬件">↻</button></span></div>`;
+  if (!r) { el.innerHTML = head + (fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
   const uses = Object.entries(r.uses);
   const inUse = r.models.filter(m => !fit.use || m.uses.includes(fit.use));
   const rank = { smooth: 0, runs: 1, unknown: 2, no: 3 };
-  const sorted = inUse.slice().sort((a, b) => rank[a.status] - rank[b.status]);
-  const hidden = fit.showAll ? [] : sorted.filter(m => m.status === 'no');
-  const shown = sorted.filter(m => !hidden.includes(m));
+  const ready = m => m.schemes?.length ? 0 : m.uses.includes('video') ? 2 : 1; // 下好就能选的排前面
+  const sorted = inUse.slice().sort((a, b) => rank[a.status] - rank[b.status] || ready(a) - ready(b));
+  // 这里是挑新的：装好的、跑不动的收在最后一行
+  const have = sorted.filter(m => m.installed && !m.missingExtras), no = sorted.filter(m => m.status === 'no' && !have.includes(m));
+  const shown = fit.showAll ? sorted : sorted.filter(m => !have.includes(m) && !no.includes(m));
+  const rest = [have.length && `装好的 ${have.length} 个`, no.length && `跑不动的 ${no.length} 个`].filter(Boolean).join('、');
   el.innerHTML = head + `<div class="fit-uses" role="group" aria-label="按用途">${[['', '全部'], ...uses].map(([k, v]) => `<button class="btn small-btn${fit.use === k ? ' primary' : ''}" data-fituse="${k}">${esc(v)}</button>`).join('')}</div>
-    ${shown.map(fitRowHtml).join('') || '<p class="muted small">这一类没有这台电脑能跑的。</p>'}
-    ${hidden.length ? `<p class="small fit-more"><button data-fitall>还有 ${hidden.length} 个跑不动的</button> <span class="muted">${esc(hidden.map(m => m.name).join('、'))}</span></p>`
-      : fit.showAll && sorted.some(m => m.status === 'no') ? '<p class="small fit-more"><button data-fitall>收起跑不动的</button></p>' : ''}`;
+    ${shown.map(fitRowHtml).join('') || '<p class="muted small">这一类没有别的能加了。</p>'}
+    ${rest ? `<p class="small fit-more"><button data-fitall>${fit.showAll ? '收起' : '也看'}${rest}</button></p>` : ''}`;
   bindFit(el);
 }
 function bindFit(el) {
-  bindPanelToggle(el, 'fit', paintModelFit);
   el.querySelector('[data-fitre]')?.addEventListener('click', () => loadModelFit(true));
   el.querySelector('[data-fithw]')?.addEventListener('click', askHardware);
   el.querySelectorAll('[data-fituse]').forEach(b => b.onclick = () => { fit.use = b.dataset.fituse; try { localStorage.setItem('fitUse', fit.use); } catch { /* 存不了就算了 */ } paintModelFit(); });

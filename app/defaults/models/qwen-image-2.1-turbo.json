@@ -1,5 +1,6 @@
 {
   "name": "Qwen-Image-2.1 Turbo（ComfyUI）",
+  "goodFor": "照着几张参考图画，保住人物长相，能在画面里写字",
   "aliases": [
     "qwen_image_2.1_turbo_int8_convrot",
     "qwen_image_2.1_turbo_bf16",

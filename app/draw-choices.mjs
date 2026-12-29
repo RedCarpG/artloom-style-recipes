@@ -65,6 +65,12 @@ export function localStatus(m) {
   return { state: 'on', text: '能用', why: `ComfyUI 在 ${c.home}，要的模型文件都在` };
 }
 
+// 一张大概多少钱（给「模型」页看的）：{ low, high, currency, approx }；档案里没写按张的定价就是 null
+export function priceRange(pr) {
+  const n = pr?.unit === 'image' ? (pr.byResolution ? Object.values(pr.byResolution) : [pr.amount]).map(Number).filter(x => x > 0) : [];
+  return n.length ? { low: Math.min(...n), high: Math.max(...n), currency: pr.currency || 'USD', approx: !!pr.approx } : null;
+}
+
 // 能选的出图模型：[{ id, name, kind, engine, chosen, status? }]；chosen 是 settings 里的 models（没写过是 null）
 export function drawChoices({ status = true } = {}) {
   const settings = readSettings(), saved = settings.models;
@@ -77,7 +83,8 @@ export function drawChoices({ status = true } = {}) {
       ...(status ? { status: (() => { try { return localStatus(m); } catch (e) { return { state: 'bad', text: '查不了', why: e.message }; } })() } : {}) }));
   // key 只说填没填、从哪来的，不给页面看
   const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: '按量收费', chosen: on(p.id), keyPage: p.keyPage || p.site || '', note: p.note || '',
-    models: p.models.map(m => m.name || m.id), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
+    goodFor: p.goodFor || '', site: p.site || '', pricePage: p.pricePage || '',
+    models: p.models.map(m => m.name || m.id), modelInfo: p.models.map(m => ({ name: m.name || m.id, maxRefs: m.maxRefs ?? null, price: priceRange(m.price), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
       status: providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
         : { state: 'bad', text: '没填 key', why: `到${p.name}的网站申请一个 key，点「填 key」贴进来` } } : {}) }));
   return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online, ...apis] };

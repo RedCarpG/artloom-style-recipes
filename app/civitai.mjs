@@ -41,7 +41,7 @@ async function civitaiGet(pathAndQuery, { key, fetchFn = fetch } = {}) {
   let r;
   try {
     r = await fetchFn(baseOf() + pathAndQuery, { headers: { Accept: 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, signal: AbortSignal.timeout(20000) });
-  } catch (e) { throw new Error('连不上 Civitai：' + (e.cause?.code || e.message)); }
+  } catch (e) { throw new Error(`连不上 Civitai：检查一下网络或代理（${e.cause?.code || e.message}）`); }
   if (r.status === 404) throw new Error('Civitai 上没有这个');
   if (r.status === 429) throw new Error('Civitai 说请求太频繁，等一会儿再搜');
   if (!r.ok) throw new Error(`Civitai 回了 ${r.status}`);

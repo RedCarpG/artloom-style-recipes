@@ -1,5 +1,6 @@
 {
   "name": "fal",
+  "goodFor": "开源模型的在线版，FLUX 这类",
   "protocol": "fal-queue",
   "baseUrl": "https://queue.fal.run",
   "keyEnv": "FAL_KEY",

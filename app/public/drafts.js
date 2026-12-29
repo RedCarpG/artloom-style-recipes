@@ -64,10 +64,10 @@ function paintDrafts() {
   view.innerHTML = `<div class="panel-head"><h1>草稿</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${total} 张` : ''}</span>${any && !sel ? '<button type="button" class="btn" data-draftsel="on" title="勾选一批，一次指定画的是哪个角色">多选</button>' : ''}</span></div>
     ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 只看没指定角色的</label>
       <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>画的是谁…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
-    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收进配方或存进角色时才复制一份进会进 git 的地方">出图命令出的图，按来源分组；满意的收进配方；画角色的也列在角色页。</p>
+    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收进配方或存进角色时才复制一份进会进 git 的地方">别的项目和 AI 对话用 ArtLoom 画的图先放在这里，满意的再收进配方或角色。</p>
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源搬进草稿：先复制、确认复制好了再删 tmp/quick 里的原图；可以反复点">搬进草稿</button></div>` : ''}
-    ${total ? groups.map(groupHtml).join('') : any ? '<div class="empty">草稿都指定过角色了。</div>' : '<div class="empty">还没有草稿。别的项目用出图命令（tools/draw.mjs）出的图会在这里。</div>'}`;
+    ${total ? groups.map(groupHtml).join('') : any ? '<div class="empty">草稿都指定过角色了。</div>' : '<div class="empty">还没有草稿。在 Claude、Codex 里说「用 ArtLoom 画一张……」，画好的图会出现在这里。</div>'}`;
   bindDrafts();
 }
 

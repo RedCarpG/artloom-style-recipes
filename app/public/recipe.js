@@ -422,10 +422,13 @@ function runGroupHtml(r, g, best) {
   const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}${howGroupMenu(r, g.id, g.primary || g.groups?.[0])}</span></div>${howGroupsHtml(g, g.id, x => howGroupMenu(r, g.id, x))}${editedBatchesHtml(r, g)}${pickGridHtml(r, latestBatchRuns(g), { ai: true })}`;
   if (!g.variants) return `<div class="look-group drop-target" data-dropversion="${esc(g.id)}">${head}${cards(g.runs)}
     <div class="drop-hint">把出图拖到这里，直接记成 ${esc(g.id)} 的出图（先不评分）；也可以直接放进它的文件夹</div></div>`;
-  return `<div class="look-group">${head}${g.variants.map(vg => `<div class="look-group drop-target sub" data-dropversion="${esc(g.id)}" data-dropvariant="${esc(vg.id)}">
+  // 还没出图的分支收成一行（点名字打开它的文件夹）；拖着图进来时照样一个个列出来，能直接拖进去
+  const none = g.variants.length > 1 ? g.variants.filter(vg => !vg.runs.length) : [];
+  const noneHtml = none.length ? `<p class="small muted no-runs-line">还没出图的分支 ${none.map(vg => `<button class="btn small-btn" data-reveal="${esc(runDir(r, g.id, vg.id))}" title="${esc(vg.label)}\n打开它的文件夹；图也可以直接拖进页面">${esc(vg.id || '主提示词')}</button>`).join(' ')}</p>` : '';
+  return `<div class="look-group">${head}${g.variants.map(vg => `<div class="look-group drop-target sub${none.includes(vg) ? ' no-runs' : ''}" data-dropversion="${esc(g.id)}" data-dropvariant="${esc(vg.id)}">
       <div class="look-title"><b>${esc(vg.id || '主提示词')}</b> <span class="muted small" title="${esc(vg.label)}">${statsText(vg, g.id + '/' + vg.id)}</span><span class="acts">${scoreBtn(r, g.id, vg, vg.id || '主提示词')}${openBtn(r, g.id, vg.id)}</span></div>${howGroupsHtml(vg, g.id + '/' + vg.id, x => howGroupMenu(r, g.id, x))}
       ${cards(vg.runs)}
-      <div class="drop-hint">拖到这里，记成 ${esc(g.id)} · ${esc(vg.id || '主提示词')} 的出图</div></div>`).join('')}</div>`;
+      <div class="drop-hint">拖到这里，记成 ${esc(g.id)} · ${esc(vg.id || '主提示词')} 的出图</div></div>`).join('')}${noneHtml}</div>`;
 }
 
 // 「让 AI 打分」发给右边对话框的话。打分是单独的一件事：按钮带 data-askfresh，开一段新对话（不带前面的聊天，省用量）

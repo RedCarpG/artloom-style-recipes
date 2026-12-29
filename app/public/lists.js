@@ -24,9 +24,9 @@ function recipeCard(r) {
 }
 function refCard(kind, x) {
   const refs = allRefs(x), first = refs.find(f => f.file === x.cover) || refs[0]; // 封面：用户选的那张，没选就用第一张
-  // 内置风格（随代码装的，只有文字）：没有封面图，封面上写「只有文字」
+  // 内置风格（随代码装的，只有文字）：没有封面图，不留空封面，在风格页另起一组
   return `<a class="card" href="#/${kind}/${encodeURIComponent(x.id)}">
-    ${first || !x._builtin ? `<div class="cover portrait" style="background-image:url('${first ? thumbUrl(`${x._dir}/${first.file}`) : ''}')"></div>` : '<div class="cover portrait no-cover">只有文字，没有参考图</div>'}
+    ${first || !x._builtin ? `<div class="cover portrait" style="background-image:url('${first ? thumbUrl(`${x._dir}/${first.file}`) : ''}')"></div>` : ''}
     <div class="body"><div class="title">${esc(x.name)}</div>
       <div class="muted small">${esc(x.summary || x.alias || '')}</div>
       <div class="tags">${builtinChip(x)}${x._builtin ? '' : `<span class="tag">${refs.length} 张参考图</span>`}
@@ -90,9 +90,11 @@ async function newRecipeDialog() {
 function pageList(kind) {
   setNav(kind);
   const list = kind === 'characters' ? LIB.characters : LIB.styles;
-  const word = kind === 'characters' ? '角色' : '风格';
+  const word = kind === 'characters' ? '角色' : '风格', card = x => refCard(kind === 'characters' ? 'character' : 'style', x);
+  const textOnly = list.filter(x => x._builtin && !allRefs(x).length), mine = list.filter(x => !textOnly.includes(x));
   view.innerHTML = `<div class="head"><div><h1>${word} <button class="btn primary" id="newcard">新建${word}</button></h1></div></div>
-    ${list.length ? `<div class="grid">${list.map(x => refCard(kind === 'characters' ? 'character' : 'style', x)).join('')}</div>` : emptyHint(word)}`;
+    ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
+    ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 装好的，只有文字描述；加了参考图就排到上面">内置的风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
   document.getElementById('newcard').onclick = () => newCardDialog(kind);
 }
 // 新建角色、风格：先起名字建一张空卡片，进去拖参考图，再点「让 AI 分析」把特征、要点写进卡片

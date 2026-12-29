@@ -51,18 +51,21 @@ function mfChip(st, f) {
   if (!mfScan?.r) return `<span class="state-chip" title="${mfScan?.busy ? '正在看本机 ComfyUI 的 models 文件夹' : '还没查'}">${mfScan?.busy ? '查…' : '没查'}</span>`;
   if (!mfScan.r.found) return '<span class="state-chip" title="没找到本机 ComfyUI 的 models 文件夹">没查</span>';
   if (st?.found) return `<span class="state-chip" data-state="on" title="在 models/${esc(st.folder)}/${esc(st.rel)}">在</span>`;
+  if (f && !schemesUsing(f.id).length) return '<span class="state-chip" title="这台电脑上没有；也没有方案要用它，不用管">没装</span>';
   const dest = `ComfyUI 的 models/${esc(f?.folder || '对应文件夹')}/`;
   return f?.source?.length
     ? `<a class="state-chip mf-get" data-state="bad" href="${esc(f.source[0])}" target="_blank" rel="noopener" title="本机 ComfyUI 里没有这个文件。点开下载页，下好放进 ${dest}${f.file ? `（文件名 ${esc(f.file)}）` : ''}">缺 ↗</a>`
     : `<span class="state-chip" data-state="bad" title="本机 ComfyUI 里没有这个文件：下好放进 ${dest}">缺</span>`;
 }
+// 缺的文件里，只有出图方案真要用的才算缺；登记过、没有方案用的不用管
+const mfMissing = () => (LIB.modelFiles || []).filter(f => mfStateOf(f.id)?.found === false && schemesUsing(f.id).length);
 function mfHeadChip() {
   const s = mfScan;
   if (!s || (s.busy && !s.r)) return '<span class="state-chip" data-state="busy">正在查</span>';
   if (s.err) return `<span class="state-chip" data-state="bad" title="${esc(s.err)}">查不到</span>`;
   if (!s.r.found) return `<span class="state-chip" data-state="bad" title="${esc(s.r.home ? `在 ${s.r.home} 下面没有 ComfyUI\\models 文件夹` : '不知道本机 ComfyUI 装在哪：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>')}">没找到 ComfyUI</span>`;
-  const miss = (LIB.modelFiles || []).filter(f => mfStateOf(f.id)?.found === false).length;
-  return miss ? `<span class="state-chip" data-state="bad" title="缺的排在每组最前面">缺 ${miss} 个</span>` : '<span class="state-chip" data-state="on">都在</span>';
+  const miss = mfMissing().length;
+  return miss ? `<span class="state-chip" data-state="bad" title="出图要用、这台电脑上还没有的；排在每组最前面">缺 ${miss} 个文件</span>` : '<span class="state-chip" data-state="on">都在</span>';
 }
 const hhmmOf = t => new Date(t).toTimeString().slice(0, 5);
 function mfRowHtml(f) {
@@ -106,7 +109,7 @@ function modelFilesHtml() {
   const types = [...new Set([...FILE_TYPE_ORDER, ...files.map(f => f.type)])].filter(t => files.some(f => f.type === t) || extra.some(x => x.type === t));
   const when = mfScan?.at ? ` <span class="muted small">${files.length} 个 · ${hhmmOf(mfScan.at)}</span>` : '';
   const spin = mfScan?.busy ? ' spin' : '';
-  const rank = f => mfStateOf(f.id)?.found === false ? 0 : 1; // 缺的排前面
+  const rank = f => mfStateOf(f.id)?.found === false && schemesUsing(f.id).length ? 0 : 1; // 缺的排前面
   const head = `<div class="panel-head"><h2>${panelToggleHtml('files', '模型文件', '底模、LoRA、VAE 这些文件在不在本机 ComfyUI 的 models 文件夹里')} ${mfHeadChip()}${when}</h2>
       <span class="set-acts"><button type="button" class="icon-link${spin}" data-mfrescan title="重新看一遍本机 ComfyUI 的 models 文件夹" aria-label="重新扫模型文件">↻</button></span></div>`;
   if (!panelOpen.has('files')) return head;

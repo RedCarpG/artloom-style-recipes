@@ -121,3 +121,15 @@ test('页面：勾选在「模型」页（data-pickmodel），设置里只剩一
   assert.doesNotMatch(read('settings.js'), /data-pickmodel=/);
   assert.match(read('settings.js'), /data-gomodels>去模型页选/);
 });
+
+test('每个自带的模型、在线工具、在线接口都写了「适合做什么」（goodFor），接口带给页面；价钱只在按张定价时给', async () => {
+  const dir = new URL('../app/defaults/', import.meta.url);
+  for (const k of ['models', 'providers']) for (const f of fs.readdirSync(new URL(k + '/', dir)))
+    assert.ok(JSON.parse(fs.readFileSync(new URL(`${k}/${f}`, dir), 'utf8')).goodFor, `${k}/${f} 没写 goodFor`);
+  const { choices } = (await srv.api('GET', '/api/draw/choices')).json;
+  const apis = choices.filter(c => c.engine === 'api');
+  assert.ok(apis.length && apis.every(c => c.goodFor && c.modelInfo.length === c.models.length));
+  const g = apis.find(c => c.id === 'google').modelInfo.map(m => m.price);
+  assert.ok(g.every(p => p.low > 0 && p.high >= p.low && p.currency), '写了按张定价的给最低、最高');
+  assert.ok(apis.some(c => c.modelInfo.some(m => m.price === null)), '没写定价的不编');
+});

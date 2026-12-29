@@ -1,5 +1,6 @@
 {
   "name": "OpenRouter",
+  "goodFor": "中转站：充一次钱，用很多家的模型",
   "protocol": "openrouter-images",
   "baseUrl": "https://openrouter.ai/api/v1",
   "keyEnv": "OPENROUTER_API_KEY",

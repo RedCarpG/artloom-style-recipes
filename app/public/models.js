@@ -90,8 +90,8 @@ const kindName = k => LIB.kinds?.[k]?.name || (k === 'local' ? '本地模型' : 
 // 能不能用出图命令直接出：本机的要有 ComfyUI 工作流；在线的要它的工具接了出图命令（现在是即梦）
 const canDraw = m => m.comfy?.workflow ? 'comfyui' : m._kind === 'online' && toolOfModel(m)?.draw ? toolOfModel(m).draw : '';
 
-// ---------- 模型页：按「我要做什么」分四段 ----------
-// 能用来出图的（勾这台电脑用哪些）→ 装新模型、LoRA → 账号和余额 → ComfyUI 设置；后三段默认收起，标题行写着状态，展开了哪些记着（panelOpen）
+// ---------- 模型页：先看现在能用哪些、各适合做什么，再加新的，最后才是设置 ----------
+// 用这台电脑画（一行一个模型）、在线画（一行一家，展开看它有哪些模型）→ 加本地模型 → 本地画图的设置；后两段默认收起，展开了哪些记着（panelOpen）
 // 勾选存 app/settings.local.json 的 models（和 tools\\setup.ps1 -ChooseModels 同一项），勾上、取消马上存（POST /api/draw/choices），不用重启。
 // 本地模型的状态后台一起给；即梦的状态问 /api/credits（要几秒，先显示「查询中…」）
 let apiKeyOpen = ''; // 正在填哪一家在线接口的 key
@@ -118,60 +118,85 @@ function jimengChoiceState() {
   if (jmLogin && !jmLogin.msg) return '<span class="state-chip" data-state="starting" title="已在浏览器打开即梦的授权页，确认后这里会变成「能用」（最多等 5 分钟）">等你确认…</span>';
   if (DEMO) return '<span class="state-chip" title="演示版查不了即梦">演示版</span>';
   if (!c || (c.refreshing && !c.state)) return '<span class="state-chip">查询中…</span>';
-  if (c.state === 'ok') return `<span class="state-chip" data-state="on" title="ArtLoom 这边的即梦登录着">能用</span><span class="muted small">剩 <b>${esc(c.available)}</b></span>`;
+  if (c.state === 'ok') return `<span class="state-chip" data-state="on" title="ArtLoom 这边的即梦登录着">能用</span><span class="tool-credit small" data-credit-tool="jimeng">${creditHtml('jimeng')}</span>`;
   if (c.state === 'login') return `<span class="state-chip" data-state="bad" title="${esc((jmLogin?.msg ? jmLogin.msg + '。' : '') + 'ArtLoom 这边的即梦还没登录：点「登录」，在浏览器里确认一下。在 Claude 会话里登录的即梦 ArtLoom 看不到；也可以在普通 PowerShell 里登录')}">没登录</span>`;
   if (c.state === 'nocli') return '<span class="state-chip" data-state="bad" title="这台电脑没装即梦 CLI：双击 安装作图环境.cmd，选上即梦；装好点 ↻ 重新查">没装 CLI</span>';
   return `<span class="state-chip" data-state="bad" title="${esc(c.error || '查不到即梦的状态')}">查不到</span>`;
 }
-// 一行一个模型：示例图 · 名字（点进方案页）· 怎么收费 · 出过几张、均分 · 能不能用 · 用 ✓
+// 这个模型适合做什么：档案的 goodFor（一句大白话）；自己建的档案没写就用「擅长」的第一条
+const goodForOf = m => m?.goodFor || (m?.strengths || [])[0] || '';
+const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} 一张`; };
+const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '只能用文字描述';
+// 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
+const mlOpen = new Set();
+const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '看有哪些模型'}">${open ? '▾' : '▸'}</button>`;
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
-  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '用着：出图的下拉框里有它' : '没用：出图的下拉框里不列'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}> 用</label>` : '<span class="ml-pick"></span>';
+  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '出图时能选到它' : '出图时选不到它'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}> 用</label>` : '<span class="ml-pick"></span>';
+  const retiring = m => String(m.status || '').startsWith('即将下线');
+  // 一个模型：示例图 · 名字和适合做什么（点进它那页）· 不能用时写原因 · 出过几张 · 用 ✓
   const row = (m, { chip = '', sub = false } = {}) => {
     const st = modelStats(m), cover = st.runs.filter(({ x }) => runScore(x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || st.runs.at(-1);
-    const parts = m._parts?.label && normName(m._parts.label) !== normName(modelLabel(m)) ? m._parts.label : '', going = String(m.status || '').startsWith('即将下线');
     return `<div class="ml-row${sub ? ' sub' : ''}">
-      <a class="ml-name" href="#/model/${encodeURIComponent(m.id)}" title="${esc([m.status, m.family, m.maxRefs ? `参考图最多 ${m.maxRefs} 张` : ''].filter(Boolean).join(' · '))}">
-        <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}></span><span class="ml-txt"><b>${esc(modelLabel(m))}</b>${parts ? `<span class="muted small">${esc(parts)}</span>` : ''}</span></a>
-      ${going ? `<span class="tag bad-tag">${esc(m.status)}</span>` : ''}${chip}
-      <span class="ml-num muted small">${st.runs.length ? `${st.runs.length} 张${st.avg ? ` · 均分 ${st.avg}` : ''}` : '还没出过图'}</span>
-      ${sub ? '<span class="ml-pick"></span>' : pick(choice(m.id))}</div>`;
+      <a class="ml-name" href="#/model/${encodeURIComponent(m.id)}" title="${esc([m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · '))}">
+        <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}></span><span class="ml-txt"><b>${esc(modelLabel(m))}</b><span class="muted small">${esc(goodForOf(m))}</span></span></a>
+      ${retiring(m) ? '<span class="state-chip" title="官方要停掉这个模型了，新图别用它">即将下线</span>' : ''}${chip}
+      <span class="ml-num muted small" title="${st.avg ? `均分 ${st.avg}：只算照这个方案的 LoRA 和强度出的图` : ''}">${st.runs.length ? `出过 ${st.runs.length} 张` : ''}</span>
+      ${sub ? '' : pick(choice(m.id))}</div>`;
   };
+  const head = (name, note, extra = '') => `<div class="panel-head"><h2>${esc(name)} <span class="muted small">${esc(note)}</span>${extra}</h2></div>`;
+
+  // ---- 用这台电脑画 ----
   const local = ms.filter(m => (m._kind || 'online') === 'local');
   const bad = m => { const c = choice(m.id); return c ? c.status && c.status.state !== 'on' : !canDraw(m); };
-  // 每个都是同一个毛病（没找到 ComfyUI）：标题上说一次就够，不一行行重复
+  // 每个都是同一个毛病（没找到 ComfyUI）：标题下面说一次怎么办，不一行行重复
   const same = local.length > 1 && local.every(m => choice(m.id)?.status?.state === 'bad' && choice(m.id).status.text === choice(local[0].id).status.text) ? choice(local[0].id).status : null;
   const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="还没挂出图的工作流：点名字进去，在「高级：工作流」里导入">没有工作流</span>' : ''; };
-  const head = (name, tip, extra, end = '') => `<div class="ml-kind"><b title="${esc(tip)}">${esc(name)}</b>${extra}<span class="ml-end">${end}</span></div>`;
-  const localHtml = !local.length ? '' : head('本地模型', LIB.kinds?.local?.hint || '', '<span class="muted small">不花钱</span>' + (same ? `<span class="state-chip" data-state="bad" title="${esc(same.why || '')}">${esc(same.text)}</span><button type="button" class="btn small-btn" data-mlopen="comfy">去设置</button>` : ''))
-    + [...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => row(m, { chip: badChip(m) })).join('');
-  // 在线模型按出图工具分：勾选、登录是整个工具的（即梦一登录，它的几个模型都能用）
+  const localHtml = !local.length ? '' : `<div class="panel">${head('用这台电脑画', '不花钱，靠显卡')}
+    ${same ? `<div class="ml-note"><span class="state-chip" data-state="bad" title="${esc(same.why || '')}">${esc(same.text)}</span><span class="small">${/没找到 ComfyUI/.test(same.text) ? '要先装 ComfyUI（免费的本地画图软件）。装过了就告诉 ArtLoom 在哪。' : esc(same.why || '')}</span>
+      <span class="ml-end">${/没找到 ComfyUI/.test(same.text) ? '<a class="small" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ComfyUI ↗</a>' : ''}<button type="button" class="btn small-btn" data-mlopen="comfy">去设置</button></span></div>` : ''}
+    ${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => row(m, { chip: badChip(m) })).join('')}</div>`;
+
+  // ---- 在线画：一行一家。能用的在前，没接的收在最后一行 ----
   const groups = new Map();
   for (const m of ms.filter(m => (m._kind || 'online') === 'online')) { const t = toolOfModel(m), k = t?.name || m.tool || '其他'; if (!groups.has(k)) groups.set(k, { t, list: [] }); groups.get(k).list.push(m); }
+  for (const t of (LIB.tools || []).filter(t => t.kind === 'online')) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
+  const service = (key, name, line, { state = '', act = '', pickHtml = '', more = '' } = {}) => { const open = mlOpen.has(key);
+    return `<div class="ml-row ml-svc">${more ? mlCaret(key, open) : '<span class="ml-caret"></span>'}
+      <span class="ml-name"${more ? ` data-mlrow="${esc(key)}"` : ''}><span class="ml-txt"><b>${esc(name)}</b><span class="muted small">${esc(line)}</span></span></span>${state}${act}${pickHtml || '<span class="ml-pick"></span>'}</div>${more && open ? `<div class="ml-more">${more}</div>` : ''}`; };
   const jc = choice('jimeng');
-  if (jc && ![...groups.values()].some(g => g.t?.draw === 'jimeng')) groups.set('即梦', { t: (LIB.tools || []).find(t => t.draw === 'jimeng') || { name: '即梦', draw: 'jimeng' }, list: [] });
-  const onlineHtml = [...groups].map(([k, { t, list }]) => {
-    const jm = t?.draw === 'jimeng', st = creditsLast.jimeng?.state;
+  const toolRows = [...groups].map(([k, { t, list }]) => {
+    const jm = t?.draw === 'jimeng', st = creditsLast.jimeng?.state, now = list.filter(m => !retiring(m)), old = list.filter(retiring);
     const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn small-btn" data-modellogin title="在浏览器里打开即梦的授权页，确认后 ArtLoom 就能用即梦出图">登录</button>'
       : st && st !== 'ok' ? '<button type="button" class="icon-link" data-modelrecheck title="重新查" aria-label="重新查即梦">↻</button>' : '';
-    return head(k, t?.cost || '', `<span class="muted small">${jm ? '花积分' : esc(t?.cost || '')}</span>${jm ? jimengChoiceState() + act : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 不能直接出：复制提示词去它的网站出，图拖回来">去网站出</span>'}`, jm ? pick(jc) : '')
-      + list.map(m => row(m, { sub: true })).join('');
+    const olds = 'old:' + k, more = !list.length ? '' : now.map(m => row(m, { sub: true })).join('')
+      + (old.length ? `<p class="small fit-more"><button type="button" data-mlrow="${esc(olds)}">${mlOpen.has(olds) ? '收起' : ''}即将下线的 ${old.length} 个</button></p>${mlOpen.has(olds) ? old.map(m => row(m, { sub: true })).join('') : ''}` : '');
+    return service('tool:' + k, k, [t?.goodFor, t?.draw ? t.cost : ''].filter(Boolean).join(' · ') || t?.cost || '', {
+      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 不能替你点：复制提示词去它的网站出，图拖回来">去网站出</span>',
+      act: act + (t?.site ? siteBtn(t, 'btn small-btn') : ''), pickHtml: jm ? pick(jc) : '', more });
   }).join('');
-  // 在线接口（自己填 key、按量收费）：一家一行，名字下面写有哪些模型；没填 key 的给「填 key」
-  const apis = (d?.choices || []).filter(c => c.engine === 'api').sort((a, b) => (b.status?.state === 'on') - (a.status?.state === 'on'));
-  const apiHtml = !apis.length ? '' : head('在线接口', '用自己的 key 连各家的出图接口，一次报价、同意了才出。钱直接付给那一家', '<span class="muted small">自己的 key，按量收费</span>')
-    + apis.map(c => { const on = c.status?.state === 'on', open = apiKeyOpen === c.id;
-      return `<div class="ml-row ml-api"><span class="ml-name" title="${esc(c.note)}"><span class="ml-txt"><b>${esc(c.name)}</b><span class="muted small">${esc(c.models.join('、'))}</span></span></span>
-        <span class="state-chip"${on ? ' data-state="on"' : ''} title="${esc(c.status?.why || '')}">${esc(c.status?.text || '')}</span>
-        ${c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${open}">${on ? '换 key' : '填 key'}</button>`}${on ? pick(c) : '<span class="ml-pick"></span>'}</div>
-        ${open ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的 key" placeholder="${on ? '贴新的 key；留空保存 = 删掉' : '把 key 贴在这里'}">
-          <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">去申请 key ↗</a>` : ''}<span class="muted small">只存在这台电脑上</span></form>` : ''}`; }).join('');
-  const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || c.status?.state === 'on')).length;
-  const note = !d ? '' : d.chosen == null ? '<span class="muted small" title="还没选过：全都列在出图的下拉框里。勾掉不用的就只列剩下的">还没选过，全都能用</span>'
-    : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」：至少勾一个">一个都没选</span>' : '';
-  return `<div class="panel-head"><h2 title="出图的下拉框只列勾了「用」的，马上生效。均分只算照方案（档案里挂的 LoRA 和强度）出的图。${esc(SETUP_CMD_TIP)}">能用来出图的 ${note}</h2></div>
-    ${localHtml + onlineHtml + apiHtml || '<p class="muted">还没有模型档案。在 AI 对话里说「用 ArtLoom skill 给模型 X 建档案」。</p>'}`;
+  // 自己填 key 的几家（app/providers.mjs）：没填的收成一行「还能接 N 家」
+  const apis = (d?.choices || []).filter(c => c.engine === 'api'), isOn = c => c.status?.state === 'on';
+  const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = info.map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
+    const more = info.map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note || '')}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(refsWord(m.maxRefs))}</span></span></span>
+        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价钱看官网'}</span></div>`).join('')
+      + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价钱 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
+    return service('api:' + c.id, c.name, [c.goodFor, one ? priceWord({ ...one, high: one.low }) + '起' : '按量付费'].filter(Boolean).join(' · '), {
+      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户里要有余额才出得了图，余额去官网看">已填 key</span>` : '',
+      act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '换 key' : '填 key'}</button>`,
+      pickHtml: on ? pick(c) : '', more })
+      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">key 是那家给你的一串密码，ArtLoom 拿它去出图，钱从你在那家的账户里扣。只存在这台电脑上。</span>
+          <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的 key" placeholder="${on ? '贴新的 key；留空保存 = 删掉' : '把 key 贴在这里'}">
+          <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">去申请 key ↗</a>` : ''}</form>` : ''); };
+  const off = apis.filter(c => !isOn(c)), offOpen = mlOpen.has('off') || off.some(c => c.id === apiKeyOpen);
+  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('看有哪些模型', '看有哪几家')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>还能接 ${off.length} 家</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 要去它的网站申请 key</span></span></span></div>
+    ${offOpen ? `<div class="ml-more">${off.map(apiRow).join('')}</div>` : ''}`;
+  const onlineHtml = toolRows || apis.length ? `<div class="panel">${head('在线画', '花钱或花积分，不用显卡；出图前先报价')}${toolRows}${apis.filter(isOn).map(apiRow).join('')}${offHtml}</div>` : '';
+
+  const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || isOn(c))).length;
+  const none = d && d.chosen != null && !n ? '<p class="ml-lead"><span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」">一个都没选</span> 至少勾一个「用」，不然出不了图。</p>' : '';
+  return none + (localHtml + onlineHtml || '<div class="panel"><p class="muted">还没有模型档案。点顶栏「问 AI」，说「给模型 X 建档案」。</p></div>');
 }
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
@@ -204,6 +229,13 @@ function bindModelsSection() {
       paintModelsSection();
     } catch (err) { toast(err.message); }
   };
+  box.querySelectorAll('[data-mlrow]').forEach(b => b.onclick = () => {
+    const k = b.dataset.mlrow;
+    if (k === 'off' && mlOpen.has(k)) apiKeyOpen = ''; // 收起时正在填的 key 也收起
+    mlOpen.has(k) ? mlOpen.delete(k) : mlOpen.add(k);
+    paintModelsSection();
+    box.querySelector(`button[data-mlrow="${CSS.escape(k)}"]`)?.focus();
+  });
   box.querySelectorAll('[data-mlopen]').forEach(b => b.onclick = () => openModelSec(b.dataset.mlopen));
   const re = box.querySelector('[data-modelrecheck]');
   if (re) re.onclick = () => { re.classList.add('spin'); refreshModelsSection(true); };
@@ -221,11 +253,11 @@ const modelSecHtml = (key, title, tip, body) => `<section class="ml-sec" data-ml
     <div class="ml-sec-body" ${panelOpen.has('sec-' + key) ? '' : 'hidden'}>${body}</div></section>`;
 function paintModelSums() {
   const put = (k, html) => { const el = document.querySelector(`[data-mlsum="${k}"]`); if (el) el.innerHTML = html; };
-  const n = st => fit.r ? fit.r.models.filter(m => m.status === st).length : 0;
-  put('install', `<span class="small muted">模型文件</span>${mfHeadChip()}${n('smooth') ? `<span class="state-chip" data-state="on" title="精选清单里这台电脑跑得流畅的">流畅 ${n('smooth')}</span>` : ''}`);
-  const p = plugUi.info?.plugins || [], off = p.filter(x => !x.installed).length;
-  put('comfy', !comfyHomeInfo ? '' : (comfyHomeInfo.home ? `<span class="small muted ml-path" title="${esc(comfyHomeInfo.home)}">${esc(comfyHomeInfo.home)}</span>` : '<span class="state-chip" data-state="bad" title="不知道 ComfyUI 装在哪：展开选它的文件夹。不用本地模型就不用管">没找到 ComfyUI</span>')
-    + (comfyHomeInfo.home && off ? `<span class="state-chip" title="${esc(p.filter(x => !x.installed).map(x => x.name).join('、'))}">${off} 个插件没装</span>` : ''));
+  const more = fit.r ? fit.r.models.filter(m => !m.installed && ['smooth', 'runs'].includes(m.status)).length : 0;
+  put('install', more ? `<span class="small muted">这台电脑还能跑 ${more} 个</span>` : '');
+  // 收起时只报要处理的：没找到 ComfyUI、方案要用的文件缺了
+  put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<span class="state-chip" data-state="bad" title="展开选它的文件夹。不用这台电脑画就不用管">没找到 ComfyUI</span>'
+    : mfMissing().length ? mfHeadChip() : '<span class="small muted">ComfyUI、模型文件、插件</span>');
 }
 function openModelSec(key) {
   const sec = document.querySelector(`[data-mlsec="${key}"]`), b = sec?.querySelector('.panel-toggle');
@@ -244,16 +276,11 @@ function bindModelSecs() {
 }
 function pageModels() {
   setNav('models');
-  const online = (LIB.tools || []).filter(t => t.kind === 'online');
-  // 账号：一行一个在线工具；没接出图命令的一行说清去哪出，建档案的说明进悬停
-  const acct = t => `<div class="ml-acct"><b title="${esc([t.cost, t.note].filter(Boolean).join('；'))}">${esc(t.name)}</b>
-    ${t.draw ? `<span class="tool-credit small" data-credit-tool="${esc(t.id)}">${creditHtml(t.id)}</span>` : '<span class="muted small" title="ArtLoom 不能直接用它出图：复制提示词去网站出，图拖回配方页">没接出图，去网站出</span>'}
-    <span class="ml-end">${siteBtn(t, 'btn small-btn')}</span></div>`;
-  view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1><a class="btn head-link" href="#/civitai" title="在 Civitai 上搜底模、LoRA、工作流，下载装进 ComfyUI">在 Civitai 找 ↗</a></div>
-    <div class="panel" id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
-    ${modelSecHtml('install', '装新模型、LoRA', '看这台电脑适合哪些、模型文件缺不缺', '<div class="panel" id="model-fit"></div><div class="panel" id="model-files"></div>')}
-    ${online.length ? modelSecHtml('accounts', '账号和余额', '在线工具还剩多少积分、打开它的网站', `<div class="panel">${online.map(acct).join('')}</div>`) : ''}
-    ${modelSecHtml('comfy', 'ComfyUI 设置', '位置、端口、插件；出问题才用打开', `<div class="panel comfy-panel"></div><div class="panel" id="comfy-plugins" hidden></div>
+  view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1></div>
+    <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">勾了「用」的，出图时才能选到。</p>
+    <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
+    ${modelSecHtml('install', '加本地模型', '按这台电脑的显卡和内存挑好的，或者自己去 Civitai 找', '<div class="panel" id="model-fit"></div>')}
+    ${modelSecHtml('comfy', '本地画图的设置', 'ComfyUI 装在哪、模型文件齐不齐、插件；平时不用管', `<div class="panel comfy-panel"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
       <p class="muted small">导入工作流：点上面某个本地模型的名字，在它那页的「高级：工作流」里。</p>`)}</div>`;
   bindModelSecs();
   bindModelsSection();
@@ -262,7 +289,6 @@ function pageModels() {
   loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
   paintModelFit(); if (!fit.r) loadModelFit(); // 适合这台电脑（model-fit.js）
   paintModelFiles(); loadModelFiles(); // 后台扫过的直接给，没扫过的现扫（不卡页面）
-  loadCredits(); // 在线工具还剩多少积分（后台先给上次查的）
 }
 
 function modelCheckHtml(c) {
@@ -293,19 +319,20 @@ function pageModel(id) {
   const isComfy = m.tool === 'ComfyUI' || !!m.comfy;
   view.innerHTML = `<a class="back-link" href="#/models" title="回到模型列表（也可以按 Alt+←）">← 所有模型</a>
     <h1>${esc(modelLabel(m))}</h1>
+    ${goodForOf(m) ? `<p class="ml-lead">适合：${esc(goodForOf(m))}</p>` : ''}
     <div class="tags model-tags">${modelStatusTag(m)}<span class="tag" title="${esc(LIB.kinds?.[m._kind]?.hint || '')}">${esc(kindName(m._kind))}</span>${m.tool ? `<span class="tag" title="${esc(toolOfModel(m)?.cost || '')}">${esc(m.tool)}</span>` : ''}${m.family ? `<span class="tag">${esc(m.family)}</span>` : ''}
       <span class="tag">${st.runs.length} 张图${st.recipes ? ` · ${st.recipes} 个配方` : ''}</span>${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div>
     ${m._error ? `<p class="warn">${esc(m._error)}</p>` : ''}
-    ${isComfy ? '<div class="panel"><div id="model-comp"></div><div id="model-check"></div></div>' : ''}
-    <div class="panel"><h2>用过它的配方</h2>
-      ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs, main }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
-        <span class="muted small">${runs.length} 张${avgOfRuns(main) ? ` · 均分 ${avgOfRuns(main)}` : ''}</span></li>`).join('')}</ul>`
-        : '<p class="muted">还没有记成这个模型的出图。</p>'}</div>
     ${recent.length ? `<div class="panel"><h2>最近出的图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
       <div class="refs">${recent.map(it => { const src = runImg(it), sc = runScore(it.x);
         return `<figure><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(it.r.id)}" data-zoomrun="${esc(it.x.id)}" data-caption="${esc(`${recipeName(it.r)} · ${it.x.version}`)}" alt="">
           <figcaption><a href="#/recipe/${encodeURIComponent(it.r.id)}">${esc(recipeName(it.r))}</a> · ${esc(it.x.version)}${sc != null ? ` · ${sc} 分` : ''}${it.x.date ? ` <span class="muted">${esc(it.x.date)}</span>` : ''}</figcaption></figure>`;
       }).join('')}</div></div>` : ''}
+    <div class="panel"><h2>用过它的配方</h2>
+      ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs, main }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
+        <span class="muted small">${runs.length} 张${avgOfRuns(main) ? ` · 均分 ${avgOfRuns(main)}` : ''}</span></li>`).join('')}</ul>`
+        : '<p class="muted">还没有记成这个模型的出图。</p>'}</div>
+    ${isComfy ? '<div class="panel"><div id="model-comp"></div><div id="model-check"></div></div>' : ''}
     ${isComfy ? `<details class="panel fold-panel" id="wf-fold" ${wfUi.open ? 'open' : ''}><summary title="出图、修手、修脸各用哪个工作流；导入、看映射、试跑">高级：工作流</summary><div id="model-workflows"></div></details>` : ''}
     <details class="panel fold-panel" ${isComfy ? '' : 'open'}><summary title="能做什么、提示词怎么写、有哪些坑">${isComfy ? '看档案原文' : '档案'}</summary>${modelProfileBody(m)}
       ${m.params?.length ? `<p class="small"><b>能调的参数</b> ${esc(m.params.join('、'))}</p>` : ''}

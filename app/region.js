@@ -158,7 +158,7 @@ async function regionDialog(t) {
     let row = '';
     if (m && local()) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rgo', st.busy ? '正在出图…' : '出图') });
     else if (m && !st.quote) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rquote', st.busy ? '正在报价…' : '报价') });
-    else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : `出图（最多 ${st.quote?.credits ?? '?'} 积分）`),
+    else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : drawPriceLabel(st.quote)),
       after: `<button type="button" class="btn" data-rquote ${ready ? '' : 'disabled'} title="${esc(why)}">改了再报价</button>` });
     form.innerHTML = `<label class="label" for="region-text">这块改成什么</label>
       <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，比如 open hand, five fingers, holding a brush' : '比如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
@@ -256,7 +256,7 @@ async function regionDialog(t) {
         const b = drawBarBody(st.bar);
         body = { prompt: p.prompt, model: b.model, ratio, resolution: b.resolution, count: b.count, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true,
           origin: { kind: 'region', recipe: target.recipe || '', character: target.character || '' } };
-      } else body = { resume: st.resume, maxCredits: st.quote?.credits };
+      } else body = resumeBody(st.resume, st.quote);
       const { job } = await api('POST', '/api/draw', body);
       if (!quote) drawCardTrack('draw:' + job);
       for (;;) {

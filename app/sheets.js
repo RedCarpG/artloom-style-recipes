@@ -231,8 +231,8 @@ function sheetFitRefs(refs, max) {
 // 主按钮：本地模型一次就出（不报价）；在线模型没报价先「报价」，报好了「出图（最多 N 积分）」
 function sheetMain(m, { quote = null, busy = false, why = '' } = {}) {
   if (drawBarCaps(m).local) return { attr: 'data-go', label: busy ? '正在出图…' : '出图', disabled: busy || !!why, why: why || '本机 ComfyUI 出，不花钱' };
-  if (!quote) return { attr: 'data-quote', label: busy ? '正在报价…' : '报价', disabled: busy || !!why, why: why || '先问即梦要多少积分，还不扣' };
-  return { attr: 'data-go', label: busy ? '正在出图…' : `出图（最多 ${quote.quote?.credits ?? '?'} 积分）`, disabled: busy };
+  if (!quote) return { attr: 'data-quote', label: busy ? '正在报价…' : '报价', disabled: busy || !!why, why: why || (isApiModel(m) ? '先看大概多少钱，还不出图' : '先问即梦要多少积分，还不扣') };
+  return { attr: 'data-go', label: busy ? '正在出图…' : drawPriceLabel(quote.quote), disabled: busy };
 }
 const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘', outfit: '新造型' };
 let drawModelsCache = null;
@@ -292,7 +292,7 @@ async function sheetDialog(c, op, lookId) {
     const p = st.plan || {};
     const m = curModel();
     const stale = !!st.planFor && st.planFor.key !== sheetStyleKey(m);
-    const quoteText = !st.quote ? '' : st.quote.quote?.engine === 'jimeng'
+    const quoteText = !st.quote ? '' : /^(jimeng|api)$/.test(st.quote.quote?.engine)
       ? quoteHtml(st.quote.quote)
       : esc(st.quote.message || '');
     modal.innerHTML = `<div class="dlg form sheet-dlg"><div class="dlg-head"><b>生成${esc(SHEET_OPS[op])} · ${esc(c.name)}${op === 'outfit' ? '' : ' · ' + esc(lookTitle())}</b><button class="btn" data-close>关闭</button></div>
@@ -349,7 +349,7 @@ async function sheetDialog(c, op, lookId) {
   // 出图条：模型、LoRA、比例、分辨率、张数、改参数、参考图 n/上限；主按钮本地模型「出图」（一次就出），在线模型先「报价」，报好了「出图」
   function runRow(p, quoteText) {
     const m = curModel();
-    const note = bar.models.some(x => x.engine === 'jimeng') ? '' : `<span class="state-chip" data-state="bad" title="「模型」页没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="去「模型」页勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
+    const note = bar.models.some(x => x.engine === 'jimeng' || isApiModel(x)) ? '' : `<span class="state-chip" data-state="bad" title="「模型」页没勾即梦，所以这里没有它。勾上马上就有，不用重启">没选即梦</span><button type="button" class="btn small-btn" data-openmodels title="去「模型」页勾上即梦（这个窗口会换成设置，勾好再点「生成…」）" ${st.busy ? 'disabled' : ''}>去勾选</button>`;
     const why = p.error ? p.error : op === 'outfit' && !st.outfit.trim() ? '先写想要的衣服' : !st.prompt.trim() ? '先写提示词' : '';
     const opts = { refs: st.refs.length, note, busy: st.busy, main: sheetMain(m, { quote: st.quote, busy: st.busy, why }) };
     if (!st.quote || drawBarCaps(m).local) return drawBarHtml(bar, opts);
@@ -435,7 +435,7 @@ async function sheetDialog(c, op, lookId) {
     if (q) q.onclick = async () => { await fresh(); run({ quote: true }); };
     if (rq) rq.onclick = () => { st.quote = null; run({ quote: true }); };
     // 本地模型一次就出（新造型先按现在的衣服重写提示词）；在线模型按报好的价出
-    if (go) go.onclick = async () => { if (drawBarCaps(curModel()).local || !st.quote) { await fresh(); return run({}); } run({ resume: st.quote.resume, maxCredits: st.quote.quote?.credits }); };
+    if (go) go.onclick = async () => { if (drawBarCaps(curModel()).local || !st.quote) { await fresh(); return run({}); } run(resumeBody(st.quote.resume, st.quote.quote)); };
     $$('[data-save]').forEach(b => b.onclick = async () => {
       const t = st.plan.target || {};
       try {
@@ -452,7 +452,7 @@ async function sheetDialog(c, op, lookId) {
   async function run(extra) {
     st.busy = true; st.log = []; st.progress = null; paint();
     try {
-      const body = extra.resume ? { resume: extra.resume, maxCredits: extra.maxCredits }
+      const body = extra.resume ? extra
         : { prompt: st.prompt, ...drawBarBody(bar), refs: st.refs.map(r => r.file), name: `${c.id}-${op}${st.variant ? '-' + st.variant : ''}`, ...extra,
           origin: { kind: op === 'outfit' ? 'outfit' : 'sheet', character: c.id, label: SHEET_OPS[op] || '设定图' } }; // 页面角落的「出图中」小卡（draw-card.js）
       const { job } = await api('POST', '/api/draw', body);

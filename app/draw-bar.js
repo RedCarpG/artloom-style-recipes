@@ -32,10 +32,22 @@ const DB_PARAMS = {
 };
 // 选模型的下拉框（出图条、新建配方、修图、写提示词都用它）：分「本地模型（不花钱）」「在线模型（花积分）」，没建档案的即梦模型另放一组「其它即梦模型」。
 // value：选项的值；selected(m)；note(m)：名字后面的小字
+// 在线模型的报价、按报价出（即梦按积分，在线接口按钱）：出图条、设定图、局部重绘、对话卡片都用
+const isApiModel = m => m?.engine === 'api';
+// 给人看的价钱：「8 积分」「约 $0.05」「按用量计费」（和 app/providers.mjs 的 quoteText 一样的算法）
+function priceText(q) {
+  if (q?.engine !== 'api') return `${q?.credits ?? '?'} 积分`;
+  if (!q.known) return '按用量计费';
+  const sign = { USD: '$', CNY: '¥' }[q.currency], n = Number(q.total.toFixed(q.total < 0.1 ? 3 : 2));
+  return `约 ${sign ? sign + n : `${n} ${q.currency}`}`;
+}
+const drawPriceLabel = q => q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
+// 点了「出图」= 同意这份报价：即梦带同意的积分上限，在线接口带 approve
+const resumeBody = (resume, q) => q?.engine === 'api' ? { resume, approve: true } : { resume, maxCredits: q?.credits };
 const modelKindOf = m => m.kind || (m.engine === 'comfyui' || m.comfy?.workflow || m.img2img?.workflow ? 'local' : 'online');
 function modelOptions(models, { value = m => m.id, selected = () => false, note } = {}) {
   const other = m => modelKindOf(m) === 'online' && /^jimeng:/.test(m.id || '') && !m.profile;
-  const groups = [['本地模型（不花钱）', m => modelKindOf(m) === 'local'], ['在线模型（花积分）', m => modelKindOf(m) === 'online' && !other(m)], ['其它即梦模型', other]];
+  const groups = [['本地模型（不花钱）', m => modelKindOf(m) === 'local'], ['在线模型（花积分）', m => modelKindOf(m) === 'online' && !other(m) && !isApiModel(m)], ['其它即梦模型', other], ['在线模型（自己的 key，按量收费）', isApiModel]];
   return groups.map(([label, is]) => { const g = models.filter(is); return g.length ? `<optgroup label="${label}">${g.map(m => `<option value="${esc(value(m))}" ${selected(m) ? 'selected' : ''}>${esc(modelLabel(m, 'long'))}${(n => n ? '　' + esc(n) : '')(note?.(m))}</option>`).join('')}</optgroup>` : ''; }).join('');
 }
 const dbRatioVal = r => { const [a, b] = String(r).split(':').map(Number); return Math.log(a / b); };

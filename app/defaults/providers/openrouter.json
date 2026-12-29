@@ -23,7 +23,14 @@
         "16:9",
         "9:16"
       ],
-      "single": true
+      "single": true,
+      "price": {
+        "unit": "image",
+        "amount": 0.02,
+        "perRef": 0.008,
+        "currency": "USD",
+        "checked": "2026-12-29"
+      }
     },
     {
       "id": "bytedance-seed/seedream-4.5",

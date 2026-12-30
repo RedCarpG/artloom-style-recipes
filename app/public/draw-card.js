@@ -1,7 +1,7 @@
 // ArtLoom 前端 · 「出图中」小卡：出图时去了别的页面，左下角固定一张小卡：在出什么、进度或状态，点了跳回发起的地方。
 // 数据：GET /api/jobs（后台 app/running-jobs.mjs，把出图命令、本机 ComfyUI、批量重转的任务合成一张表）。
 // - 在显示它进度的那一页不显示（页面开始看进度时调 core.js 的 drawCardTrack 记一笔）；设定图、局部重绘的进度在对话框里，对话框关了就显示；
-//   刷新过页面、页面没接上的任务（即梦出的配方图、单张转换）在发起页也显示，免得看不到。
+//   刷新过页面、页面没接上的任务（单张转换、几批在线模型里靠前的）在发起页也显示，免得看不到。
 // - 一个任务：一行「在出什么 + 状态小标」；几个：合成一行「出图中 2」，点开是列表（列表往上展开）。
 // - 出好了：小标变「出好了」，点了去看图（对话框里出的设定图去「草稿」页），8 秒后或点过就消失；没出成：小标「没出成」，原因在悬停和那一行里，点 × 才消失。
 // - 只在这次打开页面后见过它在出的才报「出好了」（刷新页面不会冒出一堆旧的）。
@@ -26,10 +26,8 @@ function dcHere(x) {
   return !x.dialog || !!(typeof modal !== 'undefined' && modal.open);
 }
 // 点了去哪：在出的回显示进度的那一页（没有就回发起的地方）；出好了去看图。
-// 配方页用即梦出的、页面没接着看的（刷新过页面）：图只在草稿里，还没记进配方，去「草稿」页收
 function dcTarget(x) {
   if (dcActive(x) || x.state === 'failed') return dcShownAt(x) || x.href;
-  if (x.kind === 'recipe' && x.id.startsWith('draw:') && dcShownAt(x) == null) return '#/drafts';
   return x.doneHref || x.href;
 }
 const dcActive = x => x.state === 'running' || x.state === 'wait';
@@ -110,6 +108,8 @@ function dcGo(x) {
   if (x.recipe && x.version && typeof ui !== 'undefined') ui.version[x.recipe] = x.version;
   if (dcNorm(location.hash) === dcNorm(to)) { if (typeof render === 'function') render(); dcPaint(); }
   else location.hash = to; // hashchange 会再问一次、重画小卡
+  // 出好的图是后台记进配方的，页面可能还没读到：重读一次
+  if (x.state === 'done' && x.recipe && typeof load === 'function') load().then(render, () => {});
   // 对话里出的：回到对话所在的那一页，打开「问 AI」面板（卡片在里面）
   if (x.chat && typeof setChatOpen === 'function') setTimeout(() => setChatOpen(true), 0);
 }

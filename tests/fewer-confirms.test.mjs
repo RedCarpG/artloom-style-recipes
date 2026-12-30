@@ -191,3 +191,22 @@ test('对话里的出图卡片：报价没回来又改了张数，旧的那次�
   assert.equal(got, 'new');
   await done();
 });
+
+test('配方页：出图途中刷新页面，进度接得上，出好报结果；筛选框有下拉箭头', { skip }, async () => {
+  const { page, done } = await open('/recipe/' + RECIPE);
+  const version = await page.evaluate(id => LIB.recipes.find(r => r.id === id).versions.at(-1).id, RECIPE);
+  let state = 'running';
+  await page.route('**/api/jobs', r => r.fulfill({ json: { jobs: [{ id: 'draw:zz', kind: 'recipe', state, recipe: RECIPE, version, variant: '', model: 'Seedream 5.5', count: 2, done: 0, progress: null, href: '#/recipe/' + RECIPE, doneHref: '#/recipe/' + RECIPE }] } }));
+  await page.route('**/api/draw/jobs/zz', r => r.fulfill({ json: state === 'running' ? { state, log: [], progress: null } : { state, result: { files: ['drafts/a.png', 'drafts/b.png'], runs: [{ id: 'r901' }, { id: 'r902' }] } } }));
+  await page.reload();
+  const strip = page.locator('.rd-box[data-rdmode=strip]');
+  await strip.getByText('正在出图').or(strip.getByText('出图中')).first().waitFor();
+  state = 'done';
+  await strip.getByText('r901、r902').waitFor();
+  const arrows = await page.evaluate(() => ['fsel', 'fsel on', 'fav-bar'].map(c => {
+    const d = document.createElement('div'); d.className = c; d.innerHTML = '<select></select>'; document.body.append(d);
+    const v = getComputedStyle(d.firstChild).backgroundImage; d.remove(); return v;
+  }));
+  assert.ok(arrows.every(x => x !== 'none'), JSON.stringify(arrows));
+  await done();
+});

@@ -48,9 +48,9 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
 | 按配方出图 | 别的项目写配方和画面内容（`--recipe`、`--scene`），就按调好的画风和角色出图，不用重写提示词、重挑参考图；`--no-title` 去掉配方里的标题字。本机 Qwen 真出过一张，角色保得住、厚涂笔触偏弱；即梦、`--no-title` 的真实效果待试 | `recipe-call.mjs`、`tools/draw.mjs` |
 | 一版配方的模型、LoRA、参数 | 一版 = 画什么，模型 + LoRA 是每张图记下的出法；配方、转换配方、设定图、修图共用一个出图条；平均分按出法分组；挑出第一张「最好」就记成这一版的默认。设计和每步的实际做法见 `docs/design/version-model.md` | `model-caps.mjs`、`public/model-ref.js`、`public/draw-bar.js` |
-| 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；新建配方后直接给出这张卡片，AI 要用户点头时有「同意」按钮（只管改文件）；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载不做，和上面「装模型」那块重复） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
+| 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；新建配方后直接给出这张卡片，AI 要用户点头时有「同意」按钮（只管改文件）；撤销只撤 AI 那一句改的，期间用户新建的卡片、记的出图和打的分都保留（`undo-merge.mjs`）；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载不做，和上面「装模型」那块重复） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
 | 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（本地模型 / 在线模型），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
-| 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示 | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
+| 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示。在线模型出的配方图由后台记进出图记录，刷新、关掉页面不会漏，重新打开接着显示进度 | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`public/drafts.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |

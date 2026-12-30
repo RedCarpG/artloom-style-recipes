@@ -191,12 +191,16 @@ test('页面：出好了——见过它在出才报「出好了」，点了去�
   c4.dcGo(c4.dc.jobs[0]);
   assert.equal(c4.ctx.location.hash, '#/drafts');
   assert.equal(c4.ctx.rendered, 1);
-  // 配方页用即梦出的、页面没接着看（刷新过）：图还没记进配方，去草稿页收；页面接着看的去配方页
+  // 配方页用在线模型出的：后台已经记进配方，页面没接着看（刷新过）也去配方页；没记进去的（后台给的是草稿页）去草稿页
   const c5 = loadCard({ hash: '#/' });
   const jm = o => recipeJob({ id: 'draw:9', ...o });
   c5.dcTake([jm()]); c5.dcTake([jm({ state: 'done' })]);
   c5.dcGo(c5.dc.jobs[0]);
-  assert.equal(c5.ctx.location.hash, '#/drafts');
+  assert.equal(c5.ctx.location.hash, '#/recipe/r1');
+  const c5b = loadCard({ hash: '#/' });
+  c5b.dcTake([jm()]); c5b.dcTake([jm({ state: 'done', doneHref: '#/drafts' })]);
+  c5b.dcGo(c5b.dc.jobs[0]);
+  assert.equal(c5b.ctx.location.hash, '#/drafts');
   const c6 = loadCard({ hash: '#/' });
   c6.ctx.drawShown.set('draw:9', '#/recipe/r1');
   c6.dcTake([jm()]); c6.dcTake([jm({ state: 'done' })]);

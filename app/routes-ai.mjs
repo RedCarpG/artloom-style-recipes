@@ -19,7 +19,7 @@ import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPE
 import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
-import { recipePath } from './recipes.mjs';
+import { addDraftRuns, recipePath } from './recipes.mjs';
 import { drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
@@ -361,7 +361,15 @@ Object.assign(routes, {
       else if (m.engine === 'api') throw new Error('在线模型先报价，同意了再出');
     }
     // origin：从哪发起（配方、设定图、新造型、局部重绘），页面角落的「出图中」小卡用（app/running-jobs.mjs）；接着出报过价的单不用再给
-    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine });
+    // save：{ recipe, version, variant?, model?, how? }，按报价出图时带上，出好由后台记进这一版的出图记录（result.runs），
+    // 页面刷新、关掉也不会漏。记不进去（版本删了……）不算出图失败：图在草稿里，原因写在 result.saveError
+    const save = b.resume && b.save ? b.save : null;
+    if (save && !readJson(recipePath(String(save.recipe))).versions?.some(v => v.id === save.version)) throw new Error('没有这个版本：' + save.version);
+    const onDone = save && (({ files }) => {
+      try { return { runs: addDraftRuns(String(save.recipe), { ...save, files }).map(r => r.duplicate ? { id: r.run.id, duplicate: true } : { id: r.id }) }; }
+      catch (e) { console.error('出图没有记进配方：', e.message); return { saveError: e.message }; }
+    });
+    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine }, onDone);
   },
   // 停下出图命令的任务（本机出图、报价）：结束子进程。即梦已经交出去的停不了（照样扣积分），返回 409
   'POST /api/draw/jobs/:id/cancel': (req, { id }) => cancelDrawJob(id, comfyConfig().url),

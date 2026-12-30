@@ -20,7 +20,7 @@
 // - 打分时（crops）再从原图裁出手和脸，长边 384 放大附上（一张约 200 token），缩略图里手太小看不清
 // - 模型写死，默认 Sonnet；对话框里可以换成 Haiku（小改动用，省用量），按钮也可以指定
 import fs from 'node:fs';
-import { revertJson } from './undo-merge.mjs';
+import { aiChanges, revertJson } from './undo-merge.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -570,7 +570,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       const asked = reply.text.replace(/\s*【等同意】\s*$/, '');
       if (asked !== reply.text) { reply.text = asked; reply.ask = true; }
       const after = snapshot();
-      reply.changed = Object.keys(after).filter(r => after[r] !== before[r]);
+      reply.changed = Object.keys(after).filter(r => after[r] !== before[r] && !onlyUser(turnRec.edits[r], before[r], after[r]));
       turnRec.after = Object.fromEntries(reply.changed.filter(r => r in after).map(r => [r, after[r]]));
       turnRec = null;
       thread.lastAt = Date.now();
@@ -759,9 +759,18 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
 
   // 页面（server.mjs）写 JSON 时告诉这里：AI 正在说话的话，记成用户自己的改动，撤销时不算 AI 的
   function noteWrite(abs, prev, next) {
-    if (!turnRec || prev == null) return;
+    if (!turnRec) return;
     const rel = path.relative(DATA, abs).split(path.sep).join('/');
+    // 期间页面新建的文件不是 AI 建的：当作 AI 说话前就有，不列进「改了」，撤销也不删
+    if (prev == null) { turnRec.before[rel] = next; return; }
     (turnRec.edits[rel] ||= []).push({ prev, next });
+  }
+
+  const parseEdits = list => (list || []).map(e => ({ prev: JSON.parse(e.prev), next: JSON.parse(e.next) }));
+  // 这期间只有页面改过这个文件，AI 没改（读不成 JSON 的当作 AI 改过）
+  function onlyUser(edits, before, after) {
+    if (!edits || before == null) return false;
+    try { return !aiChanges(JSON.parse(before), JSON.parse(after), parseEdits(edits)).length; } catch { return false; }
   }
 
   // 撤销某一句的改动：只把 AI 那一句改过的地方改回去（undo-merge.mjs）。
@@ -780,8 +789,15 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (!(r in rec.before)) { if (now === rec.after[r]) fs.rmSync(p); else conflicts.push(`${r}（之后又有修改，未删除）`); continue; }
       let res;
       try {
-        const edits = (rec.edits[r] || []).map(e => ({ prev: JSON.parse(e.prev), next: JSON.parse(e.next) }));
-        res = revertJson(JSON.parse(rec.before[r]), JSON.parse(rec.after[r]), JSON.parse(now), edits);
+        const cur = JSON.parse(now);
+        res = revertJson(JSON.parse(rec.before[r]), JSON.parse(rec.after[r]), cur, parseEdits(rec.edits[r]));
+        // AI 写的新版本已经出过图：留着，不然这些图没有版本可看
+        const versions = res.value.versions, runs = res.value.runs;
+        if (Array.isArray(versions) && Array.isArray(runs)) for (const v of cur.versions || []) {
+          if (versions.some(x => x.id === v.id) || !runs.some(x => x.version === v.id)) continue;
+          versions.push(v);
+          res.conflicts.push(`${v.id}（已有出图，未删除）`);
+        }
       } catch {
         // 读不成 JSON（写坏了）：没人再改过才整份写回去
         if (now === rec.after[r]) writeAtomic(p, rec.before[r]); else conflicts.push(`${r}（无法读取，未改动）`);

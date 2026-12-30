@@ -25,7 +25,7 @@ fs.appendFileSync(path.join(q, 'args.jsonl'), JSON.stringify(a) + '\\n');
 if (a.includes('--quote')) { console.log(JSON.stringify({ ok: true, needsApproval: true, quote: { engine: 'jimeng', credits: 8, balance: 100 }, resume: 'sub-9' })); process.exit(0); }
 if (a.includes('--resume')) {
   const dir = path.join(process.env.RECIPE_DATA, 'drafts', 'ArtLoom', 'day'); fs.mkdirSync(dir, { recursive: true }); // 出好的图放草稿（和真的出图命令一样）
-  const fs2 = [1, 2].map(k => { const f = path.join(dir, 'recipe_' + k + '.png'); fs.writeFileSync(f, Buffer.concat([fs.readFileSync(process.env.FAKE_PNG), Buffer.from('extra-' + k)])); return f; });
+  const fs2 = [1, 2].map(k => { const tag = a[1] === 'sub-9' ? '' : a[1]; const f = path.join(dir, 'recipe_' + k + '.png'); fs.writeFileSync(f, Buffer.concat([fs.readFileSync(process.env.FAKE_PNG), Buffer.from('extra-' + tag + k)])); return f; });
   console.log(JSON.stringify({ ok: true, files: fs2, kept: fs2 })); process.exit(0);
 }
 console.log(JSON.stringify({ ok: false, error: '假脚本不认识这些参数' })); process.exit(1);
@@ -86,6 +86,36 @@ test('配方页用即梦出图：配方的参考图按顺序传、比例和分�
   const again = await srv.api('POST', `/api/recipes/${RID}/runs/from-drafts`, { files: d.result.files, version: v.id });
   assert.ok(again.json.every(x => x.duplicate));
   assert.equal(recipe().runs.length, r0.runs.length + 2);
+});
+
+test('带 save 出图：出好由后台记进这一版，不靠页面开着；重复的跳过；版本不对不出图；记不进去图留在草稿', async () => {
+  const r0 = recipe(), v = r0.versions.at(-1).id, how = { model: 'seedream-5.5', params: { ratio: '1:1' } };
+  const origin = { kind: 'recipe', recipe: RID, version: v };
+  const draw = (resume, save) => srv.api('POST', '/api/draw', { resume, maxCredits: 8, origin, save: { recipe: RID, version: v, how, ...save } });
+  const bad = await draw('sub-bad', { version: 'v404' });
+  assert.equal(bad.status, 400);
+  assert.ok(!fs.readFileSync(path.join(quick, 'args.jsonl'), 'utf8').includes('sub-bad'), '没有去出图');
+
+  const d = await waitJob((await draw('sub-a')).json.job);
+  assert.equal(d.state, 'done', JSON.stringify(d));
+  assert.equal(d.result.runs.length, 2);
+  const got = d.result.runs.map(x => recipe().runs.find(y => y.id === x.id));
+  assert.ok(got.every(x => x.version === v && x.how.model === how.model), JSON.stringify(got));
+  assert.ok(got[0].batch && got[0].batch === got[1].batch, '算一批');
+  const d2 = await waitJob((await draw('sub-a')).json.job);
+  assert.ok(d2.result.runs.every(x => x.duplicate));
+  assert.equal(recipe().runs.length, r0.runs.length + 2);
+
+  // 出图途中这一版没了：任务照样算完成，说明原因，小卡指到草稿页
+  const p = path.join(srv.data, 'recipes', RID, 'recipe.json'), keep = fs.readFileSync(p, 'utf8');
+  const started = await draw('sub-c');
+  fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(keep), versions: [] }));
+  const d3 = await waitJob(started.json.job);
+  fs.writeFileSync(p, keep);
+  assert.equal(d3.state, 'done');
+  assert.ok(d3.result.saveError && d3.result.files.length === 2, JSON.stringify(d3));
+  const card = (await srv.api('GET', '/api/jobs')).json.jobs.find(x => x.id === 'draw:' + started.json.job);
+  assert.equal(card.doneHref, '#/drafts');
 });
 
 test('记出图只认草稿里的图片和配方里有的版本', async () => {

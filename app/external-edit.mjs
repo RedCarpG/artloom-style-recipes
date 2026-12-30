@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { startDetached } from './open-file.mjs';
 import { DATA, IMAGE_EXT, inside, readJson, readSettings, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { safeName } from './cards.mjs';
 import { nextRunId, recipePath } from './recipes.mjs';
@@ -57,11 +57,7 @@ function launch(file) {
   // 没选就交给系统：Windows 是看图默认用的那个程序
   const [cmd, args] = ed.path ? (process.platform === 'darwin' && /\.app$/.test(ed.path) ? ['open', ['-a', ed.path, file]] : [ed.path, [file]])
     : process.platform === 'win32' ? ['explorer.exe', [file]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [file]];
-  return new Promise((resolve, reject) => {
-    const c = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-    c.once('error', e => reject(new Error('图片软件启动失败：' + e.message)));
-    c.once('spawn', () => { c.unref(); resolve(ed.name || '系统默认软件'); });
-  });
+  return startDetached(cmd, args, '图片软件').then(() => ed.name || '系统默认软件');
 }
 
 // ---- 一次次打开的记录 ----

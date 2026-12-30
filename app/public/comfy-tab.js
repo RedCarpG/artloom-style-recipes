@@ -63,10 +63,10 @@ function paintComfyTab(c) {
   }
   // 还没问到（c 是 null 且第一次进）也先显示「查询中…」
   const st = !c ? null : c.starting ? 'starting' : 'off';
-  const tip = !c ? '' : c.home ? `位于 ${c.home}，网页在 ${c.url}` : '未找到 ComfyUI：在「模型」页看怎么装，或在设置里写 comfyHome';
+  const tip = !c ? '' : c.home ? `位于 ${c.home}，网页在 ${c.url}` : '未找到 ComfyUI：请在「模型」页安装，或指定其位置';
   const act = st === 'off' && c.home ? '<button class="btn primary" type="button" data-comfytab="start" title="约需 1～2 分钟；出图时也会自动启动">启动</button>'
     : st === 'off' ? '<a class="btn" href="#/models">前往模型页</a>' : '';
-  const html = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>本机 ComfyUI ${st ? `<span class="state-chip" data-state="${st}" title="${esc(tip)}">${st === 'starting' ? '正在启动' : '未运行'}</span>` : '<span class="muted small">查询中…</span>'}</h2>
+  const html = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>本机 ComfyUI ${st ? `<span class="state-chip" data-state="${st === 'off' && !c.home ? 'bad' : st}" title="${esc(tip)}">${comfyStateName(c)}</span>` : '<span class="muted small">查询中…</span>'}</h2>
     <span class="set-acts">${act}</span></div>
     ${st === 'starting' ? '<p class="muted small">约需 1～2 分钟，启动后此处显示 ComfyUI 页面。</p>' : ''}</div>`;
   const old = pane.querySelector('.comfy-tab-off');

@@ -1,7 +1,7 @@
 // 大部分接口（路由表，key 是「方法 路径」）（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { showInFolder } from './open-file.mjs';
 import { normPixel } from './pixel.mjs';
 import { today } from './convert.mjs';
 import { normPalette } from './palette.mjs';
@@ -507,7 +507,7 @@ export const routes = {
   'POST /api/wallpaper/open': async () => {
     const { folder } = await wallpaperInfo();
     if (!folder || !fs.existsSync(folder)) throw new Error('尚未设置壁纸文件夹，请先选择');
-    spawn('explorer.exe', [folder], { detached: true, stdio: 'ignore' }).unref();
+    await showInFolder(folder);
     return { ok: true };
   },
   // 放进壁纸文件夹：{ path }（data 里的相对路径）
@@ -527,8 +527,7 @@ export const routes = {
     if (p && !fs.existsSync(p) && /^recipes\/[^/]+\/outputs(\/[^/]+){1,2}$/.test(b.path || '') && !path.extname(p)) fs.mkdirSync(p, { recursive: true });
     if (!p || !fs.existsSync(p)) throw new Error('找不到这个文件或文件夹');
     const isDir = fs.statSync(p).isDirectory();
-    if (process.platform === 'win32') spawn('explorer.exe', isDir ? [p] : ['/select,', p], { detached: true, stdio: 'ignore' }).unref();
-    else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [isDir ? p : path.dirname(p)], { detached: true, stdio: 'ignore' }).unref();
+    await showInFolder(p, isDir ? '' : path.dirname(p));
     return { ok: true };
   },
 

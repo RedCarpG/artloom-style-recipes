@@ -160,13 +160,14 @@ const closeToolsMenu = () => { if (toolsMenu.matches(':popover-open')) toolsMenu
 let comfyDotLast = null, comfyDotTimer = 0;
 const comfyState = c => !c ? null : c.starting ? 'starting' : !c.status ? 'off' : c.busy || c.queue ? 'busy' : 'on';
 const COMFY_STATE_NAME = { starting: '正在启动', off: '未运行', busy: '正在出图', on: '开着' };
+const comfyStateName = c => comfyState(c) === 'off' && !c.home ? '未找到' : COMFY_STATE_NAME[comfyState(c)]; // 没装和没开分开说
 function paintComfyDot(c) {
   comfyDotLast = c;
   const st = c?.local ? comfyState(c) : null;
   toolsBtn.dataset.state = st || '';
   toolsBtn.innerHTML = `${st ? '<i aria-hidden="true"></i>' : ''}出图工具`;
-  toolsBtn.title = st ? `本机 ComfyUI ${COMFY_STATE_NAME[st]}。展开可释放显存、关闭程序、查看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
-  toolsBtn.setAttribute('aria-label', st ? `出图工具（本机 ComfyUI ${COMFY_STATE_NAME[st]}）` : '出图工具');
+  toolsBtn.title = st ? `本机 ComfyUI ${comfyStateName(c)}。展开可释放显存、关闭程序、查看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
+  toolsBtn.setAttribute('aria-label', st ? `出图工具（本机 ComfyUI ${comfyStateName(c)}）` : '出图工具');
   if (toolsMenu.matches(':popover-open')) fillToolsMenu();
   comfyTabSync(c); // 「ComfyUI」页（comfy-tab.js）
   paintToolsStrip();
@@ -202,12 +203,12 @@ function comfyRowHtml(c) {
   const idle = st === 'on' && c.idleSince ? Math.max(0, Math.round((Date.now() - c.idleSince) / 60e3)) : null;
   const left = idle != null && c.idleStopMinutes ? Math.max(0, c.idleStopMinutes - idle) : null;
   const info = st === 'on' ? (idle != null ? `空闲 ${idle} 分钟${left != null ? `，再闲 ${left} 分钟自动关` : ''}` : '运行中，未在出图')
-    : st === 'busy' ? '正在出图' : st === 'starting' ? '正在启动，要一两分钟' : `出图时会自动开${c.autoStoppedAt ? `（${hhmm(c.autoStoppedAt)} 闲着自动关的）` : ''}`;
+    : st === 'busy' ? '正在出图' : st === 'starting' ? '正在启动，要一两分钟' : !c.home ? '未找到 ComfyUI，请在「模型」页安装或指定其位置' : `出图时会自动开${c.autoStoppedAt ? `（${hhmm(c.autoStoppedAt)} 闲着自动关的）` : ''}`;
   const why = busy ? '正在出图，完成后才能操作' : '';
   const acts = st === 'on' || st === 'busy'
     ? menuBtn('data-toolsact="free"', '释放显存', '程序保持运行，下次首张稍慢', why) + menuBtn('data-toolsact="stop"', '关闭', '关掉 ComfyUI，下次出图时自动启动', why) : '';
   const page = '<a role="menuitem" class="tool-btn" href="#/comfy" data-toolsact="page" title="在 ArtLoom 里打开 ComfyUI 的网页">打开</a>';
-  return toolRow({ id: 'comfyui', name: 'ComfyUI', label: '本机 ComfyUI', state: `<span class="state-chip" data-state="${st}">${COMFY_STATE_NAME[st]}</span>`,
+  return toolRow({ id: 'comfyui', name: 'ComfyUI', label: '本机 ComfyUI', state: `<span class="state-chip" data-state="${st === 'off' && !c.home ? 'bad' : st}">${comfyStateName(c)}</span>`,
     act: (st === 'off' && c.home ? menuBtn('data-toolsact="start"', '启动', '要一两分钟；不点的话出图时也会自动开') : '') + page,
     more: `<span class="muted">${esc(info)}</span>${acts ? `<span class="tool-more-acts">${acts}</span>` : ''}` });
 }
@@ -358,6 +359,8 @@ function paintCredits() {
   paintToolsStrip();
   view.querySelectorAll('[data-credit-tool]').forEach(el => { el.innerHTML = creditHtml(el.dataset.creditTool); });
 }
+// 在线模型出完一单（配方、对话、设定图、局部重绘、转换）：积分变了，重新查。没有能查余额的工具就不问
+const creditsAfterDraw = () => { if (Object.values(creditsLast).some(c => c.state === 'ok')) loadCredits(true); };
 async function loadCredits(fresh = false, tool = '') {
   try {
     const r = await api('GET', `/api/credits?${tool ? 'tool=' + encodeURIComponent(tool) + '&' : ''}${fresh ? 'fresh=1' : ''}`);
@@ -367,7 +370,7 @@ async function loadCredits(fresh = false, tool = '') {
   clearTimeout(creditsTimer);
   // 后台正在重查：过几秒再要一次新的（菜单关了、离开模型页、页面在后台就不问了）
   if (Object.values(creditsLast).some(c => c.refreshing)) creditsTimer = setTimeout(() => {
-    if (!document.hidden && (toolsMenu.matches(':popover-open') || view.querySelector('[data-credit-tool]'))) loadCredits();
+    if (!document.hidden && (toolsMenu.matches(':popover-open') || toolsStrip.offsetParent || view.querySelector('[data-credit-tool]'))) loadCredits();
   }, 8000);
 }
 document.addEventListener('click', async e => {
@@ -424,7 +427,7 @@ async function comfyAct(what) {
 const toolsStrip = document.getElementById('tools-strip');
 function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
-  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${COMFY_STATE_NAME[st]}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
+  const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${comfyStateName(c)}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
   const sites = siteTools().filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);

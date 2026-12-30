@@ -570,6 +570,7 @@ function bindRecipe(r, vid) {
   });
   const cl = document.getElementById('changelook');
   if (cl) cl.onclick = async () => {
+    if (!await aiReady()) return;
     const c = charOf(r);
     const v = await askForm('换造型', `<label>换成<select name="look">${looksOf(c).filter(l => l.id !== r.look).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}</select></label>
       <p class="muted small">换造型要改提示词里的服装和参考图，会交给 AI：下一步在右边对话框里填好一句话，你看过再发。</p>`);

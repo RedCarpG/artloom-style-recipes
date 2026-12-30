@@ -141,7 +141,7 @@ button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 .prompt pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 14px 64px 14px 16px; font: 14px/1.75 inherit; max-height: 420px; overflow: auto; } /* 右边让出「复制」按钮 */
 h2 .h2-copy { margin-left: 8px; display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; } /* 紧跟在标题后面，不贴右边：右下角有「问 AI」按钮，贴右边会被它挡住 */
-h2:has(> .h2-copy) { flex-wrap: wrap; row-gap: 6px; } /* 窄屏放不下就把按钮换到下一行，别把标题挤成一字一行 */
+h2:has(> .h2-copy, > .h2-acts) { flex-wrap: wrap; row-gap: 6px; } /* 窄屏放不下就把按钮换到下一行，别把标题挤成一字一行 */
 .prompt pre:only-child { padding-right: 16px; } /* 主提示词的复制按钮在标题行，框里不用让 */
 .prompt .copy { position: absolute; top: 8px; right: 8px; }
 .extra { margin-top: 12px; }
@@ -451,8 +451,8 @@ body.chat-resizing iframe { pointer-events: none; }
   .top { gap: 8px; }
 }
 
-/* 图片角标：几 K · 尺寸 · 文件大小 */
-.imginfo { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+/* 图片角标：几 K · 尺寸 · 文件大小。右边留出 ♡、⋯ 两个按钮的位置，放不下就省略 */
+.imginfo { position: absolute; top: 6px; left: 6px; box-sizing: border-box; max-width: calc(100% - 82px); overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
   opacity: 0; transition: opacity .15s; }
 *:hover > .imginfo { opacity: 1; }
 @media (hover: none) { .imginfo { display: none; } }

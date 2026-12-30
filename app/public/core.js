@@ -248,6 +248,20 @@ async function copyImage(url) {
   } catch (e) { toast('复制图片失败：' + e.message); }
 }
 
+// 另存一份到自己选的位置；浏览器不支持选位置时按普通下载走
+async function saveImage(url) {
+  const name = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop());
+  try {
+    if (typeof showSaveFilePicker === 'function') {
+      const to = await showSaveFilePicker({ suggestedName: name });
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('无法读取图片');
+      const w = await to.createWritable(); await w.write(await res.blob()); await w.close();
+      return toast('已保存');
+    }
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  } catch (e) { if (e.name !== 'AbortError') toast('保存失败：' + e.message); }
+}
 async function reveal(rel) {
   try { await api('POST', '/api/reveal', { path: rel }); toast('已在文件夹中显示'); }
   catch (e) { toast(e.message); }

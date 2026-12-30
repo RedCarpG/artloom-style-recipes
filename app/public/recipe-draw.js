@@ -418,7 +418,7 @@ function rdInner(ctx, mode = '') {
   else if (mine && jm.phase === 'quote') opts = { before: quoteHtml(jm.quote, `<span class="muted small">${jm.quote?.count ?? bar.count} 张 ${esc(jm.quote?.resolution || bar.resolution || '')}</span> `),
     main: { attr: 'data-rddraw', label: drawPriceLabel(jm.quote), why: `按这个价出图，完成后写入 ${ctx.vid}${ctx.variant ? ' · ' + ctx.variant : ''} 的出图记录` },
     after: '<button type="button" class="btn" data-rdcancel>取消</button>' };
-  else opts = { main: { attr: `data-rdquote="${isApiModel(m) ? 'api' : 'jimeng'}"`, label: busy ? '正在报价…' : '报价', disabled: !p || jmBusy, why: why || (jmBusy ? '另一份提示词在用在线模型出图，等它出完' : `用这份提示词和 ${n} 张参考图让${isApiModel(m) ? m.providerName : '即梦'}出图；先报价，不${isApiModel(m) ? '花钱' : '扣分'}`) } };
+  else opts = { main: { attr: `data-rdquote="${isApiModel(m) ? 'api' : 'jimeng'}"`, label: !busy ? '报价' : jm.phase === 'quoting' ? '正在报价…' : jm.phase === 'saving' ? '正在保存…' : '正在出图…', disabled: !p || jmBusy, why: why || (busy ? '完成后自动写入出图记录' : jmBusy ? '另一份提示词在用在线模型出图，等它出完' : `用这份提示词和 ${n} 张参考图让${isApiModel(m) ? m.providerName : '即梦'}出图；先报价，不${isApiModel(m) ? '花钱' : '扣分'}`) } };
   // 没登录、没勾即梦、正在登录：替换主按钮那一块
   const needLogin = mine && !isApiModel(m) && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /未登录|authentication/i.test(jm.msg || '')));
   if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 尚未登录即梦${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">未登录</span><button class="btn primary" data-jmlogin title="在浏览器中打开即梦授权页，确认后即可出图">登录即梦</button>` };
@@ -533,6 +533,7 @@ async function pollDrawJob(id, onTick) {
     const j = await api('GET', '/api/draw/jobs/' + id);
     onTick?.(j);
     if (j.state === 'running') continue;
+    if (j.state !== 'quote') creditsAfterDraw(); // topbar.js
     if (j.state === 'failed') throw new Error(j.error || '出图失败');
     return j;
   }

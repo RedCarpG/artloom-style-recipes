@@ -719,12 +719,14 @@ async function jimengFollow(started, rid, vid, variant = '') {
   } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast(`${jm?.who || '在线模型'}出图失败：` + e.message); notifyDone({ ok: false, text: `${jm?.who || '在线模型'}出图失败：` + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid }); }
   rdPaint();
 }
-// 打开页面时，服务器上有还在跑的任务就接着看
-api('GET', '/api/comfy/jobs').then(list => { const j = list.filter(x => x.state === 'running').pop(); if (j) comfyWatch(j); }).catch(() => {});
-api('GET', '/api/jobs').then(d => {
-  const x = (d?.jobs || []).filter(y => y.state === 'running' && y.kind === 'recipe' && y.id.startsWith('draw:')).pop();
-  if (!x || jm) return;
-  jm = { key: `${x.recipe}/${x.version}/${x.variant || ''}`, phase: 'drawing', log: [], progress: x.progress, who: x.model || '在线模型', at: '#/recipe/' + encodeURIComponent(x.recipe) };
-  rdPaint();
-  jimengFollow({ job: x.id.slice(5) }, x.recipe, x.version, x.variant || '');
-}).catch(() => {});
+// 打开页面时，服务器上有还在跑的任务就接着看。等所有脚本都加载完再问：回答来得太快时，画页面要用的后面那几个文件还没到，会断在半路、一直停在「正在出图…」
+document.addEventListener('DOMContentLoaded', () => {
+  api('GET', '/api/comfy/jobs').then(list => { const j = list.filter(x => x.state === 'running').pop(); if (j) comfyWatch(j); }).catch(() => {});
+  api('GET', '/api/jobs').then(d => {
+    const x = (d?.jobs || []).filter(y => y.state === 'running' && y.kind === 'recipe' && y.id.startsWith('draw:')).pop();
+    if (!x || jm) return;
+    jm = { key: `${x.recipe}/${x.version}/${x.variant || ''}`, phase: 'drawing', log: [], progress: x.progress, who: x.model || '在线模型', at: '#/recipe/' + encodeURIComponent(x.recipe) };
+    rdPaint();
+    jimengFollow({ job: x.id.slice(5) }, x.recipe, x.version, x.variant || '');
+  }).catch(() => {});
+});

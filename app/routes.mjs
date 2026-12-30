@@ -1,12 +1,15 @@
 // 大部分接口（路由表，key 是「方法 路径」）（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { showInFolder } from './open-file.mjs';
 import { normPixel } from './pixel.mjs';
 import { today } from './convert.mjs';
 import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
+import { IMPORT_MAX, cleanStale, createTask, finishImport, importTemp, listTasks, readTask, resolveSite, setImportInfo, setTaskStatus } from './draft-tasks.mjs';
 import { APP_DIR, DATA, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
@@ -35,7 +38,29 @@ export const routes = {
 
   // ---- 草稿页 ----
   // 所有草稿按来源分组；oldQuick：tmp/quick 里还有几张以前的图没搬进草稿
-  'GET /api/drafts': () => ({ ...listDrafts(DATA), oldQuick: quickLeft(QUICK_DIR) }),
+  // tasks：待在网站完成的任务（draft-tasks.mjs）
+  'GET /api/drafts': () => ({ ...listDrafts(DATA), tasks: listTasks(DATA), oldQuick: quickLeft(QUICK_DIR) }),
+  // 导入一个图片或视频：请求体就是文件本身（视频可能上百 MB，边收边写硬盘，不走 JSON）。?name=原文件名&task=任务 id
+  'POST /api/drafts/import': async (req, p, url) => {
+    const q = url.searchParams;
+    if (q.get('task')) readTask(DATA, q.get('task')); // 没有这个任务就先说，不等传完
+    cleanStale(DATA);
+    const tmp = importTemp(DATA);
+    try {
+      let n = 0;
+      await pipeline(req, new Transform({ transform(c, _, cb) { n += c.length; cb(n > IMPORT_MAX ? new Error('文件太大，最多 2 GB') : null, c); } }), fs.createWriteStream(tmp));
+      return await finishImport(DATA, tmp, { name: q.get('name') || '', task: q.get('task') || '' });
+    } finally { fs.rmSync(tmp, { force: true }); }
+  },
+  // 写导入的平台和提示词（一个或一批）：{ files, site, prompt }；没写的项不动
+  'POST /api/drafts/info': async req => {
+    const b = await body(req);
+    return setImportInfo(DATA, Array.isArray(b.files) ? b.files.map(String) : [], { ...(b.prompt !== undefined ? { prompt: b.prompt } : {}), ...(b.site !== undefined ? { site: resolveSite(DATA, b.site, listPages()) } : {}) });
+  },
+  // 建一个待在网站完成的任务：{ site（工具 id、page:<网页 id>，或平台名字）, kind: 'image' | 'video', prompt, ratio?, characters? }
+  'POST /api/drafts/tasks': async req => { const b = await body(req); return createTask(DATA, { ...b, refs: [], from: 'ArtLoom', site: resolveSite(DATA, b.site, listPages()) }); },
+  // 改任务的状态：{ status: 'open' | 'done' | 'cancelled' }
+  'POST /api/drafts/tasks/:id': async (req, { id }) => setTaskStatus(DATA, id, (await body(req)).status),
   // 改来源：{ folder, name?（显示名，空 = 用文件夹名）, into?（并进哪个来源，空 = 拆出来）}；写进 drafts/sources.json（进 git）
   'POST /api/drafts/source': async req => { const b = await body(req); return setSource(DATA, b.folder, { name: b.name, into: b.into }); },
   // 拆开一组：{ group }，并进来的来源各自回到自己一组

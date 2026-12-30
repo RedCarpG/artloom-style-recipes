@@ -405,8 +405,8 @@ const menuActs = html => `<span class="menu-acts" hidden>${html}</span>`;
 const cardMenuBtn = () => '<button type="button" class="btn card-menu" data-cardmenu title="更多" aria-label="更多">⋯</button>';
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cardmenu]'); if (!b) return;
-  const card = b.closest('figure, .run, .upload, .look-card'), r = b.getBoundingClientRect();
-  if (card?.matches('.look-card')) return openActsMenu(card, r.left, r.bottom + 2); // 造型行：菜单里是这个造型的操作，不是缩略图的
+  const card = b.closest('figure, .run, .upload, .look-card, .task-row'), r = b.getBoundingClientRect();
+  if (card?.matches('.look-card, .task-row') || card?.querySelector('.draft-video')) return openActsMenu(card, r.left, r.bottom + 2); // 造型行：菜单里是这个造型（任务、视频）的操作，不是缩略图的
   const img = card?.querySelector('img[data-zoom]');
   if (img) openImgMenu(img, r.left, r.bottom + 2);
 });

@@ -12,6 +12,14 @@
 //   node tools/draw.mjs --recipes     有哪些配方能调用
 //   node tools/draw.mjs --recipe <配方> [--scene "画面内容"] [选项]   按配方里调好的画风、角色出图（见下面「按配方出图」）
 //
+// 只能在网站上做的平台、做好的图片和视频（ArtLoom 不操作那些网站，由用户自己做，成品都进草稿）：
+//   node tools/draw.mjs --task "提示词" --site midjourney [--kind video] [--ratio 16:9] [--ref 图] [--character 角色] [--from 名字]
+//                                 建一个「待在网站完成」的任务，用户在「草稿」页复制提示词、打开网站、导入成品
+//   node tools/draw.mjs --tasks [--for <任务 id>]   看任务做完没有、成品在哪
+//   node tools/draw.mjs --import <文件> [--import <文件>] [--for <任务 id>] [--site 平台] [--prompt-file 提示词.txt | "提示词"] [--from 名字]
+//                                 把已有的图片、视频登记进草稿（复制，原文件不动）；写了 --for 就算那个任务的成品
+//   --site 写工具名（--list 里的在线工具）、「网页」标签里的网页名，或者直接写平台名字
+//
 // 必填（没有默认值，调用方要想清楚、和用户确认过再写）：
 //   --model <名字>        --list 里的一个：在线模型写工具名（jimeng = 即梦，花积分），本地模型写带 ComfyUI 工作流的
 //                         模型档案 id（如 qwen-image-2.1-turbo，本机出、不花钱）。出图工具的清单见 app/tools.mjs。
@@ -85,6 +93,7 @@ import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides 
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 import { listRecipes, findRecipe, planRecipe, recipeSummary } from '../app/recipe-call.mjs';
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
+import { createTask, importPath, listTasks, resolveSite } from '../app/draft-tasks.mjs';
 import { listProviders, findModel, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,10 +108,10 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -114,7 +123,7 @@ function parseArgs(argv) {
     const v = argv[++i];
     // 忘了写值、后面直接是下一个选项（--name --quote）：不把选项当成值吃掉
     if (v === undefined || (v.startsWith('--') && (FLAGS.has(v.slice(2)) || VALUES.has(v.slice(2))))) fail(`${a} 后面要跟一个值`);
-    if (k === 'ref') o.ref.push(v); else if (k === 'lora' || k === 'character') (o[k] ||= []).push(v); else o[k] = v;
+    if (k === 'ref') o.ref.push(v); else if (k === 'lora' || k === 'character' || k === 'import') (o[k] ||= []).push(v); else o[k] = v;
   }
   return o;
 }
@@ -754,6 +763,38 @@ if (o.character) {
   if (o.convert) fail('--character 用不上：转换配方的结果记进那个配方，不进草稿');
   const chars = draftCharacters(DATA);
   characters = [...new Set(o.character.map(n => findCharacter(chars, n) || fail(`ArtLoom 里没有角色「${n}」${chars.length ? `，有：${chars.map(c => c.id === c.name ? c.id : `${c.name}（${c.id}）`).join('、')}` : ''}`)))];
+}
+// 待在网站完成的任务、登记成品：不出图、不花钱，做完就结束
+if (o.task || o.tasks || o.import) await siteWork();
+else for (const k of ['site', 'kind', 'for']) if (o[k] != null) fail(`--${k} 要和 --task、--tasks 或 --import 一起用`);
+async function siteWork() {
+  if ([o.task, o.tasks, o.import].filter(Boolean).length > 1) fail('--task、--tasks、--import 一次只能写一样');
+  // 写了用不上的选项就说，免得以为会出图、会按它做
+  const ok = { task: ['task', 'prompt', 'prompt-file', 'site', 'kind', 'ratio', 'ref', 'character', 'from'], tasks: ['tasks', 'for', 'from'], import: ['import', 'for', 'site', 'prompt', 'prompt-file', 'character', 'from'] }[o.task ? 'task' : o.tasks ? 'tasks' : 'import'];
+  const extra = Object.keys(o).find(k => !['json', ...ok].includes(k) && !(k === 'ref' && !o.ref.length));
+  if (extra) fail(`--${extra} 不能和 --${ok[0]} 一起用`);
+  const say = (obj, text) => { if (asJson) console.log(JSON.stringify({ ok: true, ...obj })); else log(text); process.exit(0); };
+  const abs = t => ({ ...t, outputs: t.outputs.map(f => path.join(DATA, f)) });
+  const word = { open: '待完成', done: '已完成', cancelled: '已取消' };
+  try {
+    if (o.tasks) {
+      const list = listTasks(DATA, { closed: o.for ? Infinity : 20 }).filter(t => (!o.for || t.id === o.for) && (!o.from || t.from === o.from)).map(abs);
+      if (o.for && !list.length) throw new Error('找不到这个任务：' + o.for);
+      say({ tasks: list }, list.length ? list.map(t => [`${t.id}  ${word[t.status] || t.status}  ${t.site.name}  ${t.kind === 'video' ? '视频' : '图片'}  ${t.from}  ${t.prompt.replace(/\s+/g, ' ').slice(0, 40)}`, ...t.outputs.map(f => '      ' + f)].join('\n')).join('\n') : '暂无任务');
+    }
+    const site = resolveSite(DATA, o.site, Array.isArray(settings.webPages) ? settings.webPages : []);
+    if (o.task) {
+      if (!site) throw new Error('--site 要写在哪个平台做（--list 里的在线工具、「网页」标签里的网页，或平台名字）');
+      const refs = o.ref.map(r => path.resolve(r)), miss = refs.find(r => !fs.existsSync(r));
+      if (miss) throw new Error('找不到参考图：' + miss);
+      const t = createTask(DATA, { site, kind: o.kind, prompt: o.prompt, ratio: o.ratio, from, refs, characters });
+      say({ task: t }, `已建任务 ${t.id}（${t.site.name}）：请用户在 ArtLoom「草稿」页按提示完成。\n做完没有：node tools/draw.mjs --tasks --for ${t.id}`);
+    }
+    if (o.for && (o.site || o.prompt || o.character || o.from)) throw new Error('写了 --for 就照任务的平台、提示词、角色和来源，不用再写');
+    const files = [];
+    for (const f of o.import) files.push(await importPath(DATA, path.resolve(f), { task: o.for, site, prompt: o.prompt, from, characters }));
+    say({ files: files.map(f => path.join(DATA, f.file)), duplicates: files.filter(f => f.duplicate).length }, files.map(f => `${f.duplicate ? '草稿中已有' : '已导入'}  ${path.join(DATA, f.file)}`).join('\n'));
+  } catch (e) { fail(e.message); }
 }
 let prof = null;
 if (!o.recipe) { for (const k of ['scene', 'show', 'no-title']) if (o[k] != null) fail(`--${k} 要和 --recipe <配方> 一起用`); } else if (!o.resume) useRecipe();

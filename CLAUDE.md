@@ -49,6 +49,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。
 - 按配方出图是 `--recipe`（`app/recipe-call.mjs` 的 `planRecipe` 把配方的某一版翻成普通出图要的几项，只读配方；`--recipes` 列出、`--show` 只看、`--scene` 只换写画面的段落、`--no-title` 去掉标题段落）。草稿 `.json` 和出图记录的 `recipe` 记着配方和版本。花钱的规矩和普通出图是同一条路，别在这里另开口子。
 - 画的是哪个角色记在草稿 `.json` 的 `characters`（出图命令的 `--character`、页面的「指定角色…」写；没有这一项就按参考图用了谁的认，空数组 = 谁都不是，`app/drafts.mjs` 的 `charactersOf`；草稿页「多选」能一次改一批）。角色页的「草稿」照它列，不自动存进角色。
+- 只能在网站上做的平台走任务（`app/draft-tasks.mjs`：`--task`、`--tasks`、`--import` 和「草稿」页共用），一个任务一份 `drafts/_tasks/<id>.json`。视频只在草稿里：`draftFile` 默认只认图片，看、删、指定角色才传 `{ video: true }`。不自动操作任何平台的网页。
 - 每一单记进数据文件夹的 `drafts/log.jsonl`（`--history` 看，不进 git），`--from` 记是哪个项目要的；`--out` 只是另外复制，草稿里总留一份。测试里跑出图命令的数据文件夹要用临时拷贝（会写 `drafts/`），别直接指 `tests/fixtures/data`。
 
 ## 项目 skill

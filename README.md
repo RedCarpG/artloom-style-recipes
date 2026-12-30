@@ -106,6 +106,8 @@ node tools/draw.mjs "画 <image1> 中的这个角色……" --model qwen-image-2
 node tools/draw.mjs --credits        即梦还剩多少积分
 node tools/draw.mjs --history        出图记录（别的项目要的图也在这里）
 node tools/draw.mjs --migrate-quick  把以前 tmp/quick 里的图搬进草稿
+node tools/draw.mjs --task "提示词" --site midjourney --kind video   只能在网站上做的：建一个任务，在「草稿」页完成
+node tools/draw.mjs --import <文件> [--for <任务 id>]   把已有的图片、视频登记进草稿
 node tools/draw.mjs --recipes        有哪些配方能调用
 node tools/draw.mjs --recipe <配方> --scene "坐在窗边看书"   按配方调好的画风和角色出图，只换画面（加 --show 只看不出）
 node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹>   按转换配方转一张（如转像素），结果记进那个配方
@@ -117,6 +119,8 @@ node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹> 
 - **都在草稿里：** 出好的图存进数据文件夹的 `drafts/<来源>/<日期>/`（旁边同名 `.json` 记着提示词和参数），每一单（报价、出好、出错）记进 `drafts/log.jsonl`。别的项目调用时写 `--from <项目名>`（不写就用当前目录名），`--out` 另外复制一份给它。ArtLoom 开不开都行，开着的话顶栏「草稿」页刷新就能看到。
 - **画的是哪个角色：** 加 `--character <角色>`（id、名字、别名都行，画了几个写几次），这张草稿就列在那个角色页的「草稿」一块，点「存进…」选造型才进角色。没写的按参考图认：用了哪个角色的参考图就算哪个；认错了、认不出的，在草稿的「⋯」里点「指定角色…」改；一次改很多张，用「草稿」页的「多选」。
 - **草稿不进 git：** `drafts/.gitignore` 挡着图和出图记录，只有来源的显示名、合并（`drafts/sources.json`）进 git。「草稿」页按来源分组、新的在前：看大图和那一单的提示词、参考图，删掉，或「收进配方」（复制进某一版的出图记录，这才进 git）。
+- **导入图片和视频：** 在「草稿」页点「导入…」，或把文件拖进页面（PNG、JPG、WebP、GIF、MP4、WebM、MOV，单个最大 2 GB），写上平台和提示词，之后能按类型、平台筛选。
+- **只能在网站上做的平台**（如 Midjourney）：点「新建网站任务…」记下提示词，再点「复制提示词并打开网站」，完成后「导入成品…」或把文件拖到那个任务上。ArtLoom 不操作这些网站。别的工具用 `--task` 建任务，用 `--tasks --for <任务 id>` 查成品在哪。
 - **以前的图：** 旧版本存在项目 `tmp/quick/<日期>/` 的图，在「草稿」页点「移入草稿」或运行 `node tools/draw.mjs --migrate-quick`，按出图记录的来源分好搬过去（先复制、确认好了再删原图，可以反复跑；对不上来源的放 `drafts/未分组/`）。
 - `--help` 看全部选项。这个项目里开的 Claude Code / Codex 会话有「出图」skill（`.claude/skills/quick-draw`），会先问你用哪个模型、什么尺寸，报完价等你同意。
 

@@ -6,6 +6,7 @@
 //   drafts/log.jsonl       出图记录（每一单一行：报价、出好、出错；--history 看）。每台电脑自己的，改得勤，不进 git
 //   drafts/<来源>/<日期>/<名字>.png + 同名 .json（提示词、模型、参考图……）
 //   drafts/<来源>/_deleted/  删掉的草稿（不彻底删）
+//   drafts/_tasks/         待在网站完成的任务，一个一份 .json；drafts/_import/ 正在导入的临时文件（app/draft-tasks.mjs）
 //   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；草稿页不列：下划线开头的不是来源）
 // 来源 = 出图命令的 --from（没写用调用方当前目录名），做成安全的文件夹名（sourceFolder）。
 // 画的是哪个角色：出图命令的 --character 记进草稿 .json 的 characters（角色 id 的数组，页面上能改）；没写的看参考图用了谁的（charactersOf）
@@ -16,6 +17,10 @@ import path from 'node:path';
 export const UNGROUPED = '未分组';
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const isImage = n => IMAGE_EXT.has(path.extname(n).toLowerCase());
+// 视频只有导入来的（draft-tasks.mjs）：草稿页能看、能删、能指定角色，不能收进配方、存进角色（那边都只认图片）
+export const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
+export const isVideo = n => VIDEO_EXT.has(path.extname(n).toLowerCase());
+const isMedia = n => isImage(n) || isVideo(n);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const draftsDir = data => path.join(data, 'drafts');
 export const draftsLog = data => path.join(draftsDir(data), 'log.jsonl');
@@ -89,16 +94,17 @@ export function splitGroup(data, group) {
 }
 
 // ---- 列草稿 ----
-// 草稿图的相对路径（相对数据文件夹，drafts/<来源>/…）→ 绝对路径；不是草稿图（跑出去、不是图片、在 _deleted 里）返回 null
-export function draftFile(data, rel) {
+// 草稿的相对路径（相对数据文件夹，drafts/<来源>/…）→ 绝对路径；不是草稿（跑出去、不是图片、在下划线开头的文件夹里）返回 null。
+// 默认只认图片：收进配方、存进角色都走这里，视频进不去；看、删、指定角色的传 { video: true }
+export function draftFile(data, rel, { video = false } = {}) {
   const parts = String(rel || '').split(/[\\/]+/).filter(Boolean);
   if (parts[0] !== 'drafts' || parts.length < 3 || parts.some(p => p === '..' || p === '.' || p === '_deleted' || p.startsWith('.'))) return null;
-  if (!isImage(parts.at(-1))) return null;
+  if (!(video ? isMedia : isImage)(parts.at(-1))) return null;
   const base = draftsDir(path.resolve(data)), p = path.resolve(base, ...parts.slice(1));
   return p.startsWith(base + path.sep) ? p : null;
 }
-const toRel = (data, f) => path.relative(data, f).split(path.sep).join('/');
-const sidecar = f => f.replace(/\.[^.]+$/, '.json');
+export const toRel = (data, f) => path.relative(data, f).split(path.sep).join('/');
+export const sidecar = f => f.replace(/\.[^.]+$/, '.json');
 function readMeta(f) { try { return readJson(sidecar(f)); } catch { return null; } }
 
 // ---- 画的是哪个角色 ----
@@ -136,7 +142,7 @@ function charactersOf(data, meta, chars) {
 }
 // 页面上改「画的是谁」（一张或一批）：写进草稿的 .json（没有就建）。先全查一遍再写，有一张不对就都不改
 export function setDraftCharacters(data, rels, ids) {
-  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
+  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel, { video: true }); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
   if (!files.length) throw new Error('没有要改的草稿');
   const chars = draftCharacters(data), list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
   const bad = list.find(id => !chars.some(c => c.id === id));
@@ -149,16 +155,18 @@ export function setDraftCharacters(data, rels, ids) {
   return { count: files.length, characters: list };
 }
 
+// 参考图给页面看的：在数据文件夹里的给相对路径（能显示小图），别处的给完整路径
+export const refItems = (data, refs) => (Array.isArray(refs) ? refs : []).map(r => {
+  const rel = refRel(data, String(r)), name = String(r).split(/[\\/]+/).at(-1);
+  return rel ? { rel, name } : { name, path: String(r) };
+});
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
 function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};
   let at = meta.createdAt;
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
-  const refs = (Array.isArray(meta.refs) ? meta.refs : []).map(r => {
-    const rel = refRel(data, String(r));
-    return rel ? { rel, name: path.basename(String(r)) } : { name: path.basename(String(r)), path: String(r) };
-  });
-  return { file: toRel(data, f), folder, at, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
+  const refs = refItems(data, meta.refs);
+  return { file: toRel(data, f), folder, at, type: isVideo(f) ? 'video' : 'image', site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
     from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
     recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
 }
@@ -176,7 +184,7 @@ export function listDrafts(data) {
       for (const e of ents) {
         if (e.name.startsWith('.') || e.name === '_deleted') continue;
         const p = path.join(d, e.name);
-        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isImage(e.name)) items.push(draftItem(data, folder, p, chars));
+        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isMedia(e.name)) items.push(draftItem(data, folder, p, chars));
       }
     })(path.join(dir, folder), 0);
     if (!items.length) continue;
@@ -201,7 +209,7 @@ export function deleteDrafts(data, rels) {
   const moved = [];
   // 先全查一遍再动：有一张找不到（在另一个窗口里删了）就一张都不挪，免得挪了一半、又没有「撤销」
   const files = [...new Set(rels)].map(rel => {
-    const f = draftFile(data, rel);
+    const f = draftFile(data, rel, { video: true });
     if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel);
     return [rel, f];
   });

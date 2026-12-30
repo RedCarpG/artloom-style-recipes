@@ -41,7 +41,7 @@ function priceText(q) {
   const sign = { USD: '$', CNY: '¥' }[q.currency], n = Number(q.total.toFixed(q.total < 0.1 ? 3 : 2));
   return `约 ${sign ? sign + n : `${n} ${q.currency}`}`;
 }
-const drawPriceLabel = q => q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
+const drawPriceLabel = q => q?.kind === 'video' ? `生成视频（${priceText(q)}）` : q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
 // 点了「出图」= 同意这份报价：即梦带同意的积分上限，在线接口带 approve
 const resumeBody = (resume, q) => q?.engine === 'api' ? { resume, approve: true } : { resume, maxCredits: q?.credits };
 // 看过报价又改了设置：停手一会儿自动重新报价（不花钱），不用再点一次「报价」；出图还是要点。
@@ -66,7 +66,7 @@ function drawBarCaps(m) {
   const count = c.count || (m?.countMin ? [m.countMin, m.countMax || m.countMin] : null);
   return { local, maxRefs: c.maxRefs ?? m?.maxRefs ?? null, ratios: c.ratios || m?.ratios || null,
     resolutions: c.resolutions || m?.resolutions || null, defaultResolution: c.defaultResolution || m?.defaultResolution || null,
-    count, params: c.params || [], loras: !!c.loras };
+    count, params: c.params || [], loras: !!c.loras, durations: c.durations || null, defaultDuration: c.defaultDuration || null, audio: c.audio || false, frames: c.frames || 0 };
 }
 // 出图方案里挂的 LoRA（默认强度）：模型档案的组成（LIB.models[]._parts，和配方页的 LoRA 强度框同一份）；
 // 局部重绘这类操作在档案里写了 loras: false 的不挂
@@ -122,6 +122,8 @@ function drawBarFit(bar, { hiRes = false } = {}) {
   if (c.resolutions?.length && (hiRes || !c.resolutions.includes(bar.resolution))) bar.resolution = hiRes ? c.resolutions.at(-1) : (c.defaultResolution || c.resolutions[0]);
   if (c.count) bar.count = Math.min(c.count[1], Math.max(c.count[0], bar.count || c.count[0]));
   else bar.count = 1;
+  // 视频模型（创作页）：时长、声音
+  if (c.durations && !c.durations.includes(bar.duration)) bar.duration = bar.duration ? c.durations.reduce((a, b) => Math.abs(b - bar.duration) < Math.abs(a - bar.duration) ? b : a) : c.defaultDuration || c.durations[0];
   return bar;
 }
 // 换模型：LoRA 改动不跟过去（每个方案的 LoRA 不一样），参数只留新模型也能改的
@@ -165,6 +167,7 @@ function drawBarBody(bar) {
   const m = drawBarModel(bar), c = drawBarCaps(m);
   const out = { model: bar.model, ratio: bar.ratio, count: bar.count };
   if (!c.local && c.resolutions?.length) out.resolution = bar.resolution;
+  if (c.durations) Object.assign(out, { duration: bar.duration, audio: c.audio === 'optional' ? bar.audio !== false : !!c.audio });
   const ls = drawBarDefaultLoras(bar, m), lo = {};
   if (bar.opts.loraBody === 'scheme') { // 后台只认方案：页面给的默认（配方这一版记的默认出法）和方案不一样的也要传
     const scheme = drawBarDefaultLoras(bar, m, false);
@@ -215,6 +218,8 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const diffHtml = diff.length ? `<span class="db-diff"><span class="state-chip" data-state="busy" title="仅对本批生效，和默认不一样：${esc(diff.join('、'))}">改了 ${diff.length} 项</span><button type="button" class="db-x" data-dbreset title="改回${word0}" aria-label="改回${word0}" ${dis}>↺</button></span>` : '';
   const ratioHtml = bar.opts.need.ratio ? sel('data-dbratio', '比例', c.ratios || DB_RATIOS, bar.ratio, '', diff.includes('比例')) : '';
   const resHtml = !c.local && c.resolutions?.length ? sel('data-dbres', '分辨率', c.resolutions, bar.resolution, '', diff.includes('分辨率')) : '';
+  const lenHtml = !c.durations ? '' : `<label class="small">时长 <select data-dbduration ${dis}>${c.durations.map(v => `<option value="${v}" ${v === bar.duration ? 'selected' : ''}>${v} 秒</option>`).join('')}</select></label>`
+    + (c.audio === 'optional' ? `<label class="small db-check"><input type="checkbox" data-dbaudio ${bar.audio !== false ? 'checked' : ''} ${dis}> 生成声音</label>` : `<span class="small muted">${c.audio ? '自带声音' : '无声音'}</span>`);
   if (compact) return `<div class="draw-bar compact" data-drawbar>
     <div class="db-row"><label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>${ratioHtml}${resHtml}
       ${bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : m ? `<span class="small muted">${bar.count} 张</span>` : ''}${note}${diffHtml}
@@ -230,7 +235,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
     <div class="db-nums">${keys.filter(k => !DB_PARAMS[k].text).map(field).join('')}</div></div>` : '';
   return `<div class="draw-bar" data-drawbar>
     <div class="db-row">${hide.includes('model') ? '' : `<label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>`}${note}${allKeys.filter(k => inl.includes(k)).map(field).join('')}${loraHtml}
-      ${ratioHtml}${resHtml}
+      ${ratioHtml}${resHtml}${lenHtml}
       ${!hide.includes('count') && bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : ''}
       <span class="acts">${before}${mainBtn}${after}</span></div>
     ${paramsHtml || refsHtml || diffHtml ? `<div class="db-row2">${paramsHtml}${diffHtml}<span class="sp"></span>${refsHtml}</div>` : ''}${body}</div>`;
@@ -244,6 +249,8 @@ function drawBarBind(root, bar, cb) {
   on($('[data-dbmodel]'), 'onchange', e => { drawBarSetModel(bar, e.target.value); cb('model'); });
   on($('[data-dbratio]'), 'onchange', e => { bar.ratio = e.target.value; cb('value'); });
   on($('[data-dbres]'), 'onchange', e => { bar.resolution = e.target.value; cb('value'); });
+  on($('[data-dbduration]'), 'onchange', e => { bar.duration = +e.target.value; cb('value'); });
+  on($('[data-dbaudio]'), 'onchange', e => { bar.audio = e.target.checked; cb('value'); });
   on($('[data-dbcount]'), 'onchange', e => { bar.count = +e.target.value; cb('value'); });
   const def = id => drawBarDefaultLoras(bar).find(l => l.id === id) || bar.added.find(l => l.id === id);
   $$('[data-dblora]').forEach(i => i.onchange = () => {

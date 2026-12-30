@@ -1,6 +1,7 @@
 :root {
   --bg: #f4f4f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de;
   --accent: #2f5bd3; --accent-ink: #ffffff; --accent-soft: #e8eefc; --star: #e0a100; --danger: #c0392b;
+  --ok-ink: #1b7a42; /* 绿色小标的字：再浅对比度就不到 4.5:1 */
   --warn-ink: #8a5a00; /* 黄色提醒的字：--star 当字在浅底上对比度只有 2.1:1，只给边框、圆点、星星用 */
   --radius: 12px; --shadow: 0 1px 2px rgba(20,20,30,.05), 0 4px 14px rgba(20,20,30,.05);
   --shadow-hover: 0 2px 4px rgba(20,20,30,.06), 0 10px 28px rgba(20,20,30,.10);
@@ -10,7 +11,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141416; --panel: #1e1e21; --ink: #ececee; --muted: #9a9aa2; --line: #2e2e33;
-    --accent: #7c9cff; --accent-ink: #0d0d10; --accent-soft: #23293d; --star: #f2b92b; --danger: #ff7a6b; --warn-ink: #f2b92b;
+    --accent: #7c9cff; --accent-ink: #0d0d10; --accent-soft: #23293d; --star: #f2b92b; --danger: #ff7a6b; --warn-ink: #f2b92b; --ok-ink: #4cc27d;
     --shadow: 0 1px 2px rgba(0,0,0,.35);
     --shadow-hover: 0 2px 6px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.35);
     color-scheme: dark;
@@ -88,7 +89,7 @@ main { container-type: inline-size; }
 .card .title { font-weight: 650; font-size: 15px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .tag { font-size: 12px; line-height: 20px; padding: 0 9px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
-.tag.ok { color: #1f8a4c; border-color: #1f8a4c55; }
+.tag.ok { color: var(--ok-ink); border-color: #1f8a4c55; }
 .empty { padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
 .section-title { margin: 26px 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
 /* 模型页：大类（本地 / 在线）和下面按工具分的小组 */
@@ -140,7 +141,7 @@ button.btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 .prompt pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 14px 64px 14px 16px; font: 14px/1.75 inherit; max-height: 420px; overflow: auto; } /* 右边让出「复制」按钮 */
 h2 .h2-copy { margin-left: 8px; display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; } /* 紧跟在标题后面，不贴右边：右下角有「问 AI」按钮，贴右边会被它挡住 */
-h2:has(> .h2-copy) { flex-wrap: wrap; row-gap: 6px; } /* 窄屏放不下就把按钮换到下一行，别把标题挤成一字一行 */
+h2:has(> .h2-copy, > .h2-acts) { flex-wrap: wrap; row-gap: 6px; } /* 窄屏放不下就把按钮换到下一行，别把标题挤成一字一行 */
 .prompt pre:only-child { padding-right: 16px; } /* 主提示词的复制按钮在标题行，框里不用让 */
 .prompt .copy { position: absolute; top: 8px; right: 8px; }
 .extra { margin-top: 12px; }
@@ -188,7 +189,7 @@ details summary { cursor: pointer; color: var(--muted); }
 .notes2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .notes2 label { display: grid; gap: 2px; align-content: start; }
 .notes2 label > span, .notes-view span { font-size: 12px; font-weight: 600; }
-.good { color: #2e9b57; } .bad { color: var(--danger); }
+.good { color: var(--ok-ink); } .bad { color: var(--danger); }
 .notes-view { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
 .notes-view span { display: block; }
 .run textarea, .notes2 textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 13px; color: var(--ink);
@@ -450,8 +451,8 @@ body.chat-resizing iframe { pointer-events: none; }
   .top { gap: 8px; }
 }
 
-/* 图片角标：几 K · 尺寸 · 文件大小 */
-.imginfo { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+/* 图片角标：几 K · 尺寸 · 文件大小。右边留出 ♡、⋯ 两个按钮的位置，放不下就省略 */
+.imginfo { position: absolute; top: 6px; left: 6px; box-sizing: border-box; max-width: calc(100% - 82px); overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums;
   opacity: 0; transition: opacity .15s; }
 *:hover > .imginfo { opacity: 1; }
 @media (hover: none) { .imginfo { display: none; } }
@@ -499,7 +500,7 @@ body.chat-resizing iframe { pointer-events: none; }
 .login-box .warn { margin: 0; }
 .code-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .code-form input { flex: 1; min-width: 160px; font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
-.tag.ok { color: #2e9b57; border-color: currentColor; }
+.tag.ok { color: var(--ok-ink); border-color: currentColor; }
 .tag.bad-tag { color: var(--danger); border-color: currentColor; }
 .about { line-height: 1.65; font-size: 14px; }
 .about-name { font-size: 16px; font-weight: 700; }
@@ -891,7 +892,7 @@ details.d-only summary { color: var(--ink); }
 .ov-mark { grid-row: 1 / 3; font-weight: 700; }
 .ov-label { font-size: 12px; color: var(--muted); }
 .ov-item b { font-size: 14px; }
-.ov-item.ok .ov-mark { color: #2e9b57; }
+.ov-item.ok .ov-mark { color: var(--ok-ink); }
 .ov-item.miss { border-style: dashed; }
 .ov-item.miss .ov-mark { color: var(--muted); }
 
@@ -1010,7 +1011,7 @@ ul.lessons details.lesson[open] { padding-bottom: 4px; }
 .tools-menu-empty { margin: 2px 10px 6px; }
 /* 状态小标：颜色说开没开（灰 没开、绿 开着、黄 在忙） */
 .state-chip { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); cursor: default; }
-.state-chip[data-state="on"] { color: #2e9b57; border-color: currentColor; }
+.state-chip[data-state="on"] { color: var(--ok-ink); border-color: currentColor; }
 .state-chip[data-state="busy"], .state-chip[data-state="starting"] { color: var(--warn-ink); border-color: var(--star); }
 .state-chip[data-state="bad"] { color: var(--danger); border-color: currentColor; }
 /* 在线工具还剩多少积分：「出图工具」菜单里那一行，「模型」页工具标题下面一行 */
@@ -1536,3 +1537,9 @@ label.check[hidden] { display: none; }
 body.drag-files .look-group.sub.no-runs { display: block; }
 body.drag-files .no-runs-line { display: none; }
 .no-runs-line { margin: 10px 0 4px; }
+
+/* 设置里的「局域网访问」：开着时列地址和口令 */
+.lan-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; margin: 8px 0 0; font-size: 14px; }
+.lan-info dt { color: var(--muted); }
+.lan-info dd { margin: 0; }
+.lan-code { font-size: 18px; font-weight: 600; letter-spacing: .12em; }

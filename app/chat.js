@@ -293,6 +293,14 @@ function clearClosed(e) {
   if (!chatUi.open) panel.innerHTML = '';
 }
 
+// 交给 AI 之前先看它能不能用：没装、没登录就说清楚怎么办，不让人填完表单、发出去才报错。问不到状态时照常往下走
+async function aiReady() {
+  const p = chatProvider(), st = (await api('GET', '/api/ai/status').catch(() => null))?.[p.id];
+  if (!st || st.ready) return true;
+  if (await askConfirm(`${p.name} ${st.installed ? '未登录' : '未安装'}，暂时无法使用 AI`, st.hint || '', { ok: '前往设置', cancel: '关闭' })) settingsDialog();
+  return false;
+}
+
 // 打开面板，把一句话填进输入框（不发送），给页面上的按钮用
 async function prefillChat(text) {
   chatUi.open = true;
@@ -482,6 +490,7 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-askclaude]');
   if (!t) return;
+  if (!await aiReady()) return;
   if (t.dataset.aiscore) fillAiScore(t); // 「让 AI 打分」：这时才拼要发的话（recipe-draw.js）
   if (!t.dataset.askclaude) return;
   if (t.dataset.askconfirm) {

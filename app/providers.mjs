@@ -42,7 +42,9 @@ export function findModel(providers, ref) {
   return id ? { provider: p, model: p.models.find(m => m.id === id) || { id, single: true } } : null;
 }
 // key：环境变量优先，再是本机设置的 providerKeys（只在这台电脑上，不进 git）。没有返回 ''
-export const providerKey = (p, { env = process.env, settings = {} } = {}) => String(env[p.keyEnv] || settings.providerKeys?.[p.id] || '').trim();
+// 要登录的（档案写了 mcp，app/mcp.mjs）：这里只用来看登没登录，真要用时拿 loginToken（会刷新）
+export const keyMissing = p => (p.mcp ? `还没有登录${p.name}：在 ArtLoom「模型」页点击「登录」` : `还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+export const providerKey = (p, { env = process.env, settings = {} } = {}) => p.mcp ? settings.providerLogins?.[p.id]?.access || '' : String(env[p.keyEnv] || settings.providerKeys?.[p.id] || '').trim();
 
 // 一个模型的能力，和 app/model-caps.mjs 的 profileCaps 同一个形状（出图条照它画）。一批最多 4 张：每张都花钱
 export const API_COUNT = [1, 4];

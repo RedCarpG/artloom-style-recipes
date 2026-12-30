@@ -5,13 +5,14 @@
 // 模型：{ id, name?, text: true（能只给文字）, promptLimit?, maxRefs（图片最多几张，1 = 只收正面）,
 //         views: "named"（每张图注明是哪一面，可以跳过）| "ordered"（按正面、左、背、右的顺序，中间不能跳）| "any"（同一物体的几张图，不分面）,
 //         textures: { none | standard | detailed | extreme: {这一档要并进请求的参数} }（第一个写了 standard 的是默认）, faces?: { min, max }（能不能指定面数）,
-//         price?: { unit: "model", byTexture, text?（只给文字时）, multi?（多张图时）, currency, checked, perCredit?（写了 = 上面的数是积分，一个积分约多少钱）, approx? },
+//         price?: { unit: "model", byTexture, text?（只给文字时）, multi?（多张图时）, currency, checked, perCredit?（写了 = 上面的数是积分，一个积分约多少钱）, approx?, estimate?（true = 官方只给参考值，currency 写「积分」、不折算成钱） },
 //         paths?: { text, image, multi? }、input?: { image, images, viewList, faces, promptWithImages }（fal：每个模型的地址、参数名不一样）, extra?: {…}, note? }
 // 一单：{ prompt, refs: [{ data, mime }], views: ['front', …]（和 refs 一一对应）, texture, faces?, seed? }
 //
 // 做一个要几分钟，分两步：submitModel 交单，返回能存盘的 remote（单号）；checkModel 问好了没有。只交一次（app/remote-jobs.mjs）。
 // 接口的样子照各家 2026-12 的文档写，除了测试里的假回答没有真调过。
 import { dataUrl } from './providers.mjs';
+import { checkTask, findTask, submitTask } from './tripo-studio.mjs';
 import { bearer, checkRemote, failure, join, post, readBody, reason, saveRemote, submitRemote, words } from './remote-jobs.mjs';
 
 export const VIEWS = { front: '正面', left: '左侧', back: '背面', right: '右侧' };
@@ -49,6 +50,8 @@ export const MODEL3D_PROTOCOLS = {
         error: d.error_message || d.status, url: d.output?.model_url, preview: d.output?.rendered_image_url, ...(cost ? { cost } : {}) };
     },
   },
+  // Tripo 会员（官方 Studio MCP，登录后扣会员积分）：一单要好几步，自己管交单和问状态（tripo-studio.mjs）
+  'tripo-mcp': { send: submitTask, ask: checkTask, find: findTask },
   // https://docs.meshy.ai/en/api/image-to-3d 。扣 Meshy 账户的积分
   'meshy-v2': {
     submit(p, m, job, key) {
@@ -131,6 +134,7 @@ export function quote3d(p, m, job) {
   const n = rate3d(m, job.texture, job.refs?.length || 0), pr = m.price, base = { kind: '3d', count: 1 };
   const ignored = job.refs?.length && String(job.prompt || '').trim() && !m.input?.promptWithImages ? '；按图片生成，文字描述只作备注，不会发送' : '';
   if (n == null) return { ...base, known: false, note: `档案中没有${p.name}这个模型的单价${p.pricePage ? '，价钱看 ' + p.pricePage : ''}${ignored}` };
+  if (pr.estimate) return { ...base, known: true, approx: true, total: n, currency: pr.currency, note: `这是 ${pr.checked} 查的官方参考值，实际扣除以${p.name}账户为准，ArtLoom 查不到余额${ignored}` };
   return { ...base, known: true, approx: true, total: Math.round(n * (pr.perCredit || 1) * 1e4) / 1e4, currency: pr.currency || 'USD', ...(pr.perCredit ? { credits: n } : {}),
     note: `${pr.perCredit ? `从${p.name}账户扣 ${n} 积分，金额是折算的；` : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准${ignored}` };
 }
@@ -138,10 +142,13 @@ export function quote3d(p, m, job) {
 // ---- 交单、问状态、下载 ----
 export async function submitModel(p, m, job, { key, fetch = globalThis.fetch, ...x } = {}) {
   const proto = MODEL3D_PROTOCOLS[p.modelProtocol];
+  if (proto.send) return proto.send(p, m, job, tex(m, job), { key, fetch, id: x.id });
   // 上传图片不花钱、也还没交单：在这里失败的都算没交成
   if (proto.prepare) try { job = await proto.prepare(p, m, job, key, fetch); } catch (e) { throw failure(e.cause || e.name === 'TimeoutError' ? `上传图片时连不上${p.name}：${e.cause?.message || e.message}` : e.message, { sent: 'no' }); }
   const remote = await submitRemote(p, proto, () => proto.submit(p, m, job, key), { fetch, ...x });
   return m.price?.perCredit ? { ...remote, perCredit: m.price.perCredit, currency: m.price.currency } : remote;
 }
-export const checkModel = (p, remote, x) => checkRemote(p, MODEL3D_PROTOCOLS[p.modelProtocol], remote, { what: '3D 模型', ...x });
-export const saveModel = (p, got, file, { key, ...x } = {}) => saveRemote(p, got, file, { what: '3D 模型', headers: p.modelProtocol === 'fal-3d' ? { Authorization: 'Key ' + key } : bearer(key), ...x });
+// 说不准交没交成时查一查：能查的那家返回 (key) => 单号或 null；不能查的返回 null
+export const finder3d = (p, m, job, id) => { const f = MODEL3D_PROTOCOLS[p.modelProtocol].find; return f ? key => f(p, m, job, { key, id }) : null; };
+export const checkModel = (p, remote, x) => MODEL3D_PROTOCOLS[p.modelProtocol].ask ? MODEL3D_PROTOCOLS[p.modelProtocol].ask(p, remote, x) : checkRemote(p, MODEL3D_PROTOCOLS[p.modelProtocol], remote, { what: '3D 模型', ...x });
+export const saveModel = (p, got, file, { key, ...x } = {}) => saveRemote(p, got, file, { what: '3D 模型', h2: !!p.mcp, headers: p.mcp ? {} : p.modelProtocol === 'fal-3d' ? { Authorization: 'Key ' + key } : bearer(key), ...x });

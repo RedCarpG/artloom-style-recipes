@@ -103,12 +103,12 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模型> [--ref 正面图 --ref 背面图 --views front,back] [--texture standard] [--faces 10000] [--from 谁要的] --json
 ```
 
-- 能用的模型看 `--list` 的【3D 模型】一栏；没有就是没填 key，请用户去「模型」页填，或改用 `--task --kind 3d` 建网站任务。
+- 能用的模型看 `--list` 的【3D 模型】一栏；没有就是没填 key 或没登录，请用户去「模型」页填写或登录，或改用 `--task --kind 3d` 建网站任务。
 - 有图就按图做，文字只作备注（Rodin 除外）；没图才按文字做。几张图必须是同一个物体的不同面，正面必有。图里只有一个主体、背景干净、整个物体在画面内，效果更好。
 - 不用写 `--ratio`。用在游戏里的先问用户要多少面，写 `--faces`。
 - 规矩和视频一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`；只交一次，断了再跑同一句取回。成品是 `.glb`。
 - 不做绑骨、动作、减面。
-- 用户想用 Tripo 网站的会员积分：接口用不了，改用 `--task "描述" --site tripo --kind 3d --ref 正面图 --views front` 建网站任务，由用户在网站做。如果这个会话里已经连着 Tripo 官方的 Studio MCP，它用的就是会员积分：先说明大概扣多少、用户同意了再调用，导出 GLB 下载到本机后用 `--import <文件> --site tripo` 登记。
+- 用户想用 Tripo 网站的会员积分：选 `tripo-studio:` 开头的模型（如 `tripo-studio:v3.5-20261108`），报价是官方参考积分，规矩一样。报「还没有登录」就请用户在「模型」页「Tripo 会员」一行点「登录」，不要代为登录。用户不想登录时改用 `--task "描述" --site tripo --kind 3d --ref 正面图 --views front` 建网站任务，由用户在网站做。
 
 ## 直接生成视频（`--kind video`）
 
@@ -116,7 +116,7 @@ node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模�
 node <ArtLoom>\tools\draw.mjs "动作、镜头、氛围" --kind video --model <接口>:<模型> --ratio 16:9 [--duration 5] [--resolution 720p] [--first-frame 图 [--last-frame 图] | --ref 图 ...] [--no-audio] [--from 谁要的] --json
 ```
 
-- 能用的模型看 `--list` 的【视频】一栏；没有就是没填 key，请用户去「模型」页填，或改用 `--task` 建网站任务。
+- 能用的模型看 `--list` 的【视频】一栏；没有就是没填 key 或没登录，请用户去「模型」页填写或登录，或改用 `--task` 建网站任务。
 - 让某张图动起来用 `--first-frame`；只要人物长得像用 `--ref`。两种不能一起用。
 - 规矩和在线接口一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`。一段要几分钟，命令会一直等。
 - 一单只提交一次。回答里有 `unfinished: true`：已提交、还没取回，过一会儿再运行同一句 `--resume <id> --approve`，不再计费。说「不确定是否已提交」：**别重新报价**，先请用户到那家网站查看。

@@ -16,11 +16,13 @@ import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
 import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
 import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
-import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
+import { SETTINGS, APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { listRecipes, findRecipe, planRecipe, canScene } from './recipe-call.mjs';
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { addDraftRuns, recipePath } from './recipes.mjs';
+import { loginState, logout, startLogin } from './mcp.mjs';
+import { listProviders } from './providers.mjs';
 import { capsContext, drawJobs, drawModels, draw3dModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
@@ -66,6 +68,7 @@ function startVideoQuote(b) {
     ...(who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json')) ? ['--character', who] : [])], { origin, model: m.name, count: 1, engine: 'api', media: 'video' });
 }
 // 3D 模型（kind: '3d'）：{ prompt?, model, texture, faces?, refs, views?, origin }。同样只报价，同意了 { resume, approve: true }；收不收由出图命令查（model3d-providers.mjs 的 problem3d）
+const loginProvider = id => { const p = listProviders(DATA).find(x => x.id === id && x.mcp); if (!p) throw new Error('没有这个可登录的服务：' + id); return p; };
 function start3dQuote(b) {
   const m = draw3dModels().find(x => x.id === b.model);
   if (!m) throw new Error('本机没有启用这个 3D 模型接口：' + b.model);
@@ -355,6 +358,10 @@ Object.assign(routes, {
   'POST /api/draw/choices': async req => saveDrawChoices((await body(req)).models),
   // 在线接口的 key：{ key }（空 = 删掉）。只存本机设置，回答里不带 key
   'POST /api/providers/:id/key': async (req, { id }) => saveProviderKey(id, (await body(req)).key),
+  // 要登录的在线服务（app/mcp.mjs）：开始登录 → { url }，页面在浏览器里打开；登录完跳回 /oauth/callback（server.mjs）；页面隔一会儿问一次好了没有
+  'POST /api/providers/:id/login': async (req, { id }) => ({ url: await startLogin(loginProvider(id), { file: SETTINGS, redirect: `http://127.0.0.1:${req.socket.localPort}/oauth/callback` }) }),
+  'GET /api/providers/:id/login': (req, { id }) => loginState(loginProvider(id), SETTINGS),
+  'POST /api/providers/:id/logout': async (req, { id }) => { await logout(loginProvider(id), { file: SETTINGS }); return drawChoices(); },
   // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）
   'GET /api/draw/models-status': () => { const d = drawModels(); return { pending: d.pending, jimengError: d.jimengError }; },
   // 「创作」页选了配方：{ recipe, version?, scene?, model?（/api/draw/models 的 id，不写照配方） } → 这一次会用的模型、比例、提示词、参考图。只读，不出图

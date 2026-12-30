@@ -108,8 +108,9 @@ import { listRecipes, findRecipe, planRecipe, recipeSummary } from '../app/recip
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
 import { createTask, importPath, KIND_WORD, listTasks, resolveSite, sniffMedia, sniffModel } from '../app/draft-tasks.mjs';
 import { findVideo, videoModels, videoProblem, defaultDuration, quoteVideo, submitVideo, checkVideo, saveVideo } from '../app/video-providers.mjs';
-import { find3d, models3d, problem3d, defaultTexture, quote3d, viewsFor, submitModel, checkModel, saveModel, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
-import { listProviders, findModel, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
+import { loginToken } from '../app/mcp.mjs';
+import { find3d, models3d, problem3d, defaultTexture, quote3d, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
+import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 数据文件夹（app/datadir.mjs：RECIPE_DATA 或 app/settings.local.json 的 dataDir）：自己加的模型档案和工作流、出好的图（草稿 drafts/）、出图记录。
@@ -245,7 +246,7 @@ function listModels() {
   }
   const videos = providers.filter(p => isChosen(p.id)).flatMap(p => videoModels(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，按量收费${providerKey(p, { settings }) ? '' : '；还没填 key'}）`));
   if (videos.length) log('  【视频】加 --kind video，先报价：\n' + videos.join('\n'));
-  const solids = providers.filter(p => isChosen(p.id)).flatMap(p => models3d(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，按量收费${providerKey(p, { settings }) ? '' : '；还没填 key'}）`));
+  const solids = providers.filter(p => isChosen(p.id)).flatMap(p => models3d(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，${p.mcp ? '扣会员积分' : '按量收费'}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
   if (solids.length) log('  【3D 模型】加 --kind 3d，先报价：\n' + solids.join('\n'));
   const off = usable.filter(m => !isChosen(m.id));
   if (off.length) log('未启用的（如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
@@ -568,7 +569,7 @@ async function drawApi(o, job) {
   if (o.approve) fail('在线接口要先报价：去掉 --approve 运行一次，用户同意后照续跑命令出');
   const { provider: p, model: m } = apiModel(job.model), caps = apiCaps(p, m), count = countOf(o);
   const key = providerKey(p, { settings });
-  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  if (!key) fail(keyMissing(p));
   if (count > caps.count[1]) fail(`一批最多 ${caps.count[1]} 张`);
   if (caps.ratios && !caps.ratios.includes(job.ratio)) fail(`${caps.name} 没有 ${job.ratio} 这个比例，能选：${caps.ratios.join('、')}`);
   if (o.resolution && caps.resolutions && !caps.resolutions.includes(o.resolution)) fail(`${caps.name} 没有 ${o.resolution} 这一档，能选：${caps.resolutions.join('、')}`);
@@ -599,7 +600,7 @@ async function drawApi(o, job) {
 const heldBy = f => { try { const pid = Number(fs.readFileSync(f, 'utf8')); if (!pid || pid === process.pid || Date.now() - fs.statSync(f).mtimeMs > 150e3) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } } catch { return false; } };
 const REMOTE = {
   video: { quote: quoteVideoJob, find: findVideo, submit: submitVideo, check: checkVideo, save: saveVideo, what: '视频', one: '这段视频', sniff: f => { const x = sniffMedia(f); return VIDEO_EXT.has(x) ? x : ''; } },
-  '3d': { quote: quote3dJob, find: find3d, submit: submitModel, check: checkModel, save: saveModel, what: ' 3D 模型', one: '这个 3D 模型', sniff: f => sniffModel(f) },
+  '3d': { quote: quote3dJob, find: find3d, submit: submitModel, check: checkModel, save: saveModel, finder: finder3d, what: ' 3D 模型', one: '这个 3D 模型', sniff: f => sniffModel(f) },
 };
 async function drawRemote(o, job) {
   const R = REMOTE[pendEngine || job.engine];
@@ -614,9 +615,11 @@ async function drawRemote(o, job) {
   checkOut(o);
   const { provider: p, model: m } = R.find(providers, job.model) || {};
   if (!p) fail(`找不到这个模型了：` + job.model);
-  const key = providerKey(p, { settings });
-  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
-  const clean = t => String(t).split(key).join('（key）');
+  let key = providerKey(p, { settings });
+  if (!key && !(p.mcp && pend.submitted)) fail(keyMissing(p));
+  // 要登录的那家：令牌会过期，每次要用前拿一次（多半直接是手上这个）
+  const secrets = new Set([key]), renew = async () => { if (p.mcp) secrets.add(key = await loginToken(p, { file: SETTINGS })); };
+  const clean = t => [...secrets].filter(Boolean).reduce((s, k) => s.split(k).join('（key）'), String(t));
   const estimate = typicalSeconds(job, { fallback: 180 }) || 180, step = (stage, label, x = {}) => progress({ stage, label, estimate, limit: '30 分钟', ...x });
   const drop = () => { dropPending({ submitId: o.resume }); fs.rmSync(mark, { force: true }); };
   // 还能取回的失败：带上 unfinished，后台过一会儿自己再取；单子留着
@@ -627,19 +630,29 @@ async function drawRemote(o, job) {
     const lost = [...frames, ...job.refs].filter(f => !fs.existsSync(f));
     if (lost.length) fail('找不到图片：' + lost.join('、'));
     const input = { ...job, frames: apiRefs(frames), refs: apiRefs(job.refs) };
-    const unsure = `提交${p.name}时中断，不确定是否已提交。为避免重复计费，不会自动重新提交：请先到${p.name}的网站查看有没有这一单，没有再重新报价`;
+    const find = R.finder?.(p, m, input, o.resume), unsure = find ? `提交${p.name}时中断，也没有查到这一单。为避免重复扣除积分，不会自动重新提交：请先在${p.name}账户查看积分有没有减少，没有再重新报价` : `提交${p.name}时中断，不确定是否已提交。为避免重复计费，不会自动重新提交：请先到${p.name}的网站查看有没有这一单，没有再重新报价`;
+    let again = false; // 上次交到一半断了，而这家能查有没有收到
     try { fs.writeFileSync(mark, String(process.pid), { flag: 'wx' }); } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      fail(heldBy(mark) ? '这一单正在处理' : unsure);
+      if (heldBy(mark)) fail('这一单正在处理');
+      if (!find) fail(unsure);
+      again = true;
+      fs.writeFileSync(mark, String(process.pid));
     }
     step('pending', `提交给${p.name}`);
     let remote;
-    try { remote = await R.submit(p, m, input, { key }); } catch (e) {
+    try { await renew(); } catch (e) { if (again) fail(clean(e.message), 1, { unfinished: true, resume: o.resume }); fs.rmSync(mark, { force: true }); fail(clean(e.message) + '。尚未提交，不计费'); }
+    if (again) {
+      try { remote = await find(key); } catch (e) { fail(`暂时查不到这一单的状态：${clean(e.message)}`, 1, { unfinished: true, resume: o.resume }); }
+      if (!remote) fail(unsure);
+      log('上次已提交成功，接着取回，不再计费');
+    } else if (find) savePending({ ...pend, submitId: o.resume, submitting: true }); // 后台中途关了：重新打开后先去查（draw-jobs.mjs 的 recoverDrawJobs）
+    if (!again) try { remote = await R.submit(p, m, input, { key, id: o.resume }); } catch (e) {
       if (e.sent === 'no') { drop(); fail(clean(e.message) + '。未提交成功，不计费'); }
       log(clean(e.message));
       fail(unsure);
     }
-    Object.assign(pend, { submitted: true, submitId: o.resume, remote, submittedAt: Date.now() });
+    Object.assign(pend, { submitted: true, submitting: false, submitId: o.resume, remote, submittedAt: Date.now() });
     savePending(pend);
     log(`已提交给${p.name}，等待生成……`);
   } else {
@@ -654,7 +667,7 @@ async function drawRemote(o, job) {
   const beat = setInterval(() => { try { fs.utimesSync(mark, new Date(), new Date()); } catch { /* 删了 */ } }, 30e3);
   beat.unref();
   for (;;) {
-    try { got = await R.check(p, pend.remote, { key }); misses = 0; } catch (e) {
+    try { await renew(); got = await R.check(p, pend.remote, { key }); misses = 0; } catch (e) {
       if (!e.retry || ++misses > 15) later(clean(e.message));
       got = null;
     }
@@ -698,7 +711,7 @@ async function drawRemote(o, job) {
 async function quoteVideoJob(o, job) {
   if (o.approve) fail('要先报价：去掉 --approve 运行一次，用户同意后照续跑命令生成');
   const { provider: p, model: m } = findVideo(providers, job.model), key = providerKey(p, { settings });
-  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  if (!key) fail(keyMissing(p));
   Object.assign(job, { kind: 'video', resolution: o.resolution || m.resolutions[0], duration: numOpt(o, 'duration', 1, 60, { int: true }) ?? defaultDuration(m), audio: !!m.audio && !o['no-audio'], ...(o.seed != null ? { seed: Number(o.seed) } : {}) });
   const bad = videoProblem(p, m, job);
   if (bad) fail(bad);
@@ -714,7 +727,7 @@ async function quoteVideoJob(o, job) {
 async function quote3dJob(o, job) {
   if (o.approve) fail('要先报价：去掉 --approve 运行一次，用户同意后照续跑命令生成');
   const { provider: p, model: m } = find3d(providers, job.model), key = providerKey(p, { settings });
-  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  if (!key) fail(keyMissing(p));
   const given = o.views ? String(o.views).split(/[,，]/).map(x => x.trim()).map(x => Object.keys(VIEWS).find(k => k === x.toLowerCase() || VIEWS[k] === x) || x) : null;
   const views = m.views === 'any' ? [] : given || viewsFor(job.refs.length) || [];
   const faces = numOpt(o, 'faces', 1, 1e7, { int: true });

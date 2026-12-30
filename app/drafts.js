@@ -201,7 +201,7 @@ function draftInfo(file) {
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b><button type="button" class="btn" data-close>关闭</button></div>
     <img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">
-    ${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
+    ${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('配方', it.recipe ? esc(`${(r => r ? recipeName(r) : it.recipe.id)(byId(LIB.recipes || [], it.recipe.id))} · ${it.recipe.version}`) : '')}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
     ${it.savedTo.length ? row('已收入', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
@@ -220,8 +220,10 @@ function draftInfo(file) {
 async function keepDraft(file) {
   const rs = (LIB.recipes || []).filter(r => r.kind !== 'convert' && (r.versions || []).length);
   if (!rs.length) return toast('暂无配方：先建一个配方再收');
-  const last = keepDraft.last && rs.find(r => r.id === keepDraft.last) ? keepDraft.last : rs[0].id;
-  const verOpts = r => (r.versions || []).slice().reverse().map(v => `<option value="${esc(v.id)}">${esc(v.id)}</option>`).join('');
+  // 按配方出的草稿（出图命令 --recipe）：先选好那个配方的那一版；别的选上次用的
+  const made = draftItemOf(file).it?.recipe, mine = made && rs.find(r => r.id === made.id);
+  const last = mine ? mine.id : keepDraft.last && rs.find(r => r.id === keepDraft.last) ? keepDraft.last : rs[0].id;
+  const verOpts = r => (r.versions || []).slice().reverse().map(v => `<option value="${esc(v.id)}" ${mine?.id === r.id && v.id === made.version ? 'selected' : ''}>${esc(v.id)}</option>`).join('');
   const fd = await askForm('收入配方', `<label>配方 <select name="recipe">${rs.map(r => `<option value="${esc(r.id)}" ${r.id === last ? 'selected' : ''}>${esc(recipeName(r))}</option>`).join('')}</select></label>
     <label>版本 <select name="version">${verOpts(byId(rs, last))}</select></label>
     <p class="muted small">复制一份进配方的出图记录，草稿留着。</p>`, form => {

@@ -288,6 +288,7 @@ dialog .viewer { width: min(96vw, 1600px); }
 .form { display: grid; gap: 10px; min-width: min(560px, 90vw); }
 .form img { max-width: 100%; max-height: 40vh; object-fit: contain; border-radius: 6px; }
 .form label { display: grid; gap: 4px; font-size: 14px; }
+.form label[hidden] { display: none; }
 .form textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .form textarea { min-height: 80px; }
 .form .acts { display: flex; justify-content: flex-end; gap: 8px; }
@@ -1345,6 +1346,29 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .draft-group .refs figcaption > .state-chip, #sec-drafts .refs figcaption > .state-chip { margin-left: 6px; }
 .draft-head { display: inline-flex; align-items: center; gap: 12px; }
 #view .filter.draft-sel { position: sticky; } /* 多选的图很多，窄窗口也贴顶 */
+/* 视频格子、待在网站完成的任务（draft-tasks.js） */
+.draft-page { min-height: 70vh; }
+.draft-page > .drop-hint { margin: 0 0 12px; padding: 16px; font-size: 13px; }
+.draft-page.over > .drop-hint { border-color: var(--accent); color: var(--accent); }
+.draft-filter { margin: 12px 0; }
+.draft-filter .chip { padding: 5px 12px; font-size: 13px; min-height: 28px; }
+.draft-video { position: relative; display: block; width: 100%; padding: 0; border: 0; background: #000; cursor: pointer; }
+.draft-video video { display: block; width: 100%; max-height: 320px; min-height: 120px; object-fit: contain; pointer-events: none; }
+.play-mark { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; }
+.draft-video:hover .play-mark { background: var(--accent); color: var(--accent-ink); }
+.draft-video:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.draft-info video.draft-big { cursor: default; max-height: 65vh; background: #000; }
+.draft-tasks { margin: 12px 0 20px; }
+.draft-tasks h2 { margin: 0 0 8px; }
+.task-row { display: flex; align-items: center; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.task-row + .task-row { margin-top: 8px; }
+.task-row.over { border-color: var(--accent); background: var(--accent-soft); }
+.task-main { flex: 1; min-width: 0; }
+.task-prompt { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.task-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.task-refs img { width: 44px; height: 44px; object-fit: cover; object-position: top; border-radius: 6px; cursor: zoom-in; }
+.task-row > .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+@media (max-width: 760px) { .task-row { flex-direction: column; align-items: stretch; } .task-row > .acts { justify-content: flex-start; } .draft-head { flex-wrap: wrap; } }
 .draft-done { margin-top: 12px; }
 .draft-done > summary { cursor: pointer; min-height: 28px; line-height: 28px; color: var(--muted); }
 .draft-old { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); }

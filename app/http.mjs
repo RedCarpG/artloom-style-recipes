@@ -60,12 +60,21 @@ export function sendFile(res, p, req, { type, dimsOf } = {}) {
   try { st = p && fs.statSync(p); } catch { st = null; }
   if (!st || !st.isFile()) return send(res, 404, { error: '找不到文件' });
   const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
-  const headers = { 'Content-Type': type || MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, 'Last-Modified': st.mtime.toUTCString() };
+  const headers = { 'Content-Type': type || MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes', ETag: etag, 'Last-Modified': st.mtime.toUTCString() };
   const dimsPath = dimsOf || (IMAGE_EXT.has(path.extname(p).toLowerCase()) ? p : null);
   if (req?.method === 'HEAD' && dimsPath) {
     try { const d = imageDims(dimsPath, fs.statSync(dimsPath)); if (d) headers['X-Image-Size'] = `${d[0]}x${d[1]}`; } catch { /* 不带 */ }
   }
   if (req && String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(etag)) { res.writeHead(304, headers); return res.end(); }
+  // 视频拖进度条、边下边播：浏览器用 Range 只要一段。只认一段的写法；If-Range 对不上（文件换了）就发整个
+  const m = req?.method === 'GET' && st.size && /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+  if (m && (m[1] || m[2]) && (!req.headers['if-range'] || req.headers['if-range'] === etag)) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+    if (start > end || start >= st.size) { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+    return void fs.createReadStream(p, { start, end }).on('error', () => res.destroy()).pipe(res);
+  }
   res.writeHead(200, { ...headers, 'Content-Length': st.size });
   if (req?.method === 'HEAD' || !st.size) return res.end();
   // 只发 Content-Length 说的那么多：文件在发的时候被追加（出图命令还在写、测试改了几个字节），多出来的字节会

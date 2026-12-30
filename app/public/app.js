@@ -7,6 +7,7 @@
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· nav-history.js 顶栏的后退、前进，回到上一页时滚回原处
 //   lists.js 列表页、收藏页
 //   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
+//   draft-tasks.js「草稿」页的导入、待在网站完成的任务、筛选
 //   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页

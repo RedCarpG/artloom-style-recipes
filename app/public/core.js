@@ -32,7 +32,7 @@ const DEMO_STUBS = {
   '/api/comfy/plugins': { home: '', reason: DEMO_MSG, git: '', plugins: [], bad: [], jobs: [] }, '/api/comfy/plugins/jobs': [],
   '/api/site-windows': { open: [] },
   '/api/web-pages': { pages: [] }, // 「网页」标签的列表是每台电脑自己加的
-  '/api/drafts': { groups: [], sources: {}, oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
+  '/api/drafts': { groups: [], sources: {}, tasks: [], oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
   '/api/credits': { tools: [] },
   '/api/ai/status': {},
   // 设置的「出图模型」：演示版没有这台电脑的设置，给一份示例（勾选会报「演示版不能用」）
@@ -312,7 +312,7 @@ function askForm(title, inner, setup, okText = '保存') {
     setup?.(form);
     dlg.returnValue = '';
     if (!dlg.open) dlg.showModal();
-    dlg.querySelector('input,textarea')?.focus();
+    [...dlg.querySelectorAll('input,textarea')].find(x => x.offsetParent)?.focus(); // 藏着的不算
     // 点「保存」时在提交那一刻就拿结果，不等 close 事件（页面在后台时 close 事件可能迟迟不来）
     let settled = false;
     const done = v => { if (!settled) { settled = true; dlg.onclose = null; resolve(v); } };

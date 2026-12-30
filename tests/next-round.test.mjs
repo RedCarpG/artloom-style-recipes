@@ -20,18 +20,23 @@ const png = n => ({ name: `n${n}.png`, mimeType: 'image/png', buffer: Buffer.con
 
 test('拖入的几张算一批；挑了才有输入框，挑图不丢写了一半的要求；发出去带挑选结果，写好新的一版切过去', { skip }, async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const errors = [], chats = [];
+  const errors = [], chats = [], quotes = [], draws = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/api/ai/status', r => r.fulfill({ json: { claude: { ready: true }, codex: { ready: true } } }));
+  await page.route('**/api/credits*', r => r.fulfill({ json: { tools: [{ id: 'jimeng', state: 'ok', available: 418, checkedAt: Date.now() }] } }));
+  await page.route('**/api/jimeng/auth*', r => r.fulfill({ json: { loggedIn: true } }));
+  await page.route('**/api/draw', r => { const b = r.request().postDataJSON(); (b.quote ? quotes : draws).push(b); r.fulfill({ json: { job: 'q1' } }); });
+  await page.route('**/api/draw/jobs/*', r => r.fulfill({ json: { state: 'quote', result: { resume: 'q1', quote: { engine: 'jimeng', credits: 8, balance: 418 } } } }));
   const file = path.join(srv.data, 'recipes', RECIPE, 'recipe.json');
   const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   const latest = read().versions.at(-1);
-  await page.route('**/api/chat', r => {
+  await page.route('**/api/chat', async r => {
     if (r.request().method() !== 'POST') return r.continue();
     chats.push(r.request().postDataJSON());
     const d = read();
     d.versions.push({ ...latest, id: 'v99', basedOn: latest.id });
     fs.writeFileSync(file, JSON.stringify(d, null, 2));
+    await page.evaluate(() => load()); // 等回答时切回过窗口：先读到了新的一版，也要切过去
     r.fulfill({ body: [{ type: 'text', text: '写好了。' }, { type: 'done', turn: 't1', changed: ['recipes/x/recipe.json'] }].map(x => JSON.stringify(x)).join('\n') + '\n' });
   });
   await page.goto(`${srv.base}/#/recipe/${RECIPE}`);
@@ -64,6 +69,11 @@ test('拖入的几张算一批；挑了才有输入框，挑图不丢写了一�
   assert.equal(chats[0].show, `改下一版（在 ${latest.id} 基础上）：背景再暗一些`);
   await page.waitForFunction(id => ui.version[id] === 'v99', RECIPE);
   assert.equal(await page.locator('.batch-panel').count(), 0, '新的一版还没出图');
+  // 在线模型自动报好价，没点「出图」不出
+  await page.locator('.rd-box[data-rdmode=strip] [data-rddraw]', { hasText: '8 积分' }).waitFor();
+  assert.equal(quotes.length, 1);
+  assert.equal(quotes[0].origin.version, 'v99');
+  assert.equal(draws.length, 0);
   assert.deepEqual(errors, []);
   await page.close();
 });

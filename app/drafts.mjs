@@ -13,6 +13,7 @@
 // 收进配方、存进角色时才把图复制进会进 git 的地方；草稿 .json 的 savedTo 记着收到哪去了。
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace-file.mjs';
 
 export const UNGROUPED = '未分组';
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
@@ -64,7 +65,7 @@ function writeSources(data, s) {
   for (const [k, v] of Object.entries(s.sources)) if (!v?.name && !v?.into) delete s.sources[k];
   const f = sourcesFile(data), tmp = f + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(s, null, 2) + '\n');
-  fs.renameSync(tmp, f);
+  replaceFile(tmp, f);
   return s;
 }
 // 这个文件夹最后归到哪一组（顺着 into 走，绕回自己就停）
@@ -150,7 +151,7 @@ export function setDraftCharacters(data, rels, ids) {
   const metas = files.map(f => { const j = sidecar(f); return [j, fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() }]; });
   for (const [j, meta] of metas) {
     fs.writeFileSync(j + '.tmp', JSON.stringify({ ...meta, characters: list }, null, 2));
-    fs.renameSync(j + '.tmp', j);
+    replaceFile(j + '.tmp', j);
   }
   return { count: files.length, characters: list };
 }

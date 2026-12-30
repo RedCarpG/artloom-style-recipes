@@ -8,6 +8,7 @@
 //   导入的成品放 drafts/<来源>/<日期>/<原文件名>，旁边 .json 记 site、task、prompt、importedAt、original、sha1
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace-file.mjs';
 import crypto from 'node:crypto';
 import { draftFile, draftsDir, ensureDrafts, isVideo, refItems, sidecar, sourceFolder, toRel, VIDEO_EXT, draftCharacters } from './drafts.mjs';
 import { listTools, toolByName } from './tools.mjs';
@@ -17,7 +18,7 @@ export const IMPORT_MAX = 2 * 1024 ** 3;
 const STATUS = new Set(['open', 'done', 'cancelled']);
 const MEDIA_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif', ...VIDEO_EXT];
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
-const writeJson = (f, o) => { fs.writeFileSync(f + '.tmp', JSON.stringify(o, null, 2)); fs.renameSync(f + '.tmp', f); };
+const writeJson = (f, o) => { fs.writeFileSync(f + '.tmp', JSON.stringify(o, null, 2)); replaceFile(f + '.tmp', f); };
 const tasksDir = data => path.join(draftsDir(data), '_tasks');
 const pad = n => String(n).padStart(2, '0');
 const dayOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

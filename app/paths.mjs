@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveDataDir } from './datadir.mjs';
+import { replaceFile } from './replace-file.mjs';
 import { codeVersion } from './version.mjs';
 import { DEFAULT_PORT } from './listen-error.mjs';
 import { parseJsonText, readSettingsFile, settingsProblem as settingsProblemOf, updateSettingsFile } from './settings-file.mjs';
@@ -49,7 +50,7 @@ export function writeJsonAtomic(p, obj) {
   if (onJsonWrite) try { prev = fs.readFileSync(p, 'utf8'); } catch { /* 新文件 */ }
   // flush：真写到硬盘了再改名，电脑突然断电、死机重启也不会剩一个空文件
   fs.writeFileSync(tmp, text, { encoding: 'utf8', flush: true });
-  fs.renameSync(tmp, p);
+  replaceFile(tmp, p);
   onJsonWrite?.(p, prev, text);
 }
 // 页面写 JSON 时通知「问 AI」（chat.noteWrite）：AI 说话期间用户在页面上的改动，撤销 AI 那句时要保留

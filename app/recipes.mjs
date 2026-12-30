@@ -293,7 +293,8 @@ export function addRecipeRun(id, b) {
   if (how) run.how = how;
   attachGen(r, run, data); // 文件里带着出图参数的（ComfyUI 等），记下来；切到的模型标签优先
   r.runs.push(run);
-  writeJsonAtomic(p, r);
+  // 记录没写成：图也拿掉，不然下次整理会把它补记成一张没有批次、没有评语的
+  try { writeJsonAtomic(p, r); } catch (e) { fs.rmSync(path.join(outDir, fname), { force: true }); throw e; }
   return run;
 }
 

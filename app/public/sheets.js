@@ -236,6 +236,7 @@ function sheetMain(m, { quote = null, busy = false, why = '' } = {}) {
 }
 const SHEET_OPS = { turnaround: '全身三视图', 'head-turnaround': '头部三视图', 'base-body': '素体', expression: '表情差分', live2d: 'Live2D 立绘', outfit: '新造型' };
 let drawModelsCache = null;
+let sheetNow = null; // 正开着的是哪一次「生成…」
 // 出图模型列表：后台还在问即梦 CLI 时（第一次要 5 秒左右）先拿到的只有 Seedream 5.5，这时不记进缓存，下次再取
 async function loadDrawModels() {
   if (drawModelsCache) return { models: drawModelsCache, pending: false };
@@ -253,6 +254,7 @@ async function sheetDialog(c, op, lookId) {
   const bar = drawBarState(usable(models), { ratio: op === 'outfit' ? '3:4' : '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'refWeight', 'refStart'] });
   const st = { op, look: lookId, variant: '', expression: '闭眼', bar, plan: null, refs: [], cut: [], refsEdited: false, prompt: '', edited: false, planFor: null,
     job: null, quote: null, files: [], saved: new Set(), busy: false, log: [], outfit: '', planned: '', inspo: [], pick: new Set(), lookName: '', newLook: null };
+  sheetNow = st;
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v || '其他';
   const refLabel = f => `${f.look ? lookName(c, f.look) : '共用'} · ${viewName(f._view)}${f.note ? ' · ' + f.note.slice(0, 24) : ''}`;
   const options = allRefs(c).map(f => [`${c._dir}/${f.file}`, refLabel(f)]);
@@ -284,7 +286,13 @@ async function sheetDialog(c, op, lookId) {
     const f = sheetFitRefs(st.plan?.refs, drawBarCaps(curModel()).maxRefs);
     st.refs = f.refs; st.cut = f.cut; st.refsEdited = false;
   }
-  const editRefs = () => { st.refsEdited = true; st.cut = []; st.quote = null; paint(); };
+  // 报过价又改了设置、参考图：自动重新报价（draw-bar.js）
+  const requote = () => requoteSoon(() => {
+    if (sheetNow !== st || !modal.open || !modal.querySelector('.sheet-dlg')) return; // 窗口关了、开了别的
+    if (st.busy || st.quote || planning || st.plan?.error || !st.prompt.trim() || drawBarCaps(curModel()).local || drawBarBlocked(bar, st.refs.length)) return;
+    run({ quote: true });
+  });
+  const editRefs = () => { if (st.quote) requote(); st.refsEdited = true; st.cut = []; st.quote = null; paint(); };
   // 改了选项要重新算：提示词自己改过的先问一句
   const replan = async () => { if (st.edited && !confirm('提示词你改过了，要按新的选项重新生成吗？（改的会丢掉）')) return paint(); await loadPlan(); };
 
@@ -353,8 +361,7 @@ async function sheetDialog(c, op, lookId) {
     const why = p.error ? p.error : op === 'outfit' && !st.outfit.trim() ? '请先填写目标服装' : !st.prompt.trim() ? '先写提示词' : '';
     const opts = { refs: st.refs.length, note, busy: st.busy, main: sheetMain(m, { quote: st.quote, busy: st.busy, why }) };
     if (!st.quote || drawBarCaps(m).local) return drawBarHtml(bar, opts);
-    return drawBarHtml(bar, { ...opts, before: `<span class="small">${quoteText}</span>`,
-      after: `<button type="button" class="btn" data-requote ${st.busy ? 'disabled' : ''}>改了再报价</button>` });
+    return drawBarHtml(bar, { ...opts, before: `<span class="small">${quoteText}</span>` });
   }
 
   function bind() {
@@ -412,6 +419,7 @@ async function sheetDialog(c, op, lookId) {
     // 写法不一样：提示词没改过就按新模型重新生成，改过的不动（上面提示一句「是给谁写的」，点了才换）
     drawBarBind(modal, bar, what => {
       if (what === 'view') return paint();
+      if (st.quote) requote();
       st.quote = null;
       if (what === 'model' && st.planFor && sheetStyleKey(curModel()) !== st.planFor.key && !st.edited) return loadPlan();
       if (what === 'model' && !st.refsEdited) fitRefs();
@@ -424,7 +432,7 @@ async function sheetDialog(c, op, lookId) {
         : '照 character-design skill 的操作模板改';
       prefillChat(`帮我改一份给 ${m.name} 的${SHEET_OPS[op]}提示词（角色 ${c.name}，${lookTitle()}）。参考图按顺序：${st.refs.map((r, i) => `图${i + 1} ${r.file}（${r.role || ''}）`).join('；') || '没有'}。现在的提示词：\n${st.prompt}\n先看图，${how}，改好贴给我，先别改文件。`);
     };
-    const q = $('[data-quote]'), rq = $('[data-requote]'), go = $('[data-go]');
+    const q = $('[data-quote]'), go = $('[data-go]');
     // 新造型：写完衣服直接点「报价」时，提示词可能还是旧的（输入框的 change 和点击挤在一起），先按现在的衣服重写
     // 离开输入框已经开始重写的，等它写完再报价，不然报价用的还是旧提示词
     const fresh = async () => {
@@ -433,9 +441,8 @@ async function sheetDialog(c, op, lookId) {
       if (!st.edited && st.outfit.trim() !== st.planned) await loadPlan();
     };
     if (q) q.onclick = async () => { await fresh(); run({ quote: true }); };
-    if (rq) rq.onclick = () => { st.quote = null; run({ quote: true }); };
     // 本地模型一次就出（新造型先按现在的衣服重写提示词）；在线模型按报好的价出
-    if (go) go.onclick = async () => { if (drawBarCaps(curModel()).local || !st.quote) { await fresh(); return run({}); } run(resumeBody(st.quote.resume, st.quote.quote)); };
+    if (go) go.onclick = async () => { if (drawBarCaps(curModel()).local) { await fresh(); return run({}); } if (!st.quote) { await fresh(); return run({ quote: true }); } run(resumeBody(st.quote.resume, st.quote.quote)); };
     $$('[data-save]').forEach(b => b.onclick = async () => {
       const t = st.plan.target || {};
       try {
@@ -450,6 +457,7 @@ async function sheetDialog(c, op, lookId) {
 
   // 报价或出图：后台起一个出图任务，每 1.5 秒看一次进度
   async function run(extra) {
+    requoteStop();
     st.busy = true; st.log = []; st.progress = null; paint();
     try {
       const body = extra.resume ? extra

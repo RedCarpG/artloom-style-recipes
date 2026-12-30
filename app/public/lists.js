@@ -51,8 +51,11 @@ function pageHome() {
   document.getElementById('newrecipe').onclick = newRecipeDialog;
   document.getElementById('newconvert').onclick = newConvertDialog;
 }
-// 新建配方：选角色（和造型）、风格、默认模型，拼成一句话填进右边的 AI 对话框，看过再发。
+// 新建配方：选角色（和造型）、风格、默认模型，拼成一句话直接交给 AI：写第一版，再提一份出图卡片（写错了对话里能撤销，出图还要在卡片上点）。
 // 默认模型只是第一版先用的（写进 settings.模型），出图条上随时能换；列表和出图条一样，只列设置里勾了的出图模型
+// 新配方不影响已有的、对话里能撤销，也不花钱：不用先问，写完直接给出图卡片。draw：有能出图的模型才要卡片
+const writeNow = draw => '这是新建，不用先问我，直接写第一版；卡片之间有冲突、缺了关键信息才先问。写完用两三句话说参考图选了哪几张、画面怎么安排。'
+  + (draw ? '然后照这个新配方的第一版写一份出图提议（.chat/draw-plan.json，只写 kind、recipe、version、why），我看过价钱再决定出不出。' : '');
 async function newRecipeDialog() {
   const cs = LIB.characters || [], ss = LIB.styles || [];
   if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「${!cs.length ? '角色' : '风格'}」页点「新建${!cs.length ? '角色' : '风格'}」`);
@@ -69,7 +72,7 @@ async function newRecipeDialog() {
     <label title="第一版先用这个模型写提示词；出图时随时能换">默认模型<select name="model"><option value="">让 AI 推荐</option>${modelOpts}</select></label>
     <label>用途 <span class="muted small">（可以不写，例如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
     <p class="muted small" id="newrecipe-dup"></p>`, form => {
-    form.querySelector('.acts .primary').title = '把这些拼成一句话填进右边的 AI 对话框，你看过再发';
+    form.querySelector('.acts .primary').title = 'AI 直接编写第一版，可在对话中撤销；出图需另行确认';
     const look = form.elements.look, char = form.elements.char;
     const fill = () => { const c = byId(cs, char.value); look.innerHTML = `<option value="">让 AI 选择</option>${looksOf(c || {}).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}`; };
     // 已经有同一对角色 × 风格的配方：提醒一下，可能是想改那个配方（换模型不用另建）
@@ -85,9 +88,9 @@ async function newRecipeDialog() {
   if (!v) return;
   const c = byId(cs, v.get('char')), s = byId(ss, v.get('style')), l = v.get('look') && (c.looks || []).find(x => x.id === v.get('look'));
   const model = v.get('model'), purpose = String(v.get('purpose') || '').trim();
-  prefillChat(`用 ArtLoom skill，给角色「${c.name}」（characters/${c.id}）${l ? `的「${l.name}」造型` : ''}配风格「${s.name}」（styles/${s.id}），新建一个配方。`
+  askNow(`用 ArtLoom skill，给角色「${c.name}」（characters/${c.id}）${l ? `的「${l.name}」造型` : ''}配风格「${s.name}」（styles/${s.id}），新建一个配方。`
     + (model ? `默认模型用 ${model}。` : '默认模型你按这两张卡推荐一个，说明理由。') + (purpose ? `用途：${purpose}。` : '')
-    + '先告诉我打算怎么写（参考图选哪几张、提示词大意），我同意再写文件。');
+    + writeNow(models.length), `新建配方：${c.name}${l ? `（${l.name}）` : ''} × ${s.name}`);
 }
 
 function pageList(kind) {

@@ -210,19 +210,22 @@ function cdRequest(key, extra = {}) {
 }
 async function cdQuote(key) {
   const live = cdLive.get(key);
-  live.quote = { phase: 'quoting' };
+  // 报价时又改了设置会另报一次：旧的那次回来就不要了，免得按旧张数、旧模型的单出
+  const mine = live.quote = { phase: 'quoting' };
   cdPaint(key);
   try {
     const online = drawBarModel(live.bar);
     const auth = isApiModel(online) ? null : await api('GET', '/api/jimeng/auth').catch(() => null);
+    if (live.quote !== mine) return;
     if (auth && !auth.loggedIn && !auth.error) { live.quote = { phase: 'needlogin' }; return cdPaint(key); }
     const { m, run } = cdRequest(key);
     const { job } = await run();
     const j = await pollDrawJob(job);
+    if (live.quote !== mine) return;
     if (!j.result?.resume) throw new Error(j.result?.message || '报价失败');
     const b = drawBarBody(live.bar);
     live.quote = { phase: 'quote', quote: j.result.quote || {}, resume: j.result.resume, how: { model: rdPid(m), params: { ratio: b.ratio, ...(b.resolution ? { resolution: b.resolution } : {}) } } };
-  } catch (e) { live.quote = { phase: !isApiModel(drawBarModel(live.bar)) && /未登录|authentication/i.test(e.message) ? 'needlogin' : 'failed', msg: e.message }; }
+  } catch (e) { if (live.quote !== mine) return; live.quote = { phase: !isApiModel(drawBarModel(live.bar)) && /未登录|authentication/i.test(e.message) ? 'needlogin' : 'failed', msg: e.message }; }
   cdPaint(key);
 }
 async function cdLogin(key) {

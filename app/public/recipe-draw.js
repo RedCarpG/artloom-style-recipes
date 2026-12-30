@@ -457,6 +457,7 @@ function rdBind() {
     // 顶上那一行和抽屉里那条是同一份：一边改了两边都重画
     const repaint = () => rdPaint();
     drawBarBind(box, bar, what => {
+      if (what !== 'view' && jm?.key === ctx.key && jm.phase === 'quote') requoteSoon(() => rdRequote(ctx.key));
       if (what === 'model') {
         if (jm?.key === ctx.key && /^(quote|failed|done)$/.test(jm.phase)) jm = null; // 换了模型，报的价不算了
         // 这一版给新模型写过别的一份提示词：上面的标签一起切过去（设置、提示词跟着换）
@@ -467,7 +468,7 @@ function rdBind() {
           if (panels) { panels.innerHTML = renderPanels(ctx.r, ctx.v, ctx.vid); bindRenderTabs(ctx.r, ctx.v, ctx.vid); return; }
         }
       }
-      if (what === 'value' && jm?.key === ctx.key && jm.phase === 'quote') jm = null; // 改了张数、分辨率：重新报价
+      if (what === 'value' && jm?.key === ctx.key && jm.phase === 'quote') jm = null; // 改了张数、分辨率：报的价不算了（上面排了自动重报）
       repaint();
     });
     rdDefaults(ctx, bar, repaint);
@@ -668,7 +669,15 @@ async function jimengJob(started, quote) {
   if (!quote) drawCardTrack('draw:' + job);
   return pollDrawJob(job, j => { jm.log = j.log || []; jm.progress = j.progress; if (j.state === 'running') rdPaint(); });
 }
+// 改了设置后自动重新报价：还在这一页、还是在线模型、没有别的在报在出才报
+function rdRequote(key) {
+  const ctx = rdCtxs.get(key);
+  if (jm || !ctx || !recipeEl(`[data-rdbox="${CSS.escape(key)}"]`)) return;
+  const m = drawBarModel(rdBar(ctx));
+  if (m && !rdLocal(m) && rdPromptFor(ctx, m) && !drawBarBlocked(rdBar(ctx), (ctx.v.uploads || []).length)) jimengQuote(ctx);
+}
 async function jimengQuote(ctx) {
+  requoteStop();
   const { r, v, vid } = ctx, bar = rdBar(ctx), m = drawBarModel(bar), p = rdPromptFor(ctx, m);
   if (!p) return;
   const b = drawBarBody(bar);

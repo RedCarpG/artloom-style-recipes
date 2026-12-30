@@ -393,6 +393,7 @@ body.chat-resizing iframe { pointer-events: none; }
 .msg .fold[aria-expanded="true"]::after { content: ' ▴'; }
 .msg .fold:hover { text-decoration: underline; text-underline-offset: 2px; }
 .msg .fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.chat-agree { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .msg .changed { white-space: normal; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .msg .err, #chat .err { white-space: normal; color: var(--danger); font-size: 13px; margin-top: 6px; }
 /* 对话里的出图卡片（chat-draw.js）：一份提议一张，点「出图」才出 */

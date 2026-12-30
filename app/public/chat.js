@@ -295,13 +295,20 @@ function clearClosed(e) {
 
 // 交给 AI 之前先看它能不能用：没装、没登录就说清楚怎么办，不让人填完表单、发出去才报错。问不到状态时照常往下走
 async function aiReady() {
+  if (chatUi.busy) { toast('AI 正在回复，请稍后再试'); return false; }
   const p = chatProvider(), st = (await api('GET', '/api/ai/status').catch(() => null))?.[p.id];
   if (!st || st.ready) return true;
   if (await askConfirm(`${p.name} ${st.installed ? '未登录' : '未安装'}，暂时无法使用 AI`, st.hint || '', { ok: '前往设置', cancel: '关闭' })) settingsDialog();
   return false;
 }
 
-// 打开面板，把一句话填进输入框（不发送），给页面上的按钮用
+// 打开面板，把一句话直接发出去（表单已经填好、确认过的用：新建配方、换造型、取色板）；show：气泡里显示的短句
+function askNow(text, show) {
+  if (chatUi.busy) return toast('AI 正在回复，请稍后再试');
+  setChatOpen(true);
+  setTimeout(() => sendChat(text, { show }), 50);
+}
+// 打开面板，把一句话填进输入框（不发送），给还要用户补充几句的按钮用
 async function prefillChat(text) {
   chatUi.open = true;
   markChatOpen(true);
@@ -325,6 +332,8 @@ async function refreshChat() {
   drawChat();
 }
 
+// 正在说的时候标记可能已经出来了，不显示；说完后台会去掉
+const askText = t => t.replace(/\s*【等同意】\s*$/, '');
 function messageHtml(m, i) {
   if (m.role === 'user' && m.auto) return `<div class="msg user auto"><div>${fmt(m.show)}</div>`
     + `<details class="sent-full"><summary>发给 AI 的完整内容</summary>${fmt(m.text)}</details></div>`;
@@ -333,10 +342,13 @@ function messageHtml(m, i) {
   const changed = m.changed?.length ? `<div class="changed">${m.undone ? '已撤销这些改动：' : '改了：'}${m.changed.map(f => `<code>${esc(f)}</code>`).join(' ')}
       ${m.undone ? '' : `<button class="btn" data-undo="${esc(m.turn)}" title="把这几个文件恢复成这句话之前的样子">撤销</button>`}</div>` : '';
   const err = m.error ? `<div class="err">${esc(m.error)}</div>` : '';
-  const body = m.text ? fmt(m.text) : (chatUi.busy && m === chatUi.messages.at(-1) ? '<span class="muted">思考中…</span>' : '');
+  // AI 在等用户点头（后台 chat.mjs 认「【等同意】」）：最后一条给「同意」，不用打字。只管改文件；出图花费一律在出图卡片上点
+  const agree = m.ask && !m.error && !chatUi.busy && m === chatUi.messages.at(-1)
+    ? '<div class="chat-agree"><button type="button" class="btn primary" data-agree title="按上述内容修改文件；出图仍需另行确认">同意</button><span class="muted small">如需调整，请在下方输入</span></div>' : '';
+  const body = m.text ? fmt(askText(m.text)) : (chatUi.busy && m === chatUi.messages.at(-1) ? '<span class="muted">思考中…</span>' : '');
   // 「展开全文」按钮先藏着，画完量过高度、确实长才露出来（applyFold）
   // 出图提议：一份一张卡片（chat-draw.js），点了才出
-  return `<div class="msg bot" data-i="${i}">${tools}<div class="text">${body}</div><button type="button" class="fold" hidden></button>${chatPlansHtml(m)}${changed}${err}${usageLine(m.usage)}</div>`;
+  return `<div class="msg bot" data-i="${i}">${tools}<div class="text">${body}</div><button type="button" class="fold" hidden></button>${agree}${chatPlansHtml(m)}${changed}${err}${usageLine(m.usage)}</div>`;
 }
 
 // 长回复默认只露开头几行。最后一条（刚说完、正在看的）默认展开，正在说的那条不动；用户点过的照用户的
@@ -434,6 +446,7 @@ function drawChat() {
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
   });
+  panel.querySelectorAll('[data-agree]').forEach(x => x.onclick = () => sendChat('同意，按上面说的做。'));
   panel.querySelectorAll('[data-undo]').forEach(x => x.onclick = async () => {
     if (!confirm('把这句话改过的文件恢复成之前的样子？')) return;
     try {
@@ -472,9 +485,9 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-        if (ev.type === 'text') { reply.text += ev.text; const el = textEl(); if (el) { el.innerHTML = fmt(reply.text); const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight; } }
+        if (ev.type === 'text') { reply.text += ev.text; const el = textEl(); if (el) { el.innerHTML = fmt(askText(reply.text)); const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight; } }
         else if (ev.type === 'tool') { reply.tools.push(ev.text); const el = textEl(); if (el && !reply.text) el.innerHTML = `<span class="muted">${esc(ev.text)}…</span>`; }
-        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.plans) reply.plans = ev.plans; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
+        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.ask) { reply.ask = true; reply.text = askText(reply.text); } if (ev.plans) reply.plans = ev.plans; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
         else if (ev.type === 'error') reply.error = ev.message;
       }
     }

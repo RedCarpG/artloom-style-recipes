@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { startServer, FIXTURE } from './helpers.mjs';
+import { startServer, waitFor, FIXTURE } from './helpers.mjs';
 import { normHex, normPalette } from '../app/palette.mjs';
 
 let srv, chromium = null;
@@ -113,10 +113,13 @@ test('角色页：色板、Live2D 立绘格子、拼设定表打开都不报错�
       assert.ok(cv.h > 400, JSON.stringify(cv));
       assert.equal(cv.picks, 2, '三视图、立绘默认挑上');
       assert.ok(cv.pal && cv.dl, JSON.stringify(cv));
-      // 「让 AI 取色板」：问 AI 面板里填好话（这里没有登录的 AI，只看填进去的话）
+      // 「让 AI 取色板」：点了直接发给 AI（这里没有登录的 AI，拦下来只看发了什么）
+      await pg.route('**/api/ai/status', r => r.fulfill({ json: { claude: { ready: true }, codex: { ready: true } } }));
+      let ask = '';
+      await pg.route('**/api/chat', r => { if (r.request().method() !== 'POST') return r.continue(); ask = r.request().postDataJSON().text; r.fulfill({ body: '{"type":"done","turn":"t1","changed":[]}\n' }); });
       await pg.keyboard.press('Escape');
       await pg.click('[data-palai]');
-      const ask = await (await pg.waitForFunction(() => document.getElementById('chat-text')?.value, null, { timeout: 15000 })).jsonValue();
+      await waitFor(() => ask, { what: '发给 AI' });
       assert.match(ask, /给角色 Cirra 取色板/);
       assert.match(ask, /characters\/Cirra\/refs\/cirra_shared_portrait-front\.png（定稿头像/);
       assert.match(ask, /characters\/Cirra\/refs\/01-daily\/l2d\.png/, '没有正面全身就用 Live2D 立绘');

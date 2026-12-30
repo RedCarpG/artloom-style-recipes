@@ -466,6 +466,7 @@ async function sheetDialog(c, op, lookId) {
           const bar = modal.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.log.at(-1));
         }
         if (j.state === 'running') continue;
+        if (j.state !== 'quote') creditsAfterDraw();
         if (j.state === 'quote') st.quote = j.result;
         else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; notifyDone({ ok: true, text: `${SHEET_OPS[op] || '设定图'}完成 ${j.result.files.length} 张`, where: c.name, href: `#/character/${encodeURIComponent(c.id)}` }); }
         else throw new Error(j.error || '出图失败');

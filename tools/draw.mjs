@@ -9,6 +9,8 @@
 //   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs --convert <转换配方 id> --input <图> [选项]   按转换配方的做法转一张图（见下面「转换配方」）
+//   node tools/draw.mjs --recipes     有哪些配方能调用
+//   node tools/draw.mjs --recipe <配方> [--scene "画面内容"] [选项]   按配方里调好的画风、角色出图（见下面「按配方出图」）
 //
 // 必填（没有默认值，调用方要想清楚、和用户确认过再写）：
 //   --model <名字>        --list 里的一个：在线模型写工具名（jimeng = 即梦，花积分），本地模型写带 ComfyUI 工作流的
@@ -43,6 +45,14 @@
 //   --ref-start 0                 参考图从第几成步数起接（0～1，默认 0.15）：参考图比例和要出的图一样时写 0，连构图一起带
 //   --lora pixel-art-xl-1.5=0.5   这次临时改出图方案里 LoRA 的强度（模型文件 id 或文件名=强度，-2～2；可写多个；0 = 这次不挂；
 //                                 方案里没有的就加上）。方案不改，实际用的强度记进出图记录
+// 按配方出图（模型、比例、提示词、参考图、参数、角色都照配方，不用再写；写了的以这次写的为准。只读配方，图照样进草稿）：
+//   --recipe <配方>               配方的 id 或名字（--recipes 列出来的）
+//   --version v2                  用哪一版（默认：挑过「最好」或打过 8 分以上的最近一版，没有就用最新的）
+//   --scene "画面内容"            只换提示词里写画面的几段（「画面：」「构图：」「动作：」「表情：」……开头的），角色和画风不动
+//   "提示词" 或 --prompt-file     整份换掉提示词，仍用配方的参考图和参数（和 --scene 只能写一样）
+//   --show                        只看最后的提示词、参考图、参数，不出图、不花钱
+//   --ref <图片>                  接在配方的参考图后面（配方有 4 张，这张就是图5）
+//   报价、同意花钱的规矩和直接出图一样
 // 转换配方（ArtLoom 里 kind: "convert" 的配方，做法固定、每次换一张图；结果记进那个转换配方，tmp/quick 里不留）：
 //   --convert <id> --input <图>   按这个转换配方最新一版的做法转 <图>（原图复制进配方，同一张图不存两份）
 //   --version v2                  用哪一版（默认最新的）
@@ -70,6 +80,7 @@ import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
 import { draftsDir, draftsLog, ensureDrafts, sourceFolder, migrateQuick, quickLeft, draftCharacters, findCharacter } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
+import { listRecipes, findRecipe, planRecipe, recipeSummary } from '../app/recipe-call.mjs';
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
 import { listProviders, findModel, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
@@ -85,10 +96,10 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -119,16 +130,17 @@ function record(status, extra = {}) {
   fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), status, ...current, ...seconds, ...extra }) + '\n');
   current = null;
 }
+let fromRecipe = null; // 按配方出的：{ recipe, version }，--json 的结果（报价、出错也算）里带上
 function fail(msg, code = 1, extra = {}) {
   record(code === 10 ? 'quote' : 'failed', { error: code === 10 ? undefined : msg, ...extra });
-  if (asJson) console.log(JSON.stringify({ ok: false, error: msg, ...extra }));
+  if (asJson) console.log(JSON.stringify({ ok: false, error: msg, ...fromRecipe, ...extra }));
   else console.error((code === 10 ? '' : '出错：') + msg);
   process.exit(code);
 }
 // 只报价时正常结束（退出码 0）
 function done(status, msg, extra = {}) {
   record(status, extra);
-  if (asJson) console.log(JSON.stringify({ ok: true, message: msg, ...extra }));
+  if (asJson) console.log(JSON.stringify({ ok: true, message: msg, ...fromRecipe, ...extra }));
   else console.log(msg);
   process.exit(0);
 }
@@ -566,7 +578,7 @@ async function drawComfy(o, job, prof) {
   if (!wfId) fail(o.img2img ? `「${prof.name || prof.id}」没有图生图工作流（模型档案的 img2img.workflow）` : `「${prof.name || prof.id}」只有图生图工作流：加上 --img2img，第一张 --ref 是原图`);
   if (o.img2img && !job.refs.length) fail('图生图要用 --ref 给原图');
   if (o.quote) {
-    const count = countOf(o), { width, height } = sizeFor(job.ratio);
+    const count = countOf(o), { width, height } = o.plan?.size || sizeFor(job.ratio);
     const running = !!(await comfyStatus(url));
     const msg = `报价：本机 ComfyUI · ${prof.name || prof.id} · ${width}×${height}（${job.ratio}）· ${count} 张，不花积分。` +
       `本机出图，不花钱${running ? '' : '；ComfyUI 没开，要先在后台启动（第一次要多等一会儿）'}，出图时占显存。`;
@@ -585,8 +597,10 @@ async function drawComfy(o, job, prof) {
   const names = [];
   for (const [i, f] of job.refs.entries()) names.push(await comfyUpload(url, fs.readFileSync(f), `quick_${i + 1}_${path.basename(f).replace(/[^\w.-]/g, '_')}`));
   const count = countOf(o);
-  const { width, height } = sizeFor(job.ratio);
-  Object.assign(job, { width, height, negative: o.negative || '' });
+  const { width, height } = o.plan?.size || sizeFor(job.ratio); // 配方写了「尺寸」照它的
+  // 配方把负向写成空的：传一个空格，不然照工作流原来的（和配方页一样）
+  Object.assign(job, { width, height, negative: o.negative || (o.plan?.negative === '' ? ' ' : '') });
+  const gen = o.plan?.gen || {}; // 配方写的步数、CFG、采样器、参考图强度和起始
   const files = [];
   // 一张多少秒：按以前出好的（每单秒数 ÷ 张数）估。读模型的时候 ComfyUI 不报进度，先按时间走；收到采样步数就按真实步数走
   const perImage = typicalSeconds(job, { perImage: true, fallback: 60 });
@@ -597,7 +611,7 @@ async function drawComfy(o, job, prof) {
     const base = { label, estimate: perImage, startedAt: Date.now(), done: i, total: count };
     let stepsAt = null;
     progress({ ...base, stage: 'loading' });
-    const graph = buildGraph(wf.graph, wf.mapping, { checkpoint: stack.checkpoint, loras: stack.loras, images: names, prompt: job.prompt, negative: job.negative, seed, width, height, denoise: o.denoise, refWeight: o['ref-weight'], refStart: o['ref-start'] }, { samplers: samplerChoices(info) });
+    const graph = buildGraph(wf.graph, wf.mapping, { checkpoint: stack.checkpoint, loras: stack.loras, images: names, prompt: job.prompt, negative: job.negative, seed, width, height, denoise: o.denoise, ...gen, refWeight: o['ref-weight'] ?? gen.refWeight, refStart: o['ref-start'] ?? gen.refStart }, { samplers: samplerChoices(info) });
     for (const n of graph._notes) log(n);
     const outs = await comfyRun(url, graph, { onProgress: ({ value, max }) => {
       stepsAt ??= Math.round((Date.now() - base.startedAt) / 1000);
@@ -654,6 +668,21 @@ if (o.history) {
   }
   process.exit(0);
 }
+// 按配方出图：能调用哪些配方；--recipe 把配方翻成下面普通出图要的那几项（没写的才填）
+const recipeCtx = () => ({ tools: listTools(DATA), jimeng: (() => { try { return readJson(path.join(QUICK, 'jimeng-models.json')).list || []; } catch { return []; } })(), profiles: withBase(allProfiles()).map(m => ({ ...m, _loras: m.comfy?.loras || [] })) });
+if (o.recipes) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  const ctx = recipeCtx(), list = listRecipes(DATA).map(r => recipeSummary(r, ctx));
+  if (asJson) { console.log(JSON.stringify({ ok: true, recipes: list })); process.exit(0); }
+  const normal = list.filter(x => x.kind !== 'convert'), conv = list.filter(x => x.kind === 'convert');
+  log(normal.length ? '能调用的配方（--recipe <id>）：' : '还没有配方');
+  for (const x of normal) {
+    log(`  ${x.id}\n      ${[x.name, x.purpose, x.status].filter(Boolean).join(' · ')}`);
+    log('      ' + (x.error ? '现在用不了：' + x.error : `默认用 ${x.version}（共 ${x.versions.length} 版） · ${x.model}${x.jimengModel ? '/' + x.jimengModel : ''} · ${x.ratio} · 参考图 ${x.refs} 张 · ${x.scene ? '能用 --scene 换画面' : '换画面要自己写整份提示词'}`));
+  }
+  if (conv.length) log('转换配方（--convert <id> --input <图>）：\n' + conv.map(x => `  ${x.id}  ${x.name}`).join('\n'));
+  process.exit(0);
+}
 if (o['prompt-file']) o.prompt = readText(o['prompt-file']);
 // 数字写错的先说，不等 ComfyUI 启动、不等上传参考图
 numOpt(o, 'max-credits', 0, Infinity, { int: true });
@@ -666,7 +695,7 @@ countOf(o);
 function checkOut(o) {
   if (!o.out) return;
   const dir = path.resolve(o.out);
-  try { if (o.quote) { if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Error('那是一个文件'); } else fs.mkdirSync(dir, { recursive: true }); }
+  try { if (o.quote || o.show) { if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Error('那是一个文件'); } else fs.mkdirSync(dir, { recursive: true }); }
   catch (e) { fail(`--out 的文件夹用不了：${dir}（${e.code === 'EEXIST' ? '那是一个文件' : e.message}）`); }
 }
 checkOut(o);
@@ -677,6 +706,7 @@ const from = o.from || (path.relative(ROOT, cwd).startsWith('..') || path.isAbso
 const { day, time } = stamp();
 const job = {};
 // 出的图放草稿 drafts/<来源>/<日期>/（转换配方的结果记进配方，不放草稿）
+if (o.recipe && !DATA) fail('找不到数据文件夹：' + DATA_ERR);
 if (!o.convert && !DATA) {
   try { DATA = resolveDataDir({ create: true }); LOG = draftsLog(DATA); } catch (e) { fail('出好的图要存进数据文件夹的草稿，可是' + e.message); }
 }
@@ -689,6 +719,40 @@ if (o.character) {
   characters = [...new Set(o.character.map(n => findCharacter(chars, n) || fail(`ArtLoom 里没有角色「${n}」${chars.length ? `，有：${chars.map(c => c.id === c.name ? c.id : `${c.name}（${c.id}）`).join('、')}` : ''}`)))];
 }
 let prof = null;
+if (!o.recipe) { for (const k of ['scene', 'show']) if (o[k] != null) fail(`--${k} 要和 --recipe <配方> 一起用`); } else if (!o.resume) useRecipe();
+function useRecipe() {
+  if (o.convert) fail('--recipe 和 --convert 只能写一个');
+  if (o.img2img) fail('--img2img 不能和 --recipe 一起用：配方的参考图不是要改的原图');
+  if (o.ratio && !/^\d+:\d+$/.test(o.ratio)) fail('比例写成 16:9 这样');
+  const all = listRecipes(DATA), r = findRecipe(all, o.recipe);
+  if (!r) fail(`没有这个配方：${o.recipe}。${all.length ? '有：' + all.filter(x => x.kind !== 'convert').map(x => x.id).join('、') : '还没有配方'}`);
+  let p;
+  try { p = planRecipe(r, { version: o.version, model: o.model, jimengModel: o['jimeng-model'], ratio: o.ratio, resolution: o.resolution, scene: o.scene, prompt: o.prompt }, recipeCtx()); } catch (e) { fail(e.message); }
+  fromRecipe = { recipe: p.recipe.id, version: p.recipe.version };
+  const extraRefs = o.ref;
+  Object.assign(o, { plan: p, model: p.model, ratio: p.ratio, prompt: p.prompt, ref: [...p.refs.map(x => path.resolve(DATA, x.file)), ...extraRefs] });
+  if (p.jimengModel) o['jimeng-model'] = p.jimengModel;
+  if (p.resolution) o.resolution = p.resolution;
+  o.negative ??= p.negative;
+  // 这一版默认出法的 LoRA 强度在前，这次写的 --lora 在后（后写的算数）
+  const loras = Object.entries(p.loras).map(([k, s]) => `${k}=${s}`);
+  if (loras.length) o.lora = [...loras, ...(o.lora || [])];
+  const who = !characters && p.character ? findCharacter(draftCharacters(DATA), p.character) : null;
+  if (who) characters = [who];
+  o.name ||= `${p.recipe.id}_${p.recipe.version}`;
+  log(`配方「${p.name}」${p.recipe.version}（${p.why}${p.latest === p.recipe.version ? '' : `；最新的是 ${p.latest}`}）`);
+  for (const n of p.notes) log('注意：' + n);
+  if (!o.show) return;
+  const refs = [...p.refs, ...extraRefs.map((f, i) => ({ slot: `图${p.refs.length + i + 1}`, file: f, use: '这次加的' }))].map((x, i) => ({ ...x, path: path.resolve(o.ref[i]) }));
+  if (asJson) console.log(JSON.stringify({ ok: true, ...fromRecipe, model: p.model, jimengModel: p.jimengModel, ratio: p.ratio, resolution: p.resolution, size: p.size, prompt: p.prompt, negative: o.negative, refs, characters: characters || [], replaced: p.removed, notes: p.notes }));
+  else {
+    log(`模型：${p.model}${p.jimengModel ? '/' + p.jimengModel : ''} · ${p.ratio}${p.resolution ? ' · ' + p.resolution : ''}${p.size ? ` · ${p.size.width}×${p.size.height}` : ''}${isChosen(p.model) ? '' : '（本机未启用）'}`);
+    for (const x of refs) log(`${x.slot}：${x.file}${x.use ? `（${x.use}）` : ''}${fs.existsSync(x.path) ? '' : '（找不到文件）'}`);
+    log('提示词：\n' + p.prompt + (o.negative ? '\n负向：\n' + o.negative : ''));
+    if (p.removed.length) log('换掉的段落：\n' + p.removed.join('\n'));
+  }
+  process.exit(0);
+}
 const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : 'jimeng'; })() : '';
 if (o.approve && pendEngine !== 'api') fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
 if (o.resume) {
@@ -719,6 +783,7 @@ if (o.resume) {
     out: draftOut(), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
   current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: countOf(o), refs: job.refs };
   if (characters) job.characters = current.characters = characters;
+  if (o.plan) job.recipe = current.recipe = o.plan.recipe; // 草稿、出图记录里记着是哪个配方的哪一版；接着出报过价的单时跟着报价单走
 }
 
 T0 = Date.now();
@@ -761,7 +826,7 @@ if (o.out) {
 }
 const credits = job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : 0;
 record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, cost: job.api?.cost, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
-if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
+if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.recipe ? { recipe: job.recipe.id, version: job.recipe.version } : {}), ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
 else {
   log(`出好了（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);
   log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「草稿」页能看到，满意的收进配方');

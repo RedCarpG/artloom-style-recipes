@@ -159,7 +159,8 @@ function draftItem(data, folder, f, chars) {
     return rel ? { rel, name: path.basename(String(r)) } : { name: path.basename(String(r)), path: String(r) };
   });
   return { file: toRel(data, f), folder, at, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
-    from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars), savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
+    from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
+    recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
 }
 // 所有草稿，按组（合并后的来源）分好：组按最近一张的时间倒序，组里也按时间倒序
 export function listDrafts(data) {

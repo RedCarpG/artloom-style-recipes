@@ -163,8 +163,9 @@ test('导入：认 glb、vrm、fbx、obj、stl；网站任务能是 3D；预览�
 test('页面：选图、哪一面、报价、确认、预览；导入的打开预览后有缩略图；作品能送去生成', { skip }, async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    const p = await b.newPage(), errors = [];
-    p.setDefaultTimeout(30000);
+    // CI 没有显卡，3D 靠 CPU 画：窗口小一点、不自动旋转，等久一点
+    const p = await b.newPage({ viewport: { width: 760, height: 560 }, reducedMotion: 'reduce' }), errors = [];
+    p.setDefaultTimeout(60000);
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     await p.click('[data-createkind="3d"]');
@@ -205,7 +206,7 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     const cell = `[data-draft="${imp.file}"]`;
     await p.waitForSelector(cell + ' .draft-3d svg');
     await p.click(cell + ' .draft-3d');
-    await p.waitForSelector('[data-poster=new]');
+    await p.waitForSelector('[data-poster=new]').catch(async e => { throw new Error('没有截下预览图：' + await p.evaluate(() => document.querySelector('[data-view3d]')?.outerHTML.slice(0, 400) || '没有预览框') + '\n' + e.message); });
     await p.click('dialog[open] [data-close]');
     await p.waitForSelector(cell + ' .draft-3d img');
     assert.ok(fs.existsSync(path.join(srv.data, imp.file.replace(/\.glb$/, '.poster.png'))));

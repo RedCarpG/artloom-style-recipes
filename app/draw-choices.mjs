@@ -90,12 +90,13 @@ export function drawChoices({ status = true } = {}) {
     .map(m => ({ id: m.id, name: String(m.name || m.id).replace(/[（(]ComfyUI[）)]\s*$/, '').trim(), kind: 'local', engine: 'comfyui', chosen: on(m.id),
       ...(status ? { status: (() => { try { return localStatus(m); } catch (e) { return { state: 'bad', text: '查不了', why: e.message }; } })() } : {}) }));
   // key 只说填没填、从哪来的，不给页面看
-  const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: '按量收费', chosen: on(p.id), keyPage: p.keyPage || p.site || '', note: p.note || '',
+  const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: p.mcp ? '会员积分' : '按量收费', chosen: on(p.id), ...(p.mcp ? { login: true } : {}), keyPage: p.keyPage || p.site || '', note: p.note || '',
     goodFor: p.goodFor || '', site: p.site || '', pricePage: p.pricePage || '',
     models: p.models.map(m => m.name || m.id), modelInfo: p.models.map(m => ({ name: m.name || m.id, maxRefs: m.maxRefs ?? null, price: priceRange(m.price), note: m.note || '' })),
     videos: videoModels(p).map(m => ({ name: m.name || m.id, price: videoPrice(m), note: m.note || '' })),
     models3d: models3d(p).map(m => ({ name: m.name || m.id, price: price3d(m), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
-      status: providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
+      status: p.mcp ? (providerKey(p, { settings }) ? { state: 'on', text: '已登录', why: '登录信息只保存在本机' } : { state: 'bad', text: '未登录', why: `点击「登录」，在${p.name}的网页中授权` })
+        : providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
         : { state: 'bad', text: '没填 key', why: `到${p.name}的网站申请一个 key，点「填 key」贴进来` } } : {}) }));
   return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online, ...apis] };
 }
@@ -104,6 +105,7 @@ export function drawChoices({ status = true } = {}) {
 export function saveProviderKey(id, key) {
   const p = listProviders(DATA).find(x => x.id === id);
   if (!p) throw new Error('没有这个在线接口：' + id);
+  if (p.mcp) throw new Error(`${p.name}不用密钥，请点击「登录」`);
   const k = String(key ?? '').trim();
   if (k && (/\s/.test(k) || k.length < 8 || k.length > 500 || /[^\x21-\x7e]/.test(k))) throw new Error('这不像一个 key：整段复制，中间不能有空格');
   updateSettings(s => {

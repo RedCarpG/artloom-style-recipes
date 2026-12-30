@@ -23,6 +23,7 @@ import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
 import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
 import { credits } from './jimeng.mjs';
+import { finishLogin } from './mcp.mjs';
 import { routes } from './routes.mjs';
 import { comfyIdleCheck } from './comfy-jobs.mjs';
 import { modelChosen, recoverDrawJobs } from './draw-jobs.mjs';
@@ -79,6 +80,12 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store', 'Content-Length': buf.length,
         'Content-Disposition': `attachment; filename="lora.zip"; filename*=UTF-8''${encodeURIComponent(folder + '.zip')}` });
       return res.end(buf);
+    }
+    // 在线服务登录后，浏览器跳回这里（app/mcp.mjs）：直接回一页，不是 JSON
+    if (req.method === 'GET' && url.pathname === '/oauth/callback') {
+      const r = await finishLogin(url.searchParams), safe = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+      res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+      return res.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>ArtLoom</title><body style="font:16px/1.7 system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 1.5em;color:#222;background:#fff"><h1 style="font-size:1.3em">${r.ok ? `已登录${safe(r.name)}` : '登录未完成'}</h1><p>${r.ok ? '可以关闭此页面，回到 ArtLoom 继续使用。' : safe(r.error)}</p></body></html>`);
     }
     const r = match(req.method, url.pathname);
     if (r) return send(res, 200, await r.fn(req, r.params, url));

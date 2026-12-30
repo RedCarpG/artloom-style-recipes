@@ -1,5 +1,5 @@
 {
-  "name": "Tripo",
+  "name": "Tripo 接口",
   "goodFor": "图片或文字生成 3D 模型",
   "baseUrl": "https://openapi.tripo3d.ai/v3",
   "keyEnv": "TRIPO_API_KEY",
@@ -7,7 +7,7 @@
   "keyPage": "https://developers.tripo3d.ai/en/keys",
   "pricePage": "https://developers.tripo3d.ai/en/pricing",
   "checked": "2026-12-30",
-  "note": "接口余额需单独充值，Tripo 网站的会员积分不能用于接口（官方页面写明付费的个人会员另送 1000 接口积分）。要用会员积分，请建立网站任务。生成失败不扣费（按官方说明）。",
+  "note": "接口余额需单独充值，Tripo 网站的会员积分不能用于接口（官方页面写明付费的个人会员另送 1000 接口积分）。要用会员积分，请登录「Tripo 会员」，或建立网站任务。生成失败不扣费（按官方说明）。",
   "modelProtocol": "tripo-v3",
   "models3d": [
     {

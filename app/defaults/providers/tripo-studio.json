@@ -1,0 +1,177 @@
+{
+  "name": "Tripo 会员",
+  "goodFor": "用 Tripo 网站的会员积分生成 3D 模型",
+  "baseUrl": "https://msapi.tripo3d.ai/mcp",
+  "mcp": "https://msapi.tripo3d.ai/mcp",
+  "oauth": "https://oauth.tripo3d.ai",
+  "scopes": "offline_access asset:read asset:download asset:upload asset:create asset:edit task:read",
+  "site": "https://studio.tripo3d.ai",
+  "pricePage": "https://www.tripo3d.ai/product-doc/studio/mcp/mcp-guide",
+  "checked": "2026-12-30",
+  "note": "使用 Tripo 官方的 Studio MCP，登录后从个人会员的积分中扣除；团队账户不支持。多张图片和 P2 需付费会员。生成的模型不会出现在 Tripo 网站的作品库中，请在 ArtLoom 的「作品」页查看。",
+  "modelProtocol": "tripo-mcp",
+  "models3d": [
+    {
+      "id": "v3.5-20261108",
+      "name": "Tripo H3.5",
+      "family": "hd",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        },
+        "detailed": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "detailed"
+        }
+      },
+      "faces": {
+        "min": 20000,
+        "max": 2000000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 30,
+          "standard": 45,
+          "detailed": 55
+        },
+        "text": {
+          "none": 35,
+          "standard": 50,
+          "detailed": 60
+        },
+        "currency": "积分",
+        "estimate": true,
+        "checked": "2026-12-30"
+      },
+      "note": "细节最多，适合展示和渲染"
+    },
+    {
+      "id": "v3.1-20260211",
+      "name": "Tripo H3.1",
+      "family": "hd",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        },
+        "detailed": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "detailed"
+        }
+      },
+      "faces": {
+        "min": 20000,
+        "max": 1000000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 15,
+          "standard": 30,
+          "detailed": 40
+        },
+        "text": {
+          "none": 20,
+          "standard": 35,
+          "detailed": 45
+        },
+        "currency": "积分",
+        "estimate": true,
+        "checked": "2026-12-30"
+      },
+      "note": "上一代，积分较少"
+    },
+    {
+      "id": "Nexus-v1.0-20260214",
+      "name": "Tripo P1 低面数",
+      "family": "smart_mesh",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        }
+      },
+      "faces": {
+        "min": 500,
+        "max": 20000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 35,
+          "standard": 50
+        },
+        "text": {
+          "none": 40,
+          "standard": 55
+        },
+        "currency": "积分",
+        "estimate": true,
+        "checked": "2026-12-30"
+      },
+      "note": "面数少、布线规整，适合游戏"
+    },
+    {
+      "id": "Nexus-v2.0-20260801",
+      "name": "Tripo P2 低面数",
+      "family": "smart_mesh",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        }
+      },
+      "faces": {
+        "min": 500,
+        "max": 20000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 100,
+          "standard": 115
+        },
+        "currency": "积分",
+        "estimate": true,
+        "checked": "2026-12-30"
+      },
+      "note": "新一代低面数，积分较多，需付费会员"
+    }
+  ]
+}

@@ -28,11 +28,12 @@ function fake(...answers) {
 const opts = f => ({ key: 'k', fetch: f.fetch, pollMs: 1 });
 
 test('自带的档案：说法都认识、地址是 https、没把 key 写进去、模型不重名', () => {
-  assert.deepEqual(providers.map(p => p.id).sort(), ['fal', 'google', 'meshy', 'openai', 'openrouter', 'replicate', 'tripo', 'volcengine']);
+  assert.deepEqual(providers.map(p => p.id).sort(), ['fal', 'google', 'meshy', 'openai', 'openrouter', 'replicate', 'tripo', 'tripo-studio', 'volcengine']);
   for (const p of providers) {
     assert.ok(p.protocol ? PROTOCOLS[p.protocol] : p.modelProtocol, p.id); // 只做 3D 模型的不写 protocol（tests/model3d-providers.test.mjs）
     assert.match(p.baseUrl, /^https:\/\/[^/]+/, p.id);
-    assert.match(p.keyEnv, /^[A-Z][A-Z0-9_]+$/, p.id);
+    if (p.mcp) assert.ok(/^https:/.test(p.mcp) && /^https:/.test(p.oauth) && !p.keyEnv, p.id); // 要登录的，不用 key（tests/tripo-studio.test.mjs）
+    else assert.match(p.keyEnv, /^[A-Z][A-Z0-9_]+$/, p.id);
     assert.ok(p.name && p.note && (p.models.length || p.models3d?.length), p.id);
     assert.equal(new Set(p.models.map(m => m.id)).size, p.models.length, p.id);
     const text = fs.readFileSync(path.join(ROOT, 'app', 'defaults', 'providers', p.id + '.json'), 'utf8');

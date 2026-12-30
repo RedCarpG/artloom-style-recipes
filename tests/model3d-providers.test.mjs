@@ -17,8 +17,8 @@ const send = async (ref, j, ...answers) => { const { provider: p, model: m } = f
 const fails = async (ref, j, ...answers) => { try { await send(ref, j, ...answers); } catch (e) { return e; } assert.fail('应该出错'); };
 const upload = t => reply({ code: 0, data: { file_token: t } }), created = id => reply({ code: 0, data: { task_id: id, status: 'queued' } });
 
-test('默认档案：Tripo、Meshy、fal 都有；每个模型写全了，每一档贴图都报得出价', () => {
-  assert.deepEqual(providers.filter(p => models3d(p).length).map(p => p.id).sort(), ['fal', 'meshy', 'tripo']);
+test('默认档案：Tripo、Tripo 会员、Meshy、fal 都有；每个模型写全了，每一档贴图都报得出价', () => {
+  assert.deepEqual(providers.filter(p => models3d(p).length).map(p => p.id).sort(), ['fal', 'meshy', 'tripo', 'tripo-studio']);
   for (const p of providers) for (const m of models3d(p)) {
     const at = `${p.id}:${m.id}`;
     assert.ok(MODEL3D_PROTOCOLS[p.modelProtocol], at);
@@ -27,7 +27,7 @@ test('默认档案：Tripo、Meshy、fal 都有；每个模型写全了，每一
     for (const texture of texturesOf(m)) for (const refs of [[1], ...(m.text ? [[]] : [])]) {
       assert.equal(problem3d(p, m, job({ refs, texture })), '', at);
       const q = quote3d(p, m, job({ refs, texture }));
-      assert.ok(q.known && q.total > 0 && q.total < 3, at);
+      assert.ok(q.known && q.total > 0 && q.total < (q.currency === '积分' ? 200 : 3), at);
     }
     assert.ok(price3d(m).low > 0);
     assert.equal(item3d(p, m).media, '3d');

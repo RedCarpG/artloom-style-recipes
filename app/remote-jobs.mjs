@@ -4,6 +4,7 @@
 //   refused?(json) → 回答是 200、里面写着没收的，返回原因；
 //   read(json, p, remote) → { state: 'queued' | 'running' | 'done' | 'failed', progress?（0～1）, url | b64, cost?, error?, next?（再问一个地址） }
 import fs from 'node:fs';
+import http2 from 'node:http2';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -13,7 +14,7 @@ export const post = (url, headers, body) => ({ url, method: 'POST', headers: { '
 export const words = e => (typeof e === 'string' ? e : e?.message || (Array.isArray(e) ? e.map(x => x?.msg || x?.message).filter(Boolean).join('；') : ''));
 
 // err.sent：'no' 肯定没交成（那家拒绝了、根本没连上）；'maybe' 说不准（发出去了没等到回答）：不能自动再交
-const NOT_SENT = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+export const NOT_SENT = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 export const failure = (msg, x) => Object.assign(new Error(msg), x);
 export async function readBody(res) { const t = await res.text(); try { return JSON.parse(t); } catch { return { error: t.slice(0, 200) }; } }
 export const reason = (j, res) => (words(j?.error ?? j?.detail ?? j?.message) || `HTTP ${res.status}`).slice(0, 300);
@@ -46,7 +47,7 @@ export async function checkRemote(p, proto, remote, { key, fetch = globalThis.fe
   throw failure(`${p.name}说做完了，但没有给出${what}`, {});
 }
 // 存到 file（边下边写，不整个读进内存）。带 key 的 headers 只发给那一家自己的地址，不跟着跳转、也不给存成品的网站
-export async function saveRemote(p, got, file, { headers = {}, fetch = globalThis.fetch, what = '成品' } = {}) {
+export async function saveRemote(p, got, file, { headers = {}, fetch = globalThis.fetch, what = '成品', h2 = false } = {}) {
   if (got.b64) return fs.writeFileSync(file, Buffer.from(got.b64, 'base64'));
   if (!got.url) throw new Error(`${p.name}说做完了，但没有给出${what}`);
   // 自己的地址：同一个网址，或它的下级域名（OpenRouter 会给 eu.openrouter.ai）
@@ -57,6 +58,20 @@ export async function saveRemote(p, got, file, { headers = {}, fetch = globalThi
     if (!(res.status >= 300 && res.status < 400) || !res.headers.get('location') || i >= 5) break;
     url = new URL(res.headers.get('location'), url).href;
   }
+  if (res.status === 403 && h2) return saveH2(url, file); // 有的存文件的网站只收 HTTP/2（Tripo 官方说明里写的）
   if (!res.ok || !res.body) throw new Error(`下载失败（${res.status}）`);
   await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(file));
+}
+// 用 HTTP/2 再下一次（Node 的 fetch 只用 HTTP/1.1）。地址是临时签名的，不带任何登录信息
+export async function saveH2(url, file) {
+  const u = new URL(url), c = http2.connect(u.origin);
+  try {
+    await new Promise((ok, no) => {
+      c.on('error', no);
+      const r = c.request({ ':path': u.pathname + u.search });
+      r.setTimeout(120e3, () => r.destroy(new Error('下载超时')));
+      r.on('error', no);
+      r.on('response', h => { if (h[':status'] !== 200) { r.close(); return no(new Error(`下载失败（${h[':status']}）`)); } pipeline(r, fs.createWriteStream(file)).then(ok, no); });
+    });
+  } finally { c.destroy(); }
 }

@@ -377,18 +377,19 @@ async function setFav(rel, on, auto = false) {
   if (!on && location.hash.startsWith('#/favorites')) render();
   return true;
 }
+const FAV_TIP = '收藏：放入「收藏」页，方便以后查找，不影响评分';
 const autoFav = rel => setFav(rel, true, true);
 function drawFav(b) {
   const on = FAV.has(b.dataset.rel);
   b.classList.toggle('on', on);
   if (b.classList.contains('viewer-fav')) { // 大图（评价栏或标题栏）：字写全，图外面一圈粉色框
     b.textContent = on ? '♥ 已收藏' : '♡ 收藏';
-    b.title = on ? '已收藏，点击取消（F）' : '收藏（F）';
+    b.title = on ? '已收藏，点击取消（F）' : `${FAV_TIP}（F）`;
     b.closest('.viewer')?.querySelector('.zoom-stage')?.classList.toggle('is-fav', on);
     return;
   }
   b.textContent = on ? '♥' : '♡';
-  b.title = on ? '已收藏，点击取消' : '收藏';
+  b.title = on ? '已收藏，点击取消' : FAV_TIP;
 }
 
 // ---------- 图片的右键菜单（图片右上角的「⋯」也是它）：设为桌面背景、放进壁纸文件夹、复制、在文件夹中显示 ----------

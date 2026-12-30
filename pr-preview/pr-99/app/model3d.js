@@ -35,7 +35,7 @@ async function show3d(box, it) {
   try { await loadViewer3d(); } catch (e) { return say(e.message); }
   if (!box.isConnected) return;
   const v = document.createElement('model-viewer');
-  for (const [k, x] of Object.entries({ src: dataUrl(it.file), alt: '3D 模型预览', 'camera-controls': '', 'auto-rotate': '', 'shadow-intensity': '0.8', 'interaction-prompt': 'none', 'touch-action': 'none' })) v.setAttribute(k, x);
+  for (const [k, x] of Object.entries({ src: dataUrl(it.file), alt: '3D 模型预览', 'camera-controls': '', ...(matchMedia('(prefers-reduced-motion: reduce)').matches ? {} : { 'auto-rotate': '' }), 'shadow-intensity': '0.8', 'interaction-prompt': 'none', 'touch-action': 'none' })) v.setAttribute(k, x);
   v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') say('无法预览此文件，请下载后用建模软件打开。'); });
   v.addEventListener('load', async () => {
     box.dataset.view3d = 'on';

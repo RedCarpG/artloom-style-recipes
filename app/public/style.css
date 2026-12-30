@@ -49,11 +49,6 @@ h2 .n { display: inline-grid; place-items: center; width: 22px; height: 22px; bo
 .top nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .top nav a:hover { text-decoration: none; color: var(--ink); }
 .top nav a.on:hover { color: var(--accent); }
-/* 收藏不是做图的步骤，放右边；在收藏页时和左边导航一样亮起来 */
-.top .fav-link { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-  padding: 4px 10px; border-radius: 7px; font-size: 13px; line-height: inherit; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
-.top .fav-link:hover { text-decoration: none; border-color: var(--accent); color: var(--accent); }
-.top .fav-link.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
 
 main { margin: 0; padding: 20px 24px 32px; }
 /* 左下角有「出图中」小卡时底部多留一截，滚到底小卡不盖住最后一行 */
@@ -440,14 +435,18 @@ body.chat-resizing iframe { pointer-events: none; }
 }
 /* 窗口不宽：顶栏左边有后退、前进，标题只留图标（点它照样回首页），把地方让给导航 */
 @media (max-width: 880px) { .brand { font-size: 0; gap: 0; padding: 6px 2px; } }
-/* 窗口不宽：「有更新」只留按钮（悬停看说明），再窄「问 AI」「收藏」只留图标，把地方让给导航 */
+/* 窗口不宽：「有更新」只留按钮（悬停看说明），再窄「问 AI」只留图标，把地方让给导航 */
 @media (max-width: 1080px) { .update-hint .uh-text { display: none; } }
 @media (max-width: 880px) { #ask-ai span { display: none; } }
-@media (max-width: 640px) { .top .fl-text { display: none; } .top .fav-link { min-width: 32px; justify-content: center; } }
 /* 窗口窄了，顶栏的「刷新页面」让位给导航（F5 照样能刷新） */
 @media (max-width: 740px) { #reload-page { display: none; } }
-/* 手机宽度：不放后退、前进，五个导航都放得下 */
-@media (max-width: 430px) {
+/* 手机宽度：不放后退、前进，「角色与风格」「模型与服务」只写前两个字，四个导航都放得下 */
+@media (max-width: 560px) {
+  .nav-more { display: none; }
+  .top nav { gap: 0; }
+  .top nav a { padding: 4px 5px; }
+  .top { padding: 10px; }
+  .top .top-right { gap: 4px; }
   .hist-btns { display: none; } /* 手机浏览器自己有后退 */
   .brand::before { width: 12px; height: 12px; }
   .top { gap: 8px; }
@@ -564,7 +563,7 @@ img[data-zoom]:has(~ .imgfav.on) { outline: 2px solid rgba(255, 92, 124, .75); o
 .restarting { min-width: 320px; }
 .btn.icon-btn { display: inline-grid; place-items: center; padding: 4px 7px; line-height: 0; }
 /* 顶栏的按钮、链接都不矮于 28px（可点区域下限，见 docs/DESIGN.md） */
-.top .btn, .top .fav-link, .top nav a { min-height: 28px; }
+.top .btn, .top nav a { min-height: 28px; }
 .top nav a { display: inline-flex; align-items: center; }
 
 /* 模型档案和检查 */
@@ -1576,3 +1575,34 @@ body.drag-files .no-runs-line { display: none; }
 .lan-info dt { color: var(--muted); }
 .lan-info dd { margin: 0; }
 .lan-code { font-size: 18px; font-weight: 600; letter-spacing: .12em; }
+
+/* 一项导航里的两页切换（全部 / 收藏、角色 / 风格） */
+.page-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.page-tabs a.chip { min-height: 28px; padding: 4px 14px; font-size: 13px; color: var(--ink); text-decoration: none; }
+.page-tabs a.chip.on { color: var(--accent-ink); }
+
+/* 「创作」页 */
+.create-page { max-width: 1040px; margin: 0 auto; }
+.create-page > .panel-head { justify-content: flex-start; margin-bottom: 12px; }
+.create-page > .panel-head h1 { margin: 0; }
+.create-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.create-form p { margin: 0; }
+.create-form textarea[data-createtext] { width: 100%; box-sizing: border-box; min-height: 104px; padding: 10px 12px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+.create-form textarea[data-createtext]:focus-visible, .create-form input[data-createother]:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.create-form input[data-createother] { font: inherit; font-size: 13px; padding: 4px 8px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.create-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.create-row label { max-width: 100%; min-width: 0; }
+.create-form select { min-height: 28px; max-width: 100%; }
+.create-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.create-ref { position: relative; display: inline-flex; align-items: center; }
+.create-ref img { width: 48px; height: 48px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; }
+.create-ref .db-x { min-width: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.create-ref .db-x:hover { background: var(--accent-soft); color: var(--accent); }
+.create-ref .db-x:focus-visible { outline: 2px solid var(--accent); }
+.task-row .acts > a { display: inline-flex; align-items: center; min-height: 28px; padding: 0 4px; font-size: 13px; }
+.create-preview summary { display: inline-flex; align-items: center; min-height: 28px; color: var(--muted); cursor: pointer; }
+.create-preview summary::before { content: "▸ "; white-space: pre; }
+.create-preview[open] summary::before { content: "▾ "; }
+.task-prompt-full { padding: 10px 12px; background: var(--bg); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.create-page [data-createitems] { margin-top: 20px; }
+.create-done img { width: 88px; height: 88px; }

@@ -10,7 +10,7 @@ import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
 import { IMPORT_MAX, cleanStale, createTask, finishImport, importTemp, listTasks, readTask, resolveSite, setImportInfo, setTaskStatus } from './draft-tasks.mjs';
-import { APP_DIR, DATA, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
+import { APP_DIR, DATA, IMAGE_EXT, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
 import { addDraftRuns, addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howProfiles, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
@@ -33,10 +33,10 @@ export const routes = {
   },
   // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径 drafts/…], version, variant?, model?, how? }
   // how：配方页出图条出的图，出图当时的模型、参数（recipes.mjs 的 cleanHow）
-  // 「草稿」页的「收进配方」调这个（recipes.mjs 的 addDraftRuns）；配方页、对话里用在线模型出的，出完由后台自己记（POST /api/draw 的 save）
+  // 「作品」页的「收进配方」调这个（recipes.mjs 的 addDraftRuns）；配方页、对话里用在线模型出的，出完由后台自己记（POST /api/draw 的 save）
   'POST /api/recipes/:id/runs/from-drafts': async (req, { id }) => addDraftRuns(id, await body(req)),
 
-  // ---- 草稿页 ----
+  // ---- 作品页 ----
   // 所有草稿按来源分组；oldQuick：tmp/quick 里还有几张以前的图没搬进草稿
   // tasks：待在网站完成的任务（draft-tasks.mjs）
   'GET /api/drafts': () => ({ ...listDrafts(DATA), tasks: listTasks(DATA), oldQuick: quickLeft(QUICK_DIR) }),
@@ -58,7 +58,10 @@ export const routes = {
     return setImportInfo(DATA, Array.isArray(b.files) ? b.files.map(String) : [], { ...(b.prompt !== undefined ? { prompt: b.prompt } : {}), ...(b.site !== undefined ? { site: resolveSite(DATA, b.site, listPages()) } : {}) });
   },
   // 建一个待在网站完成的任务：{ site（工具 id、page:<网页 id>，或平台名字）, kind: 'image' | 'video', prompt, ratio?, characters? }
-  'POST /api/drafts/tasks': async req => { const b = await body(req); return createTask(DATA, { ...b, refs: [], from: 'ArtLoom', site: resolveSite(DATA, b.site, listPages()) }); },
+  'POST /api/drafts/tasks': async req => { const b = await body(req); 
+    // 参考图只认数据文件夹里的图片（相对路径）
+    const refs = (Array.isArray(b.refs) ? b.refs : []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f) || !IMAGE_EXT.has(path.extname(f).toLowerCase())) throw new Error('找不到参考图：' + r); return f; });
+    return createTask(DATA, { ...b, refs, from: 'ArtLoom', site: resolveSite(DATA, b.site, listPages()) }); },
   // 改任务的状态：{ status: 'open' | 'done' | 'cancelled' }
   'POST /api/drafts/tasks/:id': async (req, { id }) => setTaskStatus(DATA, id, (await body(req)).status),
   // 改来源：{ folder, name?（显示名，空 = 用文件夹名）, into?（并进哪个来源，空 = 拆出来）}；写进 drafts/sources.json（进 git）
@@ -71,7 +74,7 @@ export const routes = {
   'POST /api/drafts/delete': async req => {
     const b = await body(req);
     const files = Array.isArray(b.files) ? b.files.map(String) : [];
-    if (!files.length) throw new Error('没有要删的草稿');
+    if (!files.length) throw new Error('没有要删的作品');
     const moved = deleteDrafts(DATA, files);
     return { ok: true, undo: rememberUndo({ type: 'drafts', moved }) };
   },
@@ -344,7 +347,7 @@ export const routes = {
     const b = await body(req);
     const files = [...new Set((Array.isArray(b.files) ? b.files : []).map(String))];
     if (!files.length) throw new Error('请先选择一张已完成的图');
-    const abs = files.map(rel => { const f = draftFile(DATA, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
+    const abs = files.map(rel => { const f = draftFile(DATA, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张作品：' + rel); return f; });
     const skipped = [], fresh = abs.filter(f => { const same = sameCardImage('characters', id, fs.readFileSync(f)); if (same) skipped.push(same); return !same; });
     if (!fresh.length) throw new Error('这几张图角色里已经有了：' + skipped.map(s => s.split('/').pop()).join('、'));
     const look = newLook(id, { name: b.name, kind: 'outfit', outfit: b.outfit });
@@ -569,7 +572,7 @@ export const routes = {
     siteWins.open(t.id, exe, t.site).then(r => { if (r?.error) console.error('开窗口出错：', r.error); });
     return { ok: true, site: t.site, opened: true, ...(dry ? { dry: true } : {}) };
   },
-  // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「出图工具」菜单打开时问，开着的那行显示「刷新」
+  // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「模型与服务」菜单打开时问，开着的那行显示「刷新」
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),
   // 「网页」标签的列表：加、删、改嵌入方式、重新检查（app/web-pages.mjs）
   ...webPageRoutes({ body }),

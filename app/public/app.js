@@ -6,12 +6,13 @@
 //   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· nav-history.js 顶栏的后退、前进，回到上一页时滚回原处
 //   lists.js 列表页、收藏页
-//   drafts.js「草稿」页：出图命令出的图按来源分组，收进配方
-//   draft-tasks.js「草稿」页的导入、待在网站完成的任务、筛选
+//   drafts.js「作品」页：出图命令出的图按来源分组，收进配方
+//   create.js「创作」页（首页）：写要做什么、选用什么做，直接生成、先报价，或建一个在网站完成的任务；下面是待处理的
+//   draft-tasks.js「作品」页的导入、待在网站完成的任务、筛选
 //   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表
 //   recipe-diff.js 版本对比 · recipe-draw.js 配方页出图（即梦框、ComfyUI 框、进度条）· recipe.js 配方页
-//   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「出图工具」进）
+//   comfy-tab.js「ComfyUI」页（嵌本机 ComfyUI 的网页，从顶栏「模型与服务」进）
 //   web-tabs.js ComfyUI 页上面一排「网页」标签：自己加的外部网页（Civitai……）嵌在沙箱里，嵌不进来的开 Edge 窗口
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · cut-at.js 转换结果上点掉背景 · models.js 模型页
 //   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
@@ -82,7 +83,8 @@ function renderPage() {
   else if (kind === 'civitai') pageCivitai();
   else if (kind === 'comfy') pageComfy();
   else if (kind === 'web') pageWeb(id);
-  else pageHome();
+  else if (kind === 'recipes' || (DEMO && !kind)) pageHome(); // 演示版不能出图，首页先给看配方
+  else pageCreate();
 }
 
 // 切页：新打开的页面从最上面开始；后退、前进回到的页面滚回离开时的位置（nav-history.js 记在那一条历史里）

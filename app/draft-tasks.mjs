@@ -1,4 +1,4 @@
-// 待在网站完成的任务，和把成品（图片、视频）导入草稿。ArtLoom 的「草稿」页和出图命令（tools/draw.mjs 的 --task、--import）都用这里。
+// 待在网站完成的任务，和把成品（图片、视频）导入草稿。ArtLoom 的「作品」页和出图命令（tools/draw.mjs 的 --task、--import）都用这里。
 //
 // 有的平台只能在它的网站上做（如 Midjourney 不许自动操作）：先建一个任务，记下提示词、平台、谁要的；
 // 用户在网站做好、把成品导入，图和视频就带着这些信息进草稿，任务记成已完成。ArtLoom 不去操作那些网站。
@@ -172,8 +172,8 @@ export async function importPath(data, src, opts = {}) {
 }
 // 改导入的平台、提示词（一批）：先全查一遍再写。出图命令出的草稿不给改（那是当时真用的提示词）
 export function setImportInfo(data, rels, patch) {
-  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel, { video: true }); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
-  if (!files.length) throw new Error('没有要改的草稿');
+  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel, { video: true }); if (!f || !fs.existsSync(f)) throw new Error('找不到这张作品：' + rel); return f; });
+  if (!files.length) throw new Error('没有要改的作品');
   const metas = files.map(f => { let m = {}; try { m = readJson(sidecar(f)); } catch { /* 没有 .json */ } if (!m.importedAt) throw new Error('只能修改导入的图片和视频'); return [f, m]; });
   for (const [f, m] of metas) {
     if (patch.prompt !== undefined) m.prompt = String(patch.prompt || '').trim();

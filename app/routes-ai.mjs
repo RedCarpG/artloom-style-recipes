@@ -17,10 +17,11 @@ import { layeredPath } from './datadir.mjs';
 import { codeVersion, compareVersions, backendFilesChanged } from './version.mjs';
 import { search as civitaiSearch, modelDetail as civitaiModel, FOLDER_TYPE, TYPES as CIVITAI_TYPES } from './civitai.mjs';
 import { APP_DIR, BOOT, DATA, IMAGE_EXT, STARTED_AT, inside, setOnJsonWrite, readJson, readSettings, settingsProblem, updateSettings, writeJsonAtomic } from './paths.mjs';
+import { listRecipes, findRecipe, planRecipe, canScene } from './recipe-call.mjs';
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { addDraftRuns, recipePath } from './recipes.mjs';
-import { drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
+import { capsContext, drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -326,7 +327,23 @@ Object.assign(routes, {
   'POST /api/providers/:id/key': async (req, { id }) => saveProviderKey(id, (await body(req)).key),
   // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）
   'GET /api/draw/models-status': () => { const d = drawModels(); return { pending: d.pending, jimengError: d.jimengError }; },
-  // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true } 或 { resume, maxCredits }（即梦）、{ resume, approve: true }（在线接口）
+  // 「创作」页选了配方：{ recipe, version?, scene?, model?（/api/draw/models 的 id，不写照配方） } → 这一次会用的模型、比例、提示词、参考图。只读，不出图
+  // scenable：提示词里单独写了画面，能用 scene 换；不能换时 scene 不起作用
+  'POST /api/create/plan': async req => {
+    const b = await body(req), ctx = capsContext(), files = listModelFiles(DATA);
+    ctx.profiles = ctx.profiles.map(m => ({ ...m, _loras: defaultLoras(m, files) }));
+    const r = findRecipe(listRecipes(DATA), b.recipe);
+    if (!r) throw new Error('找不到这个配方：' + b.recipe);
+    const jm = String(b.model || '').match(/^jimeng:(.+)/)?.[1];
+    const want = { version: b.version || undefined, ...(jm ? { jimengModel: jm } : b.model ? { model: String(b.model) } : {}) };
+    let p = planRecipe(r, want, ctx);
+    const scenable = canScene(p.prompt), scene = String(b.scene || '').trim();
+    if (scene && scenable) p = planRecipe(r, { ...want, scene }, ctx);
+    return { recipe: r.id, version: p.recipe.version, scenable, profile: p.profile, model: p.jimengModel ? 'jimeng:' + p.jimengModel : p.model, ratio: p.ratio, resolution: p.resolution || '',
+      prompt: p.prompt, refs: p.refs, loras: p.loras, character: p.character, notes: p.notes };
+  },
+  // 出图：{ prompt, model, ratio, resolution?, refs: [数据文件夹里的路径], name?, quote?: true }，
+  // 或按配方出 { recipe: { id, version, scene? }, model, ratio… }（提示词、参考图、参数照配方，草稿里记着配方和版本；refs 是另加的参考图），或 { resume, maxCredits }（即梦）、{ resume, approve: true }（在线接口）
   // 即梦先 quote 报价（不扣分），页面上用户点了「出图」才带 maxCredits 续跑。返回任务 id，GET /api/draw/jobs/:id 看进度
   'POST /api/draw': async req => {
     const b = await body(req);
@@ -341,11 +358,12 @@ Object.assign(routes, {
       if (!(n >= 0)) throw new Error('要写同意花的积分上限');
       args = ['--resume', String(b.resume), '--max-credits', String(n)];
     } else {
-      if (!b.prompt || !b.model || !/^\d+:\d+$/.test(b.ratio || '')) throw new Error('要有提示词、模型和比例');
+      const rc = b.recipe && typeof b.recipe === 'object' ? b.recipe : null;
+      if ((!b.prompt && !rc) || !b.model || !/^\d+:\d+$/.test(b.ratio || '')) throw new Error('要有提示词、模型和比例');
       const refs = (b.refs || []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f)) throw new Error('找不到参考图：' + r); return f; });
       if (m.maxRefs != null && refs.length > m.maxRefs) throw new Error(`${m.name} 最多传 ${m.maxRefs} 张参考图`);
-      args = [String(b.prompt), '--model', m.engine === 'jimeng' ? 'jimeng' : m.id, '--ratio', b.ratio, ...refs.flatMap(f => ['--ref', f]),
-        '--name', String(b.name || 'sheet').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40)];
+      args = [...(rc ? ['--recipe', String(rc.id), ...(rc.version ? ['--version', String(rc.version)] : []), ...(String(rc.scene || '').trim() ? ['--scene', String(rc.scene)] : [])] : [String(b.prompt).replace(/^--/, ' --')]), '--model', m.engine === 'jimeng' ? 'jimeng' : m.id, '--ratio', b.ratio, ...refs.flatMap(f => ['--ref', f]),
+        ...(rc && !b.name ? [] : ['--name', String(b.name || 'sheet').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40)])];
       if (m.engine === 'jimeng') {
         if (m.ratios && !m.ratios.includes(b.ratio)) throw new Error(`${m.name} 没有 ${b.ratio} 这个比例`);
         const res = m.resolutions.includes(b.resolution) ? b.resolution : m.defaultResolution;
@@ -381,7 +399,7 @@ Object.assign(routes, {
     return { id, state: j.state, result: j.result, error: j.error, log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
   },
   // 新造型的衣服参考图（用户自己找的，只学款式）：{ filename, dataBase64 } → { file }。
-  // 放在草稿的 _inspo/ 里（不进 git，草稿页不列），同样的图只存一份；出图接口只认数据文件夹里的图，所以要先存下来
+  // 放在草稿的 _inspo/ 里（不进 git，作品页不列），同样的图只存一份；出图接口只认数据文件夹里的图，所以要先存下来
   'POST /api/draw/inspo': async req => {
     const b = await body(req);
     const ext = path.extname(String(b.filename || '')).toLowerCase() || '.png';
@@ -398,7 +416,7 @@ Object.assign(routes, {
   'POST /api/characters/:id/refs/from-drafts': async (req, { id }) => {
     const b = await body(req);
     const f = draftFile(DATA, b.file);
-    if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + b.file);
+    if (!f || !fs.existsSync(f)) throw new Error('找不到这张作品：' + b.file);
     const r = addCardRef('characters', id, { filename: path.basename(f), data: fs.readFileSync(f), note: b.note, look: b.look || '', view: b.view || '', analyzed: true });
     noteSaved(f, `characters/${id}/${r.file}`); // 角色里已经有一样的图也记：都算收过了
     return r;

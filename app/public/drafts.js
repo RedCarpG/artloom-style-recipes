@@ -1,4 +1,4 @@
-// ArtLoom 前端 ·「草稿」页（#/drafts）：出图命令（tools/draw.mjs）出的图，按来源分组、按时间倒序；
+// ArtLoom 前端 ·「作品」页（#/drafts）：出图命令（tools/draw.mjs）出的图，按来源分组、按时间倒序；
 // 看大图、看那一单的提示词和参考图、删掉、收进配方；来源能改显示名、合并、拆开。角色页的「草稿」那块（画这个角色的，挑了存进角色）也在这里。后台见 app/drafts.mjs、routes.mjs 的 /api/drafts。
 // 导入图片和视频、待在网站完成的任务、筛选在 draft-tasks.js。
 // 普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
@@ -11,37 +11,37 @@ const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengMod
 
 async function pageDrafts() {
   setNav('drafts');
-  if (!draftUi.data) view.innerHTML = '<h1>草稿</h1><p class="muted">加载中…</p>';
-  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>草稿</h1><div class="empty">无法读取草稿：${esc(e.message)}</div>`; return; }
+  if (!draftUi.data) view.innerHTML = `${workTabs('all')}<h1>作品</h1><p class="muted">加载中…</p>`;
+  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>作品</h1><div class="empty">无法读取作品：${esc(e.message)}</div>`; return; }
   if (location.hash !== '#/drafts') return; // 等的时候切走了
   paintDrafts();
 }
 
 const draftWho = it => it.characters.map(id => byId(LIB.characters, id)?.name || id).join('、');
-// 一张草稿的格子。cid：在哪个角色的页面上（主按钮是「存进…」），不写就是草稿页（主按钮是「收进配方」）
+// 一张草稿的格子。cid：在哪个角色的页面上（主按钮是「存进…」），不写就是作品页（主按钮是「收进配方」）
 function draftFig(g, it, cid = '') {
   const src = dataUrl(it.file), who = cid ? '' : draftWho(it);
   const video = it.type === 'video', place = it.site ? it.site.name : it.model ? draftModel(it) : '';
   const cap = `${g.name} · ${draftTime(it.at)}${place ? ' · ' + place : ''} · ${it.file.split('/').pop()}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
-  const keep = `data-draftkeep="${esc(it.file)}" title="复制一份写入某个配方这一版的出图记录（草稿留着）"`;
-  const pick = draftUi.select && !cid, on = pick && draftUi.picked.has(it.file); // 多选只在草稿页
+  const keep = `data-draftkeep="${esc(it.file)}" title="复制一份写入某个配方这一版的出图记录（作品留着）"`;
+  const pick = draftUi.select && !cid, on = pick && draftUi.picked.has(it.file); // 多选只在作品页
   return `<figure class="${pick ? 'pickable' : ''} ${on ? 'picked' : ''}" data-draft="${esc(it.file)}">
       ${video ? `<button type="button" class="draft-video" data-draftinfo="${esc(it.file)}" title="播放" aria-label="播放视频"><video src="${src}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video><span class="play-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></button>`
     : `<img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">`}
       ${pick ? `<span class="pickmark" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
       <figcaption><span title="${esc(it.prompt)}">${cid ? esc(g.name) + ' · ' : ''}${esc(draftTime(it.at))}${place ? ' · ' + esc(place) : ''}${who ? ' · ' + esc(who) : ''}</span>
         ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收入</span>` : ''}
-        ${pick ? '' : `<div class="acts">${video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（草稿留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收入配方</button>`}${cardMenuBtn()}
+        ${pick ? '' : `<div class="acts">${video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（作品留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收入配方</button>`}${cardMenuBtn()}
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
           ${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}
           ${cid && !video ? `<button type="button" ${keep}>收入配方…</button>` : ''}
           ${video ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : ''}
-          <button type="button" data-draftwho="${esc(it.file)}" title="指定这张草稿归属的角色">指定角色…</button>
+          <button type="button" data-draftwho="${esc(it.file)}" title="指定这张作品归属的角色">指定角色…</button>
           <button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div>`}</figcaption></figure>`;
 }
 const draftMoreBtn = (id, more) => more > 0 ? `<p class="center"><button type="button" class="btn" data-draftmore="${esc(id)}">再显示 ${Math.min(DRAFT_PAGE, more)} 张（还有 ${more} 张）</button></p>` : '';
 
-// 草稿页要列的组：多选时可以只留没指定角色的
+// 作品页要列的组：多选时可以只留没指定角色的
 function draftGroups() {
   const all = draftUi.data?.groups || [];
   const noWho = draftUi.select && draftUi.noWho;
@@ -68,25 +68,26 @@ function paintDrafts() {
       <div class="refs">${g.items.slice(0, n).map(it => draftFig(g, it)).join('')}</div>
       ${draftMoreBtn(g.id, more)}</section>`;
   };
-  view.innerHTML = `<div class="draft-page"><div class="panel-head"><h1>草稿</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${draftNum(groups.flatMap(g => g.items))}` : ''}</span><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片或视频：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片或视频，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
+  view.innerHTML = `<div class="draft-page">${workTabs('all')}<div class="panel-head"><h1>作品</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${draftNum(groups.flatMap(g => g.items))}` : ''}</span><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片或视频：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片或视频，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
     ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 仅看未指定角色</label>
       <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>指定角色…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
-    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">其他项目和 AI 对话中生成的图、从各平台导入的图片和视频存放在此。图片可收入配方或角色。</p>
-    <div class="drop-hint">拖到此处导入草稿；拖到某个任务上，则作为该任务的成品</div>
+    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">在 ArtLoom 和其他项目中生成的图、从各平台导入的图片和视频存放在此。图片可收入配方或角色。</p>
+    <div class="drop-hint">拖到此处导入作品；拖到某个任务上，则作为该任务的成品</div>
     ${sel ? '' : draftTasksHtml()}
     ${filterHtml}
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
-      <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入草稿：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入草稿</button></div>` : ''}
-    ${total ? groups.map(groupHtml).join('') : any ? `<div class="empty">${draftUi.type || draftUi.place ? '没有符合筛选条件的草稿。' : '草稿都指定过角色了。'}</div>` : '<div class="empty">暂无草稿。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；也可以导入图片和视频。</div>'}</div>`;
+      <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入作品：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入作品</button></div>` : ''}
+    ${total ? groups.map(groupHtml).join('') : any ? `<div class="empty">${draftUi.type || draftUi.place ? '没有符合筛选条件的作品。' : '作品都指定过角色了。'}</div>` : '<div class="empty">暂无作品。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；也可以导入图片和视频。</div>'}</div>`;
   bindDrafts();
 }
 
 const draftItemOf = file => { for (const g of draftUi.data?.groups || []) { const it = g.items.find(x => x.file === file); if (it) return { g, it }; } return {}; };
-// 改完重画：在草稿页画整页，在角色页只画「草稿」那块
+// 改完重画：在作品页画整页，在角色页只画「草稿」那块
 const draftsHere = () => document.getElementById('sec-drafts')?.dataset.cid || '';
 async function reloadDrafts(msg) {
   if (msg) toast(msg);
   if (location.hash === '#/drafts') return pageDrafts();
+  if (createHere()) return createLoadTasks(); // create.js
   if (draftsHere()) await loadCharDrafts(draftsHere());
 }
 
@@ -106,9 +107,9 @@ function paintCharDrafts(cid, err = '') {
   const all = charDraftsOf(cid), videos = all.filter(x => x.it.type === 'video'), todo = all.filter(x => x.it.type !== 'video' && !x.it.savedTo.length), done = all.filter(x => x.it.savedTo.length);
   const list = (items, key) => { const n = Math.max(draftUi.shown[key] || 0, DRAFT_PAGE); return `<div class="refs">${items.slice(0, n).map(x => draftFig(x.g, x.it, cid)).join('')}</div>${draftMoreBtn(key, items.length - n)}`; };
   const open = box.querySelector('[data-key=drafts-done]')?.open, openV = box.querySelector('[data-key=drafts-video]')?.open;
-  box.innerHTML = `<h2 title="其他项目通过出图命令指定了 --character，或使用了该角色参考图的草稿。存入时复制一份，保留草稿">草稿 <span class="muted small">${todo.length ? `${todo.length} 张待挑选` : ''}</span></h2>
-    ${err ? `<p class="warn">无法读取草稿：${esc(err)}</p>` : ''}
-    ${todo.length ? list(todo, 'char:' + cid) : err ? '' : `<p class="muted">暂无待挑选的 ${esc(name)} 草稿。</p>`}
+  box.innerHTML = `<h2 title="其他项目通过出图命令指定了 --character，或使用了该角色参考图的作品。存入时复制一份，保留作品">作品 <span class="muted small">${todo.length ? `${todo.length} 张待挑选` : ''}</span></h2>
+    ${err ? `<p class="warn">无法读取作品：${esc(err)}</p>` : ''}
+    ${todo.length ? list(todo, 'char:' + cid) : err ? '' : `<p class="muted">暂无待挑选的 ${esc(name)} 作品。</p>`}
     ${done.length ? `<details class="draft-done" data-key="drafts-done" ${open ? 'open' : ''}><summary class="small">已收入的 ${done.length} 张</summary>${list(done, 'done:' + cid)}</details>` : ''}
     ${videos.length ? `<details class="draft-done" data-key="drafts-video" ${openV ? 'open' : ''}><summary class="small">视频 ${videos.length} 个</summary>${list(videos, 'video:' + cid)}</details>` : ''}`;
   bindDrafts();
@@ -136,7 +137,7 @@ async function editDraftWho(files) {
   if (!items.length) return;
   if (!cs.length) return toast('暂无角色');
   const fd = await askForm(items.length > 1 ? `为 ${items.length} 项指定角色` : '指定角色', `${cs.map(c => `<label class="check"><input type="checkbox" name="who" value="${esc(c.id)}" ${items.every(it => it.characters.includes(c.id)) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}
-    <p class="muted small">勾了谁，就列在谁的角色页${items.length > 1 ? '；这些草稿原来指定的角色会被替换' : ''}。</p>`);
+    <p class="muted small">勾了谁，就列在谁的角色页${items.length > 1 ? '；这些作品原来指定的角色会被替换' : ''}。</p>`);
   if (!fd) return;
   try { await api('POST', '/api/drafts/characters', { files: items.map(it => it.file), characters: fd.getAll('who') }); draftUi.picked.clear(); await reloadDrafts(items.length > 1 ? `已修改 ${items.length} 项` : '已修改'); } catch (e) { toast(e.message); }
 }
@@ -198,7 +199,7 @@ function bindDrafts() {
     b.disabled = true;
     try {
       const r = await api('POST', '/api/drafts/migrate');
-      await reloadDrafts(`移入草稿 ${r.moved} 张${r.log ? `，出图记录 ${r.log} 条` : ''}`);
+      await reloadDrafts(`移入作品 ${r.moved} 张${r.log ? `，出图记录 ${r.log} 条` : ''}`);
     } catch (e) { toast(e.message); b.disabled = false; }
   });
 }
@@ -241,7 +242,7 @@ async function keepDraft(file) {
   const verOpts = r => (r.versions || []).slice().reverse().map(v => `<option value="${esc(v.id)}" ${mine?.id === r.id && v.id === made.version ? 'selected' : ''}>${esc(v.id)}</option>`).join('');
   const fd = await askForm('收入配方', `<label>配方 <select name="recipe">${rs.map(r => `<option value="${esc(r.id)}" ${r.id === last ? 'selected' : ''}>${esc(recipeName(r))}</option>`).join('')}</select></label>
     <label>版本 <select name="version">${verOpts(byId(rs, last))}</select></label>
-    <p class="muted small">复制一份进配方的出图记录，草稿留着。</p>`, form => {
+    <p class="muted small">复制一份进配方的出图记录，作品留着。</p>`, form => {
     form.recipe.onchange = () => { form.version.innerHTML = verOpts(byId(rs, form.recipe.value)); };
   }, '收入');
   if (!fd) return;
@@ -258,6 +259,6 @@ async function deleteDraft(file) {
   try {
     const r = await api('POST', '/api/drafts/delete', { files: [file] });
     await reloadDrafts();
-    toastUndo('已删除草稿', r.undo); // 撤销后 render() 会重画这一页
+    toastUndo('已删除作品', r.undo); // 撤销后 render() 会重画这一页
   } catch (e) { toast(e.message); }
 }

@@ -1,4 +1,4 @@
-// ArtLoom 前端 · 「网页」标签：ComfyUI 页上面一排小标签（ComfyUI、自己加的 Civitai、即梦……），从顶栏「出图工具」进（#/comfy、#/web/<id>）
+// ArtLoom 前端 · 「网页」标签：ComfyUI 页上面一排小标签（ComfyUI、自己加的 Civitai、即梦……），从顶栏「模型与服务」进（#/comfy、#/web/<id>）
 // 普通脚本（不是模块），和别的前端文件共用全局；排在 comfy-tab.js 后面、topbar.js 前面（顶栏问到 ComfyUI 状态会重画这一排）。
 // 每个网页一个 .web-body，都放在 #comfy-pane 里：切标签、切到别的页都只是藏起来，回来时还是原来那页（不重新加载、登录和翻到哪都在）。
 // 只开用户自己加的网址（列表在后台 app/web-pages.mjs，页面只传 id）。嵌进来的网页放进 iframe 沙箱：和 ArtLoom 不同源，碰不到它的接口；
@@ -57,7 +57,7 @@ function showWebTab(id) {
     <iframe class="comfy-frame web-frame" src="${esc(p.url)}" data-url="${esc(p.url)}" title="${esc(p.name)}" sandbox="${WEB_SANDBOX}" referrerpolicy="no-referrer" allow="clipboard-write; fullscreen"></iframe>`;
 }
 
-// 看着 ComfyUI 时右上角的「释放显存」「关闭 ComfyUI」：开着才有，正在出图时不能点（顶栏「出图工具」菜单里也有这两个）
+// 看着 ComfyUI 时右上角的「释放显存」「关闭 ComfyUI」：开着才有，正在出图时不能点（顶栏「模型与服务」菜单里也有这两个）
 function comfyActsHtml(c) {
   if (!c?.status || c.starting) return '';
   const busy = c.busy || c.queue;

@@ -69,7 +69,7 @@ function pageRecipe(id) {
   const avgTip = [`${vid} 我的平均分：${vst.avg ?? '未评分'}`, mineTip(vst.primary || vst), `AI 平均分：${vst.aiAvg ?? '未评分'}`, vst.primary ? `只算 ${vst.primary.label} 出的图` : '', vst.fixed ? `不算修过的 ${vst.fixed} 张` : ''].filter(Boolean).join('\n');
   const vtip = x => [x.summary, x.basedOn ? `在 ${x.basedOn} 基础上改` : '', best && best.version === x.id ? `★ 出过最高分（${best.score} 分）` : ''].filter(Boolean).join('\n');
 
-  view.innerHTML = `${backLink('#/', '所有配方')}
+  view.innerHTML = `${backLink('#/recipes', '所有配方')}
     <div class="rhead">
       <h1 title="${esc(recipeInfo(r))}">${esc(recipeName(r))}</h1>
       <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}" title="${esc(vtip(x))}">${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>

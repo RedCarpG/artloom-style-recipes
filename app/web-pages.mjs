@@ -1,4 +1,4 @@
-// 「网页」标签（顶栏「出图工具」→ ComfyUI 旁边）：用户自己加的外部网页（Civitai、即梦……），嵌进 ArtLoom 看，嵌不进来的在 Edge 应用窗口开。
+// 「网页」标签（顶栏「模型与服务」→ ComfyUI 旁边）：用户自己加的外部网页（Civitai、即梦……），嵌进 ArtLoom 看，嵌不进来的在 Edge 应用窗口开。
 // 列表记在 app/settings.local.json 的 webPages（这台电脑的设置，不进 git）：
 //   [{ id, name, url, mode: 'auto'|'frame'|'window', check: { frame: true|false|null, why, at } }]
 // mode：auto 按检查结果（判断不了就先嵌进来试），frame / window 是用户自己切的。

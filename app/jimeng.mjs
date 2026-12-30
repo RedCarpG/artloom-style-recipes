@@ -36,7 +36,7 @@ export async function jimengAuth(fresh = false) {
   await authAsking;
   return { ...authCache, login: loginView() };
 }
-// ---- 在线工具还剩多少积分（顶栏「出图工具」菜单、「模型」页）----
+// ---- 在线工具还剩多少积分（顶栏「模型与服务」菜单、「模型」页）----
 // 工具清单里写了 balance（查余额的引擎名）的才查，现在只有 jimeng；别的（Midjourney 这类）没有命令行能查，页面上写「去网站看」。
 // 查一次要 5～7 秒：记着上次的结果和时间，先给旧的，过了 5 分钟就在后台再查（下次打开就是新的）；?fresh=1 等这次查完。
 // 出图、报价结束时（startDrawJob 的 close）标成过期。出错也记着，1 分钟内不重查

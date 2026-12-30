@@ -254,7 +254,7 @@ export function drawAfterBest(r, x, profiles) {
 // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径], version, variant?, model?, how? }
 // 复制一份进配方（草稿留着），一张一张记，内容一样的跳过；这一次记进来的算一批（挑图用）
 export function addDraftRuns(id, b) {
-  const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
+  const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张作品：' + x); return f; });
   if (!files.length) throw new Error('没有要记的图');
   const batch = 'd' + Date.now().toString(36);
   return files.map(f => {

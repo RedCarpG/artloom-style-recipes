@@ -3,7 +3,7 @@
 // - 在显示它进度的那一页不显示（页面开始看进度时调 core.js 的 drawCardTrack 记一笔）；设定图、局部重绘的进度在对话框里，对话框关了就显示；
 //   刷新过页面、页面没接上的任务（单张转换、几批在线模型里靠前的）在发起页也显示，免得看不到。
 // - 一个任务：一行「在出什么 + 状态小标」；几个：合成一行「出图中 2」，点开是列表（列表往上展开）。
-// - 出好了：小标变「出好了」，点了去看图（对话框里出的设定图去「草稿」页），8 秒后或点过就消失；没出成：小标「没出成」，原因在悬停和那一行里，点 × 才消失。
+// - 出好了：小标变「出好了」，点了去看图（对话框里出的设定图去「作品」页），8 秒后或点过就消失；没出成：小标「没出成」，原因在悬停和那一行里，点 × 才消失。
 // - 只在这次打开页面后见过它在出的才报「出好了」（刷新页面不会冒出一堆旧的）。
 // - 轮询：有别处的任务在出每 2 秒一次；只有发起页上的在出 6 秒一次（看它出完没，出完了别到别的页面再报）；
 //   没有在出的就停，切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停。
@@ -14,7 +14,8 @@ const DC_FAST = 2000, DC_SLOW = 6000, DC_DONE_MS = 8000;
 const dc = { jobs: [], seen: new Set(), gone: new Set(), doneAt: new Map(), open: false, timer: null, asking: false, el: null };
 
 // 地址比较：解开百分号编码再比（#/recipe/%E5%A4%A9 和 #/recipe/天 是同一页）
-const dcNorm = h => { try { return decodeURIComponent(h || ''); } catch { return h || ''; } };
+// 首页就是「创作」页（演示版不是）
+const dcNorm = h => { if (!(typeof DEMO !== 'undefined' && DEMO) && /^#?\/?$/.test(h || '')) return '#/create'; try { return decodeURIComponent(h || ''); } catch { return h || ''; } };
 // 页面上显示着它进度的那一页（core.js 的 drawShown：页面开始看进度时记的）；刷新过页面、没接上的没有
 const dcShownAt = x => typeof drawShown !== 'undefined' ? drawShown.get(x.id) : undefined;
 // 这个任务的进度现在就在眼前：在显示它进度的那一页；对话框里出的还要对话框开着
@@ -52,6 +53,7 @@ function dcTitle(x) {
     case 'convert': return `${rn} · 转换`;
     case 'batch': return `${rn} · 批量重转`;
     case 'chat': return `问 AI · ${[rn, ver].filter(Boolean).join(' · ') || x.label || '出图'}`;
+    case 'create': return `创作 · ${rn || cn || '出图'}`;
     default: return rn || cn || '出图';
   }
 }

@@ -15,7 +15,7 @@ import { profileCaps, jimengCaps, jimengProfileId, modelCaps as capsFor, resolve
 
 
 // ---- 出图任务：在后台跑 tools/draw.mjs --json（测试用 RECIPE_DRAW 换成假脚本）----
-// tmp/quick：出图命令干活用的文件夹；以前出的图也在这里（「草稿」页提示搬进草稿，app/drafts.mjs 的 migrateQuick）
+// tmp/quick：出图命令干活用的文件夹；以前出的图也在这里（「作品」页提示搬进草稿，app/drafts.mjs 的 migrateQuick）
 export const QUICK_DIR = path.resolve(process.env.RECIPE_QUICK || path.join(APP_DIR, '..', 'tmp', 'quick')); // 测试换成临时文件夹
 const DRAW_SCRIPT = process.env.RECIPE_DRAW || path.join(APP_DIR, '..', 'tools', 'draw.mjs');
 export const drawJobs = new Map();

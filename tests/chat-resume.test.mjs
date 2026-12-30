@@ -38,7 +38,7 @@ let input = ''; process.stdin.on('data', c => input += c); process.stdin.on('end
     process.exit(1);
   }
   out({ type: 'system', subtype: 'init', session_id: 'new-1', tools: ['Read'] });
-  out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '接上了' } } });
+  out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: text.includes('先问我') ? '打算换图2，可以吗？\\n\\n【等同意】' : '接上了' } } });
   out({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id: 'new-1', usage: { input_tokens: 10, output_tokens: 3 }, total_cost_usd: 0 });
 });
 `);
@@ -149,4 +149,16 @@ test('Codex：resume 的会话找不到（no rollout found）→ 一样自动重
   assert.match(c[1].text, /以上是 ArtLoom 的规矩/, '新会话要带系统提示词');
   assert.match(c[1].text, /银蓝色，发梢偏白/);
   assert.equal(historyOf(data).sessionId, 'codex-new');
+});
+
+test('AI 等用户点头：末尾的「【等同意】」换成 ask 标记（页面给「同意」按钮），不留在文字和对话记录里；没写就没有', { skip: SKIP }, async () => {
+  const data = dataWith({ sessionId: null });
+  const chat = (await load())({ DATA: data, readCards: cardsOf(data) });
+  const done = (await say(chat, '先问我')).find(e => e.type === 'done');
+  assert.equal(done.ask, true);
+  const m = historyOf(data).messages.at(-1);
+  assert.equal(m.ask, true);
+  assert.equal(m.text, '打算换图2，可以吗？');
+  const plain = (await say(chat, '再说一次')).find(e => e.type === 'done');
+  assert.equal(plain.ask, undefined);
 });

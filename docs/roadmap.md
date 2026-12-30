@@ -40,7 +40,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 出图方案 | 底模和 LoRA 分开管：模型文件登记、方案页改组成、出图时临时改 LoRA 强度 | `schemes.mjs`、`comfy.mjs` |
 | 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
 | 一版配方的模型、LoRA、参数 | 一版 = 画什么，模型 + LoRA 是每张图记下的出法；配方、转换配方、设定图、修图共用一个出图条；平均分按出法分组；挑出第一张「最好」就记成这一版的默认。设计和每步的实际做法见 `docs/design/version-model.md` | `model-caps.mjs`、`public/model-ref.js`、`public/draw-bar.js` |
-| 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载没做，和上面「装模型」那块重复，等用户定） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
+| 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；新建配方后直接给出这张卡片，AI 要用户点头时有「同意」按钮（只管改文件）；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载没做，和上面「装模型」那块重复，等用户定） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
 | 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（本地模型 / 在线模型），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
 | 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示 | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「草稿」页按来源看、收进配方；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`public/drafts.js` |

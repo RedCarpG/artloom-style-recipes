@@ -573,10 +573,10 @@ function bindRecipe(r, vid) {
     if (!await aiReady()) return;
     const c = charOf(r);
     const v = await askForm('换造型', `<label>换成<select name="look">${looksOf(c).filter(l => l.id !== r.look).map(l => `<option value="${esc(l.id)}">${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}</select></label>
-      <p class="muted small">换造型要改提示词里的服装和参考图，会交给 AI：下一步在右边对话框里填好一句话，你看过再发。</p>`);
+      <p class="muted small">换造型要改提示词里的服装和参考图，由 AI 新建一个配方，当前配方不变。</p>`, null, '交给 AI');
     if (!v) return;
     // 一个配方只做一套衣服：换衣服是新建一个配方，原配方不动
-    prefillChat(`给角色 ${c.name}、风格「${styleOf(r)?.name ?? r.style}」新建一个「${lookName(c, v.get('look'))}」造型的配方（这个配方不动）：照这个配方出过最高分的那一版的构图、画风写法和参考图顺序，角色参考图换成这个造型的图，提示词里的服装部分改掉。新配方的 id 在 ${r.id} 后面加 __ 和造型的英文名，look 写 ${v.get('look')}。先告诉我打算怎么写，我同意再建。`);
+    askNow(`给角色 ${c.name}、风格「${styleOf(r)?.name ?? r.style}」新建一个「${lookName(c, v.get('look'))}」造型的配方（这个配方不动）：照这个配方出过最高分的那一版的构图、画风写法和参考图顺序，角色参考图换成这个造型的图，提示词里的服装部分改掉。新配方的 id 在 ${r.id} 后面加 __ 和造型的英文名，look 写 ${v.get('look')}。${writeNow(drawModelsCache?.length)}`, `换造型：新建「${lookName(c, v.get('look'))}」的配方`);
   };
   const sp = document.getElementById('splitlook');
   if (sp) sp.onclick = async () => {

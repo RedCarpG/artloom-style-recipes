@@ -343,7 +343,7 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
     return [
       '你在用户本机的「ArtLoom」小应用里，用户在页面侧边的对话框里和你说话。用中文口语回答，简短直接。',
       ...tools,
-      '需要用户拍板的地方（和现有描述冲突、要不要改配方下一版），先问，等用户回答再改。',
+      '需要用户拍板的地方（和现有描述冲突、要不要改配方下一版），先问，等用户回答再改。只要用户点头就能接着做的，回复最后单独一行写【等同意】，页面会换成「同意」按钮；要用户挑选、补充内容的不写。这个「同意」只管改文件，出图和花费一律由用户在出图卡片上点。',
       ...(drawPlan ? ['出图：用户要出图时，先读 .chat/draw-options.json（这台电脑能用的模型、跑不跑得动、各配方每版的默认出法和均分），再写 .chat/draw-plan.json（出图提议，写法见 skill 的「出图提议」）。用户在对话里点了「出图」才出，你写了不会自己出、也不花钱；不要写积分上限。写完只用一两句话说挑了什么、为什么，细节在卡片里。'] : []),
       '写配方的经验（lessons）：text 只写结论和现象，不写分数、平均分（页面会现场算）；加上 evidence：compare 写比的是哪两边（版本 id，或 { version, model, variant }），runs 写 2～4 张能说明问题的出图编号。',
       '配方的版本只用来把同一个画面改好：换动作、换构图写成同一版里的分支（extras 里加一段，写 variant: true），不要为此另起一版；换衣服（换造型）不在原配方里改，新建一个配方（id 在原配方 id 后面加 __ 和造型英文名，look 写新造型），原配方不动。',
@@ -566,6 +566,9 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (drawPlan && drawEnv) { try { dp = drawPlan.read(drawEnv); } catch (e) { dp = { plans: [], note: '无法读取出图提议：' + e.message }; } }
       if (dp?.note) { reply.tools.push(dp.note); write({ type: 'tool', text: dp.note }); }
       if (dp?.plans?.length) reply.plans = dp.plans;
+      // 「【等同意】」：AI 在等用户点头，页面给「同意」按钮；标记不留在文字里
+      const asked = reply.text.replace(/\s*【等同意】\s*$/, '');
+      if (asked !== reply.text) { reply.text = asked; reply.ask = true; }
       const after = snapshot();
       reply.changed = Object.keys(after).filter(r => after[r] !== before[r]);
       turnRec.after = Object.fromEntries(reply.changed.filter(r => r in after).map(r => [r, after[r]]));
@@ -575,7 +578,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (card) { const now = rel && cardText(rel); thread.cardHash = now && hashOf(now); }
       Object.assign(reply, extra);
       save();
-      write({ type: 'done', changed: reply.changed, turn, usage: reply.usage || null, totals: usageTotals(), ...(reply.plans ? { plans: reply.plans } : {}), ...extra });
+      write({ type: 'done', changed: reply.changed, turn, usage: reply.usage || null, totals: usageTotals(), ...(reply.ask ? { ask: true } : {}), ...(reply.plans ? { plans: reply.plans } : {}), ...extra });
       res.end();
     };
 

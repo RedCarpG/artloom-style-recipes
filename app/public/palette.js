@@ -89,7 +89,7 @@ function bindPalette(c) {
     all.splice(+b.dataset.paldel, 1);
     if (await savePalette(c, all)) toast(`已删除：${e.name}`);
   });
-  view.querySelectorAll('[data-palai]').forEach(b => b.onclick = () => prefillChat(paletteAsk(c, sheetLook[c.id])));
+  view.querySelectorAll('[data-palai]').forEach(b => b.onclick = async () => { if (await aiReady()) askNow(paletteAsk(c, sheetLook[c.id]), `让 AI 取「${c.name}」的色板`); });
 }
 
 // ---------- 拼设定表：选这个造型已有的设定图和色板，canvas 拼成一张 PNG（不用 AI、不花钱），下载或存进这个造型 ----------

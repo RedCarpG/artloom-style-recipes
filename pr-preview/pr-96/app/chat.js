@@ -465,6 +465,8 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
   text = String(text || '').trim();
   if (!text || chatUi.busy) return;
   const ctx = chatUi.ctx = ctxFromHash();
+  // 发的时候这个配方有哪些版本：等回答时切回窗口会先读到新的一版，到最后再记就看不出是新的了
+  const rid = ctx.startsWith('recipe:') ? ctx.slice(7) : '', had = new Set((byId(LIB?.recipes || [], rid)?.versions || []).map(v => v.id));
   chatUi.sends++;
   chatUi.messages.push({ role: 'user', text, ...(show ? { auto: true, show } : {}) });
   const reply = { role: 'assistant', text: '', tools: [], changed: [] };
@@ -496,11 +498,14 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
   // 改了文件：重新读库，页面马上显示新内容
   if (reply.changed.length) {
     // AI 给正在看的配方写了新的一版：切过去，不用自己找
-    const rid = ctx.startsWith('recipe:') ? ctx.slice(7) : '', had = new Set((byId(LIB.recipes || [], rid)?.versions || []).map(v => v.id));
     await load();
     const last = byId(LIB.recipes || [], rid)?.versions?.at(-1);
-    if (last && had.size && !had.has(last.id)) ui.version[rid] = last.id;
-    render(); toast('AI 修改了 ' + reply.changed.length + ' 个文件，页面已更新'); }
+    const isNew = last && had.size && !had.has(last.id);
+    if (isNew) ui.version[rid] = last.id;
+    render(); toast('AI 修改了 ' + reply.changed.length + ' 个文件，页面已更新');
+    // 对话里已经给了这一版的出图卡片：卡片自己会报价，这里不重复报
+    if (isNew && !reply.plans?.some(p => p.recipe === rid && p.version === last.id)) rdQuoteNew(rid, last.id);
+  }
   if (chatUi.ctx === ctx) drawChat();
 }
 

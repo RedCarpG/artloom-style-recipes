@@ -675,6 +675,13 @@ function rdRequote(key) {
   const m = drawBarModel(rdBar(ctx));
   if (m && !rdLocal(m) && rdPromptFor(ctx, m) && !drawBarBlocked(rdBar(ctx), (ctx.v.uploads || []).length)) jimengQuote(ctx);
 }
+// AI 写好新的一版、页面切过去以后：在线模型直接报价，点「出图」才花。别的在报、在出、在登录时不动
+function rdQuoteNew(rid, vid) {
+  const key = `${rid}/${vid}/`;
+  if (!recipeEl(`[data-rdbox="${CSS.escape(key)}"]`) || /^(quoting|drawing|loggingin)$/.test(jm?.phase || '')) return;
+  jm = null; // 上一版报的价、出完的结果不留
+  rdRequote(key);
+}
 async function jimengQuote(ctx) {
   requoteStop();
   const { r, v, vid } = ctx, bar = rdBar(ctx), m = drawBarModel(bar), p = rdPromptFor(ctx, m);

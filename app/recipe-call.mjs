@@ -49,6 +49,20 @@ export function withScene(prompt, scene) {
   }
   return removed.length ? { prompt: out.join('\n\n'), removed } : null;
 }
+// ---- 去掉标题（--no-title）----
+// 写标题字的段落：有引号括着的字，又说了字体、大写、排版这些；「角色：」「风格：」这样有别的开头的、「不要……」的不算
+const QUOTED = /[“"「『][^”"」』\n]+[”"」』]/;
+const isTitle = p => QUOTED.test(p) && /大写|小写|字体|衬线|排版|标题|小字/.test(p) && !/^\s*(不要|别|不)/.test(p) && !/^\s*(?!标题|文字|字体)[^，。“"「『：:]{1,12}[：:]/.test(p);
+export const NO_TEXT = '画面中不要出现任何文字。';
+// 别的段落里顺带提到的标题（「……和文字，标题只写“甲”和“乙”；」）也去掉，再补一句不要文字。没有标题返回 null
+export function withoutTitle(prompt) {
+  const removed = [], out = [];
+  for (const p of paragraphs(prompt)) {
+    if (isTitle(p)) { removed.push(p.trim()); continue; }
+    out.push(p.replace(/[，,；;]?[ \t]*标题[^；;。\n]*/g, m => { if (!QUOTED.test(m)) return m; removed.push(m.replace(/^[，,；;\s]+/, '')); return ''; }));
+  }
+  return removed.length ? { prompt: [...out.filter(p => p.trim()), NO_TEXT].join('\n\n'), removed } : null;
+}
 // 换了比例：提示词里写死的旧比例（「用作16:9桌面壁纸」）跟着换
 export function swapRatio(prompt, from, to) {
   if (!from || !to || from === to) return prompt;
@@ -72,14 +86,15 @@ const sourcesOf = (v, profiles) => [{ name: v.settings?.['模型'] || '', prompt
   .filter(x => String(x.prompt || '').trim()).map(x => ({ ...x, id: resolveModelRef(x.name, profiles) }));
 
 // 配方 + 这次想换的 → 出图命令要的。写错了、出不了直接报错。
-// want：{ version, model, jimengModel, ratio, resolution, scene, prompt（整份换掉） }；ctx = { profiles: 模型档案（接好 basedOn 的，本地的带 _loras）, tools, jimeng: 即梦 CLI 报过的模型 }
-// 返回 { recipe: { id, version, scene? }, name, why, latest, character, model, jimengModel?, profile, ratio, resolution?, prompt, negative?, refs: [{ slot, file, use }],
-//        size?（ComfyUI 的宽高）, gen（步数、CFG……）, loras（{ 模型文件 id: 强度 }）, removed（--scene 换掉的几段）, notes: [给人看的话] }
+// want：{ version, model, jimengModel, ratio, resolution, scene, noTitle, prompt（整份换掉） }；ctx = { profiles: 模型档案（接好 basedOn 的，本地的带 _loras）, tools, jimeng: 即梦 CLI 报过的模型 }
+// 返回 { recipe: { id, version, scene?, noTitle? }, name, why, latest, character, model, jimengModel?, profile, ratio, resolution?, prompt, negative?, refs: [{ slot, file, use }],
+//        size?（ComfyUI 的宽高）, gen（步数、CFG……）, loras（{ 模型文件 id: 强度 }）, removed（--scene、--no-title 去掉的几段）, notes: [给人看的话] }
 export function planRecipe(r, want, ctx) {
   const { profiles, tools } = ctx;
   if (r.kind === 'convert') throw new Error(`「${r.id}」是转换配方：用 --convert ${r.id} --input <图>`);
   if (want.scene != null && want.prompt) throw new Error('--scene 和整份提示词只能写一样：--scene 只换画面那几段，另写提示词是整份换掉');
   if (want.scene != null && !want.scene.trim()) throw new Error('--scene 是空的');
+  if (want.noTitle && want.prompt) throw new Error('--no-title 只能去掉配方提示词里的标题：自己写的整份提示词请直接不写标题');
   const vs = r.versions || [], notes = [];
   if (!vs.length) throw new Error(`配方「${r.id}」还没有版本`);
   const d = want.version ? { v: vs.find(x => x.id === want.version), why: '指定的版本' } : defaultVersion(r), v = d.v;
@@ -110,10 +125,15 @@ export function planRecipe(r, want, ctx) {
   let prompt = want.prompt, removed = [];
   if (!prompt) {
     prompt = src.prompt;
+    // 先去标题再换画面：这次写的画面内容原样留着
+    if (want.noTitle) {
+      const s = withoutTitle(prompt);
+      if (s) ({ prompt, removed } = s); else notes.push(`${v.id} 的提示词里没有找到写标题的段落，--no-title 没有改动提示词`);
+    }
     if (want.scene != null) {
       const s = withScene(prompt, want.scene);
       if (!s) throw new Error(`配方「${r.id}」的 ${v.id} 提示词里没有单独写画面的段落（「画面：」「构图：」「动作：」这样开头的），--scene 换不了：先加 --show 看完整提示词，改好后整份传进来（--prompt-file）`);
-      ({ prompt, removed } = s);
+      prompt = s.prompt; removed = [...removed, ...s.removed];
     }
     prompt = swapRatio(prompt, ratio0, ratio);
     prompt = /<image/i.test(prof?.refSyntax || '') ? toRefSyntax(prompt, prof.refSyntax) : prompt.replace(/<image(\d+)>/gi, '图$1');
@@ -124,7 +144,7 @@ export function planRecipe(r, want, ctx) {
   });
   if (prof?.maxRefs === 0 && refs.length) { notes.push(`${prof.name || profile} 不接参考图，配方的 ${refs.length} 张没有用上`); refs = []; }
   return {
-    recipe: { id: r.id, version: v.id, ...(want.scene != null ? { scene: want.scene.trim() } : {}) }, name: r.name || r.id, why: d.why, latest: vs.at(-1).id,
+    recipe: { id: r.id, version: v.id, ...(want.scene != null ? { scene: want.scene.trim() } : {}), ...(want.noTitle ? { noTitle: true } : {}) }, name: r.name || r.id, why: d.why, latest: vs.at(-1).id,
     character: r.character || '', ...cli, profile, ratio, ...(resolution ? { resolution } : {}), prompt, negative: mine?.negative, refs,
     ...(size0 && ratio === ratio0 ? { size: size0 } : {}), gen: genSettings(set),
     loras: draw?.model === profile ? drawLoraMap(draw, profiles) : {}, removed, notes,

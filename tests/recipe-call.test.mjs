@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, FIXTURE, RECIPE } from './helpers.mjs';
-import { planRecipe, defaultVersion, withScene, swapRatio, cliModel, recipeSummary } from '../app/recipe-call.mjs';
+import { planRecipe, defaultVersion, withScene, withoutTitle, NO_TEXT, swapRatio, cliModel, recipeSummary } from '../app/recipe-call.mjs';
 import { listDrafts } from '../app/drafts.mjs';
 
 const PX = 'noobai-xl-1.1-pixel-lora';
@@ -31,6 +31,21 @@ test('换画面：只换写画面的几段，角色、画风和不带冒号的�
   assert.deepEqual(s.removed, ['构图：人物靠右。', '动作：挥剑。']);
   assert.equal(withScene('1girl, solo, sword', 'x'), null);
   assert.equal(swapRatio('用作16:9壁纸，116:90 不动', '16:9', '3:4'), '用作3:4壁纸，116:90 不动');
+});
+
+test('去掉标题：几种写法都认得，别的段落里顺带提的也去掉；默认保留', () => {
+  for (const t of ['画面左上角用细长的衬线体大写英文写名字“甲”，下方一行小号大写英文“乙”，杂志封面式排版。', '右上角细长衬线体大写“甲”，下方小字“乙”，不压脸。', '画面里写大写英文“甲”和小字“乙”，位置自由。', '标题：“甲”'])
+    assert.equal(withoutTitle(`角色：银发。\n\n${t}\n\n不要水彩。`).prompt, `角色：银发。\n\n不要水彩。\n\n${NO_TEXT}`, t);
+  const s = withoutTitle('不要画图3里的道具和文字，标题只写“甲”和“乙”；冰别画成水花。');
+  assert.equal(s.prompt, `不要画图3里的道具和文字；冰别画成水花。\n\n${NO_TEXT}`);
+  assert.equal(withoutTitle('角色：外套上印着大写字母“A”。\n\n不要写大写英文“甲”。'), null, '衣服上的字、不要写的字不是标题');
+  const r = recipe({ prompt: TEXT + '\n\n右上角大写“甲”。' });
+  assert.match(planRecipe(r, {}, ctx).prompt, /大写“甲”/);
+  const p = planRecipe(r, { noTitle: true, scene: '书上写着标题“乙”' }, ctx);
+  assert.ok(!p.prompt.includes('甲') && p.prompt.includes('画面：书上写着标题“乙”'), '这次写的画面原样留着');
+  assert.deepEqual([p.recipe.noTitle, p.removed.length], [true, 3]);
+  assert.match(planRecipe(recipe(), { noTitle: true }, ctx).notes[0], /没有找到写标题/);
+  assert.throws(() => planRecipe(r, { noTitle: true, prompt: 'x' }, ctx), /--no-title 只能/);
 });
 
 test('配方翻成出图命令的参数：照这一版，写了的以这次写的为准', () => {
@@ -145,6 +160,8 @@ test('出图命令 --recipe：写错的都停在花钱之前', async () => {
       assert.equal(r.status, 1, args.join(' '));
       assert.match(r.stderr, re);
     }
+    assert.match((await t.run('--recipe', RECIPE, '--no-title', '--show')).stdout, /画面中不要出现任何文字[\s\S]*去掉的段落：\n画面左上角/);
+    assert.match((await t.run('一只猫', '--no-title', '--model', 'jimeng', '--ratio', '1:1')).stderr, /--no-title 要和 --recipe/);
     fs.writeFileSync(t.env.RECIPE_SETTINGS, JSON.stringify({ models: [] }));
     assert.match((await t.run('--recipe', RECIPE)).stderr, /未启用「jimeng」/, '没启用的模型照样不能用');
     assert.ok(!fs.existsSync(t.env.FAKE_JIMENG_STATE));

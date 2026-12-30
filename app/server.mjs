@@ -25,8 +25,8 @@ import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
 import { credits } from './jimeng.mjs';
 import { routes } from './routes.mjs';
 import { comfyIdleCheck } from './comfy-jobs.mjs';
-import { modelChosen } from './draw-jobs.mjs';
-import { chat } from './routes-ai.mjs';
+import { modelChosen, recoverDrawJobs } from './draw-jobs.mjs';
+import { chat, saveToRecipe } from './routes-ai.mjs';
 import './region.mjs'; // 局部重绘的接口（接在 routes-ai 后面）
 import { lanBoot } from './lan.mjs';
 import './external-edit.mjs'; // 用外部软件打开、收回改过的图
@@ -115,6 +115,7 @@ if (isMain()) server.listen(PORT, '127.0.0.1', () => {
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);
   // 先在后台查一遍 Claude、Codex 装了没有、登录了没有（要一两秒），第一次打开设置就不用等；选了即梦就顺便查还剩多少积分。
   // 测试里关掉（RECIPE_WARM=0），免得每个测试都去跑真的 claude 和即梦 CLI
+  recoverDrawJobs(saveToRecipe); // 上次关掉时还没取回、没记进配方的在线出图，接着做
   lanBoot(); // 设置里开了局域网访问才有
   if (process.env.RECIPE_WARM !== '0') { chat.warm(); if (jimengOn) credits('jimeng').catch(() => {}); }
   // 一启动就先把数据理一遍（真实数据上约 250 毫秒，之后没改动就不再理）：不然第一次打开页面要等它

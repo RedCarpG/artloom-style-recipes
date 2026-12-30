@@ -41,7 +41,7 @@ test.before(async () => {
   fs.writeFileSync(path.join(DATA, 'models', PX + '.json'), JSON.stringify({ ...prof, comfy: { ...prof.comfy, url: `http://127.0.0.1:${srv.address().port}` } }));
   env = { ...process.env, RECIPE_DATA: DATA, RECIPE_SETTINGS: path.join(DIR, 'settings.json'), RECIPE_QUICK: path.join(DIR, 'quick'),
     RECIPE_JIMENG: path.join(ROOT, 'tests', 'fixtures', 'fake-dreamina.mjs'), FAKE_JIMENG_STATE: path.join(DIR, 'jimeng'),
-    RECIPE_COMFY_POLL_MS: '50', RECIPE_COMFY_WS_MS: '50', RECIPE_COMFY_ASK_MS: '300', RECIPE_JIMENG_POLL_MS: '50' };
+    RECIPE_COMFY_POLL_MS: '50', RECIPE_COMFY_WS_MS: '50', RECIPE_COMFY_ASK_MS: '300', RECIPE_JIMENG_POLL_MS: '50', RECIPE_JIMENG_MISS_MS: '300' };
 });
 test.after(() => { srv.closeAllConnections?.(); srv.close(); fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
@@ -95,6 +95,24 @@ test('--out 放不了图：花积分之前就说，报价单还在', async () =>
   assert.match(r.json.error, /--out/);
   assert.equal(calls(), before, '没有提交给即梦');
   assert.equal((await draw('--resume', q.json.resume, '--max-credits', '6', '--json')).code, 0, '改好了还能接着出');
+});
+
+test('交给即梦以后断网：说清楚图还能取；--resume 只取回图，不再提交、不用再写积分；取完单子就没了', async () => {
+  const runs = () => fs.readFileSync(env.FAKE_JIMENG_STATE, 'utf8').split('\n').filter(l => l.includes('"node run"')).length;
+  const down = env.FAKE_JIMENG_STATE + '.down';
+  const q = await draw('海', ...JIMENG, '--quote'), before = runs();
+  fs.writeFileSync(down, '');
+  const r = await draw('--resume', q.json.resume, '--max-credits', '6', '--json');
+  assert.equal(r.code, 1);
+  assert.equal(r.json.unfinished, q.json.resume);
+  assert.match(r.json.error, /只取回图，不再扣积分/);
+  assert.equal(runs(), before + 1);
+  fs.rmSync(down);
+  const r2 = await draw('--resume', q.json.resume, '--json');
+  assert.equal(r2.code, 0, r2.json?.error || r2.err);
+  assert.ok(fs.existsSync(r2.json.kept[0]));
+  assert.equal(runs(), before + 1, '没有再提交');
+  assert.match((await draw('--resume', q.json.resume, '--max-credits', '6', '--json')).json.error, /未找到这一单/);
 });
 
 test('参数写错：直接报错（--json 时是 JSON），不照默认出图', async () => {

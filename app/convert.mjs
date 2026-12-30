@@ -238,7 +238,7 @@ export const today = () => localDay();
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 export function writeJsonAtomic(p, obj) {
   const tmp = `${p}.${process.pid}.${Date.now().toString(36)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', { flush: true });
   fs.renameSync(tmp, p);
 }
 const inside = (base, rel) => { const p = path.resolve(base, rel); return p === base || p.startsWith(base + path.sep) ? p : null; };

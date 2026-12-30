@@ -46,7 +46,8 @@ export function writeJsonAtomic(p, obj) {
   const tmp = p + '.tmp', text = JSON.stringify(obj, null, 2) + '\n';
   let prev = null;
   if (onJsonWrite) try { prev = fs.readFileSync(p, 'utf8'); } catch { /* 新文件 */ }
-  fs.writeFileSync(tmp, text, 'utf8');
+  // flush：真写到硬盘了再改名，电脑突然断电、死机重启也不会剩一个空文件
+  fs.writeFileSync(tmp, text, { encoding: 'utf8', flush: true });
   fs.renameSync(tmp, p);
   onJsonWrite?.(p, prev, text);
 }

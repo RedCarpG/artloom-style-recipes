@@ -121,7 +121,7 @@ async function restartApp() {
   const n = busy?.running || 0, dl = busy?.download || 0;
   // 说法和 tools/start.ps1 -Restart 的弹窗一样
   const ok = await askConfirm('重启 ArtLoom 后台？', n
-    ? `还有 ${n} 个图在出，重启会丢进度：图仍会存进草稿，但页面上看不到进度，配方页出的图也不会自动写入出图记录。\n确定重启吗？`
+    ? `还有 ${n} 个图在出，在线模型的出图在重启后自动接上，本机 ComfyUI 的出图和转换会中断。\n确定重启吗？`
     : dl ? `还有 ${dl} 个 Civitai 文件正在下载，重启会中断，未完成的需重新下载。\n确定重启吗？`
     : '重启约需几秒，完成后页面自动刷新。\n页面上未保存的输入将丢失。', { ok: '重启', danger: n > 0 || dl > 0 });
   if (!ok) return;

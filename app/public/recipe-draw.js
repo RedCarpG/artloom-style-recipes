@@ -525,9 +525,12 @@ async function startRecipeDraw(o) {
 }
 // 等一个出图命令的任务（报价或出图）结束：每 1.5 秒问一次，onTick(任务) 更新进度；没出成抛错，出好 / 报好价返回任务
 async function pollDrawJob(id, onTick) {
+  let lost = 0;
   for (;;) {
     await new Promise(res => setTimeout(res, 1500));
-    const j = await api('GET', '/api/draw/jobs/' + id);
+    let j;
+    // 连不上后台（正在重启）：等它回来，单子会接上，id 不变
+    try { j = await api('GET', '/api/draw/jobs/' + id); lost = 0; } catch (e) { if (e instanceof TypeError && ++lost < 40) continue; throw e; }
     onTick?.(j);
     if (j.state === 'running') continue;
     if (j.state !== 'quote') creditsAfterDraw(); // topbar.js

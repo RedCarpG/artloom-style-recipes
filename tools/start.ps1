@@ -62,7 +62,7 @@ if ($owner) {
     $busy = $null
     try { $busy = Invoke-RestMethod "http://127.0.0.1:$OwnerPort/api/busy" -TimeoutSec 3 } catch { }
     if (-not $NoPrompt -and $busy -and $busy.running -gt 0) {
-        $ans = Show-Box "还有 $($busy.running) 个图在出，重启会丢进度：图照样会存进 tmp\quick，但页面上看不到进度，配方页出的图也不会自动记进出图记录。`n`n确定重启吗？" 'YesNo' 'Warning'
+        $ans = Show-Box "还有 $($busy.running) 个图在出，在线模型的出图在重启后自动接上，本机 ComfyUI 的出图和转换会中断。`n`n确定重启吗？" 'YesNo' 'Warning'
         if ("$ans" -ne 'Yes') { exit 0 }
     }
     Stop-Process -Id $owner.ProcessId -Force

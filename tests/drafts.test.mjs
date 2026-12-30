@@ -207,6 +207,9 @@ test('接口：草稿按来源分组、时间倒序；改名、合并、拆开�
     assert.deepEqual((await get()).groups.find(g => g.id === 'game').items.map(x => x.file), [a2]);
     assert.equal((await srv.api('POST', '/api/undo', { token: del.json.undo })).status, 200);
     assert.ok(fs.existsSync(path.join(srv.data, a1)) && fs.existsSync(path.join(srv.data, a1.replace(/png$/, 'json'))));
+    // 有一张已经不在了：一张都不挪
+    assert.equal((await srv.api('POST', '/api/drafts/delete', { files: [a1, 'drafts/game/gone.png'] })).status, 400);
+    assert.ok(fs.existsSync(path.join(srv.data, a1)));
     assert.equal((await srv.api('POST', '/api/drafts/delete', { files: ['drafts/../favorites.json'] })).status, 400);
     assert.equal((await srv.api('POST', '/api/drafts/delete', { files: ['recipes/x.png'] })).status, 400);
 

@@ -25,6 +25,7 @@ const DEMO_MSG = '演示版不能用，下载到本机运行';
 const DEMO_STUBS = {
   '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
   '/api/comfy/home': { home: '', setting: '' },
+  '/api/comfy/resource': { reserveGB: 0, freeMinutes: 10, stopMinutes: 60, gpuCheck: true, gpu: null },
   '/api/comfy/jobs': [], '/api/civitai/jobs': [], '/api/jobs': { jobs: [] },
   '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, plugin: 0, running: 0 },
   // ComfyUI 插件：演示版没有本机 ComfyUI，按钮都是灰的（点了写操作也只会报「演示版不能用」）
@@ -123,6 +124,11 @@ async function api(method, url, body) {
   }
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
+  // 本机出图前发现显卡正被别的程序占着（后台 comfy-jobs.mjs 的 checkGpuFree）：问一句，继续就带 gpuOk 再发一次
+  if (r.status === 409 && j.gpuBusy) {
+    if (await askConfirm('显卡正被其他程序占用', `${j.gpuBusy}。\n继续出图会变慢，也可能使该程序卡顿。`, { ok: '继续出图' })) return api(method, url, { ...body, gpuOk: true });
+    throw new Error('已取消出图');
+  }
   if (!r.ok) throw new Error(j.error || '出错');
   return j;
 }

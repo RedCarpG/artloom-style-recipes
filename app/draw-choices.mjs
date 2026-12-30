@@ -12,6 +12,7 @@ import { listTools, MODEL_KINDS } from './tools.mjs';
 import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
 import { comfyModelsDir, extraModelDirs } from './comfy.mjs';
 import { listProviders, providerKey } from './providers.mjs';
+import { perSecond, videoModels } from './video-providers.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 
 // 出图命令接了的在线引擎（tools/draw.mjs 的 ENGINES 里除了 comfyui 的）
@@ -71,6 +72,12 @@ export function priceRange(pr) {
   return n.length ? { low: Math.min(...n), high: Math.max(...n), currency: pr.currency || 'USD', approx: !!pr.approx } : null;
 }
 
+// 视频一秒大概多少钱（各档分辨率的最低、最高）
+function videoPrice(m) {
+  const n = m.resolutions.map(r => perSecond(m, r)).filter(Boolean);
+  return n.length ? { low: Math.min(...n), high: Math.max(...n), currency: m.price.currency || 'USD', approx: true, unit: '秒' } : null;
+}
+
 // 能选的出图模型：[{ id, name, kind, engine, chosen, status? }]；chosen 是 settings 里的 models（没写过是 null）
 export function drawChoices({ status = true } = {}) {
   const settings = readSettings(), saved = settings.models;
@@ -84,7 +91,8 @@ export function drawChoices({ status = true } = {}) {
   // key 只说填没填、从哪来的，不给页面看
   const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: '按量收费', chosen: on(p.id), keyPage: p.keyPage || p.site || '', note: p.note || '',
     goodFor: p.goodFor || '', site: p.site || '', pricePage: p.pricePage || '',
-    models: p.models.map(m => m.name || m.id), modelInfo: p.models.map(m => ({ name: m.name || m.id, maxRefs: m.maxRefs ?? null, price: priceRange(m.price), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
+    models: p.models.map(m => m.name || m.id), modelInfo: p.models.map(m => ({ name: m.name || m.id, maxRefs: m.maxRefs ?? null, price: priceRange(m.price), note: m.note || '' })),
+    videos: videoModels(p).map(m => ({ name: m.name || m.id, price: videoPrice(m), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
       status: providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
         : { state: 'bad', text: '没填 key', why: `到${p.name}的网站申请一个 key，点「填 key」贴进来` } } : {}) }));
   return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online, ...apis] };

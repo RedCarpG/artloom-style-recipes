@@ -45,5 +45,114 @@
       }
     }
   ],
-  "pricePage": "https://docs.volcengine.com/docs/ark/model-pricing"
+  "pricePage": "https://docs.volcengine.com/docs/ark/model-pricing",
+  "videoProtocol": "ark-tasks",
+  "videos": [
+    {
+      "id": "doubao-seedance-2-6-flash-261215",
+      "name": "Seedance 2.6 Flash",
+      "durations": {
+        "min": 4,
+        "max": 30
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "480p",
+        "1080p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "maxRefs": 10,
+      "audio": "optional",
+      "price": {
+        "unit": "token",
+        "byResolution": {
+          "480p": 31,
+          "720p": 28,
+          "1080p": 25
+        },
+        "currency": "CNY",
+        "checked": "2026-12-30"
+      },
+      "note": "不接受含真人面孔的图片"
+    },
+    {
+      "id": "doubao-seedance-2-6-261215",
+      "name": "Seedance 2.6",
+      "durations": {
+        "min": 4,
+        "max": 30
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "1080p",
+        "4K"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "maxRefs": 30,
+      "audio": "optional",
+      "price": {
+        "unit": "token",
+        "byResolution": {
+          "720p": 70,
+          "1080p": 77,
+          "4K": 31
+        },
+        "currency": "CNY",
+        "checked": "2026-12-30"
+      },
+      "note": "不接受含真人面孔的图片"
+    },
+    {
+      "id": "doubao-seedance-2-0-mini-260615",
+      "name": "Seedance 2.0 mini",
+      "durations": {
+        "min": 4,
+        "max": 15
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "480p",
+        "720p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "maxRefs": 9,
+      "audio": "optional",
+      "price": {
+        "unit": "token",
+        "byResolution": {
+          "480p": 23,
+          "720p": 23
+        },
+        "currency": "CNY",
+        "checked": "2026-12-30"
+      },
+      "note": "不接受含真人面孔的图片"
+    }
+  ]
 }

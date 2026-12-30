@@ -40,5 +40,45 @@
         "output_format": "png"
       }
     }
+  ],
+  "videoProtocol": "fal-video",
+  "videos": [
+    {
+      "id": "bytedance/seedance-2.6/flash",
+      "name": "Seedance 2.6 Flash",
+      "paths": {
+        "text": "bytedance/seedance-2.6/flash/text-to-video",
+        "image": "bytedance/seedance-2.6/flash/image-to-video"
+      },
+      "durations": {
+        "min": 4,
+        "max": 30
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "1080p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "audio": "optional",
+      "price": {
+        "unit": "token",
+        "byResolution": {
+          "720p": 9.4,
+          "1080p": 8.4
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "不接受含真人面孔的图片"
+    }
   ]
 }

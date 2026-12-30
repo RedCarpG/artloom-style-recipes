@@ -40,7 +40,7 @@ node <ArtLoom>\tools\draw.mjs --recipe <配方> --scene "画面内容" [--ratio 
 
 ## 只能在网站上做的平台、登记成品（`--task`、`--import`）
 
-命令出不了的平台（如 Midjourney），以及现在还不能直接生成的视频，建一个任务，由用户在网站上做。**不要自己去操作那些网站**：
+命令出不了的平台（如 Midjourney；视频先看下面「直接生成视频」）建一个任务，由用户在网站上做。**不要自己去操作那些网站**：
 
 ```
 node <ArtLoom>\tools\draw.mjs --task "提示词" --site <平台> [--kind video] [--ratio 16:9] [--ref 图片 ...] [--character 角色] [--from 谁要的] [--json]
@@ -96,6 +96,17 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 - 一份报价只能出一次。出错了要重新报价、重新问用户：那一家可能已经收过钱。
 - 「按用量计费」的报不准，照实说「大概」；实际花的（那一家给了的话）记在图旁边 `.json` 的 `api.cost`。
 - 一批最多 4 张；`--ratio`、`--resolution` 只能写这个模型有的，写错会列出能选的。转换配方的「AI 改图」也能用，规矩一样。提示词里参考图写「图1」「图2」。
+
+## 直接生成视频（`--kind video`）
+
+```
+node <ArtLoom>\tools\draw.mjs "动作、镜头、氛围" --kind video --model <接口>:<模型> --ratio 16:9 [--duration 5] [--resolution 720p] [--first-frame 图 [--last-frame 图] | --ref 图 ...] [--no-audio] [--from 谁要的] --json
+```
+
+- 能用的模型看 `--list` 的【视频】一栏；没有就是没填 key，请用户去「模型」页填，或改用 `--task` 建网站任务。
+- 让某张图动起来用 `--first-frame`；只要人物长得像用 `--ref`。两种不能一起用。
+- 规矩和在线接口一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`。一段要几分钟，命令会一直等。
+- 一单只提交一次。回答里有 `unfinished: true`：已提交、还没取回，过一会儿再运行同一句 `--resume <id> --approve`，不再计费。说「不确定是否已提交」：**别重新报价**，先请用户到那家网站查看。
 
 ## 用自己的角色
 

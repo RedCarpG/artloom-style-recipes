@@ -107,6 +107,7 @@ node tools/draw.mjs --credits        即梦还剩多少积分
 node tools/draw.mjs --history        出图记录（别的项目要的图也在这里）
 node tools/draw.mjs --migrate-quick  把以前 tmp/quick 里的图搬进草稿
 node tools/draw.mjs --task "提示词" --site midjourney --kind video   只能在网站上做的：建一个任务，在「作品」页完成
+node tools/draw.mjs "镜头缓慢推近" --kind video --model <接口>:<模型> --ratio 16:9 --first-frame 图.png   直接生成视频（只报价，不扣费）
 node tools/draw.mjs --import <文件> [--for <任务 id>]   把已有的图片、视频登记进草稿
 node tools/draw.mjs --recipes        有哪些配方能调用
 node tools/draw.mjs --recipe <配方> --scene "坐在窗边看书"   按配方调好的画风和角色出图，只换画面（加 --show 只看不出）
@@ -121,6 +122,7 @@ node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹> 
 - **草稿不进 git：** `drafts/.gitignore` 挡着图和出图记录，只有来源的显示名、合并（`drafts/sources.json`）进 git。「作品」页按来源分组、新的在前：看大图和那一单的提示词、参考图，删掉，或「收进配方」（复制进某一版的出图记录，这才进 git）。
 - **导入图片和视频：** 在「作品」页点「导入…」，或把文件拖进页面（PNG、JPG、WebP、GIF、MP4、WebM、MOV，单个最大 2 GB），写上平台和提示词，之后能按类型、平台筛选。
 - **只能在网站上做的平台**（如 Midjourney）：点「新建网站任务…」记下提示词，再点「复制提示词并打开网站」，完成后「导入成品…」或把文件拖到那个任务上。ArtLoom 不操作这些网站。别的工具用 `--task` 建任务，用 `--tasks --for <任务 id>` 查成品在哪。
+- **直接生成视频：** `--kind video` 加 `--list` 里【视频】一栏的模型（OpenRouter、火山方舟、谷歌、fal，需先在「模型」页填 key）。`--duration` 几秒、`--resolution`、`--no-audio`；`--first-frame`、`--last-frame` 让图动起来，`--ref` 只当参考。先报价，同意了用 `--resume <id> --approve` 提交。只提交一次：中途断网或关机，再运行同一句只取回成品，不再计费。
 - **以前的图：** 旧版本存在项目 `tmp/quick/<日期>/` 的图，在「作品」页点「移入作品」或运行 `node tools/draw.mjs --migrate-quick`，按出图记录的来源分好搬过去（先复制、确认好了再删原图，可以反复跑；对不上来源的放 `drafts/未分组/`）。
 - `--help` 看全部选项。这个项目里开的 Claude Code / Codex 会话有「出图」skill（`.claude/skills/quick-draw`），会先问你用哪个模型、什么尺寸，报完价等你同意。
 
@@ -128,7 +130,8 @@ node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹> 
 
 打开后是「创作」页，做图、做视频都从这里开始：
 
-- **写描述，选「使用」：** 本地模型免费，点「生成」；在线模型点「获取报价」，看过价钱再点「出图」才计费；只能在网站上做的（视频目前都是），点「创建任务」，复制提示词去网站做，再导入成品。
+- **写描述，选「使用」：** 本地模型免费，点「生成」；在线模型点「获取报价」，看过价钱再点「出图」才计费；只能在网站上做的，点「创建任务」，复制提示词去网站做，再导入成品。
+- **做视频：** 切到「视频」。填了 key 的服务可直接生成：选时长、分辨率、是否要声音，图片可作为首帧、尾帧或参考图，同样先报价；没有 key 就建网站任务。提交后没取回成品的，点「重新取回」，不再计费。
 - **可以选配方：** 画风、角色、参考图照配方，描述只替换画面。也可以只选角色，会自动带上它的封面图和特征。
 - **「待处理」：** 报价、进度和没做完的网站任务都列在下面，刷新页面还在。成品都在「作品」页。
 

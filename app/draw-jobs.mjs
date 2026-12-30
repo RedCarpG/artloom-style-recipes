@@ -11,6 +11,7 @@ import { draftsLog } from './drafts.mjs';
 import { listTools } from './tools.mjs';
 import { loadWorkflow } from './comfy-jobs.mjs';
 import { listProviders, providerKey, apiModelItem } from './providers.mjs';
+import { videoItem, videoModels } from './video-providers.mjs';
 import { profileCaps, jimengCaps, jimengProfileId, modelCaps as capsFor, resolveModelRef } from './model-caps.mjs';
 
 
@@ -71,6 +72,11 @@ export function drawModels() {
       ...(x.comfy?.workflow ? {} : { noText2img: true }), ...(x.img2img?.workflow ? { img2img: true } : {}), profile: x.id, caps: profileCaps(x, ctx) }))];
   return { models, pending: !!j.pending, jimengError: j.error || null };
 }
+// 能直接生成视频的模型（app/video-providers.mjs）：同样要勾了那一家、填了 key
+export function drawVideoModels() {
+  const settings = readSettings();
+  return listProviders(DATA).filter(p => modelChosen(p.id) && providerKey(p, { settings })).flatMap(p => videoModels(p).map(m => videoItem(p, m)));
+}
 // meta：{ origin（从哪发起，running-jobs.mjs 的 cleanOrigin）, model（给人看的名字）, count }，页面角落的「出图中」小卡用（GET /api/jobs）。
 // 接着出报过价的单（--resume）不用再给：照那一单报价时的
 // onDone（可选）：出好了、还没报「出完」时调一次，传 result，返回的字段并进 result（在线模型出的配方图在这里记进出图记录，不靠页面开着）
@@ -80,12 +86,12 @@ export function startDrawJob(args, meta = {}, onDone = null, save = null) {
   const quoted = args[0] === '--resume' ? [...drawJobs.values()].find(x => x.result?.resume === args[1]) : null;
   const given = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
   const j = { state: 'running', log: [], result: null, error: null, startedAt: Date.now(), quoteOnly: args.includes('--quote'),
-    ...given(quoted ? { origin: quoted.origin, model: quoted.model, count: quoted.count } : {}), ...given(meta) };
+    ...given(quoted ? { origin: quoted.origin, model: quoted.model, count: quoted.count, media: quoted.media } : {}), ...given(meta) };
   let settle;
   j.done = new Promise(ok => { settle = ok; }); // 结束时（出好、报价、出错）兑现成 j：批量重转一张张等它
   drawJobs.set(id, j);
   if (drawJobs.size > 30) drawJobs.delete(drawJobs.keys().next().value);
-  const slip = args[0] === '--resume' && /^[\w.-]+$/.test(args[1]) ? { id, resume: args[1], args, data: DATA, at: Date.now(), save, meta: given({ origin: j.origin, model: j.model, count: j.count, engine: meta.engine || quoted?.engine }) } : null;
+  const slip = args[0] === '--resume' && /^[\w.-]+$/.test(args[1]) ? { id, resume: args[1], args, data: DATA, at: Date.now(), save, meta: given({ origin: j.origin, model: j.model, count: j.count, media: j.media, engine: meta.engine || quoted?.engine }) } : null;
   runDraw(id, j, args, { onDone, settle, slip, engine: meta.engine || quoted?.engine || '' });
   return { job: id };
 }
@@ -129,12 +135,12 @@ function runDraw(id, j, args, { onDone, settle, slip, engine, tries = 0 }) {
     else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toDataRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
     else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toDataRel) }; }
     else if (r?.unfinished && tries < RETRIES) { // 交出去了、没取到图（断网）：过一会儿再取，不再提交
-      j.log.push(`暂时没有取到图，${Math.round(RETRY_MS / 1000)} 秒后再取（不再扣积分）`);
+      j.log.push(`暂时没有取到成品，${Math.round(RETRY_MS / 1000)} 秒后再取（不再扣费）`);
       j.progress = null;
       setTimeout(() => runDraw(id, j, args, { onDone, settle, slip, engine, tries: tries + 1 }), RETRY_MS);
       return;
     }
-    else { j.state = 'failed'; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
+    else { j.state = 'failed'; if (r?.unfinished) j.resumable = r.resume || args[1]; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
     if (j.state === 'done' && onDone) Object.assign(j.result, onDone(j.result));
     if (slip && !r?.unfinished) dropSlip(slip); // 还没取回的留着，下次启动再取
     j.endedAt = Date.now();
@@ -176,7 +182,12 @@ export function recoverDrawJobs(saver) {
       if (e?.status === 'done' && e.kept) {
         j.state = 'done'; j.result = { files: e.kept.map(toDataRel) };
         if (onDone) Object.assign(j.result, onDone(j.result));
-      } else { j.state = 'failed'; j.error = e?.error || '出图时 ArtLoom 关闭了，这一单没有完成'; }
+      } else {
+        j.state = 'failed';
+        // 视频交单交到一半就关了（有 .sent、没有单号）：可能已经收了钱，不自动再交
+        const half = fs.existsSync(path.join(QUICK_DIR, 'pending', s.resume + '.sent'));
+        j.error = e?.error || (half ? '提交时 ArtLoom 关闭了，不确定是否已提交：请先到该服务的网站查看，没有再重新报价' : '出图时 ArtLoom 关闭了，这一单没有完成');
+      }
       dropSlip(s);
       j.endedAt = Date.now();
       settle(j);

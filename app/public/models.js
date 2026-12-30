@@ -155,7 +155,7 @@ function jimengChoiceState() {
 }
 // 这个模型适合做什么：档案的 goodFor（一句大白话）；自己建的档案没写就用「擅长」的第一条
 const goodForOf = m => m?.goodFor || (m?.strengths || [])[0] || '';
-const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} / 张`; };
+const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} / ${p.unit || '张'}`; };
 const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '仅支持文字描述';
 // 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
 const mlOpen = new Set();
@@ -211,8 +211,10 @@ function useModelsHtml(d) {
   const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = info.map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
     const more = info.map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note || '')}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(refsWord(m.maxRefs))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
+      + (c.videos || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['视频', m.note].filter(Boolean).join(' · '))}</span></span></span>
+        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
-    return service('api:' + c.id, c.name, [c.goodFor, one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
+    return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
       state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户需有余额才能出图，余额请在官网查看">密钥已填写</span>` : '',
       act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
       pickHtml: on ? pick(c) : '', more })

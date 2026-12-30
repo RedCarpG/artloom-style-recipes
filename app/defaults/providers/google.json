@@ -109,5 +109,41 @@
         "checked": "2026-12-29"
       }
     }
+  ],
+  "videoProtocol": "gemini-omni",
+  "videos": [
+    {
+      "id": "gemini-omni-1.2-flash",
+      "name": "Gemini Omni 1.2 Flash",
+      "durations": {
+        "min": 3,
+        "max": 15
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "360p",
+        "1080p",
+        "4K"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16"
+      ],
+      "frames": 2,
+      "maxRefs": 6,
+      "audio": "always",
+      "price": {
+        "unit": "second",
+        "byResolution": {
+          "360p": 0.023,
+          "720p": 0.07,
+          "1080p": 0.104,
+          "4K": 0.209
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      }
+    }
   ]
 }

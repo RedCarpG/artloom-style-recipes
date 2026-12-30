@@ -99,5 +99,171 @@
       "single": true,
       "note": "按用量计费"
     }
+  ],
+  "videoProtocol": "openrouter-videos",
+  "videos": [
+    {
+      "id": "bytedance/seedance-2.6-flash",
+      "name": "Seedance 2.6 Flash",
+      "durations": {
+        "min": 4,
+        "max": 30
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "1080p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "maxRefs": 10,
+      "audio": "optional",
+      "price": {
+        "unit": "token",
+        "byResolution": {
+          "720p": 4.7,
+          "1080p": 4.2
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "不接受含真人面孔的图片"
+    },
+    {
+      "id": "google/gemini-omni-1.2-flash",
+      "name": "Gemini Omni 1.2 Flash",
+      "durations": {
+        "min": 3,
+        "max": 15
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p",
+        "360p",
+        "1080p",
+        "4K"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16"
+      ],
+      "frames": 2,
+      "audio": "always",
+      "price": {
+        "unit": "second",
+        "byResolution": {
+          "360p": 0.0232,
+          "720p": 0.0695,
+          "1080p": 0.1043,
+          "4K": 0.2085
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      }
+    },
+    {
+      "id": "google/veo-3.1-fast",
+      "name": "Veo 3.1 Fast",
+      "durations": [
+        4,
+        6,
+        8
+      ],
+      "resolutions": [
+        "720p",
+        "1080p",
+        "4K"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16"
+      ],
+      "frames": 2,
+      "audio": "optional",
+      "price": {
+        "unit": "second",
+        "byResolution": {
+          "720p": 0.1,
+          "1080p": 0.12,
+          "4K": 0.3
+        },
+        "silent": {
+          "byResolution": {
+            "720p": 0.08,
+            "1080p": 0.1,
+            "4K": 0.25
+          }
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      }
+    },
+    {
+      "id": "alibaba/wan-3.0",
+      "name": "Wan 3.0",
+      "durations": {
+        "min": 2,
+        "max": 30
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "480p",
+        "720p",
+        "1080p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "frames": 2,
+      "audio": "optional",
+      "price": {
+        "unit": "second",
+        "byResolution": {
+          "480p": 0.05,
+          "720p": 0.1,
+          "1080p": 0.2
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      }
+    },
+    {
+      "id": "runway/gen-4.5",
+      "name": "Runway Gen-4.5",
+      "durations": {
+        "min": 2,
+        "max": 10
+      },
+      "defaultDuration": 5,
+      "resolutions": [
+        "720p"
+      ],
+      "ratios": [
+        "16:9",
+        "9:16"
+      ],
+      "frames": 1,
+      "audio": false,
+      "price": {
+        "unit": "second",
+        "byResolution": {
+          "720p": 0.12
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      }
+    }
   ]
 }

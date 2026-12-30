@@ -469,7 +469,10 @@ document.addEventListener('contextmenu', e => {
 });
 document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu, [data-cardmenu]')) closeImgMenu(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && imgMenu.matches(':popover-open')) { e.preventDefault(); closeImgMenu(); } }, true);
-addEventListener('scroll', closeImgMenu, true);
+// 滚动就关。打开前滚的那一下，通知可能晚几毫秒才到：整页还在打开时的位置就不算
+let imgMenuAt = '';
+imgMenu.addEventListener('beforetoggle', e => { if (e.newState === 'open') imgMenuAt = `${scrollX},${scrollY}`; });
+addEventListener('scroll', e => { if (e.target !== document || `${scrollX},${scrollY}` !== imgMenuAt) closeImgMenu(); }, true);
 addEventListener('blur', closeImgMenu);
 
 // ---------- 图片角标：尺寸、文件大小、大概几 K ----------

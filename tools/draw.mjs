@@ -75,6 +75,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
+import { gpuBusyText, launchReserve } from '../app/gpu-load.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES, apiAiModel, onlineAiModel } from '../app/convert.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
@@ -554,7 +555,7 @@ async function startComfy(url, home) {
   log('ComfyUI 没开，正在后台启动（第一次要多等一会儿）……');
   progress({ stage: 'starting', label: '正在启动 ComfyUI', estimate: 90, startedAt: Date.now(), limit: '3 分钟' });
   const logFile = path.join(ROOT, 'app', 'comfyui.log'), logFd = fs.openSync(logFile, 'w');
-  const child = spawn(py, comfyLaunchArgs(main, url), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', logFd, logFd] });
+  const child = spawn(py, comfyLaunchArgs(main, url, await launchReserve(lay.root, settings)), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', logFd, logFd] });
   let exited = null;
   child.on('exit', code => { exited = code; });
   child.unref();
@@ -569,6 +570,14 @@ async function startComfy(url, home) {
   }
   fail('ComfyUI 3 分钟还没开好，看 app\\comfyui.log');
 }
+// 显卡正被别的程序（游戏等）占着：返回一句提醒，照样出（要不要等由叫它的人定）。ComfyUI 自己在出图时不看
+async function gpuBusyNote(url) {
+  if (settings.comfyGpuCheck === false) return '';
+  let queue = null;
+  try { const q = await (await fetch(url + '/queue', { signal: AbortSignal.timeout(2000) })).json(); queue = (q.queue_running?.length || 0) + (q.queue_pending?.length || 0); } catch { /* 没开 */ }
+  const text = queue ? '' : await gpuBusyText({ comfyUp: queue !== null });
+  return text && `显卡正被其他程序占用（${text}），现在出图会变慢，也会影响那个程序`;
+}
 async function drawComfy(o, job, prof) {
   // 连哪个地址：本机设置的 comfyPort → 档案的 comfy.url → 默认 8188（app/comfy-port.mjs）
   const comfy = prof.comfy || {};
@@ -580,11 +589,13 @@ async function drawComfy(o, job, prof) {
   if (o.img2img && !job.refs.length) fail('图生图要用 --ref 给原图');
   if (o.quote) {
     const count = countOf(o), { width, height } = o.plan?.size || sizeFor(job.ratio);
-    const running = !!(await comfyStatus(url));
+    const running = !!(await comfyStatus(url)), busy = await gpuBusyNote(url);
     const msg = `报价：本机 ComfyUI · ${prof.name || prof.id} · ${width}×${height}（${job.ratio}）· ${count} 张，不花积分。` +
-      `本机出图，不花钱${running ? '' : '；ComfyUI 没开，要先在后台启动（第一次要多等一会儿）'}，出图时占显存。`;
-    done('quote', msg, { quote: { engine: 'comfyui', model: prof.id, width, height, count, credits: 0, comfyRunning: running } });
+      `本机出图，不花钱${running ? '' : '；ComfyUI 没开，要先在后台启动（第一次要多等一会儿）'}，出图时占显存。` + (busy ? `\n注意：${busy}` : '');
+    done('quote', msg, { ...(busy ? { gpuBusy: busy } : {}), quote: { engine: 'comfyui', model: prof.id, width, height, count, credits: 0, comfyRunning: running } });
   }
+  const busy = await gpuBusyNote(url);
+  if (busy) log('注意：' + busy);
   // 和 ArtLoom 一样：本机设置 → 这个档案 → 第一个写了 comfy.home 的档案（如 NoobAI 只写了工作流）→ 到常见位置找
   url = await startComfy(url, settings.comfyHome || comfy.home || comfyModels().find(m => m.comfy?.home)?.comfy.home || detectComfyHome());
   const wf = loadWf(wfId);

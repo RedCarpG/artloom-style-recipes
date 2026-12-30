@@ -18,7 +18,7 @@ import { PATCH_DIR, PATCH_PY, findRun, runPy, saveChildRun } from './ops.mjs';
 import { capsContext, drawModels, modelChosen } from './draw-jobs.mjs';
 import { localParams, profileCaps } from './model-caps.mjs';
 import { comfyStatus, comfyUpload, comfyRun, buildGraph, samplerChoices } from './comfy.mjs';
-import { comfyBusy, setComfyBusy, comfyRecord, comfyHomeFor, comfyUrlFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
+import { checkGpuFree, comfyBusy, setComfyBusy, comfyRecord, comfyHomeFor, comfyUrlFor, comfyJobs, comfyStartStep, comfyStep, comfyTrack, ensureComfy, findProfile, loadWorkflow, preflight, stackFor } from './comfy-jobs.mjs';
 import { routes } from './routes.mjs';
 
 const OP = 'inpaint';
@@ -169,6 +169,7 @@ Object.assign(routes, {
   //   cropBox, comfy, mask, bbox?, shape? } → 后台任务（/api/comfy/jobs 看进度），出好自动贴回；实际用的 LoRA 记进出图记录的 comfy
   'POST /api/region/comfy': async req => {
     const b = await body(req);
+    await checkGpuFree(b, comfyUrlFor(findProfile(b.model)));
     if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const t = regionTarget(b.target);
     const prof = findProfile(b.model);

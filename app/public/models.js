@@ -71,6 +71,36 @@ async function paintComfyPanel() {
   };
 }
 
+// 「资源占用」：本机出图占多少显存、占多久（GET / POST /api/comfy/resource），改了马上存
+async function loadComfyRes() {
+  try { paintComfyRes(await api('GET', '/api/comfy/resource')); } catch { document.getElementById('comfy-res')?.remove(); } // 旧后台没有这个接口
+}
+function paintComfyRes(d) {
+  const el = document.getElementById('comfy-res');
+  if (!el) return;
+  const focus = document.activeElement?.dataset?.res;
+  // 设置文件里手写的别的数也列出来，不然下拉框会显示成别的
+  const sel = (key, cur, list, word) => `<select data-res="${key}">${[...new Set([...list, cur])].sort((a, b) => (a || (key === 'reserveGB' ? 0 : 1e9)) - (b || (key === 'reserveGB' ? 0 : 1e9)))
+    .map(n => `<option value="${n}" ${n === cur ? 'selected' : ''}>${word(n)}</option>`).join('')}</select>`;
+  const g = d.gpu, size = n => (n / 2 ** 30).toFixed(1).replace(/\.0$/, '');
+  el.innerHTML = `<div class="panel-head"><h2>资源占用 ${g ? `<span class="muted small" title="所有程序合计，打开本页时读取">显存已用 ${size(g.used)} / ${size(g.total)} GB</span>` : ''}</h2></div>
+    <div class="res-rows">
+      <label title="为游戏、浏览器等其他程序预留显存。预留越多，出图越慢，占用内存越多；下次启动 ComfyUI 时生效"><span>为其他程序预留显存</span>${sel('reserveGB', d.reserveGB, [0, 1, 2, 3, 4], n => n ? n + ' GB' : '不预留')}</label>
+      <label title="ComfyUI 保持运行；下次首张需重新读取模型，耗时较长"><span>空闲后释放显存</span>${sel('freeMinutes', d.freeMinutes, [2, 5, 10, 20, 0], n => n ? n + ' 分钟' : '不自动释放')}</label>
+      <label title="下次出图时自动启动，约需 1～2 分钟"><span>空闲后关闭 ComfyUI</span>${sel('stopMinutes', d.stopMinutes, [15, 30, 60, 120, 0], n => n ? n + ' 分钟' : '不自动关闭')}</label>
+      <label title="显卡正被游戏等程序占用时，出图前先询问。仅支持 NVIDIA 显卡"><span>显卡被占用时提醒</span><input type="checkbox" data-res="gpuCheck" ${d.gpuCheck ? 'checked' : ''}></label>
+    </div>`;
+  if (focus) el.querySelector(`[data-res="${focus}"]`)?.focus();
+  el.querySelectorAll('[data-res]').forEach(x => x.onchange = async () => {
+    const k = x.dataset.res;
+    try {
+      d = await api('POST', '/api/comfy/resource', { [k]: k === 'gpuCheck' ? x.checked : Number(x.value) });
+      toast(k === 'reserveGB' ? '已保存，下次启动 ComfyUI 时生效' : '已保存');
+    } catch (e) { toast(e.message); }
+    paintComfyRes(d); pollComfyDot();
+  });
+}
+
 // 「模型」页和顶栏菜单里那段说明：没开会自动开、闲着会自动释放和关掉、在哪改
 const hhmm = t => new Date(t).toTimeString().slice(0, 5);
 function comfyAutoText(c) {
@@ -79,7 +109,7 @@ function comfyAutoText(c) {
   const auto = [free && `闲 ${free} 分钟释放显存和内存（程序保持运行，下次首张稍慢）`, stop && `闲 ${stop} 分钟关闭程序（下次出图时自动启动）`].filter(Boolean);
   return '出图时（配方页、设定图、修手修脸、出图命令）未运行时自动在后台启动，约需 1～2 分钟。占用几 GB 显存和十几 GB 内存，' +
     (auto.length ? `空闲时自动释放：${auto.join('；')}。在 ComfyUI 网页中出图也计为使用中。` : '现在设成了闲着也不自动收。') +
-    `时间在 app/settings.local.json 的 comfyIdleFreeMinutes、comfyIdleStopMinutes 改，写 0 不自动。${last ? last + '。' : ''}不出图了也可以马上「释放显存」或「关闭 ComfyUI」。`;
+    `时间在「模型」页「ComfyUI 设置」的「资源占用」中修改。${last ? last + '。' : ''}不出图了也可以马上「释放显存」或「关闭 ComfyUI」。`;
 }
 
 // 模型的出图工具（LIB.tools，见 app/tools.mjs）：按档案 tool 的名字或别名认，认不出返回 null
@@ -257,7 +287,7 @@ function paintModelSums() {
   put('install', more ? `<span class="small muted">本机还可运行 ${more} 个</span>` : '');
   // 收起时只报要处理的：没找到 ComfyUI、方案要用的文件缺了
   put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<span class="state-chip" data-state="bad" title="请展开并选择其文件夹。不使用本地模型时可忽略">未找到 ComfyUI</span>'
-    : mfMissing().length ? mfHeadChip() : '<span class="small muted">ComfyUI、模型文件、插件</span>');
+    : mfMissing().length ? mfHeadChip() : '<span class="small muted">ComfyUI、资源占用、模型文件、插件</span>');
 }
 function openModelSec(key) {
   const sec = document.querySelector(`[data-mlsec="${key}"]`), b = sec?.querySelector('.panel-toggle');
@@ -280,12 +310,13 @@ function pageModels() {
     <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">仅已启用的模型会出现在出图选项中。</p>
     <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
     ${modelSecHtml('install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索', '<div class="panel" id="model-fit"></div>')}
-    ${modelSecHtml('comfy', 'ComfyUI 设置', 'ComfyUI 位置、模型文件和插件；通常无需调整', `<div class="panel comfy-panel"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
+    ${modelSecHtml('comfy', 'ComfyUI 设置', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整', `<div class="panel comfy-panel"></div><div class="panel" id="comfy-res"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
       <p class="muted small">导入工作流：点击上方本地模型的名称，在详情页的「高级：工作流」中导入。</p>`)}</div>`;
   bindModelSecs();
   bindModelsSection();
   refreshModelsSection();
   paintComfyPanel();
+  loadComfyRes();
   loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
   paintModelFit(); if (!fit.r) loadModelFit(); // 适合这台电脑（model-fit.js）
   paintModelFiles(); loadModelFiles(); // 后台扫过的直接给，没扫过的现扫（不卡页面）

@@ -329,7 +329,7 @@ function bindEditedBatches(r) {
 const rdBars = new Map(); // key（配方/版本/分支）→ 出图条状态（drawBarState）；换标签、重画都还在
 const rdCtxs = new Map(); // key → 这次画的框：{ key, r, v, vid, cur, prompt, variant }
 const rdKey = (r, vid, variant = '') => `${r.id}/${vid}/${variant}`;
-let jm = null; // 即梦正在出或刚出完的那一单：{ key, phase: quoting|quote|drawing|saving|done|failed|needlogin|loggingin|loggedin, quote, resume, msg, log, progress }
+let jm = null; // 即梦正在出或刚出完的那一单：{ key, phase: quoting|quote|drawing|done|failed|needlogin|loggingin|loggedin, quote, resume, msg, log, progress }
 const rdModels = () => (drawModelsCache || []).filter(m => !m.noText2img && m.caps?.text2img !== false);
 const rdPid = m => m?.profile || m?.id || '';
 const rdRefId = ref => resolveModelRef(ref, LIB.models || []);
@@ -405,7 +405,7 @@ function rdSecs(m, count) {
 function rdInner(ctx, mode = '') {
   const bar = rdBar(ctx), m = drawBarModel(bar), local = rdLocal(m), p = rdPromptFor(ctx, m);
   // 本地模型的工作流没有读图槽（maxRefs 0）就不用参考图，后台也不传（和以前一样），这里不显示、不拦
-  const n = (ctx.v.uploads || []).length, noRefs = local && m?.caps?.maxRefs === 0, mine = jm && jm.key === ctx.key, jmBusy = jm && /^(quoting|drawing|saving)$/.test(jm.phase);
+  const n = (ctx.v.uploads || []).length, noRefs = local && m?.caps?.maxRefs === 0, mine = jm && jm.key === ctx.key, jmBusy = jm && /^(quoting|drawing)$/.test(jm.phase);
   const comfyRunning = comfyJob?.state === 'running';
   const prof = byId(LIB.models || [], rdPid(m));
   const note = p ? '' : `<span class="rd-miss small"><span class="muted">这一版没有给它的提示词</span>${ctx.v.intent && prof
@@ -418,7 +418,7 @@ function rdInner(ctx, mode = '') {
   else if (mine && jm.phase === 'quote') opts = { before: quoteHtml(jm.quote, `<span class="muted small">${jm.quote?.count ?? bar.count} 张 ${esc(jm.quote?.resolution || bar.resolution || '')}</span> `),
     main: { attr: 'data-rddraw', label: drawPriceLabel(jm.quote), why: `按这个价出图，完成后写入 ${ctx.vid}${ctx.variant ? ' · ' + ctx.variant : ''} 的出图记录` },
     after: '<button type="button" class="btn" data-rdcancel>取消</button>' };
-  else opts = { main: { attr: `data-rdquote="${isApiModel(m) ? 'api' : 'jimeng'}"`, label: !busy ? '报价' : jm.phase === 'quoting' ? '正在报价…' : jm.phase === 'saving' ? '正在保存…' : '正在出图…', disabled: !p || jmBusy, why: why || (busy ? '完成后自动写入出图记录' : jmBusy ? '另一份提示词在用在线模型出图，等它出完' : `用这份提示词和 ${n} 张参考图让${isApiModel(m) ? m.providerName : '即梦'}出图；先报价，不${isApiModel(m) ? '花钱' : '扣分'}`) } };
+  else opts = { main: { attr: `data-rdquote="${isApiModel(m) ? 'api' : 'jimeng'}"`, label: !busy ? '报价' : jm.phase === 'quoting' ? '正在报价…' : '正在出图…', disabled: !p || jmBusy, why: why || (busy ? '完成后自动写入出图记录' : jmBusy ? '另一份提示词在用在线模型出图，等它出完' : `用这份提示词和 ${n} 张参考图让${isApiModel(m) ? m.providerName : '即梦'}出图；先报价，不${isApiModel(m) ? '花钱' : '扣分'}`) } };
   // 没登录、没勾即梦、正在登录：替换主按钮那一块
   const needLogin = mine && !isApiModel(m) && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /未登录|authentication/i.test(jm.msg || '')));
   if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 尚未登录即梦${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">未登录</span><button class="btn primary" data-jmlogin title="在浏览器中打开即梦授权页，确认后即可出图">登录即梦</button>` };
@@ -437,7 +437,6 @@ function rdInner(ctx, mode = '') {
     const t = jm.phase === 'quoting' || jm.phase === 'drawing' ? null
       : jm.phase === 'loggingin' ? `已在浏览器中打开即梦授权页，确认后这里会自动继续（最多等 5 分钟）。${jm.login?.url ? `浏览器未打开时<a href="${esc(jm.login.url)}" target="_blank" rel="noopener">点击此处</a>${jm.login.userCode ? `，验证码 <b>${esc(jm.login.userCode)}</b>` : ''}。` : ''}`
       : jm.phase === 'loggedin' ? '即梦登录成功，再点「报价」'
-      : jm.phase === 'saving' ? '出图完成，正在写入出图记录…'
       : jm.phase === 'done' ? esc(jm.msg) : jm.phase === 'quote' || needLogin ? '' : '出图失败：' + esc(jm.msg || '');
     status = t == null ? drawProgressHtml(jm.progress, jm.log?.at(-1) || (jm.phase === 'quoting' ? `正在${isApiModel(m) ? '查价钱' : '问即梦要多少积分'}…` : ''))
       : t ? `<span class="small ${jm.phase === 'failed' ? 'err' : 'muted'}">${t}</span>` : '';
@@ -508,9 +507,9 @@ function rdDefaults(ctx, bar, done) {
 //       prompt?, refs?, name?: 在线模型报价用, resume?, maxCredits?（即梦）/ approve?（在线接口）: 按报过的价出（draw-bar.js 的 resumeBody）, origin?: 从哪发起（「出图中」小卡用） }
 // 本地模型 → POST /api/recipes/:id/comfy，返回 { kind: 'comfy', job: 任务 }；
 // 在线模型没 resume → POST /api/draw 报价（不扣分），带 resume → 按报价出，都返回 { kind: 'draw', job: 任务 id }（GET /api/draw/jobs/:id 看）。
-// 在线模型出好的图在草稿里，记进配方用 saveRecipeDrafts
+// 在线模型按报价出时带 save（{ recipe, version, variant, model, how }）：出好由后台记进这一版的出图记录，任务的 result.runs 是记下的
 async function startRecipeDraw(o) {
-  if (o.resume) return { kind: 'draw', job: (await api('POST', '/api/draw', { resume: o.resume, ...(o.approve ? { approve: true } : { maxCredits: o.maxCredits }), ...(o.origin ? { origin: o.origin } : {}) })).job };
+  if (o.resume) return { kind: 'draw', job: (await api('POST', '/api/draw', { resume: o.resume, ...(o.approve ? { approve: true } : { maxCredits: o.maxCredits }), ...(o.origin ? { origin: o.origin } : {}), ...(o.save ? { save: o.save } : {}) })).job };
   const b = o.body;
   if (drawBarCaps(o.model).local) {
     const ps = { ...(b.params || {}) };
@@ -524,9 +523,6 @@ async function startRecipeDraw(o) {
     origin: o.origin || { kind: 'recipe', recipe: o.recipe, version: o.version, variant: o.variant || '' } });
   return { kind: 'draw', job };
 }
-// 在线模型出好的图（草稿里）记进配方这一版（分支）的出图记录：how 是报价时的模型、比例、分辨率；model 不是这一版设置的模型时写模型名
-const saveRecipeDrafts = ({ recipe, version, variant = '', files, model = '', how }) =>
-  api('POST', `/api/recipes/${encodeURIComponent(recipe)}/runs/from-drafts`, { files, version, variant, model, how });
 // 等一个出图命令的任务（报价或出图）结束：每 1.5 秒问一次，onTick(任务) 更新进度；没出成抛错，出好 / 报好价返回任务
 async function pollDrawJob(id, onTick) {
   for (;;) {
@@ -666,7 +662,7 @@ async function jimengLoginFlow(ctx) {
 }
 async function jimengJob(started, quote) {
   const { job } = await started;
-  if (!quote) drawCardTrack('draw:' + job);
+  if (!quote) drawCardTrack('draw:' + job, jm.at);
   return pollDrawJob(job, j => { jm.log = j.log || []; jm.progress = j.progress; if (j.state === 'running') rdPaint(); });
 }
 // 改了设置后自动重新报价：还在这一页、还是在线模型、没有别的在报在出才报
@@ -698,16 +694,20 @@ async function jimengQuote(ctx) {
   } catch (e) { jm.phase = 'failed'; jm.msg = e.message; jm.noJimeng = /没有这个出图模型/.test(e.message); }
   rdPaint();
 }
-async function jimengDraw(ctx) {
-  const { r, vid, variant } = ctx, key = jm.key;
+function jimengDraw(ctx) {
+  const { r, vid, variant } = ctx;
   jm.phase = 'drawing'; jm.log = []; jm.progress = null;
   rdPaint();
+  // 不是这一版设置里的模型：记上模型名（和 ComfyUI 出的一样）。替换段记成那个分支；how 记出图当时的模型、比例、分辨率
+  return jimengFollow(startRecipeDraw({ ...resumeBody(jm.resume, jm.quote), save: { recipe: r.id, version: vid, variant, model: jm.modelName || '', how: jm.how } }), r.id, vid, variant);
+}
+// 看着在线模型出这一批，出完报结果、刷新出图记录。刷新过页面的从最下面接上
+async function jimengFollow(started, rid, vid, variant = '') {
+  const r = { id: rid }, key = jm.key;
   try {
-    const j = await jimengJob(startRecipeDraw(resumeBody(jm.resume, jm.quote)), false);
-    jm.phase = 'saving'; rdPaint();
-    // 不是这一版设置里的模型：记上模型名（和 ComfyUI 出的一样）。替换段记成那个分支；how 记出图当时的模型、比例、分辨率
-    const runs = await saveRecipeDrafts({ recipe: r.id, version: vid, variant, files: j.result.files, model: jm.modelName || '', how: jm.how });
-    const added = runs.filter(x => !x.duplicate);
+    const j = await jimengJob(started, false);
+    if (j.result.saveError) throw new Error(`图已完成，在「草稿」页，但没有写入出图记录（${j.result.saveError}）`);
+    const runs = j.result.runs || [], added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `完成 ${j.result.files.length} 张，${added.length ? `已写入 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '均与已有出图相同，未重复记录'}`;
     toast(jm.msg);
     notifyDone({ ok: true, text: `完成 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid });
@@ -718,3 +718,10 @@ async function jimengDraw(ctx) {
 }
 // 打开页面时，服务器上有还在跑的任务就接着看
 api('GET', '/api/comfy/jobs').then(list => { const j = list.filter(x => x.state === 'running').pop(); if (j) comfyWatch(j); }).catch(() => {});
+api('GET', '/api/jobs').then(d => {
+  const x = (d?.jobs || []).filter(y => y.state === 'running' && y.kind === 'recipe' && y.id.startsWith('draw:')).pop();
+  if (!x || jm) return;
+  jm = { key: `${x.recipe}/${x.version}/${x.variant || ''}`, phase: 'drawing', log: [], progress: x.progress, who: x.model || '在线模型', at: '#/recipe/' + encodeURIComponent(x.recipe) };
+  rdPaint();
+  jimengFollow({ job: x.id.slice(5) }, x.recipe, x.version, x.variant || '');
+}).catch(() => {});

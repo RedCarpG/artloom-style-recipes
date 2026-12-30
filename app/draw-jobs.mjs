@@ -71,7 +71,8 @@ export function drawModels() {
 }
 // meta：{ origin（从哪发起，running-jobs.mjs 的 cleanOrigin）, model（给人看的名字）, count }，页面角落的「出图中」小卡用（GET /api/jobs）。
 // 接着出报过价的单（--resume）不用再给：照那一单报价时的
-export function startDrawJob(args, meta = {}) {
+// onDone（可选）：出好了、还没报「出完」时调一次，传 result，返回的字段并进 result（在线模型出的配方图在这里记进出图记录，不靠页面开着）
+export function startDrawJob(args, meta = {}, onDone = null) {
   const id = crypto.randomUUID().slice(0, 8);
   const quoted = args[0] === '--resume' ? [...drawJobs.values()].find(x => x.result?.resume === args[1]) : null;
   const given = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
@@ -110,6 +111,7 @@ export function startDrawJob(args, meta = {}) {
     else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toDataRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
     else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toDataRel) }; }
     else { j.state = 'failed'; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
+    if (j.state === 'done' && onDone) Object.assign(j.result, onDone(j.result));
     j.endedAt = Date.now();
     settle(j);
   });

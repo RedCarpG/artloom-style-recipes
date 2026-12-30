@@ -56,7 +56,7 @@ document.addEventListener('click', e => {
 
 // ---------- 顶栏「刷新」：ArtLoom 是没有地址栏的应用窗口，没有浏览器的刷新按钮（F5 也行）----------
 // 出图任务在后台，刷新不会停；但只在页面上的东西会丢：没保存的输入、「问 AI」正在回的那句（刷新会让它停下）、
-// 配方页、设定图正在出的图（/api/draw 的任务，照样出完存进草稿，但不会自动记进出图记录）。有这些就先问一句，没有就直接刷新
+// 对话框里正在出的图（设定图、在线模型的局部重绘：照样出完存进草稿，对话框没了）。配方的图由后台记进出图记录，不用问。有这些就先问一句，没有就直接刷新
 const RELOAD_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 // 改过的输入框：值和页面画出来时不一样（搜索框、勾选框不算）
 const editedInputs = () => [...document.querySelectorAll('textarea, input, select')].filter(el => {
@@ -69,9 +69,10 @@ async function reloadPage() {
   const lose = [];
   if (editedInputs().length) lose.push('页面上未保存的输入将丢失。');
   if (typeof chatUi !== 'undefined' && chatUi.busy) lose.push('「问 AI」正在回复，刷新会中断。');
-  let busy = null;
-  try { busy = await api('GET', '/api/busy'); } catch { /* 问不到就当没有 */ }
-  if (busy?.draw) lose.push(`还有 ${busy.draw} 个出图任务在跑：图仍会出完、存进草稿，但不会自动写入出图记录。`);
+  let jobs = [];
+  try { jobs = (await api('GET', '/api/jobs'))?.jobs || []; } catch { /* 问不到就当没有 */ }
+  const n = jobs.filter(x => x.state === 'running' && x.dialog && x.id.startsWith('draw:')).length;
+  if (n) lose.push(`还有 ${n} 个设定图或局部重绘任务正在出图：完成后存入「草稿」页，需在那里查看。`);
   if (lose.length && !await askConfirm('刷新页面？', lose.join('\n'), { ok: '刷新' })) return;
   location.reload();
 }

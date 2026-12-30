@@ -10,7 +10,7 @@ import { listTools } from './tools.mjs';
 import { APP_DIR, DATA, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
-import { addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howProfiles, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
+import { addDraftRuns, addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawFromRun, howProfiles, library, moveInto, recipePath, runFolder, setRunPick } from './recipes.mjs';
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
@@ -30,18 +30,8 @@ export const routes = {
   },
   // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径 drafts/…], version, variant?, model?, how? }
   // how：配方页出图条出的图，出图当时的模型、参数（recipes.mjs 的 cleanHow）
-  // 配方页「用即梦出图」出完、「草稿」页的「收进配方」都调这个；复制一份进配方（草稿留着），一张一张记，内容一样的跳过
-  'POST /api/recipes/:id/runs/from-drafts': async (req, { id }) => {
-    const b = await body(req);
-    const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
-    if (!files.length) throw new Error('没有要记的图');
-    const batch = 'd' + Date.now().toString(36); // 这一次记进来的算一批（挑图用）
-    return files.map(f => {
-      const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, how: b.how, batch, filename: path.basename(f), data: fs.readFileSync(f) });
-      noteSaved(f, `recipes/${id}/${(r.run || r).id}`);
-      return r;
-    });
-  },
+  // 「草稿」页的「收进配方」调这个（recipes.mjs 的 addDraftRuns）；配方页、对话里用在线模型出的，出完由后台自己记（POST /api/draw 的 save）
+  'POST /api/recipes/:id/runs/from-drafts': async (req, { id }) => addDraftRuns(id, await body(req)),
 
   // ---- 草稿页 ----
   // 所有草稿按来源分组；oldQuick：tmp/quick 里还有几张以前的图没搬进草稿

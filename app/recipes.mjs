@@ -14,6 +14,7 @@ import { attachGen, favMoved, folderImages, fullHash, listKind, listModels, list
 import { VIEWS, tidyCards } from './charfiles.mjs';
 import { defaultLoras, withRunChecks } from './comfy-jobs.mjs';
 import { lookPy } from './convert-jobs.mjs';
+import { draftFile, noteSaved } from './drafts.mjs';
 
 // ---- 出图按文件夹放：outputs/<版本>/ 是用主提示词出的，outputs/<版本>/<动作>/ 是那个动作出的 ----
 // 所在文件夹决定出图属于哪一版、哪个动作：用户在资源管理器里把下载的图直接放进去（不用改名），或者挪到别的文件夹，
@@ -249,6 +250,19 @@ export function drawAfterBest(r, x, profiles) {
   return howKey(versionHowOf(v, profiles)) === howKey(d) ? null : { other: true, from: x.id };
 }
 
+
+// 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径], version, variant?, model?, how? }
+// 复制一份进配方（草稿留着），一张一张记，内容一样的跳过；这一次记进来的算一批（挑图用）
+export function addDraftRuns(id, b) {
+  const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
+  if (!files.length) throw new Error('没有要记的图');
+  const batch = 'd' + Date.now().toString(36);
+  return files.map(f => {
+    const r = addRecipeRun(id, { version: b.version, variant: b.variant, model: b.model, how: b.how, batch, filename: path.basename(f), data: fs.readFileSync(f) });
+    noteSaved(f, `recipes/${id}/${(r.run || r).id}`);
+    return r;
+  });
+}
 
 // 存一张出图进配方的出图记录：{ version, variant?, model?, score?, notes?, filename, data（Buffer）}。上传、即梦出好的图都走这里
 export function addRecipeRun(id, b) {

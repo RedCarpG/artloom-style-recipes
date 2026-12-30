@@ -44,8 +44,8 @@ function fromDraw(id, j) {
     done: state === 'done' ? (j.result?.files?.length || 1) : 0, state, step: '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
   x.href = hrefOf(x);
-  // 对话框里出的（设定图、新造型、在线模型的局部重绘）：图在草稿里，对话框关了就去草稿页看
-  x.doneHref = DIALOG_KINDS.has(x.kind) ? '#/drafts' : x.href;
+  // 对话框里出的（设定图、新造型、在线模型的局部重绘）：图在草稿里，对话框关了就去草稿页看；没能记进配方的也是
+  x.doneHref = DIALOG_KINDS.has(x.kind) || j.result?.saveError ? '#/drafts' : x.href;
   x.dialog = DIALOG_KINDS.has(x.kind);
   if (x.kind === 'chat') x.chat = true;
   return x;

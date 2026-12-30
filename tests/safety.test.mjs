@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startServer, RECIPE } from './helpers.mjs';
-import { changedPaths, revertJson } from '../app/undo-merge.mjs';
+import { startServer, FIXTURE, RECIPE } from './helpers.mjs';
+import { aiChanges, changedPaths, revertJson } from '../app/undo-merge.mjs';
 
 // 假的 claude：查登录时说已登录；被叫去说话时把第一张出图的 AI 分改成 3，等 1.5 秒（期间测试在页面上改分），再说「好了」
 const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-claude-'));
@@ -16,6 +16,7 @@ if (process.argv.includes('auth')) { console.log(JSON.stringify({ loggedIn: true
 const p = 'recipes/${RECIPE}/recipe.json';
 const r = JSON.parse(fs.readFileSync(p, 'utf8'));
 r.runs[0].aiScore = 3; r.runs[0].aiNotes = 'AI 写的';
+if (!r.versions.some(v => v.id === 'v99')) r.versions.push({ ...r.versions.at(-1), id: 'v99' });
 fs.writeFileSync(p, JSON.stringify(r, null, 2));
 setTimeout(() => { console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '改好了' })); process.exit(0); }, 1500);
 `);
@@ -25,13 +26,14 @@ process.env.CLAUDE_BIN = fake;
 let srv;
 before(async () => { srv = await startServer(); });
 after(async () => { await srv?.stop(); fs.rmSync(fakeDir, { recursive: true, force: true }); });
+const PNG = fs.readFileSync(path.join(FIXTURE, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png'));
 const recipeFile = () => path.join(srv.data, 'recipes', RECIPE, 'recipe.json');
 const readRecipe = () => JSON.parse(fs.readFileSync(recipeFile(), 'utf8'));
 
 test('撤销的合并：只改回 AI 改过的地方', () => {
   const before = { runs: [{ id: 'r1', aiScore: 7 }, { id: 'r2', score: null }], x: 1 };
   const after = { runs: [{ id: 'r1', aiScore: 3, aiNotes: 'AI' }, { id: 'r2', score: null }], x: 1 };
-  assert.deepEqual(changedPaths(before, after).map(p => p.join('.')), ['runs.0.aiScore', 'runs.0.aiNotes']);
+  assert.deepEqual(changedPaths(before, after).map(p => p.join('.')), ['runs.@r1.aiScore', 'runs.@r1.aiNotes']);
   // 之后用户给 r2 打了 9 分：撤销后 r1 回到 7、没有 aiNotes，r2 的 9 分保留
   const now = structuredClone(after); now.runs[1].score = 9;
   const a = revertJson(before, after, now);
@@ -42,11 +44,19 @@ test('撤销的合并：只改回 AI 改过的地方', () => {
   const b = revertJson(before, after, now2);
   assert.equal(b.value.runs[0].aiScore, 5);
   assert.ok(!('aiNotes' in b.value.runs[0]));
-  assert.deepEqual(b.conflicts, ['runs.0.aiScore']);
+  assert.deepEqual(b.conflicts, ['runs.r1.aiScore']);
   // AI 说话期间用户在页面上改的地方：不算 AI 的改动
   const userEdit = { prev: before, next: { ...structuredClone(before), x: 2 } };
   const after3 = { ...structuredClone(after), x: 2 };
   assert.equal(revertJson(before, after3, after3, [userEdit]).value.x, 2);
+  // 期间用户记了一张新出图、AI 改了别的图的分又加了一版：AI 的都撤，用户的图留着
+  const b4 = { versions: [{ id: 'v1' }], runs: [{ id: 'r1', aiScore: 7 }] };
+  const a4 = { versions: [{ id: 'v1' }, { id: 'v2' }], runs: [{ id: 'r1', aiScore: 3 }, { id: 'r2' }] };
+  const e4 = { prev: b4, next: { ...b4, runs: [...b4.runs, { id: 'r2' }] } };
+  assert.deepEqual(revertJson(b4, a4, a4, [e4]), { value: { versions: [{ id: 'v1' }], runs: [{ id: 'r1', aiScore: 7 }, { id: 'r2' }] }, reverted: 2, conflicts: [] });
+  assert.deepEqual(aiChanges(b4, e4.next, [e4]), [], '只有用户改过');
+  // AI 删掉的一项放回原来的位置
+  assert.deepEqual(revertJson([{ id: 'a' }, { id: 'b' }, { id: 'c' }], [{ id: 'a' }, { id: 'c' }], [{ id: 'a' }, { id: 'c' }, { id: 'd' }]).value.map(x => x.id), ['a', 'b', 'c', 'd']);
   // AI 删掉的字段加回来
   assert.deepEqual(revertJson({ a: 1, b: 2 }, { a: 1 }, { a: 1 }).value, { a: 1, b: 2 });
 });
@@ -74,6 +84,36 @@ test('「问 AI」撤销：AI 说话期间和之后，用户在页面上打的�
   assert.ok(!('aiNotes' in now.runs[0]) || now.runs[0].aiNotes === r1.aiNotes, 'AI 写的评价撤掉了');
   assert.equal(now.runs[1].score, 2, 'AI 说话期间打的分还在');
   assert.equal(now.runs[2].score, 1, '之后打的分还在');
+});
+
+test('「问 AI」：AI 说话期间页面新建的文件、记的出图不算 AI 改的，撤销不动；AI 写的新版本出过图就留着', { skip: process.platform === 'win32' && '假的 claude 是 shebang 脚本，Windows 上跑不了' }, async () => {
+  const say = () => fetch(`${srv.base}/api/chat`, { method: 'POST', headers: { Origin: srv.base, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ctx: `recipe:${RECIPE}`, text: '改一下', provider: 'claude' }) }).then(r => r.text()).then(t => t.trim().split('\n').map(l => JSON.parse(l)).find(l => l.type === 'done'));
+  const upload = (version, text) => srv.api('POST', `/api/recipes/${RECIPE}/runs`, { version, filename: 'a.png', dataBase64: Buffer.concat([PNG, Buffer.from(text)]).toString('base64') });
+  const orig = readRecipe(), v = orig.versions.at(-1).id;
+  const talk = say();
+  await new Promise(r => setTimeout(r, 700));
+  const st = await srv.api('POST', '/api/cards/styles', { name: '期间新建' });
+  assert.equal(st.status, 200, st.text);
+  const run = await upload(v, 'during');
+  assert.equal(run.status, 200, run.text);
+  const done = await talk;
+  assert.deepEqual(done.changed, [`recipes/${RECIPE}/recipe.json`], '只列 AI 改的');
+  let u = await srv.api('POST', '/api/chat/undo', { ctx: `recipe:${RECIPE}`, turn: done.turn });
+  assert.deepEqual(u.json.conflicts, []);
+  let now = readRecipe();
+  assert.equal(now.runs[0].aiScore ?? null, orig.runs[0].aiScore ?? null);
+  assert.ok(!now.versions.some(x => x.id === 'v99'));
+  assert.ok(now.runs.some(x => x.id === run.json.id), '期间记的出图还在');
+  assert.ok(fs.existsSync(path.join(srv.data, 'styles', st.json.id, 'style.json')), '期间新建的风格还在');
+
+  const done2 = await say();
+  const r2 = await upload('v99', 'after');
+  assert.equal(r2.status, 200, r2.text);
+  u = await srv.api('POST', '/api/chat/undo', { ctx: `recipe:${RECIPE}`, turn: done2.turn });
+  assert.match(u.json.conflicts.join(), /v99（已有出图，未删除）/);
+  now = readRecipe();
+  assert.ok(now.versions.some(x => x.id === 'v99') && now.runs.some(x => x.id === r2.json.id));
 });
 
 test('造型文件夹写成 ../../ 也挪不到外面去', async () => {

@@ -20,7 +20,7 @@ function loadViewer3d() {
   viewer3d ||= new Promise((ok, no) => {
     const s = document.createElement('script');
     s.src = 'vendor/model-viewer.min.js';
-    s.onload = () => ok();
+    s.onload = () => { customElements.get('model-viewer').meshoptDecoderLocation = 'vendor/meshopt_decoder.js'; ok(); };
     s.onerror = () => { viewer3d = null; s.remove(); no(new Error('预览组件加载失败，请刷新页面后重试')); };
     document.head.append(s);
   });

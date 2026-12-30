@@ -124,13 +124,13 @@ document.addEventListener('click', e => {
   if (i >= 0) showImage(items[i].src, items[i].caption, items[i].ctx, { items, i });
 });
 
-// 配方页：每一版最新的那一批（本地出图、即梦出的一批），还有没挑也没打分的，出图组上方放一排挑图格子；挑完了这次打开页面期间还留着（好改主意），下次打开就不再出，卡片上照样能改
+// 配方页：每一版最新的那一批（本地出图、即梦出的一批），还有没挑也没打分的，出图组上方放一排挑图格子；全打过分、没挑过的旧批不出。挑完了：最新的一版一直留着（接着写下一版），旧的版本只留到关掉页面
 const pkShown = new Set();
-function latestBatchRuns(g) {
+function latestBatchRuns(g, newest = false) {
   const own = g.runs.filter(x => !x.from);
   const b = own.find(x => runBatch(x)); // g.runs 新的在前
   if (!b) return [];
   const rs = own.filter(x => runBatch(x) === runBatch(b)).reverse(); // 格子里按出图顺序
   if (rs.some(x => myScore(x) == null)) pkShown.add(runBatch(b));
-  return pkShown.has(runBatch(b)) ? rs : [];
+  return pkShown.has(runBatch(b)) || (newest && rs.some(x => x.pick)) ? rs : [];
 }

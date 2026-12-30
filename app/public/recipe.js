@@ -233,7 +233,7 @@ function recipeMenu(r, v, vid) {
   const c = charOf(r), n = (r.lessons || []).length;
   const items = [
     `<button type="button" data-drawer="lessons">经验${n ? `（${n} 条）` : ''}</button>`,
-    vid ? `<button type="button" data-nextround title="将内容填入右侧 AI 对话框，确认后发送">让 AI 改下一版</button>` : '',
+    vid ? `<button type="button" data-nextround title="填写修改要求后，由 AI 写新的一版">让 AI 改下一版</button>` : '',
     vid ? `<button type="button" data-askfresh data-askshow="让 AI 看看 ${esc(vid)} 的参考图要不要换" data-askclaude="看看这个配方当前这一版（${esc(vid)}）的参考图，结合角色卡（当前造型）、风格卡和最近的出图记录，建议要不要换、换哪几张，说明理由。先别改文件，等我同意再写成新的一版。">让 AI 选择参考图</button>` : '',
     c && (c.looks || []).length > 1 ? `<button type="button" id="changelook" title="更换服装会新建配方，当前配方不变">换造型</button>` : '',
     c && splitLooks(r, c) > 1 ? `<button type="button" id="splitlook" title="这个配方中途换过衣服：把一套拆成新配方">按造型拆开</button>` : '',
@@ -530,30 +530,35 @@ function rerenderRecipe() {
 
 const runZoom = (r, x) => ({ src: dataUrl(`${r._dir}/${x.file}`), caption: x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date, ctx: { recipe: r.id, run: x.id } });
 // 以前的「下一步」横条去掉了：「没挑的 N」在出图区标题上，「让 AI 改下一版」在「⋯」里（对话面板的建议里也有），「让 AI 打分」在每一版出图的标题上
-// 出好的这一批：放在出图条下面，挑完直接写下一版
+// 出好的这一批：放在出图条下面，挑完直接写下一版。写了一半的要求记在 ui.want，挑图重画页面也还在
 function batchPanel(r, vid, groups) {
-  const g = groups.find(x => x.id === vid), rs = g ? latestBatchRuns(g) : [];
+  const g = groups.find(x => x.id === vid), rs = g ? latestBatchRuns(g, r.versions.at(-1)?.id === vid) : [];
   if (!rs.length) return '';
   const picked = rs.some(x => x.pick || x.score != null);
   return `<div class="panel batch-panel"><h2>这一批 <span class="muted small" style="font-weight:400">${esc(vid)} · ${rs.length} 张</span></h2>
     ${pickGridHtml(r, rs, { ai: true })}
-    ${picked ? `<form class="next-round" data-nextform><input name="want" autocomplete="off" aria-label="下一版的修改要求" placeholder="下一版要改什么？可不填，由 AI 根据挑选结果判断"><button class="btn primary">让 AI 写下一版</button></form>` : ''}</div>`;
+    ${picked ? `<form class="next-round" data-nextform><input name="want" value="${esc(ui.want[`${r.id}/${vid}`] || '')}" autocomplete="off" aria-label="下一版的修改要求" placeholder="下一版要改什么？可不填，由 AI 根据挑选结果判断"><button class="btn primary">让 AI 写下一版</button></form>` : ''}</div>`;
 }
 function askNextRound(r, vid, want) {
-  const g = { runs: (r.runs || []).filter(x => x.version === vid).reverse() }, rs = latestBatchRuns(g), ids = k => rs.filter(x => x.pick === k).map(x => x.id).join('、');
+  if (!chatUi.busy) delete ui.want[`${r.id}/${vid}`]; // 正忙时 askNow 只提示、不发，写的要求留着
+  const g = { runs: (r.runs || []).filter(x => x.version === vid).reverse() }, rs = latestBatchRuns(g, r.versions.at(-1)?.id === vid), ids = k => rs.filter(x => x.pick === k).map(x => x.id).join('、');
   askNow([`按配方 ${r.id} 的出图记录改下一版，在 ${vid} 基础上改，直接写成新的一版。`, ids('best') && `这一批最好的是 ${ids('best')}。`, ids('drop') && `不要的是 ${ids('drop')}。`, want && `我的要求：${want}`].filter(Boolean).join('\n'),
     `改下一版（在 ${vid} 基础上）${want ? '：' + want : ''}`);
 }
 function bindNextStep(r, vid) {
   const nf = view.querySelector('[data-nextform]');
-  if (nf) nf.onsubmit = e => { e.preventDefault(); askNextRound(r, vid, nf.want.value.trim()); };
+  if (nf) {
+    nf.want.oninput = () => { ui.want[`${r.id}/${vid}`] = nf.want.value; };
+    nf.onsubmit = e => { e.preventDefault(); askNextRound(r, vid, nf.want.value.trim()); if (!chatUi.busy) nf.want.value = ''; };
+  }
   const sc = view.querySelector('[data-nextscore]');
   if (sc) sc.onclick = () => {
     const items = (r.runs || []).filter(x => x.version === vid && myScore(x) == null).reverse().map(x => runZoom(r, x));
     if (items.length) showImage(items[0].src, items[0].caption, items[0].ctx, { items, i: 0 });
   };
   const nr = view.querySelector('[data-nextround]');
-  if (nr) nr.onclick = () => { nr.closest('.head-menu')?.removeAttribute('open'); prefillChat(`按配方 ${r.id} 的出图记录改下一版`); };
+  // 页面上有「让 AI 写下一版」的输入框就用它，没有才填进对话框
+  if (nr) nr.onclick = () => { nr.closest('.head-menu')?.removeAttribute('open'); if (nf) { nf.scrollIntoView({ block: 'center' }); return nf.want.focus(); } prefillChat(`按配方 ${r.id} 的出图记录改下一版`); };
 }
 
 function bindRecipe(r, vid) {
@@ -642,9 +647,10 @@ function bindRecipe(r, vid) {
   bindDropGroups('[data-dropversion]', async (g, files) => {
     const version = g.dataset.dropversion, variant = g.dataset.dropvariant || '';
     let n = 0, dup = 0;
+    const batch = newBatch();
     for (const f of files) {
       try {
-        const res = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs`, { version, variant, model: curRenderModel, score: null, notes: '', filename: f.name || 'drop.png', dataBase64: await fileToBase64(f) });
+        const res = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs`, { version, variant, model: curRenderModel, score: null, notes: '', batch, filename: f.name || 'drop.png', dataBase64: await fileToBase64(f) });
         if (res.duplicate) dup++; else n++;
       }
       catch (e) { toast(e.message); break; }
@@ -713,16 +719,24 @@ const fileToBase64 = f => new Promise((res, rej) => {
 });
 
 // 一张一张问：属于哪一版、好不好、哪里不对
+// 拖进来、选进来的图也算一批，和出图条出的一样挑；一张张拖的，隔不到 10 分钟算同一批
+let dropBatch = { id: '', at: 0 };
+function newBatch() {
+  const now = Date.now();
+  dropBatch = { id: now - dropBatch.at < 600000 ? dropBatch.id : 'u' + now.toString(36), at: now };
+  return dropBatch.id;
+}
 async function addFiles(r, vid, files) {
+  const batch = newBatch();
   files = files.filter(f => f.type.startsWith('image/'));
   for (const f of files) {
-    const ok = await askRun(r, vid, f);
+    const ok = await askRun(r, vid, f, batch);
     if (!ok) break;
   }
   await load(); render();
 }
 
-function askRun(r, vid, f) {
+function askRun(r, vid, f, batch) {
   return new Promise(resolve => {
     const url = URL.createObjectURL(f);
     modal.innerHTML = `<form class="dlg form" method="dialog">
@@ -751,7 +765,7 @@ function askRun(r, vid, f) {
       const fd = new FormData(modal.querySelector('form'));
       try {
         const res = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs`, {
-          version: fd.get('version'), variant: fd.get('variant') || '', score: null,
+          version: fd.get('version'), variant: fd.get('variant') || '', score: null, batch,
           notes: joinNotes(fd.get('good') || '', fd.get('bad') || ''), filename: f.name || 'paste.png', dataBase64: await fileToBase64(f),
         });
         if (fd.get('pick') && !res.duplicate) await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent((res.run || res).id)}`, { pick: fd.get('pick') });

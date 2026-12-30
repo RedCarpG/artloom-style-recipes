@@ -128,11 +128,11 @@ test('ComfyUI 闲置自动释放：闲够设定的分钟才释放一次；有活
     st.running = [['x']];
     assert.equal(await check(T + 30 * 60e3), null, '队列里有活');
     st.running = [];
-    assert.equal(await check(T + 40 * 60e3), null, '刚看到在出图，从那时算才闲 10 分钟');
+    assert.equal(await check(T + 39 * 60e3), null, '刚看到在出图，从那时算才闲 9 分钟');
     assert.equal(await check(T + 51 * 60e3), true);
     assert.equal(st.frees, 2);
     const status = (await srv.api('GET', '/api/comfy/status')).json;
-    assert.equal(status.idleFreeMinutes, 20);
+    assert.equal(status.idleFreeMinutes, 10);
     assert.ok(status.autoFreedAt > 0);
     fs.writeFileSync(settings, JSON.stringify({ models: ['qwen-image-2.1-turbo'], comfyIdleFreeMinutes: 0, comfyIdleStopMinutes: 0 }));
     st.lastJob = T + 52 * 60e3;
@@ -198,7 +198,7 @@ test('ComfyUI 闲置自动关闭：闲够 60 分钟关掉；释放过照样关�
     assert.equal((await check(T + 300 * 60e3)).stopped, null, '再确认时看到的活也算，从那时重新算');
     assert.equal((await check(T + 331 * 60e3)).stopped, true);
 
-    // 设成 0 不关（释放照样按 20 分钟）
+    // 设成 0 不关（释放照样按 10 分钟）
     f.writeSettings({ comfyIdleStopMinutes: 0 });
     st.lastJob = T + 400 * 60e3;
     r = await check(T + 600 * 60e3);

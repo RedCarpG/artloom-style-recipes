@@ -65,7 +65,7 @@ export async function startServer(env = {}) {
   let child, port, log;
   for (;;) {
     child = spawn(process.execPath, [path.join(ROOT, 'app', 'server.mjs')], {
-      env: { ...process.env, RECIPE_DATA: data, PORT: '0', RECIPE_WARM: '0', RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100', ...env },
+      env: { ...process.env, RECIPE_DATA: data, PORT: '0', RECIPE_WARM: '0', RECIPE_GPU_LOAD: 'none', RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     log = '';

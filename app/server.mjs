@@ -87,7 +87,7 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') return sendFile(res, inside(PUBLIC, pathname === '/' ? 'index.html' : pathname.slice(1)), req);
     send(res, 404, { error: '没有这个接口' });
   } catch (e) {
-    send(res, e.code === 404 ? 404 : 400, { error: e.message });
+    send(res, e.code === 404 ? 404 : e.gpuBusy ? 409 : 400, { error: e.message, ...(e.gpuBusy ? { gpuBusy: e.gpuBusy } : {}) });
   }
 });
 

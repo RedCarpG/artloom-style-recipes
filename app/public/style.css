@@ -480,6 +480,9 @@ body.chat-resizing iframe { pointer-events: none; }
 .model-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 16px; }
 .comfy-panel h2 .tag, .panel h2 .tag { font-weight: 400; vertical-align: middle; }
 .comfy-panel .kv { margin-bottom: 8px; }
+.res-rows { display: grid; gap: 8px; margin-top: 10px; max-width: 420px; }
+.res-rows label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.res-rows select { width: 9em; }
 .check-list { list-style: none; margin: 0 0 10px; padding: 0; }
 .check-list li { margin: 6px 0; line-height: 1.6; }
 .check-list code { font-size: 12px; word-break: break-all; }

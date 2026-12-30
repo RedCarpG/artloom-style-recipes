@@ -26,9 +26,10 @@ import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './dra
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
+import { RESERVE_MAX_GB, gpuLoad, reserveGB } from './gpu-load.mjs';
 import { routes } from './routes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
-import { WF_DIR, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { WF_DIR, checkGpuFree, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
@@ -50,6 +51,11 @@ async function currentHardware(fresh = false) {
 function comfyHomeView() {
   const c = comfyConfig(), s = readSettings(), port = Number(s.comfyPort);
   return { home: c.home || '', setting: s.comfyHome || '', url: c.url, port: urlPort(c.url), portSetting: validPort(port) ? port : null, defaultPort: DEFAULT_COMFY_PORT };
+}
+async function comfyResourceView() {
+  const s = readSettings(), g = await gpuLoad();
+  return { reserveGB: reserveGB(s), freeMinutes: comfyIdleMinutes(), stopMinutes: comfyStopMinutes(), gpuCheck: s.comfyGpuCheck !== false,
+    gpu: g && g.used != null ? { used: g.used, total: g.total } : null };
 }
 // 本机 ComfyUI models 里有哪些文件（小写文件名）；没找到 ComfyUI 返回 null
 async function installedNames() {
@@ -189,6 +195,21 @@ Object.assign(routes, {
     return { status, url: c.url, home: c.home, starting: !!comfyStarting, busy: !!comfyBusy, queue, local: listModels().some(m => m.comfy?.workflow && (!Array.isArray(readSettings().models) || readSettings().models.includes(m.id))),
       idleFreeMinutes: comfyIdleMinutes(), autoFreedAt: comfyIdle.freedAt || null, idleStopMinutes: comfyStopMinutes(), autoStoppedAt: comfyIdle.stoppedAt || null,
       idleSince: status && !comfyBusy && !queue && comfyIdle.upSince ? comfyIdle.idleSince || null : null };
+  },
+  // 「模型」页「资源占用」：给别的程序留多少显存、闲多久释放和关闭、出图前看不看显卡；gpu 是现在的显存占用（读不到是 null）
+  'GET /api/comfy/resource': () => comfyResourceView(),
+  // 改其中几项：{ reserveGB?, freeMinutes?, stopMinutes?, gpuCheck? }；0 = 不预留、不自动。预留的下次启动 ComfyUI 生效
+  'POST /api/comfy/resource': async req => {
+    const b = await body(req), set = {};
+    for (const [k, key, max] of [['reserveGB', 'comfyReserveVramGB', RESERVE_MAX_GB], ['freeMinutes', 'comfyIdleFreeMinutes', 1440], ['stopMinutes', 'comfyIdleStopMinutes', 1440]]) {
+      if (b[k] === undefined) continue;
+      const n = Number(b[k]);
+      if (b[k] === null || b[k] === '' || !(n >= 0 && n <= max)) throw new Error(`数值应为 0～${max}`);
+      set[key] = n;
+    }
+    if (b.gpuCheck !== undefined) set.comfyGpuCheck = b.gpuCheck === true;
+    updateSettings(s => { Object.assign(s, set); });
+    return comfyResourceView();
   },
   // 测试用：马上按「现在」或给的时间（now）检查一次闲置释放
   'POST /api/comfy/idle-check': async req => { const b = await body(req); return comfyIdleCheck(b.now ? Number(b.now) : undefined); },
@@ -335,6 +356,7 @@ Object.assign(routes, {
       const who = cleanOrigin(b.origin)?.character;
       if (who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json'))) args.push('--character', who);
       if (b.quote) args.push('--quote');
+      else if (m.engine === 'comfyui') await checkGpuFree(b, comfyConfig().url);
       else if (m.engine === 'jimeng') throw new Error('即梦先报价，同意了再出');
       else if (m.engine === 'api') throw new Error('在线模型先报价，同意了再出');
     }
@@ -455,6 +477,7 @@ Object.assign(routes, {
   // 出的图放在 data/.chat/workflow-tests，不记进任何配方的出图记录。缺节点或模型文件就不跑
   'POST /api/workflows/:wid/try': async (req, { wid }) => {
     const b = await body(req);
+    await checkGpuFree(b, comfyConfig().url);
     if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const w = mustWorkflow(wid);
     const imgs = Array.isArray(b.images) ? b.images : [];
@@ -605,6 +628,7 @@ Object.assign(routes, {
   // 出图条里改了的几项只管这一批，实际用的值记进每张图的 gen；模型、LoRA 和强度、改过的参数记进 run.how（loras 能加方案里没有的）
   'POST /api/recipes/:id/comfy': async (req, { id }) => {
     const b = await body(req);
+    await checkGpuFree(b, comfyConfig().url);
     if (comfyBusy) throw new Error('上一批还在出，等它出完');
     const { v, prof, wf, stack, rd, withRef, defaults } = comfyPlan(id, b);
     const over = parseOverrides(b, { withRef });
@@ -716,6 +740,7 @@ Object.assign(routes, {
   // 用 ComfyUI 跑修手、修脸：{ op, model, cropBox, crop（裁块在 data 里的路径）, prompt, refs? } → 后台任务（和出图一样在 /api/comfy/jobs 看进度）
   'POST /api/recipes/:id/runs/:run/op-comfy': async (req, { id, run }) => {
     const b = await body(req);
+    await checkGpuFree(b, comfyConfig().url);
     if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const { op, prof } = opFor(b.op, b.model);
     const wfId = prof.operations[b.op]?.workflow;

@@ -10,6 +10,7 @@ import { nextVersionId, today } from './convert.mjs';
 import { layeredPath, DEFAULTS } from './datadir.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from './comfy-port.mjs';
+import { gpuBusyText, launchReserve } from './gpu-load.mjs';
 import { attachGen, listModels, safeName } from './cards.mjs';
 import { nextRunId, recipePath, runFolder } from './recipes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
@@ -92,11 +93,11 @@ export async function preflight(url, wf, stack) {
 // 都没写就到常见位置找（comfy.mjs 的 detectComfyHome：各盘根目录、用户文件夹下的 ComfyUI 便携版）
 // ComfyUI 闲着自动释放：开着不出图，模型一直留在内存和显卡里（Qwen-Image 闲着要占十几 GB 内存、两 GB 显存）。
 // 每分钟看一眼：队列里有活，或者最近一单是没多久前出完的，就不动；闲够 settings.local.json 的 comfyIdleFreeMinutes
-// （默认 20，写 0 不自动）就让它卸掉模型，和「释放显存」按钮一样，不关程序，下次出图重新读，第一张慢一些。
+// （默认 10，写 0 不自动）就让它卸掉模型，和「释放显存」按钮一样，不关程序，下次出图重新读，第一张慢一些。
 // ArtLoom、出图命令、ComfyUI 自己网页上出的图都算（看的是 ComfyUI 的队列和历史）
 // 第二档：闲够 comfyIdleStopMinutes（默认 60，写 0 不自动关）就整个关掉（释放了模型，进程闲着还占约 4 GB 内存）。
 // 关之前再看一次队列和 comfyBusy。关了以后配方页、设定图、修手修脸、出图命令要用时都会自己再启动。
-const COMFY_IDLE_DEFAULT = 20, COMFY_STOP_DEFAULT = 60;
+const COMFY_IDLE_DEFAULT = 10, COMFY_STOP_DEFAULT = 60;
 export const comfyIdle = { upSince: 0, busyAt: 0, freedAt: 0, stoppedAt: 0 };
 const minutesSetting = (k, d) => { const v = Number(readSettings()[k] ?? d); return Number.isFinite(v) && v > 0 ? v : 0; };
 export const comfyIdleMinutes = () => minutesSetting('comfyIdleFreeMinutes', COMFY_IDLE_DEFAULT);
@@ -140,6 +141,15 @@ export async function comfyIdleCheck(now = Date.now()) {
 // ComfyUI 队列里有几单（在出的 + 排队的）；问不到是 null。出图命令、ComfyUI 自己网页上出的图也在这里
 export async function comfyQueueLen(url) {
   try { const q = await (await fetch(url + '/queue', { signal: AbortSignal.timeout(2000) })).json(); return (q.queue_running?.length || 0) + (q.queue_pending?.length || 0); } catch { return null; }
+}
+// 出图前看一眼显卡：正被别的程序占着就报错（gpuBusy），页面问过「继续出图」再带 gpuOk 重发（core.js 的 api）。
+// ComfyUI 自己在出图时不看（占着显卡的就是它，新的一单照常排队或报「上一批仍在运行」）；设置里关了（comfyGpuCheck: false）也不看
+export async function checkGpuFree(b, url) {
+  if (b?.gpuOk === true || comfyBusy || comfyStarting || readSettings().comfyGpuCheck === false) return;
+  const queue = await comfyQueueLen(url);
+  if (queue) return;
+  const text = await gpuBusyText({ comfyUp: queue !== null });
+  if (text) throw Object.assign(new Error('显卡正被其他程序占用：' + text), { code: 409, gpuBusy: text });
 }
 // 连哪个地址：本机设置的 comfyPort → 模型档案的 comfy.url → 默认 8188（优先级细节见 comfy-port.mjs 开头）
 export function comfyConfig() {
@@ -283,7 +293,7 @@ export async function ensureComfy(url, home, onStep) {
     if (await comfyStatus(url)) return url; // 换过去的端口上已经开着
     onStep?.('正在启动 ComfyUI');
     const log = fs.openSync(COMFY_LOG, 'w');
-    const child = spawn(py, comfyLaunchArgs(main, url), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', log, log] });
+    const child = spawn(py, comfyLaunchArgs(main, url, await launchReserve(lay.root, readSettings())), { cwd: home, windowsHide: true, detached: true, stdio: ['ignore', log, log] });
     let exited = null;
     child.on('exit', code => { exited = code; });
     child.unref();

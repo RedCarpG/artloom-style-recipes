@@ -21,7 +21,7 @@ import { listRecipes, findRecipe, planRecipe, canScene } from './recipe-call.mjs
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { addDraftRuns, recipePath } from './recipes.mjs';
-import { capsContext, drawJobs, drawModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
+import { capsContext, drawJobs, drawModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -49,6 +49,22 @@ async function currentHardware(fresh = false) {
   return hw;
 }
 // 「模型」页的 ComfyUI 位置和端口（GET /api/comfy/home）
+// 视频（POST /api/draw，kind: 'video'）：{ prompt, model, ratio, resolution, duration, audio, frames: [首帧, 尾帧], refs, origin }，图是相对数据文件夹的路径。
+// 只报价；同意了和在线出图一样 { resume, approve: true }。能不能做由出图命令查（app/video-providers.mjs 的 videoProblem）
+function startVideoQuote(b) {
+  const m = drawVideoModels().find(x => x.id === b.model);
+  if (!m) throw new Error('本机没有启用这个视频模型：' + b.model);
+  if (!b.quote) throw new Error('视频要先报价，同意了再生成');
+  if (!String(b.prompt || '').trim() || !/^\d+:\d+$/.test(b.ratio || '')) throw new Error('要有提示词和比例');
+  const files = l => (Array.isArray(l) ? l : []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f) || !IMAGE_EXT.has(path.extname(f).toLowerCase())) throw new Error('找不到图片：' + r); return f; });
+  const [first, last, more] = files(b.frames), refs = files(b.refs);
+  if (more) throw new Error('首尾帧最多两张');
+  const origin = cleanOrigin(b.origin), who = origin?.character;
+  return startDrawJob([String(b.prompt).replace(/^--/, ' --'), '--kind', 'video', '--model', m.id, '--ratio', b.ratio, '--name', 'video', '--quote',
+    ...(b.resolution ? ['--resolution', String(b.resolution)] : []), ...(b.duration ? ['--duration', String(b.duration)] : []), ...(b.audio === false && m.caps.audio === 'optional' ? ['--no-audio'] : []),
+    ...(first ? ['--first-frame', first] : []), ...(last ? ['--last-frame', last] : []), ...refs.flatMap(f => ['--ref', f]),
+    ...(who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json')) ? ['--character', who] : [])], { origin, model: m.name, count: 1, engine: 'api', media: 'video' });
+}
 function comfyHomeView() {
   const c = comfyConfig(), s = readSettings(), port = Number(s.comfyPort);
   return { home: c.home || '', setting: s.comfyHome || '', url: c.url, port: urlPort(c.url), portSetting: validPort(port) ? port : null, defaultPort: DEFAULT_COMFY_PORT };
@@ -307,6 +323,7 @@ Object.assign(routes, {
   // 能出图的模型，只列这台电脑选了的（设置的「出图模型」或 tools/setup.ps1 -ChooseModels 记在 settings.local.json 的 models）：
   // 即梦按 CLI 的模型列表一项一项列（id 写成 jimeng:<即梦里的模型名>，带比例、分辨率、张数、参考图上限），再加有 ComfyUI 工作流的模型档案
   'GET /api/draw/models': () => drawModels().models,
+  'GET /api/draw/video-models': () => drawVideoModels(),
   // 出图条的「＋ LoRA」：?model=<档案 id> → { arch, checked: 看过本机装了没有, loras: [{ id, name, file, strength, trigger, installed }] }
   // 只列装好的、和这个方案底模同一系的（schemes.mjs 的 loraChoices）；不能挂 LoRA 的模型给空的
   'GET /api/draw/loras': async (req, p, url) => {
@@ -348,9 +365,10 @@ Object.assign(routes, {
   'POST /api/draw': async req => {
     const b = await body(req);
     let args;
+    if (!b.resume && b.kind === 'video') return startVideoQuote(b);
     const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
     if (!b.resume && !m) throw new Error('本机没有这个出图模型：' + b.model);
-    if (b.resume && /^api-/.test(b.resume)) {
+    if (b.resume && /^(api|vid)-/.test(b.resume)) {
       if (b.approve !== true) throw new Error('先看报价，同意了再出');
       args = ['--resume', String(b.resume), '--approve'];
     } else if (b.resume) {
@@ -396,7 +414,7 @@ Object.assign(routes, {
   'GET /api/draw/jobs/:id': (req, { id }) => {
     const j = drawJobs.get(id);
     if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
-    return { id, state: j.state, result: j.result, error: j.error, log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
+    return { id, state: j.state, result: j.result, error: j.error, ...(j.resumable ? { resumable: j.resumable } : {}), log: j.log.slice(-8), progress: j.state === 'running' && j.progress ? { ...j.progress, elapsed: Math.round((Date.now() - j.progress.startedAt) / 1000) } : null };
   },
   // 新造型的衣服参考图（用户自己找的，只学款式）：{ filename, dataBase64 } → { file }。
   // 放在草稿的 _inspo/ 里（不进 git，作品页不列），同样的图只存一份；出图接口只认数据文件夹里的图，所以要先存下来

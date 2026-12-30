@@ -42,7 +42,7 @@ const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !
 function fromDraw(id, j) {
   const o = j.origin;
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
-  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx']), model: j.model || '', count: j.count || 1,
+  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx']), model: j.model || '', count: j.count || 1, ...(j.media ? { media: j.media } : {}),
     done: state === 'done' ? (j.result?.files?.length || 1) : 0, state, step: '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
   x.href = hrefOf(x);

@@ -50,7 +50,7 @@ test('接口：配方预览只换画面；不认识的配方报错；网站任�
   assert.equal(hrefOf(cleanOrigin({ kind: 'create', recipe: RECIPE, version: 'v2' })), '#/create', '选了配方，进度也回创作页看');
 });
 
-test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在；按配方出；视频只建网站任务；导航四项', { skip }, async () => {
+test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在；按配方出；没填视频接口的 key 时视频只建网站任务；导航四项', { skip }, async () => {
   const b = await chromium.launch();
   try {
     const p = await b.newPage(), errors = [];
@@ -89,7 +89,7 @@ test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在�
     assert.equal(val(c, '--recipe'), RECIPE);
     assert.equal(val(c, '--scene'), '在窗边看书');
     await item.locator('[data-ci=drop]').click(); // 不出：不花钱
-    // 视频：没有出图模型可选，只建任务
+    // 视频：没填 key，没有能直接生成的模型，只建任务
     await p.click('[data-createkind=video]');
     assert.equal(await p.locator('[data-createuse] option:not([value^="site:"])').count(), 0);
     await p.selectOption('[data-createuse]', 'site:midjourney');

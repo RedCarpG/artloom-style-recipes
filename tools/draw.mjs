@@ -8,6 +8,7 @@
 //   node tools/draw.mjs --credits     即梦账户还剩多少积分
 //   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
+//   node tools/draw.mjs "提示词" --kind video --model <接口>:<模型> --ratio 16:9 [选项]   直接生成视频（见下面「视频」）
 //   node tools/draw.mjs --convert <转换配方 id> --input <图> [选项]   按转换配方的做法转一张图（见下面「转换配方」）
 //   node tools/draw.mjs --recipes     有哪些配方能调用
 //   node tools/draw.mjs --recipe <配方> [--scene "画面内容"] [选项]   按配方里调好的画风、角色出图（见下面「按配方出图」）
@@ -46,6 +47,12 @@
 //                                 已经提交过、因断网没取到图的单子：只取回图，不再提交、不再扣积分
 //   --resume <id> --approve       报过价的那一单，用户同意了：接着出。没有「直接出」的写法，一定先报价（不发请求、不花钱）。
 //                                 一份报价只能出一次；实际花多少以那一家的账单为准
+// 视频（--kind video；在线接口，自己填 key、按量收费，--list 里标「视频」的模型；一次一段）：
+//   --duration 5                  几秒（不写用这个模型默认的）；--resolution 720p 不写用第一档
+//   --first-frame <图> [--last-frame <图>]   从这张图动起来（到那张图结束）；--ref <图> 只当参考，两种不能一起用
+//   --no-audio                    不要声音（有的模型不能关，有的本来就没有）
+//   先报价（不发请求、不花钱），用户同意了 --resume <id> --approve 才交单。单子只交一次：中途断了、没下载到，
+//   再跑同一句 --resume 只取回成品，不再计费
 // ComfyUI：
 //   --seed 123                    固定 seed（默认随机）
 //   --negative "..."              负向提示词
@@ -93,7 +100,8 @@ import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides 
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 import { listRecipes, findRecipe, planRecipe, recipeSummary } from '../app/recipe-call.mjs';
 import { a1111Text, embedParameters } from '../app/genmeta.mjs';
-import { createTask, importPath, listTasks, resolveSite } from '../app/draft-tasks.mjs';
+import { createTask, importPath, listTasks, resolveSite, sniffMedia } from '../app/draft-tasks.mjs';
+import { findVideo, videoModels, videoProblem, defaultDuration, quoteVideo, submitVideo, checkVideo, saveVideo } from '../app/video-providers.mjs';
 import { listProviders, findModel, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,10 +116,10 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -174,12 +182,12 @@ function readText(p) {
 }
 // 占一个没人用的文件名：时间只到秒，同时跑的几单（别的项目一次要好几张）会撞上同一个名字、互相盖掉。
 // 用「独占新建」写同名 .json 来占（两个进程同时来也只有一个成功），被占了就在后面加 -2、-3……返回不带扩展名的完整路径
-const claimed = [];
+const claimed = [], OUT_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.mp4', '.webm', '.mov'];
 function claimName(dir, base) {
   fs.mkdirSync(dir, { recursive: true });
   for (let k = 1; ; k++) {
     const stem = path.join(dir, k > 1 ? `${base}-${k}` : base);
-    if (['.png', '.jpg', '.jpeg', '.webp'].some(x => fs.existsSync(stem + x))) continue;
+    if (OUT_EXT.some(x => fs.existsSync(stem + x))) continue;
     try { fs.writeFileSync(stem + '.json', '{}', { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
     claimed.push(stem);
     return stem;
@@ -187,7 +195,7 @@ function claimName(dir, base) {
 }
 // 占了名字却没出成图（下载失败、中途出错）：把占位的 .json 删掉
 process.on('exit', () => {
-  for (const s of claimed) if (!['.png', '.jpg', '.jpeg', '.webp'].some(x => fs.existsSync(s + x))) try { fs.rmSync(s + '.json', { force: true }); } catch { /* 删不掉就算了 */ }
+  for (const s of claimed) if (!OUT_EXT.some(x => fs.existsSync(s + x))) try { fs.rmSync(s + '.json', { force: true }); } catch { /* 删不掉就算了 */ }
 });
 
 // ---------- 模型 ----------
@@ -210,7 +218,7 @@ const apiModel = id => findModel(providers, id);
 // 出图命令能出的：本地模型按有 ComfyUI 工作流的模型档案；在线模型按工具（接了引擎的，现在是即梦，具体模型用 --jimeng-model 选）。
 // 再接一个在线工具 = 在 app/defaults/tools（或数据文件夹的 tools/）给它写 draw，在下面 ENGINES 里加一个出图函数。
 // 没接的在线工具（如 Midjourney）列出来，但不能选
-const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof), api: (o, job) => drawApi(o, job) };
+const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof), api: (o, job) => drawApi(o, job), video: (o, job) => drawVideo(o, job) };
 function catalog() {
   const online = listTools(DATA).filter(t => t.kind === 'online');
   return [
@@ -228,6 +236,8 @@ function listModels() {
     const list = usable.filter(m => m.kind === kind && isChosen(m.id));
     if (list.length) { log(`  【${MODEL_KINDS[kind].name}】${MODEL_KINDS[kind].hint}`); for (const m of list) log(`  ${m.id.padEnd(22)}${m.text}`); }
   }
+  const videos = providers.filter(p => isChosen(p.id)).flatMap(p => videoModels(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，按量收费${providerKey(p, { settings }) ? '' : '；还没填 key'}）`));
+  if (videos.length) log('  【视频】加 --kind video，先报价：\n' + videos.join('\n'));
   const off = usable.filter(m => !isChosen(m.id));
   if (off.length) log('未启用的（如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
   const manual = all.filter(m => !m.engine);
@@ -567,6 +577,115 @@ async function drawApi(o, job) {
   if (o.quote) done('quote', msg, extra);
   fail(msg, 10, extra);
 }
+// ---------- 视频（app/video-providers.mjs）----------
+// 报价和在线出图一样（不发请求，单子写进 pending/vid-xxx.json）。同意后分两步，每一步都先存盘：
+// 1. 交单（花钱的就这一下）：先用「独占新建」写 vid-xxx.sent，再发请求。这个文件在，就不会再交第二次——两个进程同时来、交到一半断电都一样；
+//    只有那家明确没收（拒绝、根本没连上）才删掉
+// 2. 拿到单号写进单子（submitted），之后只问状态、下载，断了重跑同一句 --resume 接着来，不再计费
+// .sent 里是正在处理的进程号，处理时一直更新文件时间：只看进程号不够，关机重启后同一个号可能是别的程序
+const heldBy = f => { try { const pid = Number(fs.readFileSync(f, 'utf8')); if (!pid || pid === process.pid || Date.now() - fs.statSync(f).mtimeMs > 150e3) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } } catch { return false; } };
+async function drawVideo(o, job) {
+  if (!o.resume) return quoteVideoJob(o, job);
+  if (!o.approve) fail('这一单还没得到同意：用户看过报价、同意后加上 --approve 再运行');
+  const mark = path.join(QUICK, 'pending', o.resume + '.sent');
+  let pend;
+  try { pend = readJson(pendingFile(o.resume)); } catch { fail('未找到这一单（已完成或报价单已失效），请重新报价：' + o.resume); }
+  Object.assign(job, pend.job);
+  current = { ...pend.record, quote: pend.quote, resume: o.resume };
+  if (!o.out && pend.outDir) o.out = pend.outDir;
+  checkOut(o);
+  const { provider: p, model: m } = findVideo(providers, job.model) || {};
+  if (!p) fail('没有这个视频模型了：' + job.model);
+  const key = providerKey(p, { settings });
+  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  const clean = t => String(t).split(key).join('（key）');
+  const estimate = typicalSeconds(job, { fallback: 180 }) || 180, step = (stage, label, x = {}) => progress({ stage, label, estimate, limit: '30 分钟', ...x });
+  const drop = () => { dropPending({ submitId: o.resume }); fs.rmSync(mark, { force: true }); };
+  // 还能取回的失败：带上 unfinished，后台过一会儿自己再取；单子留着
+  const later = msg => fail(`${msg}。这一单已提交，成品可以稍后取回，不再计费：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${o.resume} --approve`, 1, { unfinished: true, resume: o.resume });
+
+  if (!pend.submitted) {
+    const lost = [...job.frames, ...job.refs].filter(f => !fs.existsSync(f));
+    if (lost.length) fail('找不到图片：' + lost.join('、'));
+    const input = { ...job, frames: apiRefs(job.frames), refs: apiRefs(job.refs) };
+    const unsure = `提交${p.name}时中断，不确定是否已提交。为避免重复计费，不会自动重新提交：请先到${p.name}的网站查看有没有这一单，没有再重新报价`;
+    try { fs.writeFileSync(mark, String(process.pid), { flag: 'wx' }); } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      fail(heldBy(mark) ? '这一单正在处理' : unsure);
+    }
+    step('pending', `提交给${p.name}`);
+    let remote;
+    try { remote = await submitVideo(p, m, input, { key }); } catch (e) {
+      if (e.sent === 'no') { drop(); fail(clean(e.message) + '。未提交成功，不计费'); }
+      log(clean(e.message));
+      fail(unsure);
+    }
+    Object.assign(pend, { submitted: true, submitId: o.resume, remote, submittedAt: Date.now() });
+    savePending(pend);
+    log(`已提交给${p.name}，等待生成……`);
+  } else {
+    if (heldBy(mark)) fail('这一单正在处理');
+    fs.writeFileSync(mark, String(process.pid));
+    log('这一单已提交，只取回成品，不再计费');
+  }
+
+  // 问状态：断网、那家临时出错接着问（一共约两分钟都不行就先放下）；最多等 30 分钟
+  const wait = Number(process.env.RECIPE_API_POLL_MS) || 8000, until = Date.now() + 30 * 60e3;
+  let got, misses = 0;
+  const beat = setInterval(() => { try { fs.utimesSync(mark, new Date(), new Date()); } catch { /* 删了 */ } }, 30e3);
+  beat.unref();
+  for (;;) {
+    try { got = await checkVideo(p, pend.remote, { key }); misses = 0; } catch (e) {
+      if (!e.retry || ++misses > 15) later(clean(e.message));
+      got = null;
+    }
+    if (got?.state === 'failed') { drop(); fail(`${p.name}未能生成这段视频：${clean(got.error || '未返回原因').slice(0, 300)}`); }
+    if (got?.state === 'done') break;
+    if (Date.now() > until) later(`等了 30 分钟，${p.name}仍未完成`);
+    if (got) step(got.state === 'queued' ? 'pending' : 'running', `${p.name}${got.state === 'queued' ? '排队中' : '生成中'}`);
+    await new Promise(r => setTimeout(r, wait));
+  }
+  step('download', '下载视频');
+  // 先下到旁边的 .part，认出是视频再改成正式名字：半截文件、报错网页不会混进作品
+  fs.mkdirSync(job.out, { recursive: true });
+  const stem = claimName(job.out, job.base), part = stem + '.part';
+  let file = '';
+  for (let n = 1; !file; n++) {
+    try {
+      await saveVideo(p, got, part, { key });
+      const ext = sniffMedia(part);
+      if (!OUT_EXT.slice(4).includes(ext)) throw new Error('下载到的不是视频');
+      fs.renameSync(part, stem + ext);
+      file = stem + ext;
+    } catch (e) {
+      fs.rmSync(part, { force: true });
+      if (n >= 4) later('视频已生成，但下载失败：' + clean(e.cause?.message || e.message));
+      await new Promise(r => setTimeout(r, wait));
+      try { const g = await checkVideo(p, pend.remote, { key }); if (g.state === 'done') got = g; } catch { /* 用刚才的地址再试 */ } // 下载地址可能过期：换个新的
+    }
+  }
+  job.api = { provider: p.id, name: p.name, model: m.id, ...(got.cost ? { cost: got.cost } : {}) };
+  if (got.cost) log(`实际花了 ${quoteText({ known: true, total: got.cost.amount, currency: got.cost.currency })}`);
+  job.refs = [...job.frames, ...job.refs]; // 「作品」页、认角色都看 refs；哪几张是首尾帧记在 frames
+  process.once('exit', drop); // 草稿、出图记录都写好了再删单子
+  return [{ file }];
+}
+async function quoteVideoJob(o, job) {
+  if (o.approve) fail('要先报价：去掉 --approve 运行一次，用户同意后照续跑命令生成');
+  const { provider: p, model: m } = findVideo(providers, job.model), key = providerKey(p, { settings });
+  if (!key) fail(`还没填${p.name}的 key：在 ArtLoom「模型」页填，或设环境变量 ${p.keyEnv}`);
+  Object.assign(job, { kind: 'video', resolution: o.resolution || m.resolutions[0], duration: numOpt(o, 'duration', 1, 60, { int: true }) ?? defaultDuration(m), audio: !!m.audio && !o['no-audio'], ...(o.seed != null ? { seed: Number(o.seed) } : {}) });
+  const bad = videoProblem(p, m, job);
+  if (bad) fail(bad);
+  Object.assign(current, { kind: 'video', resolution: job.resolution, duration: job.duration, audio: job.audio, count: 1, ...(job.frames.length ? { frames: job.frames } : {}) });
+  const quote = { engine: 'api', provider: p.id, providerName: p.name, model: job.model, resolution: job.resolution, ratio: job.ratio, ...quoteVideo(p, m, job) };
+  const id = 'vid-' + crypto.randomUUID().slice(0, 12);
+  savePending({ submitId: id, engine: 'video', quote, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) });
+  const msg = `报价：${p.name} · ${m.name} · 视频 ${job.duration} 秒 · ${job.resolution} · ${job.ratio} · ${job.audio ? '有声音' : '无声音'}，${quoteText(quote)}。${quote.note}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
+  const extra = { needsApproval: true, quote, resume: id };
+  if (o.quote) done('quote', msg, extra);
+  fail(msg, 10, extra);
+}
 // 参考图读成 { data, mime }；太大的先压小（和传即梦一样）
 const apiRefs = files => files.map(smallerRef).map(f => { const data = fs.readFileSync(f); return { data, mime: mimeOf(data) }; });
 
@@ -766,7 +885,11 @@ if (o.character) {
 }
 // 待在网站完成的任务、登记成品：不出图、不花钱，做完就结束
 if (o.task || o.tasks || o.import) await siteWork();
-else for (const k of ['site', 'kind', 'for']) if (o[k] != null) fail(`--${k} 要和 --task、--tasks 或 --import 一起用`);
+else for (const k of ['site', 'for']) if (o[k] != null) fail(`--${k} 要和 --task、--tasks 或 --import 一起用`);
+if (!['image', 'video', undefined].includes(o.kind)) fail('--kind 只能是 image（图片）或 video（视频）');
+const wantVideo = o.kind === 'video';
+if (wantVideo) { const k = ['recipe', 'convert', 'img2img', 'lora', 'negative', 'denoise', 'ref-weight', 'ref-start', 'max-credits', 'jimeng-model'].find(x => o[x] != null); if (k) fail(`--${k} 不能用在视频上`); if (countOf(o) > 1) fail('视频一次只能生成一段'); }
+else for (const k of ['duration', 'first-frame', 'last-frame', 'no-audio']) if (o[k] != null) fail(`--${k} 要和 --kind video 一起用`);
 async function siteWork() {
   if ([o.task, o.tasks, o.import].filter(Boolean).length > 1) fail('--task、--tasks、--import 一次只能写一样');
   // 写了用不上的选项就说，免得以为会出图、会按它做
@@ -831,8 +954,8 @@ function useRecipe() {
   }
   process.exit(0);
 }
-const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : 'jimeng'; })() : '';
-if (o.approve && pendEngine !== 'api') fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
+const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : /^vid-/.test(o.resume) ? 'video' : 'jimeng'; })() : '';
+if (o.approve && !['api', 'video'].includes(pendEngine)) fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
 if (o.resume) {
   // 接着出报过价的单：模型、比例、提示词都按报价时的（转换配方的单子，job.convert 也在报价单里）
   current = { id: o.resume, from, cwd };
@@ -847,7 +970,9 @@ if (o.resume) {
   if (!o.ratio) fail('要用 --ratio 指定画面比例，如 1:1、3:4、16:9');
   if (!/^\d+:\d+$/.test(o.ratio)) fail('比例写成 16:9 这样');
   // 在线接口：档案里没列的模型也能用（只要写对 <接口>:<模型>）
-  const pick = catalog().find(m => m.id === o.model) || (apiModel(o.model) ? { id: o.model, kind: 'online', engine: 'api', name: o.model } : null);
+  if (!wantVideo && findVideo(providers, o.model)) fail(`${o.model} 是视频模型：加上 --kind video`);
+  if (wantVideo && !findVideo(providers, o.model)) { const all = providers.flatMap(p => videoModels(p).map(m => `${p.id}:${m.id}`)); fail(`「${o.model}」不能直接生成视频。能用的：${all.join('、')}；其他平台用 --task 建网站任务`); }
+  const pick = wantVideo ? { id: o.model, kind: 'online', engine: 'video' } : catalog().find(m => m.id === o.model) || (apiModel(o.model) ? { id: o.model, kind: 'online', engine: 'api', name: o.model } : null);
   if (!pick) { listModels(); fail(`没有「${o.model}」这个模型（本地模型要有 ComfyUI 工作流）`); }
   if (!pick.engine) fail(`${pick.name} 还没接出图命令：在它的网站里出图，下载后拖回 ArtLoom`);
   prof = pick.prof || null;
@@ -856,8 +981,11 @@ if (o.resume) {
   try { parseLoraOverrides(o.lora); } catch (e) { fail(e.message); } // 写错了先说，不等 ComfyUI 启动
   if (!isChosen(o.model)) { listModels(); fail(`本机未启用「${o.model}」：如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels（会同时安装所需组件）`); }
   for (const f of o.ref) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
+  if (o['last-frame'] && !o['first-frame']) fail('--last-frame 要和 --first-frame 一起用');
+  const frames = [o['first-frame'], o['last-frame']].filter(Boolean).map(f => path.resolve(f));
+  for (const f of frames) if (!fs.existsSync(f)) fail('找不到图片：' + f);
   if (prof?.maxRefs && o.ref.length > prof.maxRefs) fail(`参考图 ${o.ref.length} 张，这个模型最多 ${prof.maxRefs} 张`);
-  Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
+  Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from, ...(wantVideo ? { frames } : {}),
     out: draftOut(), base: (o.name || 'quick').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
   current = { id: job.base, from, cwd, model: job.model, prompt: job.prompt, ratio: job.ratio, count: countOf(o), refs: job.refs };
   if (characters) job.characters = current.characters = characters;

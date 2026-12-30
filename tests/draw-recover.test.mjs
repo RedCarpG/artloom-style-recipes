@@ -35,7 +35,8 @@ function setup(name, extra = {}) {
   const recipe = () => JSON.parse(fs.readFileSync(path.join(data, 'recipes', RECIPE, 'recipe.json'), 'utf8'));
   const submits = () => fs.readFileSync(state, 'utf8').split('\n').filter(l => l.includes('"node run"')).length;
   const slips = () => { try { return fs.readdirSync(path.join(dir, 'quick', 'sent')); } catch { return []; } };
-  return { start, recipe, submits, slips, down };
+  const slipPid = () => readSlip().pid, readSlip = () => JSON.parse(fs.readFileSync(path.join(dir, 'quick', 'sent', slips().find(n => n.endsWith('.json'))), 'utf8'));
+  return { start, recipe, submits, slips, slipPid, down, lag: state + '.lag' };
 }
 const ended = j => j.state !== 'running';
 async function send(s, version) {
@@ -62,16 +63,20 @@ test('断网：任务不算失败，网络恢复后自己取回来、记进配�
 
 for (const [name, extra, what] of [
   ['later', {}, '出图命令已经退出、图没取回：再取一次'],
+  ['midway', {}, '刚提交、还没记下就一起被关掉（Windows 上关后台会连带关掉出图命令）：去查这一单，不再提交'],
   ['orphan', { RECIPE_JIMENG_MISS_MS: '60000' }, '出图命令还在跑：等它出完，不取两份'],
 ]) test(`出图途中后台被关掉，重启后接上（任务 id 不变）：${what}`, async () => {
   const t = setup(name, extra), r0 = t.recipe(), v = r0.versions.at(-1).id;
   let s = await t.start();
   try {
     fs.writeFileSync(t.down, '');
+    if (name === 'midway') fs.writeFileSync(t.lag, '');
     const id = await send(s, v);
     await waitFor(() => { try { return t.submits(); } catch { return 0; } }, { what: '提交给即梦' });
     if (name === 'later') await s.job(id, j => j.log?.some(l => /秒后再取/.test(l)));
+    const pid = name === 'midway' ? t.slipPid() : 0;
     await s.kill();
+    if (pid) try { process.kill(pid, 'SIGKILL'); } catch { /* 已经跟着关了 */ }
     s = await t.start();
     const j = await s.api('GET', '/api/draw/jobs/' + id);
     assert.equal(j.state, 'running', JSON.stringify(j));

@@ -382,7 +382,7 @@ async function drawJimeng(o, job) {
   let pend;
   if (o.resume) {
     try { pend = readJson(pendingFile(o.resume)); } catch { fail('未找到这一单：' + o.resume); }
-    if (quoteOnly && !pend.submitted) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
+    if (quoteOnly && !pend.submitted && !pend.submitting) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
     Object.assign(job, pend.job);
     // 报价单里记的文件夹可能是以前的 tmp/quick/<日期>：普通出图一律放草稿（报价那天的日期、报价时的来源），转换配方的照旧
     if (!job.convert) { const d = path.basename(job.out || ''); job.out = path.join(draftsDir(DATA), sourceFolder(job.from || pend.record?.from || from), /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : stamp().day); ensureDrafts(DATA); }
@@ -391,12 +391,16 @@ async function drawJimeng(o, job) {
     checkOut(o);
     // 上次已经交出去、没取到图的：只问状态、下载，不再提交
     if (pend.submitted) log('这一单已提交给即梦，只取回图，不再扣积分');
+    else if (pend.submitting) log('上次提交到一半中断了，不确定是否已提交：先向即梦查这一单，不再提交');
     else {
     log(`接着出报过价的那一单（要 ${pend.need ?? '?'} 积分，同意的上限 ${ceiling}）`);
     const c = jimeng(['node', 'confirm', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--credit-ceiling', String(ceiling)]);
     const token = findKey(c.json?.data, 'creditConfirmationToken') || findKey(c.json?.data, 'token');
     if (!c.json?.ok || !token) fail(`上限 ${ceiling} 不够或批准失败：` + jimengError(c), c.code === 10 ? 10 : 1);
+    // 先记下「正在提交」再提交：这中间被关掉（Windows 上关后台会连带关掉它）也知道可能已经扣了积分
+    savePending({ ...pend, submitting: true });
     const r = jimeng(['node', 'run', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--submit-id', pend.submitId, '--credit-token', token]);
+    if (r.json && !r.json.ok) savePending(pend); // 即梦明说没成：还能再提交
     if (!r.json?.ok) fail('提交失败：' + jimengError(r));
     pend.submitted = true;
     savePending(pend);

@@ -183,7 +183,7 @@ export function recoverDrawJobs(saver) {
       const e = lastLog(s.resume);
       let pend = null;
       try { pend = readJson(path.join(QUICK_DIR, 'pending', s.resume + '.json')); } catch { /* 取完了，或没有 */ }
-      if (e?.status !== 'done' && pend?.submitted) return runDraw(id, j, s.args, { onDone, settle, slip: s, engine: s.meta?.engine || '' });
+      if (e?.status !== 'done' && (pend?.submitted || pend?.submitting)) return runDraw(id, j, s.args, { onDone, settle, slip: s, engine: s.meta?.engine || '' });
       drawChildren.delete(id);
       if (e?.status === 'done' && e.kept) {
         j.state = 'done'; j.result = { files: e.kept.map(toDataRel) };

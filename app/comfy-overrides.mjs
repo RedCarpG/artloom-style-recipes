@@ -23,6 +23,9 @@ export function comfyDefaults(rd, wf, withRef) {
   return out;
 }
 
+// 设置里写的步数、CFG……→ buildGraph 的参数（没写的是 undefined，照工作流；配方页出图和出图命令 --recipe 都用）
+export const genSettings = s => ({ steps: s?.['步数'], cfg: s?.['CFG'] ?? s?.['cfg'], sampler: s?.['采样器'], refWeight: s?.['参考图强度'], refStart: s?.['参考图起始'] });
+
 export const SEED_MAX = Number.MAX_SAFE_INTEGER;
 const RANGES = { steps: [1, 150, '步数', true], cfg: [0, 30, 'CFG'], refWeight: [0, 2, '参考图强度'], refStart: [0, 1, '参考图起始'] };
 export const FIELD_NAMES = { prompt: '正向提示词', negative: '负向提示词', seed: 'seed', steps: '步数', cfg: 'CFG', refWeight: '参考图强度', refStart: '参考图起始' };

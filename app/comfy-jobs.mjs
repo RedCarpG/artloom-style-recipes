@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, readWorkflow, listWorkflows, saveWorkflow, workflowId, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, comfyLayout, problemText, detectComfyHome, findWorkflow } from './comfy.mjs';
 import { listModelFiles, schemeStack, fileByRef, parseLoraOverrides, scanModels } from './schemes.mjs';
-import { comfyDefaults, seedFor, promptChangeText, runMismatch } from './comfy-overrides.mjs';
+import { comfyDefaults, genSettings, seedFor, promptChangeText, runMismatch } from './comfy-overrides.mjs';
 import { OPERATIONS } from './operations.mjs';
 import { nextVersionId, today } from './convert.mjs';
 import { layeredPath, DEFAULTS } from './datadir.mjs';
@@ -87,8 +87,6 @@ export async function preflight(url, wf, stack) {
   if (!c.ok) throw new Error(`工作流「${wf.name || wf.id}」无法在本机运行：` + problemText(c));
   return info;
 }
-// 出图设置里的步数、CFG、采样器（写在这一版或这份提示词的 settings 里）
-const genSettings = s => ({ steps: s?.['步数'], cfg: s?.['CFG'] ?? s?.['cfg'], sampler: s?.['采样器'], refWeight: s?.['参考图强度'], refStart: s?.['参考图起始'] });
 // 本机 ComfyUI 装在哪：这台电脑的本机设置（app/settings.local.json 的 comfyHome，tools/setup.ps1 -ComfyHome 写的）优先，
 // 没有就用模型档案里第一个写了 comfy.home 的（档案跟着数据进 git，换了电脑装的位置可能不一样），
 // 都没写就到常见位置找（comfy.mjs 的 detectComfyHome：各盘根目录、用户文件夹下的 ComfyUI 便携版）

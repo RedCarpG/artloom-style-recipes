@@ -265,6 +265,7 @@ async function regionDialog(t) {
         st.log = j.log || []; st.progress = j.progress;
         if (alive()) { const bar = form.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.log.at(-1)); }
         if (j.state === 'running') continue;
+        if (j.state !== 'quote') creditsAfterDraw();
         if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; if (!st.resume) throw new Error(j.result.message || '报价失败'); }
         else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; st.resume = null; }
         else throw new Error(j.error || '出图失败');

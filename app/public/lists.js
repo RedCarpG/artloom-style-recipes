@@ -56,14 +56,16 @@ function pageHome() {
 async function newRecipeDialog() {
   const cs = LIB.characters || [], ss = LIB.styles || [];
   if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「${!cs.length ? '角色' : '风格'}」页点「新建${!cs.length ? '角色' : '风格'}」`);
+  if (!await aiReady()) return; // chat.js
   let models = [];
   try { models = (await loadDrawModels()).models.filter(m => !m.noText2img); } catch { /* 取不到就只给「让 AI 推荐」 */ } // sheets.js
   const modelOpts = modelOptions(models, { value: m => modelLabel(m) }); // draw-bar.js；值写进给 AI 的那句话，用短名
-  const opts = (list, label) => list.map(x => `<option value="${esc(x.id)}">${esc(label(x))}</option>`).join('');
+  // 默认选刚看过（刚建好）的角色、风格
+  const opts = (list, last) => list.map(x => `<option value="${esc(x.id)}"${x.id === last ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   const v = await askForm('新建配方', `
-    <label>角色<select name="char">${opts(cs, c => c.name)}</select></label>
+    <label>角色<select name="char">${opts(cs, ui.lastChar)}</select></label>
     <label>造型<select name="look"></select></label>
-    <label>风格<select name="style">${opts(ss, s => s.name + (s.summary ? `（${s.summary.slice(0, 20)}）` : ''))}</select></label>
+    <label>风格<select name="style">${opts(ss, ui.lastStyle)}</select><span class="muted small" id="newrecipe-style"></span></label>
     <label title="第一版先用这个模型写提示词；出图时随时能换">默认模型<select name="model"><option value="">让 AI 推荐</option>${modelOpts}</select></label>
     <label>用途 <span class="muted small">（可以不写，例如 16:9 桌面壁纸、头像）</span><input name="purpose"></label>
     <p class="muted small" id="newrecipe-dup"></p>`, form => {
@@ -76,8 +78,9 @@ async function newRecipeDialog() {
       form.querySelector('#newrecipe-dup').innerHTML = same.length ? `已经有：${same.map(r => `<a href="#/recipe/${encodeURIComponent(r.id)}" data-close>${esc(recipeName(r))}</a>`).join('、')}。可打开后修改或更换模型。` : '';
     };
     char.onchange = () => { fill(); dup(); };
-    form.elements.style.onchange = dup;
-    fill(); dup();
+    const about = () => { form.querySelector('#newrecipe-style').textContent = byId(ss, form.elements.style.value)?.summary || ''; };
+    form.elements.style.onchange = () => { about(); dup(); };
+    fill(); about(); dup();
   }, '交给 AI');
   if (!v) return;
   const c = byId(cs, v.get('char')), s = byId(ss, v.get('style')), l = v.get('look') && (c.looks || []).find(x => x.id === v.get('look'));

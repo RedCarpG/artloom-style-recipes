@@ -170,6 +170,7 @@ function pageCharacter(id) {
   setNav('characters');
   const c = byId(LIB.characters, id);
   if (!c) return view.innerHTML = '<p>找不到这个角色。</p>';
+  ui.lastChar = id; // 新建配方默认选刚看过的
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
   view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
     <div class="split"><div class="col-img">${refsPanel('characters', c)}
@@ -275,6 +276,7 @@ function pageStyle(id) {
   setNav('styles');
   const s = byId(LIB.styles, id);
   if (!s) return view.innerHTML = '<p>找不到这个风格。</p>';
+  ui.lastStyle = id;
   if (s._builtin) return pageBuiltinStyle(s);
   const prompt = stylePromptPanel(s);
   view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布尺寸、颜色数、描边方式；配方提示词里的像素画要求按它写">设为像素画</button>' })}

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const files = [];
-for (const [dir, re] of [['app', /\.mjs$/], ['tools', /\.mjs$/], ['tests', /\.mjs$/], ['app/public', /\.js$/]]) {
+for (const [dir, re] of [['app', /\.mjs$/], ['tools', /\.mjs$/], ['tests', /\.mjs$/], ['app/public', /\.js$/], ['app/lan', /\.js$/]]) {
   for (const f of fs.readdirSync(path.join(root, dir))) if (re.test(f)) files.push(path.join(dir, f));
 }
 let bad = 0;

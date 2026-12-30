@@ -155,11 +155,34 @@ function jimengChoiceState() {
 }
 // 这个模型适合做什么：档案的 goodFor（一句大白话）；自己建的档案没写就用「擅长」的第一条
 const goodForOf = m => m?.goodFor || (m?.strengths || [])[0] || '';
-const priceWord = p => { if (!p) return ''; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} / ${p.unit || '张'}`; };
+const priceWord = p => { if (!p) return ''; if (p.currency === '积分') return `约 ${p.low}${p.high > p.low ? '～' + p.high : ''} 积分 / ${p.unit || '张'}`; const c = p.currency === 'CNY' ? '¥' : '$', n = x => c + (x < 0.1 ? x.toFixed(3).replace(/0$/, '') : x.toFixed(2)); return `${p.approx ? '约 ' : ''}${n(p.low)}${p.high > p.low ? '～' + n(p.high).slice(1) : ''} / ${p.unit || '张'}`; };
 const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '仅支持文字描述';
 // 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
 const mlOpen = new Set();
 const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '查看模型'}">${open ? '▾' : '▸'}</button>`;
+// 要登录的在线服务（Tripo 会员）：登录页在新窗口打开，这里隔两秒问一次好了没有
+let svcWait = '', svcTry = 0;
+async function svcLogin(id) {
+  const c = drawChoicesLast?.choices.find(x => x.id === id), w = window.open('about:blank', '_blank'); // 先开窗口再问地址，不然会被当成弹窗拦掉
+  if (w) w.opener = null;
+  const mine = ++svcTry; // 又点了一次：以新的为准
+  let left = false;
+  svcWait = id; paintModelsSection();
+  try {
+    const { url } = await api('POST', `/api/providers/${encodeURIComponent(id)}/login`);
+    if (!/^https?:/.test(url)) throw new Error('登录地址不正确');
+    if (w && !w.closed) { left = true; w.location.replace(url); } else throw new Error('浏览器拦截了登录窗口，请允许弹出窗口后重试');
+    for (const end = Date.now() + 10 * 60e3; Date.now() < end && mine === svcTry;) {
+      await new Promise(r => setTimeout(r, 2000));
+      const s = await api('GET', `/api/providers/${encodeURIComponent(id)}/login`).catch(() => null);
+      if (mine !== svcTry) return;
+      if (s?.error) throw new Error(s.error);
+      if (s?.on) { drawChoicesLast = await api('GET', '/api/draw/choices'); drawModelsCache = null; toast(`已登录${c?.name || ''}`); break; }
+    }
+  } catch (e) { if (w && !left) w.close(); if (mine === svcTry) toast(e.message); }
+  if (mine !== svcTry) return;
+  svcWait = ''; paintModelsSection();
+}
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
@@ -218,14 +241,14 @@ function useModelsHtml(d) {
       + (c.note && !info.length ? `<p class="muted small">${esc(c.note)}</p>` : '')
       + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
     return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length && !c.models3d?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
-      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户需有余额才能出图，余额请在官网查看">密钥已填写</span>` : '',
-      act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
+      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。${c.login ? '积分余额请在官网查看' : '账户需有余额才能出图，余额请在官网查看'}">${c.login ? '已登录' : '密钥已填写'}</span>` : '',
+      act: c.login ? `<button type="button" class="btn small-btn" ${on ? 'data-svclogout' : 'data-svclogin'}="${esc(c.id)}" >${on ? '退出登录' : svcWait === c.id ? '重新打开登录页' : '登录'}</button>` : c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
       pickHtml: on ? pick(c) : '', more })
       + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
           <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的密钥" placeholder="${on ? '粘贴新密钥；留空保存即删除' : '粘贴密钥'}">
           <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
   const off = apis.filter(c => !isOn(c)), offOpen = mlOpen.has('off') || off.some(c => c.id === apiKeyOpen);
-  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('查看模型', '查看服务列表')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>更多在线服务（${off.length}）</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 需在其网站申请密钥</span></span></span></div>
+  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('查看模型', '查看服务列表')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>更多在线服务（${off.length}）</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 需登录或申请密钥</span></span></span></div>
     ${offOpen ? `<div class="ml-more">${off.map(apiRow).join('')}</div>` : ''}`;
   const onlineHtml = toolRows || apis.length ? `<div class="panel">${head('在线模型', '按金额或积分计费，不占用显卡；出图前先报价')}${toolRows}${apis.filter(isOn).map(apiRow).join('')}${offHtml}</div>` : '';
 
@@ -249,6 +272,12 @@ function bindModelsSection() {
       toast(`${x.checked ? '已启用' : '已停用'}「${c?.name || x.dataset.pickmodel}」${x.checked && c?.status?.state === 'bad' ? `（暂时无法出图：${c.status.text}）` : ''}`);
       if (x.checked && c?.engine === 'jimeng' && !creditsLast.jimeng) refreshModelsSection();
     } catch (e) { toast(e.message); }
+    paintModelsSection();
+  });
+  box.querySelectorAll('[data-svclogin]').forEach(b => b.onclick = () => svcLogin(b.dataset.svclogin));
+  box.querySelectorAll('[data-svclogout]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { drawChoicesLast = await api('POST', `/api/providers/${encodeURIComponent(b.dataset.svclogout)}/logout`); drawModelsCache = null; toast('已退出登录'); } catch (e) { toast(e.message); }
     paintModelsSection();
   });
   box.querySelectorAll('[data-apikey]').forEach(b => b.onclick = () => { apiKeyOpen = apiKeyOpen === b.dataset.apikey ? '' : b.dataset.apikey; paintModelsSection(); document.querySelector('.ml-keyform input')?.focus(); });

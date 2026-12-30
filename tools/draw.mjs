@@ -49,6 +49,7 @@
 //   --recipe <配方>               配方的 id 或名字（--recipes 列出来的）
 //   --version v2                  用哪一版（默认：挑过「最好」或打过 8 分以上的最近一版，没有就用最新的）
 //   --scene "画面内容"            只换提示词里写画面的几段（「画面：」「构图：」「动作：」「表情：」……开头的），角色和画风不动
+//   --no-title                    去掉配方里写标题字的段落，并写明画面里不要文字（默认保留标题）
 //   "提示词" 或 --prompt-file     整份换掉提示词，仍用配方的参考图和参数（和 --scene 只能写一样）
 //   --show                        只看最后的提示词、参考图、参数，不出图、不花钱
 //   --ref <图片>                  接在配方的参考图后面（配方有 4 张，这张就是图5）
@@ -96,7 +97,7 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
   'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene']);
@@ -719,7 +720,7 @@ if (o.character) {
   characters = [...new Set(o.character.map(n => findCharacter(chars, n) || fail(`ArtLoom 里没有角色「${n}」${chars.length ? `，有：${chars.map(c => c.id === c.name ? c.id : `${c.name}（${c.id}）`).join('、')}` : ''}`)))];
 }
 let prof = null;
-if (!o.recipe) { for (const k of ['scene', 'show']) if (o[k] != null) fail(`--${k} 要和 --recipe <配方> 一起用`); } else if (!o.resume) useRecipe();
+if (!o.recipe) { for (const k of ['scene', 'show', 'no-title']) if (o[k] != null) fail(`--${k} 要和 --recipe <配方> 一起用`); } else if (!o.resume) useRecipe();
 function useRecipe() {
   if (o.convert) fail('--recipe 和 --convert 只能写一个');
   if (o.img2img) fail('--img2img 不能和 --recipe 一起用：配方的参考图不是要改的原图');
@@ -727,7 +728,7 @@ function useRecipe() {
   const all = listRecipes(DATA), r = findRecipe(all, o.recipe);
   if (!r) fail(`没有这个配方：${o.recipe}。${all.length ? '有：' + all.filter(x => x.kind !== 'convert').map(x => x.id).join('、') : '还没有配方'}`);
   let p;
-  try { p = planRecipe(r, { version: o.version, model: o.model, jimengModel: o['jimeng-model'], ratio: o.ratio, resolution: o.resolution, scene: o.scene, prompt: o.prompt }, recipeCtx()); } catch (e) { fail(e.message); }
+  try { p = planRecipe(r, { version: o.version, model: o.model, jimengModel: o['jimeng-model'], ratio: o.ratio, resolution: o.resolution, scene: o.scene, noTitle: !!o['no-title'], prompt: o.prompt }, recipeCtx()); } catch (e) { fail(e.message); }
   fromRecipe = { recipe: p.recipe.id, version: p.recipe.version };
   const extraRefs = o.ref;
   Object.assign(o, { plan: p, model: p.model, ratio: p.ratio, prompt: p.prompt, ref: [...p.refs.map(x => path.resolve(DATA, x.file)), ...extraRefs] });
@@ -749,7 +750,7 @@ function useRecipe() {
     log(`模型：${p.model}${p.jimengModel ? '/' + p.jimengModel : ''} · ${p.ratio}${p.resolution ? ' · ' + p.resolution : ''}${p.size ? ` · ${p.size.width}×${p.size.height}` : ''}${isChosen(p.model) ? '' : '（本机未启用）'}`);
     for (const x of refs) log(`${x.slot}：${x.file}${x.use ? `（${x.use}）` : ''}${fs.existsSync(x.path) ? '' : '（找不到文件）'}`);
     log('提示词：\n' + p.prompt + (o.negative ? '\n负向：\n' + o.negative : ''));
-    if (p.removed.length) log('换掉的段落：\n' + p.removed.join('\n'));
+    if (p.removed.length) log('换掉、去掉的段落：\n' + p.removed.join('\n'));
   }
   process.exit(0);
 }

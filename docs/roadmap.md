@@ -46,7 +46,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 色板、拼设定表 | 角色卡 `palette`（共用 + 按造型），角色页能改、复制色号，「让 AI 取色板」看图取色；「拼设定表」用浏览器把设定图和色板拼成一张 PNG，下载或存进造型 | `palette.mjs`、`public/palette.js` |
 | 出图方案 | 底模和 LoRA 分开管：模型文件登记、方案页改组成、出图时临时改 LoRA 强度 | `schemes.mjs`、`comfy.mjs` |
 | 出图命令 | 别的项目、工具出图的入口（在线模型或本机 ComfyUI），不用开 ArtLoom | `tools/draw.mjs` |
-| 按配方出图 | 别的项目写配方和画面内容（`--recipe`、`--scene`），就按调好的画风和角色出图，不用重写提示词、重挑参考图。只用假即梦、假 ComfyUI 测过，真出图待本机试 | `recipe-call.mjs`、`tools/draw.mjs` |
+| 按配方出图 | 别的项目写配方和画面内容（`--recipe`、`--scene`），就按调好的画风和角色出图，不用重写提示词、重挑参考图；`--no-title` 去掉配方里的标题字。本机 Qwen 真出过一张，角色保得住、厚涂笔触偏弱；即梦、`--no-title` 的真实效果待试 | `recipe-call.mjs`、`tools/draw.mjs` |
 | 一版配方的模型、LoRA、参数 | 一版 = 画什么，模型 + LoRA 是每张图记下的出法；配方、转换配方、设定图、修图共用一个出图条；平均分按出法分组；挑出第一张「最好」就记成这一版的默认。设计和每步的实际做法见 `docs/design/version-model.md` | `model-caps.mjs`、`public/model-ref.js`、`public/draw-bar.js` |
 | 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；新建配方后直接给出这张卡片，AI 要用户点头时有「同意」按钮（只管改文件）；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载不做，和上面「装模型」那块重复） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
 | 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（本地模型 / 在线模型），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |

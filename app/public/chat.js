@@ -14,7 +14,7 @@ const AI_PROVIDERS = [
   { id: 'claude', name: 'Claude', how: '用本机登录的 Claude Code，用量算在你的 Claude 订阅里，不用 API key',
     models: [['sonnet', 'Sonnet'], ['haiku', 'Haiku 省']], modelTip: 'Haiku 便宜、快，适合小改动；看图打分、改提示词用 Sonnet', wired: true },
   { id: 'codex', name: 'Codex', how: '用本机的 Codex（OpenAI），给 ArtLoom 单独登录一次，用量算在你的 ChatGPT 订阅里',
-    models: [], modelTip: '「默认」让 Codex 按你的账号自己选；名字带 Luna 的便宜、快，适合小改动', wired: true }, // 能选哪些由后台按账号给（chatUi.models）
+    models: [], modelTip: '「默认」由 Codex 按账号自动选择；名称带 Luna 的费用低、速度快，适合小改动', wired: true }, // 能选哪些由后台按账号给（chatUi.models）
   { id: 'openai-compatible', name: '其他 AI（OpenAI 兼容接口）', how: 'DeepSeek、通义千问、本机 Ollama 这类，填地址和 key 就能用', models: [], wired: false },
 ];
 const aiPrefs = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 没有本地存储 */ } } };
@@ -42,9 +42,9 @@ function ctxLabel(ctx) {
 }
 function ctxSuggestions(ctx) {
   const kind = ctx.split(':')[0];
-  if (kind === 'character') return ['分析还没分析过的参考图，更新这张角色卡', '对照参考图检查一下，卡片里有没有写错的地方', '这个角色出图时最容易画错哪里？'];
+  if (kind === 'character') return ['分析还没分析过的参考图，更新这张角色卡', '对照参考图检查一下，卡片里有没有写错的地方', '这个角色出图时有哪些易错点？'];
   if (kind === 'style') return ['分析还没分析过的参考图，更新这张风格卡', '每张参考图适合配什么样的角色？'];
-  if (kind === 'recipe') return ['按出图记录改下一版', '看看最近的出图，哪里和角色卡对不上？', '这一版提示词还能怎么改？'];
+  if (kind === 'recipe') return ['按出图记录改下一版', '最近的出图有哪些地方与角色卡不一致？', '这一版提示词还能怎么改？'];
   return ['给角色和风格配一个新配方', '我有哪些角色和风格？'];
 }
 
@@ -299,7 +299,7 @@ async function prefillChat(text) {
   markChatOpen(true);
   await refreshChat();
   const ta = document.getElementById('chat-text');
-  if (!ta || ta.disabled) return toast('AI 还在回上一句，等它说完再发');
+  if (!ta || ta.disabled) return toast('AI 正在回复，请稍后再发送');
   ta.value = text; ta.focus(); ta.setSelectionRange(text.length, text.length);
 }
 
@@ -325,7 +325,7 @@ function messageHtml(m, i) {
   const changed = m.changed?.length ? `<div class="changed">${m.undone ? '已撤销这些改动：' : '改了：'}${m.changed.map(f => `<code>${esc(f)}</code>`).join(' ')}
       ${m.undone ? '' : `<button class="btn" data-undo="${esc(m.turn)}" title="把这几个文件恢复成这句话之前的样子">撤销</button>`}</div>` : '';
   const err = m.error ? `<div class="err">${esc(m.error)}</div>` : '';
-  const body = m.text ? fmt(m.text) : (chatUi.busy && m === chatUi.messages.at(-1) ? '<span class="muted">正在想…</span>' : '');
+  const body = m.text ? fmt(m.text) : (chatUi.busy && m === chatUi.messages.at(-1) ? '<span class="muted">思考中…</span>' : '');
   // 「展开全文」按钮先藏着，画完量过高度、确实长才露出来（applyFold）
   // 出图提议：一份一张卡片（chat-draw.js），点了才出
   return `<div class="msg bot" data-i="${i}">${tools}<div class="text">${body}</div><button type="button" class="fold" hidden></button>${chatPlansHtml(m)}${changed}${err}${usageLine(m.usage)}</div>`;
@@ -376,7 +376,7 @@ const usd = c => !c ? '' : ` · 约 $${c < 0.01 ? c.toFixed(3) : c.toFixed(2)}`;
 function usageLine(u) {
   if (!u) return '';
   const read = u.input + u.cacheRead + u.cacheWrite;
-  return `<div class="usage" title="读入 = 发给模型的内容（缓存里读的便宜很多）；写出 = 模型写的字。金额按 API 价估算，用订阅的话只当参考">用了 ${kTok(read + u.output)} tokens：读入 ${kTok(read)}（缓存 ${kTok(u.cacheRead)}）· 写出 ${kTok(u.output)}${usd(u.cost)}</div>`;
+  return `<div class="usage" title="读入 = 发给模型的内容（从缓存读取的部分费用较低）；写出 = 模型写的字。金额按 API 价估算，用订阅的话只当参考">用了 ${kTok(read + u.output)} tokens：读入 ${kTok(read)}（缓存 ${kTok(u.cacheRead)}）· 写出 ${kTok(u.output)}${usd(u.cost)}</div>`;
 }
 const totalsLine = t => t ? `今天 ${kTok(t.today.tokens)} tokens${usd(t.today.cost)} · 累计 ${kTok(t.all.tokens)}${usd(t.all.cost)}` : '';
 
@@ -392,13 +392,13 @@ function drawChat() {
     <div class="chat-resize" role="separator" aria-orientation="vertical" aria-label="面板宽度" aria-valuemin="${CHAT_W.min}" tabindex="0" title="拖动改宽度（←→ 也行），双击回到默认"></div>
     <div class="chat-body" id="chat-body">
       ${!chatUi.ready && chatUi.hint ? `<div class="err">${esc(chatUi.hint)}</div>` : ''}
-      ${empty ? `<div class="muted small">AI 能看这里的图和卡片，帮你改卡片和配方；改过的文件可以一键撤销。说「出 4 张」它会写一张出图卡片，你点了「出图」才出。它不能动你关联的参考图文件夹。</div>` : ''}
+      ${empty ? `<div class="muted small">AI 可查看此处的图片和卡片，并修改卡片和配方；修改可一键撤销。输入「出 4 张」会生成出图卡片，点「出图」后才开始。它不能动你关联的参考图文件夹。</div>` : ''}
       ${chatUi.messages.map((m, i) => messageHtml(m, i)).join('')}
     </div>
     ${empty ? `<div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
     <form class="chat-input" id="chat-form">
-      <textarea id="chat-text" rows="3" placeholder="想让 AI 做什么？Enter 发送，Shift+Enter 换行" ${chatUi.busy ? 'disabled' : ''}></textarea>
-      ${chatUi.busy ? '<button type="button" class="btn danger" id="chat-stop">停下</button>' : '<button class="btn primary">发送</button>'}
+      <textarea id="chat-text" rows="3" placeholder="输入要求，Enter 发送，Shift+Enter 换行" ${chatUi.busy ? 'disabled' : ''}></textarea>
+      ${chatUi.busy ? '<button type="button" class="btn danger" id="chat-stop">停止</button>' : '<button class="btn primary">发送</button>'}
     </form>`;
   applyFold();
   cdBind(panel);
@@ -430,7 +430,7 @@ function drawChat() {
     if (!confirm('把这句话改过的文件恢复成之前的样子？')) return;
     try {
       const r = await api('POST', '/api/chat/undo', { ctx, turn: x.dataset.undo });
-      toast(r.conflicts?.length ? `已撤销；有 ${r.conflicts.length} 处后来又改过，没动：${r.conflicts.slice(0, 3).join('，')}${r.conflicts.length > 3 ? '…' : ''}` : '已撤销');
+      toast(r.conflicts?.length ? `已撤销；有 ${r.conflicts.length} 处之后又有修改，未撤销：${r.conflicts.slice(0, 3).join('，')}${r.conflicts.length > 3 ? '…' : ''}` : '已撤销');
       await load(); render(); refreshChat();
     }
     catch (e) { toast(e.message); }
@@ -454,7 +454,7 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
   chatUi.abort = new AbortController();
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ctx, text, fresh, images, model, show, crops, blind, provider: chatProvider().id }), signal: chatUi.abort.signal });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '出错了');
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '出错');
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = '';
     for (;;) {
@@ -470,10 +470,10 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
         else if (ev.type === 'error') reply.error = ev.message;
       }
     }
-  } catch (e) { reply.error = e.name === 'AbortError' ? '已停下' : e.message; }
+  } catch (e) { reply.error = e.name === 'AbortError' ? '已停止' : e.message; }
   chatUi.busy = false; chatUi.abort = null;
   // 改了文件：重新读库，页面马上显示新内容
-  if (reply.changed.length) { await load(); render(); toast('AI 改了 ' + reply.changed.length + ' 个文件，页面已更新'); }
+  if (reply.changed.length) { await load(); render(); toast('AI 修改了 ' + reply.changed.length + ' 个文件，页面已更新'); }
   if (chatUi.ctx === ctx) drawChat();
 }
 

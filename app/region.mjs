@@ -169,7 +169,7 @@ Object.assign(routes, {
   //   cropBox, comfy, mask, bbox?, shape? } → 后台任务（/api/comfy/jobs 看进度），出好自动贴回；实际用的 LoRA 记进出图记录的 comfy
   'POST /api/region/comfy': async req => {
     const b = await body(req);
-    if (comfyBusy) throw new Error('ComfyUI 上一批还在跑，等它跑完');
+    if (comfyBusy) throw new Error('ComfyUI 上一批仍在运行，请等待完成');
     const t = regionTarget(b.target);
     const prof = findProfile(b.model);
     if (!prof) throw new Error('没有这个模型的档案：' + b.model);
@@ -188,7 +188,7 @@ Object.assign(routes, {
     const denoise = b.denoise == null || b.denoise === '' ? undefined : Math.min(1, Math.max(0.05, Number(b.denoise)));
     if (denoise !== undefined && !Number.isFinite(denoise)) throw new Error('强度要是 0～1 的数');
     let url = comfyUrlFor(prof); const home = comfyHomeFor(prof);
-    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 没开：先启动它，等网页能打开（' + url + '）再点');
+    if (!home && !(await comfyStatus(url))) throw new Error('ComfyUI 未运行：请先启动，待网页可打开（' + url + '）再点');
     const name = OPERATIONS[OP].name;
     const job = { id: Date.now().toString(36), kind: 'region', model: prof.name, op: name, count: 1, done: 0, state: 'running', runs: [], startedAt: Date.now(), step: '准备',
       ...(t.kind === 'run' ? { recipe: t.recipe, version: findRun(t.recipe, t.run).x.version } : { character: t.character }) };

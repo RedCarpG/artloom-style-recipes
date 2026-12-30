@@ -213,9 +213,9 @@ export function quoteJob(p, m, job) {
     const refs = (job.refs?.length || 0) * (pr.perRef || 0); // 参考图另收钱的：每问一次收一次
     const asks = PROTOCOLS[p.protocol]?.single || m.single ? count : 1;
     return { count, perImage: per, total: Math.round((per * count + refs * asks) * 1e4) / 1e4, ...(refs ? { refsTotal: Math.round(refs * asks * 1e4) / 1e4 } : {}), currency: pr.currency || 'USD', known: true, ...(pr.approx ? { approx: true } : {}),
-      note: `${pr.approx ? '按用量计费，这是折算的，参考图和提示词另算一点；' : ''}${refs ? '含参考图的费用；' : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
+      note: `${pr.approx ? '按用量计费，这是折算的，参考图和提示词另算一点；' : ''}${refs ? '已包含参考图费用；' : ''}单价是 ${pr.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
   }
-  return { count, known: false, note: `${p.name}这个模型没有按张的定价（或档案里没写）${p.pricePage ? '，价钱看 ' + p.pricePage : ''}` };
+  return { count, known: false, note: `${p.name}这个模型没有按张的定价（或档案中未填写）${p.pricePage ? '，价钱看 ' + p.pricePage : ''}` };
 }
 // 报价写成一句：约 $0.05 / ¥0.2 / 按用量计费。页面上的写法在 app/public/recipe-draw.js 的 priceText，两边一样
 export function quoteText(q) {
@@ -251,14 +251,14 @@ export function jobProblem(p, m, job) {
   const n = job.refs?.length || 0;
   if (n && m.maxRefs === 0) return `${m.name || m.id} 在${p.name}这条接口上不收参考图`;
   if (n && m.maxRefs && n > m.maxRefs) return `参考图 ${n} 张，${m.name || m.id} 最多 ${m.maxRefs} 张`;
-  if (n && (p.protocol === 'fal-queue' || p.protocol === 'replicate') && !(m.input?.refs || m.input?.ref)) return `档案里没写 ${m.name || m.id} 的参考图参数名（input.refs），不知道怎么传参考图`;
+  if (n && (p.protocol === 'fal-queue' || p.protocol === 'replicate') && !(m.input?.refs || m.input?.ref)) return `档案中未填写 ${m.name || m.id} 的参考图参数名（input.refs），不知道怎么传参考图`;
   return '';
 }
 // 出一单。{ key, fetch, pollMs, timeoutMs, onStep } → { images, cost, raw }。出错抛一句人话（带上那家的原话）
 export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, pollMs = 2000, timeoutMs = 10 * 60e3, onStep } = {}) {
   const proto = PROTOCOLS[p.protocol];
   if (!proto) throw new Error('不认识的接口说法：' + p.protocol);
-  if (!key) throw new Error(`还没有${p.name}的 key：设环境变量 ${p.keyEnv}，或写进本机设置的 providerKeys.${p.id}`);
+  if (!key) throw new Error(`未填写${p.name}的密钥（API Key）：设环境变量 ${p.keyEnv}，或写进本机设置的 providerKeys.${p.id}`);
   const bad = jobProblem(p, m, job);
   if (bad) throw new Error(bad);
   // 问状态、取结果、下载图都不另外花钱，断了、那家临时出错就再试两次：单子已经交了，不能因为一次断网白花钱。交单的 POST 不重试，免得花两份
@@ -277,7 +277,7 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
-    if (!res.ok) throw new Error(`${p.name}没接这一单（${res.status}）：${json ? errorText(json, res.status) : text.slice(0, 200)}`);
+    if (!res.ok) throw new Error(`${p.name}未接受此请求（${res.status}）：${json ? errorText(json, res.status) : text.slice(0, 200)}`);
     if (!json) throw new Error(`${p.name}的回答看不懂：${text.slice(0, 200)}`);
     return json;
   };
@@ -287,8 +287,8 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
     const t0 = Date.now();
     while (proto.done && !proto.done(json)) {
       const why = proto.failed?.(json);
-      if (why) throw new Error(`${p.name}说没出成：${String(why).slice(0, 300)}`);
-      if (Date.now() - t0 > timeoutMs) throw new Error(`等了 ${Math.round(timeoutMs / 60e3)} 分钟${p.name}还没出好`);
+      if (why) throw new Error(`${p.name}出图失败：${String(why).slice(0, 300)}`);
+      if (Date.now() - t0 > timeoutMs) throw new Error(`等了 ${Math.round(timeoutMs / 60e3)} 分钟${p.name}仍未完成`);
       const next = proto.poll(p, m, json, key, first);
       if (!next?.url) throw new Error(`${p.name}的回答里没有接着问的地址`);
       if (!next.final) { onStep?.(`${p.name}出图中，已经 ${Math.round((Date.now() - t0) / 1000)} 秒`); await new Promise(r => setTimeout(r, pollMs)); }
@@ -296,15 +296,15 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
       if (next.final) break;
     }
     const why = proto.failed?.(json);
-    if (why) throw new Error(`${p.name}说没出成：${String(why).slice(0, 300)}`);
+    if (why) throw new Error(`${p.name}出图失败：${String(why).slice(0, 300)}`);
     const got = proto.images(json);
-    if (!got.length) throw new Error(`${p.name}说出完了，但回答里没有图：${JSON.stringify(strip(json)).slice(0, 300)}`);
+    if (!got.length) throw new Error(`${p.name}返回已完成，但结果中没有图片：${JSON.stringify(strip(json)).slice(0, 300)}`);
     const images = [];
     for (const g of got) {
       if (g.b64) { images.push(fromB64(g.b64, g.mime)); continue; }
       let res;
-      try { res = await again(g.url, g.auth ? { headers: bearer(key) } : {}); } catch (e) { throw new Error(`图出好了但下载不下来：${e.message}`); }
-      if (!res.ok) throw new Error(`图出好了但下载不下来（${res.status}）：${g.url}`);
+      try { res = await again(g.url, g.auth ? { headers: bearer(key) } : {}); } catch (e) { throw new Error(`图片已生成但下载失败：${e.message}`); }
+      if (!res.ok) throw new Error(`图片已生成但下载失败（${res.status}）：${g.url}`);
       const data = Buffer.from(await res.arrayBuffer());
       images.push({ data, mime: g.mime || mimeOf(data) });
     }

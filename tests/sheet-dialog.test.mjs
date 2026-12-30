@@ -21,7 +21,7 @@ const noob = local('noobai-xl-1.1-pixel-lora'), noobPlain = local('noobai-xl-1.1
 const qwen = local('qwen-image-2.1-turbo', { maxRefs: 4, promptStyle: 'multi-ref' });
 
 test('主按钮：本地模型直接「出图」，不报价；在线模型先「报价」，报好了「出图（最多 N 积分）」', () => {
-  assert.deepEqual({ ...sheetMain(noob) }, { attr: 'data-go', label: '出图', disabled: false, why: '本机 ComfyUI 出，不花钱' });
+  assert.deepEqual({ ...sheetMain(noob) }, { attr: 'data-go', label: '出图', disabled: false, why: '本机 ComfyUI 出，免费' });
   assert.equal(sheetMain(noob, { busy: true }).label, '正在出图…');
   assert.equal(sheetMain(noob, { why: '先写提示词' }).disabled, true);
   assert.equal(sheetMain(noob, { quote: { quote: { credits: 0 } } }).attr, 'data-go', '本地模型手里有旧报价也不走报价');

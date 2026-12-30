@@ -89,7 +89,7 @@ function diffScorePanel(r, A, B) {
   const ra = runsOf(A), rb = runsOf(B), sa = diffStats(ra, A), sb = diffStats(rb, B);
   const row = (label, a, b, d = '', title = '') => `<tr><th${title ? ` title="${esc(title)}"` : ''}>${label}</th><td>${a}</td><td>${b}</td><td>${d}</td></tr>`;
   const cnt = s => `${s.n} 张${s.fixed ? `<span class="muted small">（${s.fixed} 张是修过的）</span>` : ''}${offNote(s.runs) ? `<span class="muted small">（${offNote(s.runs)}）</span>` : ''}${s.primary ? `<div class="muted small" title="换了模型、LoRA 或强度的分开算，见下面「按模型」">平均分只算 <span class="how-name">${esc(s.primary.label)}</span></div>` : ''}`;
-  const avg = (s, k, todo) => s[k] == null ? '<span class="muted">还没评</span>' : `${s[k]}${(s.primary || s)[todo] ? `<span class="muted small">（${(s.primary || s)[todo]} 张待评）</span>` : ''}`;
+  const avg = (s, k, todo) => s[k] == null ? '<span class="muted">未评分</span>' : `${s[k]}${(s.primary || s)[todo] ? `<span class="muted small">（${(s.primary || s)[todo]} 张待评）</span>` : ''}`;
   // 按分支、按模型细分：两版里出现过的都列，一边没有就写 0 张
   // 按模型细分用的组：模型 + LoRA 和强度（和出图记录、版本标题上的一样，model-ref.js 的 howGroups）
   const hg = howGroups([...ra, ...rb], x => x.version === A.id ? A : B, LIB.models || []);
@@ -108,7 +108,7 @@ function diffScorePanel(r, A, B) {
   const thumbs = (v, rs) => { const t = tops(rs); return t.length ? `<div class="d-tops">${t.map(x => { const z = runZoom(r, x); return `<figure>
       <img src="${thumbOf(z.src)}" ${LAZY} data-zoom="${z.src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(z.caption)}" alt="">
       <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分：${myScoreText(x)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
-    : `<p class="muted small">${esc(v.id)} 还没有评过分的出图。</p>`; };
+    : `<p class="muted small">${esc(v.id)} 暂无评过分的出图。</p>`; };
   return `<div class="panel"><h2>评分</h2>
     <table class="d-table d-score"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th><th>变化</th></tr>
       ${row('出图', cnt(sa), cnt(sb))}
@@ -117,7 +117,7 @@ function diffScorePanel(r, A, B) {
       ${row('我的最高分', fmtNum(sa.max), fmtNum(sb.max), deltaHtml(sa.max, sb.max))}
       ${row('AI 最高分', fmtNum(sa.aiMax), fmtNum(sb.aiMax), deltaHtml(sa.aiMax, sb.aiMax))}
       ${sub('按分支', x => x.variant || '', k => k || '主提示词')}
-      ${sub('按模型', x => hgOf.get(x), k => hgName.get(k) || '没认出模型')}
+      ${sub('按模型', x => hgOf.get(x), k => hgName.get(k) || '未识别模型')}
     </table>
     <p class="muted small d-note">平均分只算提示词直接出的图，修手、修脸的不算；最高分都算。分支、模型那几行的变化：两版都有我的平均分就比我的；不然两版都有 AI 平均分就比 AI 的（标「AI」）；都凑不齐写「—」。我的分和 AI 的分不放在一起比。</p>
     <div class="d-cols"><div><div class="d-colhead">${esc(A.id)} 分最高的</div>${thumbs(A, ra)}</div><div><div class="d-colhead">${esc(B.id)} 分最高的</div>${thumbs(B, rb)}</div></div>
@@ -142,7 +142,7 @@ function listDiff(a, b) {
 function diffIntentPanel(A, B) {
   const ia = A.intent && Object.keys(A.intent).length ? A.intent : null, ib = B.intent && Object.keys(B.intent).length ? B.intent : null;
   const head = '<h2>画面要求 <span class="muted small" style="font-weight:400">改了的栏有底色</span></h2>';
-  if (!ia && !ib) return `<div class="panel">${head}<p class="muted small" style="margin:0">两版都还没写画面要求。</p></div>`;
+  if (!ia && !ib) return `<div class="panel">${head}<p class="muted small" style="margin:0">两版都未填写画面要求。</p></div>`;
   const all = [...new Set([...Object.keys(ia || {}), ...Object.keys(ib || {})])];
   const keys = [...INTENT_KEYS.filter(k => all.includes(k)), ...all.filter(k => !INTENT_KEYS.includes(k))];
   const asList = x => x == null ? [] : Array.isArray(x) ? x.map(String) : [String(x)];
@@ -154,12 +154,12 @@ function diffIntentPanel(A, B) {
     if (!ia) { l = ''; rr = ul(asList(y).map(esc)); }
     else if (!ib) { l = ul(asList(x).map(esc)); rr = ''; }
     else if (same) { l = rr = Array.isArray(x) ? ul(x.map(esc)) : esc(x ?? ''); }
-    else if (!Array.isArray(x) && !Array.isArray(y)) { const g = textDiff(x ?? '', y ?? ''); l = x == null ? '<span class="muted">没写</span>' : diffHtml(g, 'a'); rr = y == null ? '<span class="muted">删了</span>' : diffHtml(g, 'b'); }
-    else { const [p, q] = listDiff(asList(x), asList(y)); l = x == null ? '<span class="muted">没写</span>' : ul(p); rr = y == null ? '<span class="muted">删了</span>' : ul(q); }
+    else if (!Array.isArray(x) && !Array.isArray(y)) { const g = textDiff(x ?? '', y ?? ''); l = x == null ? '<span class="muted">未填写</span>' : diffHtml(g, 'a'); rr = y == null ? '<span class="muted">删了</span>' : diffHtml(g, 'b'); }
+    else { const [p, q] = listDiff(asList(x), asList(y)); l = x == null ? '<span class="muted">未填写</span>' : ul(p); rr = y == null ? '<span class="muted">删了</span>' : ul(q); }
     const mark = !same && ia && ib; // 一边整个没写画面要求时不标「改了」，免得满屏都是
     return `<tr class="${mark ? 'd-changed' : same ? 'd-same' : ''}"><th>${esc(k)}${mark ? ' <span class="d-mark">改了</span>' : ''}</th><td>${l}</td><td>${rr}</td></tr>`;
   }).join('');
-  const none = v => `<span class="muted small">${esc(v.id)} 没写画面要求</span>`;
+  const none = v => `<span class="muted small">${esc(v.id)} 未填写画面要求</span>`;
   return `<div class="panel">${head}<table class="d-table d-intent"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th></tr>
     ${!ia || !ib ? `<tr><th></th><td>${ia ? '' : none(A)}</td><td>${ib ? '' : none(B)}</td></tr>` : ''}${rows}</table></div>`;
 }
@@ -174,9 +174,9 @@ function diffUploadsPanel(A, B) {
     const x = ua.find(u => u.slot === slot), y = ub.find(u => u.slot === slot);
     const tag = !x ? ['ins', '加了'] : !y ? ['del', '删了'] : x.file !== y.file ? ['chg', '换了'] : (x.use || '') !== (y.use || '') ? ['chg', '用途改了'] : null;
     if (tag) changed++;
-    return `<div class="d-up-row ${tag ? 'd-changed' : 'd-same'}"><div class="d-slot"><b>${esc(slot)}</b>${tag ? `<span class="d-mark ${tag[0]}">${tag[1]}</span>` : '<span class="muted small">没变</span>'}</div>${fig(x)}${fig(y)}</div>`;
+    return `<div class="d-up-row ${tag ? 'd-changed' : 'd-same'}"><div class="d-slot"><b>${esc(slot)}</b>${tag ? `<span class="d-mark ${tag[0]}">${tag[1]}</span>` : '<span class="muted small">无变化</span>'}</div>${fig(x)}${fig(y)}</div>`;
   }).join('');
-  return `<div class="panel"><h2>参考图 <span class="muted small" style="font-weight:400">${changed ? `${changed} 张有变化` : '没变'}</span></h2>
+  return `<div class="panel"><h2>参考图 <span class="muted small" style="font-weight:400">${changed ? `${changed} 张有变化` : '无变化'}</span></h2>
     <div class="d-up-row d-up-head"><div></div><div class="d-colhead">${esc(A.id)}</div><div class="d-colhead">${esc(B.id)}</div></div>${rows || '<p class="muted small">两版都没有参考图。</p>'}</div>`;
 }
 
@@ -196,7 +196,7 @@ function settingsDiffHtml(sa, sb, A, B) {
 function promptDiffHtml(label, a, b, A, B, mode) {
   if (!a && !b) return '';
   const g = textDiff(a || '', b || ''), c = diffCount(g), same = (a || '') === (b || '');
-  const stat = same ? '<span class="muted small">一字没改</span>'
+  const stat = same ? '<span class="muted small">完全相同</span>'
     : `<span class="muted small">${promptLen(a)} 字 → ${promptLen(b)} 字 · </span><span class="d-ins small">+${c.ins}</span> <span class="d-del-n small">−${c.del}</span>`;
   const body = mode === 'merge' ? `<pre class="d-pre">${diffHtml(g, 'both')}</pre>`
     : `<div class="d-cols"><div><div class="d-colhead">${esc(A.id)}</div><pre class="d-pre">${diffHtml(g, 'a')}</pre></div><div><div class="d-colhead">${esc(B.id)}</div><pre class="d-pre">${diffHtml(g, 'b')}</pre></div></div>`;
@@ -232,12 +232,12 @@ function diffPromptPanel(r, A, B) {
       return `<details class="d-only"><summary>${esc(id)} <span class="d-mark">只有 ${esc(ea ? A.id : B.id)} 有</span></summary><p class="muted small">${esc(e.label)}</p><pre class="d-pre">${esc(e.text)}</pre></details>`;
     }).join('');
     body = settingsDiffHtml(x.settings, y.settings, A, B)
-      + (promptDiffHtml(x.negative || y.negative ? '正向提示词' : '提示词', x.prompt, y.prompt, A, B, mode) || '<p class="muted small">两版都没写提示词。</p>')
+      + (promptDiffHtml(x.negative || y.negative ? '正向提示词' : '提示词', x.prompt, y.prompt, A, B, mode) || '<p class="muted small">两版都未填写提示词。</p>')
       + promptDiffHtml('负向提示词', x.negative, y.negative, A, B, mode)
       + (extras ? `<div class="d-label" style="margin-top:14px">替换段、补充段</div>${extras}` : '');
   } else if (cur) {
     const z = x || y, who = x ? A.id : B.id, other = x ? B.id : A.id;
-    body = `<p class="muted small">${esc(other)} 没有给「${esc(cur.model || '主提示词')}」写提示词，没法逐字比；下面是 ${esc(who)} 的原文。</p>
+    body = `<p class="muted small">${esc(other)} 没有给「${esc(cur.model || '主提示词')}」写提示词，无法逐字对比；下面是 ${esc(who)} 的原文。</p>
       ${z.note ? `<p class="muted small">${esc(z.note)}</p>` : ''}
       <div class="kv">${Object.entries(z.settings || {}).map(([k, val]) => `<span><b>${esc(k)}</b>${esc(val)}</span>`).join('')}</div>
       ${onlyHtml('提示词', z.prompt || '', who)}${z.negative ? onlyHtml('负向提示词', z.negative, who) : ''}`;
@@ -245,7 +245,7 @@ function diffPromptPanel(r, A, B) {
   return `<div class="panel" id="diff-prompts"><h2>提示词和设置
       <span class="h2-acts"><span class="seg">${[['side', '左右分开'], ['merge', '合在一起']].map(([k, t]) => `<button class="chip ${mode === k ? 'on' : ''}" data-diffmode="${k}">${t}</button>`).join('')}</span></span></h2>
     <div class="render-tabs"><span class="flabel">提示词写给</span>${tabs}</div>
-    <p class="muted small">绿底是 ${esc(B.id)} 加的，红底删除线是 ${esc(A.id)} 有、${esc(B.id)} 删掉的。中文按字比，英文按词比。</p>
+    <p class="muted small">绿底是 ${esc(B.id)} 加的，红底删除线是 ${esc(A.id)} 有、${esc(B.id)} 删除的。中文按字比，英文按词比。</p>
     ${body}</div>`;
 }
 
@@ -262,7 +262,7 @@ function pageVersionDiff(id, aId, bId) {
   const A = byId(vs, aId) || byId(vs, prevVersionOf(r, B.id)) || vs.find(x => x.id !== B.id);
   const opts = cur => vs.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${esc(x.id)}${x.date ? ' · ' + esc(x.date) : ''}</option>`).join('');
   const sumOf = v => `<div><b>${esc(v.id)}</b> <span class="muted small">${esc(v.date || '')}${v.basedOn ? ` · 在 ${esc(v.basedOn)} 基础上改` : ''}</span><p class="small">${esc(v.summary || '')}</p></div>`;
-  const changes = B.changes?.length && B.basedOn === A.id ? `<details class="d-changes"><summary>${esc(B.id)} 自己写的「这一版改了什么」（${B.changes.length} 处）</summary>
+  const changes = B.changes?.length && B.basedOn === A.id ? `<details class="d-changes"><summary>${esc(B.id)} 自己写的「本版改动」（${B.changes.length} 处）</summary>
       <table style="margin-top:8px"><tr><th>上一版的问题</th><th>这一版的改法</th></tr>${B.changes.map(ch => `<tr><td>${esc(ch.problem)}</td><td>${esc(ch.fix)}</td></tr>`).join('')}</table></details>` : '';
   view.innerHTML = `${back}
     <div class="head"><div><h1>版本对比</h1><div class="muted small">${esc(recipeName(r))}</div></div></div>

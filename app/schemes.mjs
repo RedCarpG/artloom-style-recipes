@@ -37,7 +37,7 @@ export function listModelFiles(data) {
   for (const { name: n, file, from } of layeredFiles(data || DEFAULTS, 'model-files')) {
     const id = path.basename(n, '.json');
     try { const f = readJson(file); out.push({ id, ...f, folder: f.folder || FILE_TYPES[f.type]?.folder || '', _from: from }); }
-    catch (e) { out.push({ id, name: id, _from: from, _error: `${n} 读不出来：${e.message}` }); }
+    catch (e) { out.push({ id, name: id, _from: from, _error: `${n} 无法读取：${e.message}` }); }
   }
   return out;
 }
@@ -89,7 +89,7 @@ export function schemeStack(prof, files, { slot = 'generate', wf = null, overrid
   let base = null;
   if (c.checkpoint) {
     base = fileByRef(c.checkpoint, files);
-    if (!base) throw new Error(`「${prof.name || prof.id}」的底模 ${c.checkpoint} 没登记（模型文件里没有，先在「模型」页登记）`);
+    if (!base) throw new Error(`「${prof.name || prof.id}」的底模 ${c.checkpoint} 未登记（模型文件里没有，先在「模型」页登记）`);
     out.checkpoint = base.file;
     out.files.push(base);
   } else if (wf) base = baseOfGraph(wf.graph, files);
@@ -99,7 +99,7 @@ export function schemeStack(prof, files, { slot = 'generate', wf = null, overrid
     const want = new Map();
     for (const [ref, s] of Object.entries(overrides)) {
       const f = fileByRef(ref, files);
-      if (!f) throw new Error(`这次要挂的 LoRA ${ref} 没登记（模型文件里没有，先在「模型」页登记）`);
+      if (!f) throw new Error(`这次要挂的 LoRA ${ref} 未登记（模型文件里没有，先在「模型」页登记）`);
       want.set(f.id, Number(s));
     }
     const idOf = l => fileByRef(l.file, files)?.id ?? l.file;
@@ -109,7 +109,7 @@ export function schemeStack(prof, files, { slot = 'generate', wf = null, overrid
   }
   for (const l of list) {
     const f = fileByRef(l.file, files);
-    if (!f) throw new Error(`「${prof.name || prof.id}」的 LoRA ${l.file} 没登记（模型文件里没有，先在「模型」页登记）`);
+    if (!f) throw new Error(`「${prof.name || prof.id}」的 LoRA ${l.file} 未登记（模型文件里没有，先在「模型」页登记）`);
     if (f.type && f.type !== 'lora') throw new Error(`「${prof.name || prof.id}」挂的 ${shortName(f)} 不是 LoRA（是${FILE_TYPES[f.type]?.name || f.type}）`);
     if (base?.arch && f.arch && base.arch !== f.arch) throw new Error(`「${prof.name || prof.id}」：${shortName(f)} 是 ${f.arch} 的 LoRA，挂不到 ${shortName(base)}（${base.arch}）上`);
     const strength = Number(l.strength ?? f.strength ?? 1);

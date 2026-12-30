@@ -158,11 +158,11 @@ export const routes = {
     const c = readJson(u.p);
     if (u.type === 'draw') { // 默认出法：还原成改之前的（之前没有就去掉）
       const v = c.versions?.find(z => z.id === u.version);
-      if (!v) throw new Error('这一版已经没了，撤销不了');
+      if (!v) throw new Error('此版本已不存在，无法撤销');
       if (u.prev) v.draw = u.prev; else delete v.draw;
     } else if (u.type === 'run') {
       c.runs ||= [];
-      if (c.runs.some(z => z.file === u.entry.file)) throw new Error('这张图已经又记进出图记录了');
+      if (c.runs.some(z => z.file === u.entry.file)) throw new Error('这张图已重新写入出图记录');
       const x = { ...u.entry };
       if (c.runs.some(z => z.id === x.id)) x.id = 'r' + (1 + c.runs.reduce((m, z) => Math.max(m, Number(String(z.id).replace(/\D/g, '')) || 0), 0));
       c.runs.splice(Math.min(u.index, c.runs.length), 0, x);
@@ -328,7 +328,7 @@ export const routes = {
   'POST /api/characters/:id/looks/from-drafts': async (req, { id }) => {
     const b = await body(req);
     const files = [...new Set((Array.isArray(b.files) ? b.files : []).map(String))];
-    if (!files.length) throw new Error('先挑一张出好的图');
+    if (!files.length) throw new Error('请先选择一张已完成的图');
     const abs = files.map(rel => { const f = draftFile(DATA, rel); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
     const skipped = [], fresh = abs.filter(f => { const same = sameCardImage('characters', id, fs.readFileSync(f)); if (same) skipped.push(same); return !same; });
     if (!fresh.length) throw new Error('这几张图角色里已经有了：' + skipped.map(s => s.split('/').pop()).join('、'));
@@ -506,7 +506,7 @@ export const routes = {
   },
   'POST /api/wallpaper/open': async () => {
     const { folder } = await wallpaperInfo();
-    if (!folder || !fs.existsSync(folder)) throw new Error('还没有壁纸文件夹，先选一个');
+    if (!folder || !fs.existsSync(folder)) throw new Error('尚未设置壁纸文件夹，请先选择');
     spawn('explorer.exe', [folder], { detached: true, stdio: 'ignore' }).unref();
     return { ok: true };
   },
@@ -544,7 +544,7 @@ export const routes = {
     if (b.page && !pg) throw new Error('没有这个网页：' + b.page);
     const t = pg ? { id: 'page:' + pg.id, name: pg.name, site: pg.url } : listTools(DATA).find(t => t.id === b.tool);
     if (!t) throw new Error('没有这个出图工具：' + (b.tool || ''));
-    if (!/^https?:\/\//i.test(t.site || '')) throw new Error(`「${t.name}」没写网址（工具清单的 site）`);
+    if (!/^https?:\/\//i.test(t.site || '')) throw new Error(`「${t.name}」未填写网址（工具清单的 site）`);
     if (b.refresh) {
       const r = await siteWins.refresh(t.id);
       if (r.alive) return { ok: true, site: t.site, refreshed: !!r.refreshed, focused: !!r.focused };

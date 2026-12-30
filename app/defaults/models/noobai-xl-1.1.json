@@ -1,5 +1,6 @@
 {
   "name": "NoobAI-XL 1.1（ComfyUI）",
+  "goodFor": "动漫人物，使用英文标签描述；不支持参考图",
   "aliases": [
     "noobaiXL_v11",
     "noobai-XL-1.1",

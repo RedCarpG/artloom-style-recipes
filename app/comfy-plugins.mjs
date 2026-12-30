@@ -99,10 +99,10 @@ export async function gitVersion() {
 export async function pluginEnv(home) {
   const git = await gitVersion();
   const env = { home: home || '', customNodes: home ? customNodesDir(home) : '', python: !!home && fs.existsSync(comfyPython(home)), git, reason: '' };
-  if (!home) env.reason = '没找到 ComfyUI：先在「模型」页选好 ComfyUI 的文件夹';
-  else if (!fs.existsSync(comfyRoot(home))) env.reason = `${home} 下面没有 ComfyUI 文件夹，ComfyUI 位置选对了吗？`;
-  else if (!env.python) env.reason = '没找到这份 ComfyUI 自带的 Python（便携版的 python_embeded，或 venv），插件的依赖装不了，请手动装';
-  else if (!git) env.reason = '没找到 git：先装 Git（git-scm.com），再重启 ArtLoom';
+  if (!home) env.reason = '未找到 ComfyUI：请先在「模型」页选择 ComfyUI 文件夹';
+  else if (!fs.existsSync(comfyRoot(home))) env.reason = `${home} 下面没有 ComfyUI 文件夹，请检查 ComfyUI 位置。`;
+  else if (!env.python) env.reason = '未找到这份 ComfyUI 自带的 Python（便携版的 python_embeded，或 venv），插件的依赖无法自动安装，请手动安装';
+  else if (!git) env.reason = '未找到 git：先装 Git（git-scm.com），再重启 ArtLoom';
   return env;
 }
 // 每个可信插件在本机装没装：installed（文件夹在）、git（是 git 克隆的，能更新）
@@ -120,7 +120,7 @@ export function run(cmd, args, { cwd, timeoutMs = 10 * 60e3, onLine } = {}) {
     let out = '', child;
     try {
       child = spawn(cmd, args, { cwd, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', PIP_DISABLE_PIP_VERSION_CHECK: '1', PYTHONIOENCODING: 'utf-8' } });
-    } catch (e) { return reject(new Error(`${path.basename(cmd)} 没跑起来：${e.message}`)); }
+    } catch (e) { return reject(new Error(`${path.basename(cmd)} 运行失败：${e.message}`)); }
     const t = setTimeout(() => { child.kill(); }, timeoutMs);
     const add = c => {
       out = (out + c.toString('utf8')).slice(-20000);
@@ -128,7 +128,7 @@ export function run(cmd, args, { cwd, timeoutMs = 10 * 60e3, onLine } = {}) {
       if (last) onLine?.(last.slice(0, 200));
     };
     child.stdout.on('data', add); child.stderr.on('data', add);
-    child.on('error', e => { clearTimeout(t); reject(new Error(`${path.basename(cmd)} 没跑起来：${e.message}`)); });
+    child.on('error', e => { clearTimeout(t); reject(new Error(`${path.basename(cmd)} 运行失败：${e.message}`)); });
     child.on('close', code => {
       clearTimeout(t);
       if (code === 0) return resolve({ out });
@@ -146,7 +146,7 @@ export async function doPluginTask(action, p, home, { step = () => {}, runner = 
     if (!fs.existsSync(path.join(dir, 'requirements.txt'))) return false;
     step('用 ComfyUI 自带的 Python 装依赖');
     try { await runner(comfyPython(home), ['-m', 'pip', 'install', '-r', 'requirements.txt'], { cwd: dir, timeoutMs: 30 * 60e3, onLine }); }
-    catch (e) { throw new Error(`代码${action === 'update' ? '更新' : '下载'}好了，装依赖没成功（可以点「更新」再试）：${e.message}`); }
+    catch (e) { throw new Error(`代码${action === 'update' ? '更新' : '下载'}完成，但依赖安装失败（可点「更新」重试）：${e.message}`); }
     return true;
   };
   if (action === 'install') {
@@ -154,18 +154,18 @@ export async function doPluginTask(action, p, home, { step = () => {}, runner = 
     fs.mkdirSync(base, { recursive: true });
     step('下载代码（git clone）');
     try { await runner(gitCmd(), ['clone', '--depth', '1', '--progress', '--', p.repo, dir], { cwd: base, timeoutMs: 10 * 60e3, onLine }); }
-    catch (e) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); throw new Error('下载没成功：' + e.message); }
+    catch (e) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); throw new Error('下载失败：' + e.message); }
     return { pip: await pip() };
   }
   if (action === 'update') {
-    if (!fs.existsSync(path.join(dir, '.git'))) throw new Error(`custom_nodes\\${p.dir} 不是用 git 装的，没法更新；先卸载再装`);
+    if (!fs.existsSync(path.join(dir, '.git'))) throw new Error(`custom_nodes\\${p.dir} 并非通过 git 安装，无法更新，请卸载后重新安装`);
     step('下载新代码（git pull）');
     try { await runner(gitCmd(), ['-C', dir, 'pull', '--ff-only'], { cwd: dir, timeoutMs: 10 * 60e3, onLine }); }
-    catch (e) { throw new Error('更新没成功（本机改过插件的文件就拉不下来）：' + e.message); }
+    catch (e) { throw new Error('更新失败（本机修改过插件文件时无法更新）：' + e.message); }
     return { pip: await pip() };
   }
   if (action === 'uninstall') {
-    if (!fs.existsSync(dir)) throw new Error(`custom_nodes\\${p.dir} 已经没有了`);
+    if (!fs.existsSync(dir)) throw new Error(`custom_nodes\\${p.dir} 已不存在`);
     step('删掉插件文件夹');
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     return {};
@@ -186,10 +186,10 @@ export async function startPluginJob(action, dir, { data, home, comfyBusy }) {
   if (action !== 'uninstall') {
     const env = await pluginEnv(home);
     if (env.reason) throw new Error(env.reason);
-  } else if (!home) throw new Error('没找到 ComfyUI：先在「模型」页选好 ComfyUI 的文件夹');
+  } else if (!home) throw new Error('未找到 ComfyUI：请先在「模型」页选择 ComfyUI 文件夹');
   const have = fs.existsSync(path.join(customNodesDir(home), p.dir));
   if (action === 'install' && have) throw new Error(`已经有 custom_nodes\\${p.dir} 了，要新代码点「更新」`);
-  if (action !== 'install' && !have) throw new Error(`custom_nodes 里没有 ${p.dir}，还没装`);
+  if (action !== 'install' && !have) throw new Error(`custom_nodes 里没有 ${p.dir}，未安装`);
   const busy = await comfyBusy?.();
   if (busy) throw new Error(busy);
   const run = pluginBusy(); // 放在最后一个 await 后面：两个请求前后脚来也只有一个能开始

@@ -31,7 +31,7 @@ test('数据文件夹：没写 dataDir 就用项目的 data/；dataDir 优先', 
 
 test('数据文件夹：默认的 data/ 没有时，只有 create 才建（拷示例）；写了的找不到照样报错，不建', () => {
   const root = fs.mkdtempSync(path.join(tmp, 'root-'));
-  assert.throws(() => resolveDataDir({ env: {}, settingsFile: settings({}), root }), /数据文件夹还没建.*启动 ArtLoom/);
+  assert.throws(() => resolveDataDir({ env: {}, settingsFile: settings({}), root }), /数据文件夹尚未创建.*启动 ArtLoom/);
   assert.ok(!fs.existsSync(path.join(root, 'data')), '不带 create 不建');
   const got = resolveDataDir({ env: {}, settingsFile: settings({}), root, create: true });
   assert.equal(got, path.join(root, 'data'));

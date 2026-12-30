@@ -13,7 +13,7 @@ export function listenErrorMessage(err, port, platform = process.platform) {
   const code = err?.code;
   if (code === 'EACCES' && win) {
     return [
-      `ArtLoom 开不了：端口 ${port} 被 Windows 预留了（不是别的程序在用）。`,
+      `ArtLoom 无法启动：端口 ${port} 被 Windows 预留了（不是别的程序在用）。`,
       'Hyper-V、WSL、Docker 会成段预留端口。看哪些被预留了：',
       '  netsh int ipv4 show excludedportrange protocol=tcp',
       '',
@@ -27,13 +27,13 @@ export function listenErrorMessage(err, port, platform = process.platform) {
   }
   if (code === 'EACCES') {
     return [
-      `ArtLoom 开不了：没有权限用端口 ${port}${port < 1024 ? '（1024 以下的端口要管理员权限）' : ''}。`,
+      `ArtLoom 无法启动：没有权限用端口 ${port}${port < 1024 ? '（1024 以下的端口要管理员权限）' : ''}。`,
       `换个端口：设环境变量 PORT（比如 ${DEFAULT_PORT}），再打开 ArtLoom。`,
     ].join('\n');
   }
   if (code === 'EADDRINUSE') {
     return [
-      `ArtLoom 开不了：端口 ${port} 被别的程序占着。`,
+      `ArtLoom 无法启动：端口 ${port} 被其他程序占用。`,
       '看是谁在用：',
       win ? `  Get-NetTCPConnection -State Listen -LocalPort ${port} | ForEach-Object { Get-Process -Id $_.OwningProcess }`
         : `  lsof -i :${port}`,
@@ -42,5 +42,5 @@ export function listenErrorMessage(err, port, platform = process.platform) {
       '不是的话，关掉那个程序，或设环境变量 PORT 换个端口。',
     ].join('\n');
   }
-  return `ArtLoom 开不了：端口 ${port} 用不了（${code || '出错'}：${err?.message || err}）。\n可以设环境变量 PORT 换个端口再试。`;
+  return `ArtLoom 无法启动：端口 ${port} 用不了（${code || '出错'}：${err?.message || err}）。\n可以设环境变量 PORT 换个端口再试。`;
 }

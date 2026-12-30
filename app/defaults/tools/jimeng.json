@@ -1,8 +1,9 @@
 {
   "name": "即梦",
+  "goodFor": "参考图生成人物和海报，支持中文描述",
   "kind": "online",
   "aliases": ["即梦", "Dreamina", "jimeng"],
-  "cost": "花即梦积分",
+  "cost": "消耗即梦积分",
   "site": "https://jimeng.jianying.com",
   "draw": "jimeng",
   "balance": "jimeng",

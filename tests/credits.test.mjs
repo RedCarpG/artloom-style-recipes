@@ -80,7 +80,7 @@ test('没登录、查不到分开说', async () => {
   fs.writeFileSync(mode, 'notlogged');
   const a = byId(await credits('?tool=jimeng&fresh=1'), 'jimeng');
   assert.equal(a.state, 'login');
-  assert.match(a.error, /没登录/);
+  assert.match(a.error, /未登录/);
   assert.equal(a.available, undefined);
   fs.writeFileSync(mode, 'broken');
   const b = byId(await credits('?tool=jimeng&fresh=1'), 'jimeng');
@@ -94,6 +94,6 @@ test('没装即梦 CLI', async () => {
   try {
     const jm = byId((await s.api('GET', '/api/credits?tool=jimeng')).json.tools, 'jimeng');
     assert.equal(jm.state, 'nocli');
-    assert.match(jm.error, /没装即梦 CLI/);
+    assert.match(jm.error, /未安装即梦 CLI/);
   } finally { await s.stop(); }
 });

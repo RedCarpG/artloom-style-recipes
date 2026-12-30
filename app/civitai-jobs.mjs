@@ -14,9 +14,9 @@ export const civitaiJobs = [];
 export const civitaiKey = () => apiKeyFrom(readSettings());
 export function civitaiDirs() {
   const home = comfyConfig().home;
-  if (!home) throw new Error('不知道本机 ComfyUI 装在哪：先在「模型」页选好 ComfyUI 的文件夹');
+  if (!home) throw new Error('不知道本机 ComfyUI 装在哪：请先在「模型」页选择 ComfyUI 文件夹');
   const modelsDir = comfyModelsDir(home);
-  if (!fs.existsSync(modelsDir)) throw new Error(`没找到 ${modelsDir}，ComfyUI 位置选对了吗？`);
+  if (!fs.existsSync(modelsDir)) throw new Error(`未找到 ${modelsDir}，请检查 ComfyUI 位置。`);
   return { modelsDir, workflowsDir: path.join(comfyRoot(home), 'user', 'default', 'workflows') };
 }
 export const civitaiJobView = j => ({ id: j.id, name: j.name, folder: j.folder, state: j.state, bytes: j.bytes, total: j.total, error: j.error, rel: j.rel, registered: j.registered, workflow: j.workflow, at: j.at });

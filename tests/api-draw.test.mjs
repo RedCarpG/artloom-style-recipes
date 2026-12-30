@@ -102,7 +102,7 @@ test('命令行：没同意退出码 10；比例、参考图、张数不对先�
   assert.match((await cli('猫', '--model', ID, '--ratio', '1:1', '--count', '5')).json.error, /最多 4 张/);
   assert.match((await cli('猫', '--model', ID, '--ratio', '1:1', '--ref', REF, '--ref', REF, '--ref', REF)).json.error, /最多 2 张/);
   assert.match((await cli('猫', '--model', 'fakehub:lab/new', '--ratio', '1:1', '--quote')).json.message, /价钱不确定/);
-  assert.match((await cli('猫', '--model', 'openrouter:x/y', '--ratio', '1:1')).json.error, /没选/);
+  assert.match((await cli('猫', '--model', 'openrouter:x/y', '--ratio', '1:1')).json.error, /未启用/);
 });
 
 test('第二张没成：第一张照样给；一张都没成报那家的原话，里面不带 key', async () => {
@@ -112,7 +112,7 @@ test('第二张没成：第一张照样给；一张都没成报那家的原话�
   const r = await cli('--resume', id, '--approve');
   assert.equal(r.code, 0, r.out);
   assert.equal(r.json.files.length, 1);
-  assert.match(r.err, /只出好 1 张/);
+  assert.match(r.err, /仅完成 1 张/);
   assert.ok(!(r.err + r.out).includes(KEY));
   id = await quote(); failAt = 1;
   const bad = await cli('--resume', id, '--approve');

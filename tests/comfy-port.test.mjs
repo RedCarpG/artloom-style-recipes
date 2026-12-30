@@ -93,7 +93,7 @@ test('启动前：8188 被预留 → 换成能用的端口、记进本机设置�
 test('启动前：端口能用原样返回；别的电脑上的不查；被占着、换不了都报人话', async () => {
   assert.equal(await prepareComfyPort('http://127.0.0.1:18188', { ranges: RANGES, listen: listenOk }), 'http://127.0.0.1:18188');
   assert.equal(await prepareComfyPort('http://192.168.1.5:8188', { ranges: RANGES, listen: async () => { throw new Error('不该查'); } }), 'http://192.168.1.5:8188');
-  await assert.rejects(prepareComfyPort('http://127.0.0.1:18188', { ranges: [], listen: async () => ({ ok: false, code: 'EADDRINUSE' }) }), /18188 被别的程序占着/);
+  await assert.rejects(prepareComfyPort('http://127.0.0.1:18188', { ranges: [], listen: async () => ({ ok: false, code: 'EADDRINUSE' }) }), /18188 被其他程序占用/);
   await assert.rejects(prepareComfyPort('http://127.0.0.1:8188', { ranges: RANGES, listen: async () => ({ ok: false, code: 'EACCES' }) }),
     /8188 被 Windows 预留了（这台电脑现在预留了 8125–8224.*net stop winnat.*net start winnat.*重启电脑.*换一个/);
 });
@@ -101,7 +101,7 @@ test('启动前：端口能用原样返回；别的电脑上的不查；被占�
 test('启动前：设置文件写坏了不覆盖，报错里说想换成哪个', async () => {
   const sf = path.join(tmp, 'broken.json');
   fs.writeFileSync(sf, '{ "dataDir": ');
-  await assert.rejects(prepareComfyPort('http://127.0.0.1:8188', { settingsFile: sf, ranges: RANGES, listen: listenOk }), /预留了.*想自动换成 18188.*读不出来/);
+  await assert.rejects(prepareComfyPort('http://127.0.0.1:8188', { settingsFile: sf, ranges: RANGES, listen: listenOk }), /预留了.*想自动换成 18188.*无法读取/);
   assert.equal(fs.readFileSync(sf, 'utf8'), '{ "dataDir": ');
 });
 
@@ -110,7 +110,7 @@ test('启动参数带 --port；ComfyUI 自己退出时 WinError 10013 换成人�
   assert.deepEqual(comfyLaunchArgs('main.py', 'http://192.168.1.5:8188'), ['-s', 'main.py', '--windows-standalone-build', '--disable-auto-launch']);
   const tail = "PermissionError: [WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。";
   assert.match(explainComfyExit(tail, 8188), /端口 8188 系统不让用.*net stop winnat/);
-  assert.match(explainComfyExit('OSError: [WinError 10048] 通常每个套接字地址只允许使用一次', 8188), /被别的程序占着/);
+  assert.match(explainComfyExit('OSError: [WinError 10048] 通常每个套接字地址只允许使用一次', 8188), /被其他程序占用/);
   assert.equal(explainComfyExit('ModuleNotFoundError: No module named torch', 8188), '');
   assert.match(portProblemText(8188, { reason: 'reserved', range: { start: 8125, end: 8224 } }), /8125–8224/);
 });

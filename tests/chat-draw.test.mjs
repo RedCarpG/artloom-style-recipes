@@ -33,7 +33,7 @@ function fakeEnv(over = {}) {
     recipes: () => [recipe],
     loraIds: () => new Set(['pixel-art-xl-1.5']),
     loraName: id => id,
-    fitOf: () => ({ fit: '能跑', secs: 20 }),
+    fitOf: () => ({ fit: '可运行', secs: 20 }),
     comfyUp: false,
     refExists: rel => rel === 'characters/Cirra/refs/cirra_shared_portrait-front.png',
     ...over,
@@ -59,7 +59,7 @@ test('校验提议：默认用最新一版和它的模型；张数超了按上�
 test('校验提议：模型没勾、没有这个模型、版本不存在、没给这个模型的提示词，都挡着不能出', () => {
   const env = fakeEnv();
   const one = raw => checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, ...raw }, env);
-  assert.match(one({ model: PX }).blocked, /没勾上（在「模型」页勾）/);
+  assert.match(one({ model: PX }).blocked, /未启用（请在「模型」页启用）/);
   assert.match(one({ model: '没有的模型' }).blocked, /没有这个出图模型：没有的模型/);
   assert.match(one({ version: 'v9' }).blocked, /配方里没有版本 v9/);
   assert.match(checkPlan({ recipe: 'nope' }, env).blocked, /没有这个配方：nope/);
@@ -71,7 +71,7 @@ test('校验提议：模型没勾、没有这个模型、版本不存在、没�
   assert.equal(ok.blocked, '', ok.problems.join('\n'));
   assert.equal(ok.local, true);
   assert.equal(ok.render, 'NoobAI-XL 1.1');
-  assert.deepEqual([ok.fit, ok.secs, ok.startComfy], ['能跑', 40, true]);
+  assert.deepEqual([ok.fit, ok.secs, ok.startComfy], ['可运行', 40, true]);
   assert.deepEqual(ok.loras, { 'pixel-art-xl-1.5': 0.5 }, '不认识的 LoRA 去掉');
   assert.ok(ok.fixed.some(x => /no-such-lora/.test(x)));
   assert.deepEqual(ok.problems, []);
@@ -105,12 +105,12 @@ test('读提议文件：读完就删；最多 3 份；写坏了也删、说一�
   const r = readDrawPlan(data, env);
   assert.equal(r.plans.length, 3);
   assert.ok(r.plans.every(x => x.state === 'proposed'));
-  assert.match(r.note, /多的 1 份没要/);
+  assert.match(r.note, /多的 1 份已忽略/);
   assert.ok(!fs.existsSync(file), '读完删了');
   fs.writeFileSync(file, '{坏的');
   const bad = readDrawPlan(data, env);
   assert.deepEqual(bad.plans, []);
-  assert.match(bad.note, /写坏了/);
+  assert.match(bad.note, /格式有误/);
   assert.ok(!fs.existsSync(file));
   fs.writeFileSync(file, '{}');
   clearDrawPlan(data);
@@ -122,12 +122,12 @@ test('出图参考 draw-options.json：勾了的模型、能力、相关配方�
   assert.equal(writeDrawOptions(data, `recipe:${RECIPE}`, env), true);
   const o = JSON.parse(fs.readFileSync(path.join(data, OPTIONS_FILE), 'utf8'));
   assert.deepEqual(o.models.map(m => [m.id, m.kind]), [[NOOB, 'local'], [SEED, 'online']]);
-  assert.equal(o.models[0].fit, '能跑');
+  assert.equal(o.models[0].fit, '可运行');
   assert.deepEqual(o.models[0].loraChoices, [{ id: 'pixel-art-xl-1.5', name: 'pixel-art-xl-1.5' }]);
   assert.equal(o.models[1].paid, true);
   assert.equal(o.recipes.length, 1);
   assert.equal(o.recipes[0].versions.at(-1).default.model, SEED);
-  assert.match(o.comfy, /没开/);
+  assert.match(o.comfy, /未运行/);
   assert.equal(writeDrawOptions(data, `recipe:${RECIPE}`, env), false, '一样就不写');
   // 角色页：用到这个角色的配方
   const char = fixtureRecipe().character;
@@ -216,7 +216,7 @@ test('停下本机出图：给 ComfyUI 发 /interrupt，出好的那张照样记
     assert.equal(c.st.interrupts, 1, 'ComfyUI 收到 /interrupt');
     const x = await waitFor(job, { until: y => y.state !== 'running', what: '停下', detail: s.log });
     assert.equal(x.state, 'error');
-    assert.match(x.error, /停下了（出好的 1 张已经记下）/);
+    assert.match(x.error, /已停止（已完成的 1 张已保存）/);
     const runs = JSON.parse(fs.readFileSync(p, 'utf8')).runs;
     assert.equal(runs.length, before + 1, '出好的那张记下了，停下的那张没记');
     assert.equal(runs.at(-1).id, x.runs[0]);
@@ -271,7 +271,7 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false
     assert.deepEqual(a.problems, []);
     assert.ok(!('maxCredits' in a));
     assert.equal(a.startComfy, true, 'ComfyUI 没开：点出图会先启动');
-    assert.match(b.blocked, /没勾上/);
+    assert.match(b.blocked, /未启用/);
     assert.match(c.blocked, /配方里没有版本 v404/);
     // 存进对话记录：刷新页面卡片还在；状态由页面点了以后改
     const h = await s.api('GET', `/api/chat?ctx=${encodeURIComponent(`recipe:${RECIPE}`)}`);
@@ -312,14 +312,14 @@ test('卡片：第一行「N 张 · 模型名 + 估时」；配方名、版本�
   const env = fakeEnv();
   const seed = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, model: SEED, why: '要海报感' }, env), state: 'proposed' };
   const noob = { ...checkPlan({ kind: 'recipe', recipe: RECIPE, count: 2, model: NOOB }, env), state: 'proposed' };
-  const slow = { ...noob, fit: '跑不动' };
+  const slow = { ...noob, fit: '无法运行' };
   const { card } = loadCards([seed, noob, slow]);
   const a = card(0).html, b = card(1).html, c = card(2).html;
   assert.match(a, /<b class="cd-title">2 张 · <span class="cd-model" title="要海报感">Seedream 5\.5<\/span><\/b>/, a);
   assert.doesNotMatch(a, /厚涂动态海报|v2/, '这一页的配方、正在看的那一版：不写');
-  assert.doesNotMatch(a + b, /本机|花钱|能跑|cd-why|>\?</, '不显示本机 / 花钱 / 能跑、没有 ? 按钮');
+  assert.doesNotMatch(a + b, /本机|花钱|免费|可运行|cd-why|>\?</, '不显示本机 / 花钱 / 能跑、没有 ? 按钮');
   assert.match(b, /约 40 秒/, '本机的带估时');
-  assert.match(c, /data-state="bad"[^>]*>跑不动</, '跑不动才有红色小标');
+  assert.match(c, /data-state="bad"[^>]*>无法运行</, '跑不动才有红色小标');
   // 在别的页面问的：写是哪个配方哪一版
   const other = loadCards([seed], { ctx: 'character:Cirra' }).card(0).html;
   assert.match(other, /cd-where">Cirra × 厚涂动态海报 · v2</, other);

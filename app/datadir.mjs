@@ -31,13 +31,13 @@ export function resolveDataDir({ env = process.env, settingsFile = env.RECIPE_SE
   if (!dir) {
     // 设置文件在、却读不出来：报错，不悄悄落回 data/（那样会建一个空的示例数据文件夹，看着像数据丢了）
     const { settings: s, error } = loadSettingsFile(settingsFile);
-    if (error) throw new Error(`本机设置读不出来：${settingsFile}（${error}）。修好它再启动；里面的 dataDir 指到数据文件夹`);
+    if (error) throw new Error(`本机设置无法读取：${settingsFile}（${error}）。修好它再启动；里面的 dataDir 指到数据文件夹`);
     if (s.dataDir) { dir = path.resolve(root, s.dataDir); from = `${path.relative(root, settingsFile) || settingsFile} 的 dataDir`; }
   }
   if (!dir) {
     dir = defaultDataDir(root);
     if (!fs.existsSync(dir)) {
-      if (!create) throw new Error(`数据文件夹还没建：${dir}。双击「启动 ArtLoom.cmd」或「安装作图环境.cmd」会建好（带一张示例角色卡）；`
+      if (!create) throw new Error(`数据文件夹尚未创建：${dir}。双击「启动 ArtLoom.cmd」或「安装作图环境.cmd」会建好（带一张示例角色卡）；`
         + '想放别处（比如自己的私有 git 仓库），运行 tools\\setup.ps1 -DataDir <文件夹>，或在 app/settings.local.json 里写 "dataDir"。');
       createDataDir(dir);
       return markCreated(dir);

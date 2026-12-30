@@ -262,7 +262,7 @@ export function migrateQuick(quick, data) {
       for (let k = 2; fs.existsSync(dest) && fs.statSync(dest).size !== size; k++) dest = path.join(destDir, `${stem}-${k}${ext}`);
       if (!fs.existsSync(dest)) { fs.copyFileSync(f, dest); const t = fs.statSync(f); fs.utimesSync(dest, t.atime, t.mtime); } // 留住原来的时间：没有 .json 的图按它排
       if (fs.existsSync(sidecar(f)) && !fs.existsSync(sidecar(dest))) fs.copyFileSync(sidecar(f), sidecar(dest));
-      if (fs.statSync(dest).size !== size) throw new Error('复制没成功，原图没删：' + f);
+      if (fs.statSync(dest).size !== size) throw new Error('复制失败，原图未删除：' + f);
       fs.rmSync(f, { force: true });
       fs.rmSync(sidecar(f), { force: true });
       renamed.set(`${day}/${name}`, dest);

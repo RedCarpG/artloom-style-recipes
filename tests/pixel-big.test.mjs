@@ -26,16 +26,16 @@ test('超时：被杀的认出来，报「转像素超时了」、图多大、�
   assert.ok(e, '应该超时');
   assert.equal(e.timeout, 2000);
   const m = stepError('转像素', e, PNG, '做法改成「按原图 N 像素一格」').message;
-  assert.equal(m, '转像素超时了（2 秒）：图太大（1×1），没转完。做法改成「按原图 N 像素一格」');
+  assert.equal(m, '转像素超时了（2 秒）：图太大（1×1），转换未完成。做法改成「按原图 N 像素一格」');
   assert.doesNotMatch(m, /Command failed|slow\.mjs/);
-  assert.match(stepError('转像素', { timeout: 120000 }, null).message, /^转像素超时了（2 分钟），没转完$/);
+  assert.match(stepError('转像素', { timeout: 120000 }, null).message, /^转像素超时了（2 分钟），转换未完成$/);
 });
 
 test('别的失败：报 Python 的 stderr 最后几行，不是命令行；没说原因的写退出码；找不到 Python 说清楚', async () => {
   const bad = script('bad.mjs', "for (const l of ['Traceback (most recent call last):', '  File \"x.py\", line 1', 'one', 'two', 'ValueError: 图读不了']) console.error(l); process.exit(1);");
   const e = await runPython(bad, ['a', 'b'], { python: process.execPath }).then(() => null, x => x);
   assert.equal(e.message, 'one / two / ValueError: 图读不了');
-  assert.equal(stepError('去背景', e, PNG).message, '去背景没成功：one / two / ValueError: 图读不了');
+  assert.equal(stepError('去背景', e, PNG).message, '去背景失败：one / two / ValueError: 图读不了');
   const quiet = script('quiet.mjs', 'process.exit(3);');
   assert.match((await runPython(quiet, [], { python: process.execPath }).catch(x => x)).message, /退出码 3/);
   const none = await runPython(quiet, [], { python: path.join(tmp, 'no-such-python') }).catch(x => x);

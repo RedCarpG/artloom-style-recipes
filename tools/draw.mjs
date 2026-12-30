@@ -199,13 +199,13 @@ function catalog() {
 }
 function listModels() {
   const all = catalog(), usable = all.filter(m => m.engine);
-  log(chosen ? '这台电脑选了的模型：' : '能用的模型（这台电脑还没选过，在 ArtLoom「模型」页勾选，或运行 tools\\setup.ps1）：');
+  log(chosen ? '本机已启用的模型：' : '能用的模型（本机尚未设置，可在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1）：');
   for (const kind of ['local', 'online']) {
     const list = usable.filter(m => m.kind === kind && isChosen(m.id));
     if (list.length) { log(`  【${MODEL_KINDS[kind].name}】${MODEL_KINDS[kind].hint}`); for (const m of list) log(`  ${m.id.padEnd(22)}${m.text}`); }
   }
   const off = usable.filter(m => !isChosen(m.id));
-  if (off.length) log('没选的（要用先在 ArtLoom「模型」页勾上，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
+  if (off.length) log('未启用的（如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
   const manual = all.filter(m => !m.engine);
   if (manual.length) log('没接出图命令的在线工具（在它的网站出，图拖回 ArtLoom）：' + manual.map(m => m.text).join('、'));
 }
@@ -217,7 +217,7 @@ const jimengCmd = args => JIMENG_EXE.endsWith('.mjs') ? [process.execPath, [JIME
 const JIMENG_ENV = { ...process.env, DREAMINA_CANVAS_STATE_DIR: process.env.DREAMINA_CANVAS_STATE_DIR || path.join(ROOT, 'tmp', 'jimeng-state') };
 function jimeng(args) {
   const r = spawnSync(...jimengCmd([...args, '--format', 'json', '--non-interactive']), { encoding: 'utf8', env: JIMENG_ENV, maxBuffer: 32 << 20, windowsHide: true });
-  if (r.error) fail(r.error.code === 'ENOENT' ? '没找到即梦 CLI：先运行 tools\\setup.ps1（双击 安装作图环境.cmd）' : '即梦 CLI 运行不了：' + r.error.message);
+  if (r.error) fail(r.error.code === 'ENOENT' ? '未找到即梦 CLI：先运行 tools\\setup.ps1（双击 安装作图环境.cmd）' : '即梦 CLI 运行不了：' + r.error.message);
   const line = String(r.stdout || '').trim().split(/\r?\n/).reverse().find(l => l.startsWith('{')) || String(r.stderr || '').trim().split(/\r?\n/).reverse().find(l => l.startsWith('{'));
   let json = null;
   try { json = JSON.parse(line); } catch {}
@@ -225,7 +225,7 @@ function jimeng(args) {
 }
 const jimengError = res => {
   const e = res.json?.error;
-  if (res.code === 11) return '即梦没登录：运行 dreamina-canvas auth login（或双击 安装作图环境.cmd）';
+  if (res.code === 11) return '即梦未登录：运行 dreamina-canvas auth login（或双击 安装作图环境.cmd）';
   return e ? `${e.message}${e.reason ? '（' + e.reason + '）' : ''}${e.diagnostics?.[0]?.detail && e.diagnostics[0].detail !== e.message ? '：' + e.diagnostics[0].detail : ''}` : res.raw.trim().slice(0, 400);
 };
 const findKey = (o, k) => { if (!o || typeof o !== 'object') return undefined; if (o[k] !== undefined) return o[k]; for (const v of Object.values(o)) { const x = findKey(v, k); if (x !== undefined) return x; } };
@@ -314,7 +314,7 @@ function uploadRef(canvas, f) {
   for (let i = 1; i <= 3; i++) {
     r = jimeng(['resource', 'upload', '--project-id', canvas.projectId, '--file', f, '--resource-id', rid]);
     if (r.json?.ok) break;
-    if (i < 3) log(`上传参考图 ${path.basename(f)} 没成功（${jimengError(r).slice(0, 60)}），第 ${i + 1} 次重试`);
+    if (i < 3) log(`上传参考图 ${path.basename(f)} 失败（${jimengError(r).slice(0, 60)}），第 ${i + 1} 次重试`);
   }
   if (!r.json?.ok) fail(`上传参考图 ${f} 失败（试了 3 次）：` + jimengError(r));
   const id = r.json.data.resourceId;
@@ -331,7 +331,7 @@ async function drawJimeng(o, job) {
   const ceiling = quoteOnly ? 0 : numOpt(o, 'max-credits', 0, Infinity, { int: true });
   let pend;
   if (o.resume) {
-    try { pend = readJson(pendingFile(o.resume)); } catch { fail('没找到这一单：' + o.resume); }
+    try { pend = readJson(pendingFile(o.resume)); } catch { fail('未找到这一单：' + o.resume); }
     if (quoteOnly) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
     Object.assign(job, pend.job);
     // 报价单里记的文件夹可能是以前的 tmp/quick/<日期>：普通出图一律放草稿（报价那天的日期、报价时的来源），转换配方的照旧
@@ -397,7 +397,7 @@ async function drawJimeng(o, job) {
   }
   log('已提交，等即梦出图……');
   const w = await waitJimeng(pend, job);
-  if (!w.json?.ok || w.json.data?.state !== 'succeeded') fail(`还没出好或失败了（${w.json?.data?.state || jimengError(w)}）。之后可以运行：dreamina-canvas operation wait ${pend.submitId} --project-id ${pend.projectId}`);
+  if (!w.json?.ok || w.json.data?.state !== 'succeeded') fail(`仍未完成或已失败（${w.json?.data?.state || jimengError(w)}）。之后可以运行：dreamina-canvas operation wait ${pend.submitId} --project-id ${pend.projectId}`);
   const files = [];
   const ready = (w.json.data.resources || []).filter(x => x.state === 'succeeded');
   if (!ready.length) fail(`即梦说出完了，但没有一张成功的图。到画布上看看：${pend.webUrl || pend.projectId}`);
@@ -409,7 +409,7 @@ async function drawJimeng(o, job) {
     for (let i = 1; i <= 3; i++) {
       d = jimeng(['resource', 'download', res.resourceId, '--project-id', pend.projectId, '--output', file]);
       if (d.json?.ok) break;
-      if (i < 3) log(`下载没成功（${jimengError(d).slice(0, 60)}），第 ${i + 1} 次重试`);
+      if (i < 3) log(`下载失败（${jimengError(d).slice(0, 60)}），第 ${i + 1} 次重试`);
     }
     if (!d.json?.ok) fail(`下载失败（试了 3 次，图已经生成好了，不要重新提交）：${jimengError(d)}。之后可以运行：dreamina-canvas resource download ${res.resourceId} --project-id ${pend.projectId} --output <文件>`);
     files.push({ file, width: res.width, height: res.height, resourceId: res.resourceId });
@@ -463,7 +463,7 @@ async function drawApi(o, job) {
   if (o.resume) {
     if (!o.approve) fail('这一单还没得到同意：用户看过报价、同意后加上 --approve 再运行');
     let pend;
-    try { pend = readJson(pendingFile(o.resume)); fs.unlinkSync(pendingFile(o.resume)); } catch { fail('没找到这一单（出过了，或者报价单没了），重新报价：' + o.resume); }
+    try { pend = readJson(pendingFile(o.resume)); fs.unlinkSync(pendingFile(o.resume)); } catch { fail('未找到这一单（已出图或报价单已失效），请重新报价：' + o.resume); }
     Object.assign(job, pend.job);
     current = { ...pend.record, quote: pend.quote };
     if (!o.out && pend.outDir) o.out = pend.outDir;
@@ -483,7 +483,7 @@ async function drawApi(o, job) {
     try {
       r = await runProvider(p, m, { ...job, refs: apiRefs(job.refs) }, { key, onStep: step, ...(process.env.RECIPE_API_POLL_MS ? { pollMs: Number(process.env.RECIPE_API_POLL_MS) } : {}) });
     } catch (e) { fail(clean(e.message)); }
-    if (r.stopped) log(`只出好 ${r.images.length} 张，后面的没成：${clean(r.stopped)}`);
+    if (r.stopped) log(`仅完成 ${r.images.length} 张，其余失败：${clean(r.stopped)}`);
     const files = r.images.map((im, i) => {
       const file = claimName(job.out, `${job.base}${i ? '_' + (i + 1) : ''}`) + extOf(im.mime);
       fs.writeFileSync(file, im.data);
@@ -532,11 +532,11 @@ function sizeFor(ratio, mp = 1) {
 // 和 ArtLoom（comfy-jobs.mjs 的 ensureComfy）一样：先查端口，被 Windows 预留就换一个、记进本机设置的 comfyPort。返回实际连的地址
 async function startComfy(url, home) {
   if (await comfyStatus(url)) return url;
-  if (!home) fail('ComfyUI 没开，也不知道装在哪：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
+  if (!home) fail('ComfyUI 未运行，且未找到其安装位置：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
   const lay = comfyLayout(home);
-  if (!lay) fail(`在 ${home} 没找到 ComfyUI（便携版那一层，或有 main.py 和 venv 的那一层）`);
+  if (!lay) fail(`在 ${home} 未找到 ComfyUI（便携版那一层，或有 main.py 和 venv 的那一层）`);
   const py = lay.python, main = path.join(lay.root, 'main.py');
-  try { url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => log(`端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已记进本机设置）`) }); } catch (e) { fail(e.message); }
+  try { url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => log(`端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已保存到本机设置）`) }); } catch (e) { fail(e.message); }
   if (await comfyStatus(url)) return url;
   log('ComfyUI 没开，正在后台启动（第一次要多等一会儿）……');
   progress({ stage: 'starting', label: '正在启动 ComfyUI', estimate: 90, startedAt: Date.now(), limit: '3 分钟' });
@@ -551,7 +551,7 @@ async function startComfy(url, home) {
     if (await comfyStatus(url)) return url;
     if (exited !== null) {
       const tail = fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join(' / ');
-      fail((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 没启动起来：' + tail.slice(0, 300)) + '（完整的在 app\\comfyui.log）');
+      fail((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app\\comfyui.log）');
     }
   }
   fail('ComfyUI 3 分钟还没开好，看 app\\comfyui.log');
@@ -620,7 +620,7 @@ if (o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8'
 if (o.list) { listModels(); process.exit(0); }
 if (o.credits) {
   const b = jimengBalance();
-  if (!b) fail('查不到即梦余额：没装即梦 CLI 或没登录（双击 安装作图环境.cmd）');
+  if (!b) fail('查不到即梦余额：未安装即梦 CLI 或未登录（双击 安装作图环境.cmd）');
   if (asJson) { console.log(JSON.stringify({ ok: true, ...b })); process.exit(0); }
   log(`即梦剩余 ${b.available} 积分${b.vip ? `（会员 ${b.vipLevel || ''}，到 ${String(b.vipExpiresAt || '').slice(0, 10)}）` : ''}`);
   for (const d of b.details) log(`  ${d.available} 积分，${String(d.expiresAt).slice(0, 10)} 过期`);
@@ -712,7 +712,7 @@ if (o.resume) {
   job.engine = pick.engine;
   if (o.lora && pick.engine !== 'comfyui') fail('--lora 只能给本机 ComfyUI 的出图方案用（改方案里 LoRA 的强度）');
   try { parseLoraOverrides(o.lora); } catch (e) { fail(e.message); } // 写错了先说，不等 ComfyUI 启动
-  if (!isChosen(o.model)) { listModels(); fail(`这台电脑没选「${o.model}」：要用的话先在 ArtLoom「模型」页勾上，或运行 tools\\setup.ps1 -ChooseModels（会装好它要的东西）`); }
+  if (!isChosen(o.model)) { listModels(); fail(`本机未启用「${o.model}」：如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels（会同时安装所需组件）`); }
   for (const f of o.ref) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
   if (prof?.maxRefs && o.ref.length > prof.maxRefs) fail(`参考图 ${o.ref.length} 张，这个模型最多 ${prof.maxRefs} 张`);
   Object.assign(job, { prompt: o.prompt, model: o.model, refs: o.ref.map(f => path.resolve(f)), ratio: o.ratio, from,
@@ -822,7 +822,7 @@ async function setupConvert(o, job, { from, cwd, day, time }) {
   const api = apiAiModel(ai.model) ? apiModel(ai.model) : null; // 档案里没列的模型也能用，和直接出图一样
   const pick = catalog().find(m => m.id === ai.model) || (api ? { id: ai.model, engine: 'api' } : null);
   if (!pick?.engine) fail(`转换配方用的模型「${ai.model}」这台电脑出不了（--list 看能用哪些）`);
-  if (!isChosen(ai.model)) fail(`这台电脑没选「${ai.model}」：要用的话先在 ArtLoom「模型」页勾上，或运行 tools\\setup.ps1 -ChooseModels`);
+  if (!isChosen(ai.model)) fail(`本机未启用「${ai.model}」：如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels`);
   const dims = imageSize(job.convert.input);
   Object.assign(job, { engine: pick.engine, model: ai.model, prompt: ai.prompt, ratio: dims ? nearRatio(dims, (api && apiCaps(api.provider, api.model).ratios) || undefined) : '1:1' });
   o.count = '1';
@@ -896,7 +896,7 @@ async function finishConvert(o, job, aiFile) {
     delivered = [path.join(dir, `${cv.id.replace(/^convert__/, '')}_${path.basename(file)}`)];
     fs.copyFileSync(file, delivered[0]);
   }
-  const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」没成功：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
+  const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」失败：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
     : `转好了，记成 ${cv.id} 的 ${run.id}（${cv.version}）：${delivered[0]}`;
   record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : undefined, jimeng: job.jimeng, cost: job.api?.cost });
   if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));

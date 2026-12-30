@@ -59,9 +59,9 @@ function dcTitle(x) {
 }
 // 状态小标：[文字, data-state, 悬停]
 function dcChip(x) {
-  if (x.state === 'done') return ['出好了', 'on', `出好 ${x.done || x.count} 张，点了去看`];
-  if (x.state === 'failed') return ['没出成', 'bad', x.error || '没出成'];
-  if (x.state === 'wait') return ['等确认', 'busy', '报好价了，回去确认才出'];
+  if (x.state === 'done') return ['已完成', 'on', `完成 ${x.done || x.count} 张，点击查看`];
+  if (x.state === 'failed') return ['出图失败', 'bad', x.error || '出图失败'];
+  if (x.state === 'wait') return ['等确认', 'busy', '已报价，确认后开始出图'];
   if (x.kind === 'batch') return [`${x.done}/${x.count}`, 'busy', `批量重转：转好 ${x.done} 张，共 ${x.count} 张`];
   const c = typeof drawProgressCalc === 'function' && x.progress ? drawProgressCalc(x.progress) : null;
   const tip = c?.text || x.step || '出图中';
@@ -71,23 +71,23 @@ function dcChip(x) {
 const dcTip = x => [dcTitle(x), x.model, x.state === 'failed' ? x.error : ''].filter(Boolean).join('\n');
 function dcRowHtml(x) {
   const [chip, st, tip] = dcChip(x), fin = !dcActive(x);
-  const go = fin && x.state === 'done' ? '去看图' : '回去看';
+  const go = fin && x.state === 'done' ? '查看图片' : '返回查看';
   return `<div class="dc-row" data-dcid="${esc(x.id)}">
     <button type="button" class="dc-go" data-dcgo="${esc(x.id)}" title="${esc(dcTip(x) + '\n' + go)}"><span class="dc-title">${esc(dcTitle(x))}</span><span class="state-chip" data-state="${st}" title="${esc(tip)}">${esc(chip)}</span></button>
     ${x.state === 'failed' ? `<span class="dc-err small" title="${esc(x.error || '')}">${esc(x.error || '')}</span>` : ''}
-    ${fin ? `<button type="button" class="dc-x" data-dcx="${esc(x.id)}" title="不看了" aria-label="关掉">✕</button>` : ''}</div>`;
+    ${fin ? `<button type="button" class="dc-x" data-dcx="${esc(x.id)}" title="关闭" aria-label="关掉">✕</button>` : ''}</div>`;
 }
 // 几个任务合成的那一行：「出图中 2 · 出好 1」
 function dcSummary(list) {
   const n = s => list.filter(x => x.state === s).length;
-  return [['running', '出图中'], ['wait', '等确认'], ['done', '出好'], ['failed', '没出成']].filter(([s]) => n(s)).map(([s, w]) => `${w} ${n(s)}`).join(' · ');
+  return [['running', '出图中'], ['wait', '等确认'], ['done', '完成'], ['failed', '出图失败']].filter(([s]) => n(s)).map(([s, w]) => `${w} ${n(s)}`).join(' · ');
 }
 function dcHtml(list) {
   if (!list.length) return '';
   if (list.length === 1) return dcRowHtml(list[0]);
   const bad = list.some(x => x.state === 'failed'), busy = list.some(dcActive);
   return `${dc.open ? `<div class="dc-list">${list.map(dcRowHtml).join('')}</div>` : ''}
-    <button type="button" class="dc-head" data-dctoggle aria-expanded="${dc.open}" title="${dc.open ? '收起' : '看是哪几件'}">
+    <button type="button" class="dc-head" data-dctoggle aria-expanded="${dc.open}" title="${dc.open ? '收起' : '查看明细'}">
       <span class="dc-title">${esc(dcSummary(list))}</span><span class="state-chip" data-state="${bad ? 'bad' : busy ? 'busy' : 'on'}">${list.length} 件</span><span class="dc-caret" aria-hidden="true">${dc.open ? '▾' : '▴'}</span></button>`;
 }
 

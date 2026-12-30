@@ -221,7 +221,7 @@ export function detectMapping(g) {
 
   let samplers = ids.filter(id => SAMPLER_RE.test(T(id)));
   if (!samplers.length) samplers = ids.filter(id => /Sampler/i.test(T(id)) && !/Select/i.test(T(id)) && (g[id].inputs.positive || g[id].inputs.guider || g[id].inputs.noise));
-  if (!samplers.length) unsure.push({ field: 'seed', why: '没找到采样节点（KSampler、SamplerCustomAdvanced 这类），seed、步数、提示词都认不出来，请手动选' });
+  if (!samplers.length) unsure.push({ field: 'seed', why: '未找到采样节点（KSampler、SamplerCustomAdvanced 这类），seed、步数、提示词都认不出来，请手动选' });
   // 好几个采样节点（如高清修复的第二遍）：认接着空白画布的那个
   const fromEmpty = id => /Empty.*Latent|EmptyLatent/i.test(T(src(g[id].inputs.latent_image)));
   const ks = samplers.find(fromEmpty) || samplers[0];
@@ -236,7 +236,7 @@ export function detectMapping(g) {
     const cond = guider ? g[guider].inputs : k;
     m.prompt = textAt(cond.positive ?? cond.conditioning);
     m.negative = textAt(cond.negative);
-    if (!m.prompt) unsure.push({ field: 'prompt', why: '顺着采样节点的 positive 没找到写正向提示词的节点，请手动选' });
+    if (!m.prompt) unsure.push({ field: 'prompt', why: '顺着采样节点的 positive 未找到写正向提示词的节点，请手动选' });
     if (m.prompt && m.negative && m.prompt.join() === m.negative.join()) { unsure.push({ field: 'negative', why: '正向、负向认成了同一个输入，请手动选负向' }); m.negative = null; }
     if (!m.negative && cond.negative) notes.push('负向那一路没有写文字的地方（可能接的是 ConditioningZeroOut），负向提示词传不进去');
     const lat = src(k.latent_image);
@@ -253,7 +253,7 @@ export function detectMapping(g) {
     if (at) {
       m.loraAt = { model: at.model, clip: at.clip };
       if (/CheckpointLoader/.test(T(at.loader)) && typeof g[at.loader].inputs.ckpt_name === 'string') m.checkpoint = [at.loader, 'ckpt_name'];
-    } else notes.push('顺着采样节点的 model 没找到读底模的节点：出图方案里的 LoRA 接不进这个工作流');
+    } else notes.push('顺着采样节点的 model 未找到读底模的节点：出图方案里的 LoRA 接不进这个工作流');
   }
   // 参考图：LoadImage 节点，按接到的输入名里的编号排（images.image_1、image_2……），没编号的按节点编号
   const loads = ids.filter(id => T(id) === 'LoadImage');
@@ -616,14 +616,14 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
       const silent = err.name === 'TimeoutError';
       miss = { since: miss?.since ?? Date.now(), refused: silent ? 0 : (miss?.refused || 0) + 1 };
       if (miss.refused >= 5) throw new Error('ComfyUI 连不上了（可能崩了或被关掉）：' + (err.cause?.code || err.message));
-      if (Date.now() - miss.since > 180000) throw new Error('ComfyUI 3 分钟没有回应，先停了');
+      if (Date.now() - miss.since > 180000) throw new Error('ComfyUI 3 分钟没有回应，已停止');
       continue;
     }
     const e = h[id];
     if (!e) continue;
     if (e.status?.status_str === 'error') {
       const m = (e.status.messages || []).find(x => x[0] === 'execution_error')?.[1];
-      throw new Error('ComfyUI 出图出错：' + (m ? `${m.node_type}：${m.exception_message}` : '没说原因'));
+      throw new Error('ComfyUI 出图出错：' + (m ? `${m.node_type}：${m.exception_message}` : '未返回原因'));
     }
     const imgs = Object.values(e.outputs || {}).flatMap(o => o.images || []).filter(i => i.type === 'output');
     if (!imgs.length) continue;
@@ -634,5 +634,5 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
     }
     return out;
   }
-  throw new Error('等了 15 分钟还没出完，先停了');
+  throw new Error('等了 15 分钟还没出完，已停止');
 }

@@ -74,7 +74,7 @@ export function listStyles() {
   for (const id of builtin) {
     if (ids.has(id)) continue;
     try { own.push({ ...readJson(path.join(BUILTIN_STYLES, id, 'style.json')), id, refs: [], _dir: `styles/${id}`, _builtin: true }); }
-    catch (e) { own.push({ id, name: id, _dir: `styles/${id}`, _builtin: true, _error: `内置风格 ${id} 读不出来：${e.message}` }); }
+    catch (e) { own.push({ id, name: id, _dir: `styles/${id}`, _builtin: true, _error: `内置风格 ${id} 无法读取：${e.message}` }); }
   }
   return own;
 }
@@ -228,7 +228,7 @@ export function listKind(dir, file) {
     const p = path.join(base, name, file);
     if (!fs.existsSync(p)) continue;
     try { out.push(withViews(withFolder({ ...readJson(p), _dir: `${dir}/${name}` }))); }
-    catch (e) { out.push({ id: name, name, _dir: `${dir}/${name}`, _error: `${file} 读不出来：${e.message}` }); }
+    catch (e) { out.push({ id: name, name, _dir: `${dir}/${name}`, _error: `${file} 无法读取：${e.message}` }); }
   }
   return out;
 }
@@ -251,7 +251,7 @@ export function listModels() {
   const out = [], tools = listTools(DATA);
   for (const { name: n, file, from } of layeredFiles(DATA, 'models')) {
     try { const m = readJson(file); out.push({ id: path.basename(n, '.json'), ...m, _kind: kindOf(m, tools), _from: from }); }
-    catch (e) { out.push({ id: path.basename(n, '.json'), name: n, _from: from, _error: `${n} 读不出来：${e.message}` }); }
+    catch (e) { out.push({ id: path.basename(n, '.json'), name: n, _from: from, _error: `${n} 无法读取：${e.message}` }); }
   }
   return withBase(out); // 出图方案可以写 basedOn：没写的栏沿用那个方案（app/schemes.mjs）
 }

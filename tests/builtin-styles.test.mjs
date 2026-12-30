@@ -119,7 +119,7 @@ test('页面和「问 AI」认得内置风格', () => {
   const js = pageJs();
   assert.match(js, /_builtin/, '页面要认 _builtin');
   assert.match(js, />内置</, '列表和风格页要有「内置」小标');
-  assert.match(js, /复制一份来改/);
+  assert.match(js, /复制后修改/);
   assert.match(js, /\/copy`/);
   const chat = fs.readFileSync(path.join(ROOT, 'app', 'chat.mjs'), 'utf8');
   assert.match(chat, /DEFAULTS, 'styles'\)\)/, '「问 AI」要能读内置风格');

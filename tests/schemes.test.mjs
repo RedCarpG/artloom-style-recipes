@@ -111,12 +111,12 @@ test('导入的工作流里已经有 LoRA：认出来；方案的 LoRA 接在它
 test('LoRA 写错了说清楚：没登记、不是 LoRA、强度不对；认不出 LoRA 接在哪的工作流拒绝', () => {
   const w = loadWf('sdxl-t2i');
   const bad = loras => schemeStack({ id: 'x', name: 'X', comfy: { workflow: 'sdxl-t2i', checkpoint: 'noobai-xl-1.1', loras } }, FILES, { wf: w });
-  assert.throws(() => bad([{ file: 'nope' }]), /nope 没登记/);
+  assert.throws(() => bad([{ file: 'nope' }]), /nope 未登记/);
   assert.throws(() => bad([{ file: 'noobai-xl-1.1' }]), /不是 LoRA/);
   assert.throws(() => bad([{ file: 'pixel-art-xl-1.5', strength: 5 }]), /-2～2/);
   assert.deepEqual(bad([{ file: 'illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors', strength: 0.6, clip: 0.3 }]).loras,
     [{ id: 'pixel-art-xl-1.5', name: 'illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors', strength: 0.6, clip: 0.3 }], '也能直接写文件名');
-  assert.throws(() => schemeStack({ id: 'x', comfy: { checkpoint: 'nope' } }, FILES), /底模 nope 没登记/);
+  assert.throws(() => schemeStack({ id: 'x', comfy: { checkpoint: 'nope' } }, FILES), /底模 nope 未登记/);
   const weird = { 1: { class_type: 'Mystery', inputs: { seed: 1 } }, 2: { class_type: 'SaveImage', inputs: { images: ['1', 0] } } };
   assert.throws(() => buildGraph(weird, {}, { loras: [{ name: 'a.safetensors', strength: 1 }] }), /认不出 LoRA 接在哪/);
   assert.throws(() => buildGraph(weird, {}, { checkpoint: 'a.safetensors' }), /认不出底模填在哪/);

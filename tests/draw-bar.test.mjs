@@ -32,7 +32,7 @@ test('本地模型能挂 LoRA：LoRA 小标「名字 强度 ×」，取出图方
   const bar = drawBarState(MODELS, { ...SHEET, model: 'noob-pixel', ratio: '16:9' });
   const h = drawBarHtml(bar, { refs: 1, main });
   assert.match(h, /data-dbmodel/);
-  assert.match(h, /<optgroup label="本地模型（不花钱）">.*<optgroup label="在线模型（花积分）">/s, '按本地 / 在线分组');
+  assert.match(h, /<optgroup label="本地模型（免费）">.*<optgroup label="在线模型（花积分）">/s, '按本地 / 在线分组');
   assert.match(h, /class="db-lora"[^>]*><span>像素<\/span><input type="number"[^>]*value="0.6" data-dblora="pixel-art-xl-1.5"/);
   assert.match(h, /data-dbloraoff="pixel-art-xl-1.5"/);
   assert.doesNotMatch(h, /baked/, '工作流里写死的 LoRA 不列');
@@ -158,7 +158,7 @@ test('「＋ LoRA」：列装好的、和底模同一系的（方案里已经挂
   drawBarSetModel(bar, 'noob-pixel');
   assert.equal(bar.added.length, 0);
   h = drawBarHtml(bar, { main });
-  assert.match(h, /class="db-plus" disabled title="装好的、和底模同一系的 LoRA 都挂上了"/);
+  assert.match(h, /class="db-plus" disabled title="已安装的、和底模同一系的 LoRA 均已添加"/);
   // 不能挂 LoRA 的：没有「＋」
   assert.doesNotMatch(drawBarHtml(drawBarState([local('x', { loras: false })], { ...SHEET }), { main }), /db-plus/);
 });
@@ -176,10 +176,10 @@ test('配方页「改参数」里的正向提示词：只给本地模型，页�
   assert.doesNotMatch(drawBarHtml(drawBarState(MODELS, { ...SHEET, model: 'noob-pixel' }), { main }), /data-dbparam="prompt"/, '设定图没要');
 });
 
-test('模型下拉里模型名后面的小字（配方页标「没提示词」）', () => {
-  const bar = drawBarState(MODELS, { ...SHEET, model: 'noob', optNote: m => m.id === 'noob' ? '' : '没提示词' });
+test('模型下拉里模型名后面的小字（配方页标「无提示词」）', () => {
+  const bar = drawBarState(MODELS, { ...SHEET, model: 'noob', optNote: m => m.id === 'noob' ? '' : '无提示词' });
   const h = drawBarHtml(bar, { main });
-  assert.match(h, /<option value="noob-pixel" >noob-pixel　没提示词<\/option>/);
+  assert.match(h, /<option value="noob-pixel" >noob-pixel　无提示词<\/option>/);
   assert.match(h, /<option value="noob" selected>noob<\/option>/);
 });
 
@@ -214,5 +214,5 @@ test('转换配方的 AI 一步：LoRA 默认取这一版写的强度（不标�
   // 这一版写的模型这台电脑用不了：下拉里照样放着、标出来
   const miss = cvBarNew({ type: 'ai', model: 'gone', prompt: 'p' });
   assert.equal(miss.model, 'gone');
-  assert.match(html(miss, {}), /这台电脑用不了/);
+  assert.match(html(miss, {}), /本机不可用/);
 });

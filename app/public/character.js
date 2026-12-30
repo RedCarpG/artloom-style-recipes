@@ -8,8 +8,8 @@ function refFigure(x, f, isNew) {
   return `<figure class="${isNew ? 'is-new' : ''}"><img src="${thumbUrl(rel)}" ${LAZY} data-zoom="${dataUrl(rel)}" data-caption="${esc(f.note || name)}" alt="">
     <figcaption><div class="note">${isNew ? '<span class="tag new">新</span> ' : ''}${f.note ? esc(f.note) : `<span class="muted">${esc(name)}</span>`}</div>
       <div class="acts">
-        ${isNew ? `<button class="btn" data-skipref="${esc(f.file)}" title="这张图不用让 AI 分析，去掉「新」标记">不用分析</button>` : ''}
-        ${x.cover === f.file ? '<span class="tag ok" title="列表页用这张当封面">封面</span>' : ''}
+        ${isNew ? `<button class="btn" data-skipref="${esc(f.file)}" title="无需让 AI 分析，移除「新」标记">无需分析</button>` : ''}
+        ${x.cover === f.file ? '<span class="tag ok" title="设为列表页封面">封面</span>' : ''}
         ${cardMenuBtn()}${menuActs(`<button data-refnote="${esc(f.file)}">写说明</button>
           ${x.cover === f.file ? '' : `<button data-setcover="${esc(f.file)}">设为封面</button>`}
           ${f.folder ? '' : `<button data-danger data-refdel="${esc(f.file)}">删除</button>`}`)}</div></figcaption></figure>`;
@@ -20,28 +20,28 @@ function refsPanel(kind, x) {
   const fresh = new Set(newRefs(x).map(f => f.file));
   const fig = (f, folder) => refFigure(x, { ...f, folder }, fresh.has(f.file));
   const card = kind === 'characters' ? '角色卡里的特征和提示词' : '风格卡里的风格要点';
-  return `<div class="panel" id="sec-refs"><h2>参考图${kind === 'characters' ? ' <span class="h2-acts"><button class="btn" id="tidynames" title="按规则统一文件夹名和文件名，先看清单再确认">整理文件名</button></span>' : ''}</h2>
-    ${fresh.size ? `<div class="analyze"><span title="图上标了「新」的就是。分析之后，${card}才会用上这些图里的信息；它只补充和修正，有出入的先问你">${fresh.size} 张新图还没分析</span>
+  return `<div class="panel" id="sec-refs"><h2>参考图${kind === 'characters' ? ' <span class="h2-acts"><button class="btn" id="tidynames" title="按规则统一文件夹名和文件名，确认清单后执行">整理文件名</button></span>' : ''}</h2>
+    ${fresh.size ? `<div class="analyze"><span title="即带「新」标记的图片。分析后，${card}才能使用这些图中的信息；仅作补充和修正，有出入时会先询问">${fresh.size} 张新图未分析</span>
       <span class="acts"><button class="btn primary" data-askfresh data-askimages="${esc(JSON.stringify([...fresh].map(f => `${x._dir}/${f}`)))}" data-askshow="让 AI 分析${kind === 'characters' ? '角色' : '风格'}「${esc(x.name)}」新加的 ${fresh.size} 张参考图" data-askclaude="分析这张卡片还没分析过的参考图（附在后面了，不用再 Read），更新卡片">让 AI 分析</button>
         <details class="head-menu right"><summary class="btn" title="更多操作" aria-label="更多操作">⋯</summary><div class="head-menu-pop">
-          <button type="button" data-copy="${esc(analyzeAsk(kind, x))}" title="${esc(analyzeAsk(kind, x))}">复制这句话，去别的 AI 对话里用</button>
-          <button type="button" id="skipall" title="去掉「新」标记，卡片不变">都不用分析</button></div></details></span></div>` : ''}
-    <label class="drop" id="refdrop" ${kind === 'characters' ? 'title="拖进下面某个造型，图直接归过去；拖到这里、选文件或粘贴的，会一张张问你属于哪个造型"' : ''}>拖图到这里、点这里选文件，或 Ctrl+V 粘贴
+          <button type="button" data-copy="${esc(analyzeAsk(kind, x))}" title="${esc(analyzeAsk(kind, x))}">复制这段文字，用于其他 AI 对话</button>
+          <button type="button" id="skipall" title="移除「新」标记，卡片不变">全部无需分析</button></div></details></span></div>` : ''}
+    <label class="drop" id="refdrop" ${kind === 'characters' ? 'title="拖入下方某个造型可直接归类；拖到此处、选择文件或粘贴时，会逐张询问所属造型"' : ''}>拖图到这里、点击选择文件，或 Ctrl+V 粘贴
       <input type="file" id="reffile" accept="image/*" multiple hidden></label>
     ${kind === 'characters' ? lookGroups(x, fig) : `<div class="look-group drop-target" data-droplook="">${up.length ? `<div class="refs">${up.map(f => fig(f, false)).join('')}</div>` : ''}
-      <div class="drop-hint">把参考图拖到这里，直接存进来</div></div>`}
+      <div class="drop-hint">拖入参考图，直接保存</div></div>`}
     <div class="folder-bar">
       ${x.refFolder
         ? `<span>关联的文件夹：<code title="${esc(x.refFolder)}">${esc(x.refFolder)}</code>
-             <span class="muted small">${x._folderError ? '' : `（${fo.length} 张图；往里面放了新图，回到这个页面就能看到）`}</span></span>
+             <span class="muted small">${x._folderError ? '' : `（${fo.length} 张图；新放入的图片会在返回此页面时显示）`}</span></span>
            <span class="acts"><button class="btn" data-reveal="${esc(x._dir + '/@folder')}">打开文件夹</button>
              <button class="btn" id="setfolder">换一个</button><button class="btn" id="unfolder">取消关联</button></span>`
-        : `<span class="muted">参考图放在别的文件夹里？关联过来就不用一张张上传。</span>
+        : `<span class="muted">参考图存放在其他文件夹时，可关联该文件夹，无需逐张上传。</span>
            <span class="acts"><button class="btn" id="setfolder">关联文件夹</button></span>`}
     </div>
     ${x._folderError ? `<p class="warn">${esc(x._folderError)}</p>` : ''}
     ${kind === 'characters' ? folderGroups(x, fig) : fo.length ? `<div class="refs">${fo.map(f => fig(f, true)).join('')}</div>` : ''}
-    ${!up.length && !fo.length ? '<div class="empty">还没有参考图。</div>' : ''}
+    ${!up.length && !fo.length ? '<div class="empty">暂无参考图。</div>' : ''}
   </div>`;
 }
 
@@ -60,15 +60,15 @@ function lookGroups(c, fig) {
     const where = [`${c.id}/refs${folder ? '/' + folder : ''}`, linkName && (look ? linkFolder && linked.has(linkFolder) : true) ? `${linkName}${look ? '/' + linkFolder : ''}` : ''].filter(Boolean);
     return `<div class="look-group drop-target" data-droplook="${esc(look || '')}" ${look ? `id="look-${esc(look)}"` : ''}>
       <div class="look-title"><b>${esc(title)}</b> <span class="muted small">${kindWord}</span>
-        <span class="muted small path" title="图放在这些文件夹里">${where.map(esc).join(' + ')}</span>
+        <span class="muted small path" title="图片所在文件夹">${where.map(esc).join(' + ')}</span>
         <span class="acts"><button class="btn" data-reveal="${esc(`${c._dir}/refs${folder ? '/' + folder : ''}`)}">打开文件夹</button></span></div>
       ${items.length ? `<div class="refs">${items.map(([f, isFolder]) => fig(f, isFolder)).join('')}</div>` : ''}
-      <div class="drop-hint">把图拖到这里，直接归到「${esc(title)}」</div></div>`;
+      <div class="drop-hint">拖入图片，直接归入「${esc(title)}」</div></div>`;
   };
   const shared = [...up.filter(f => !f.look).map(f => [f, false]), ...fo.filter(f => !f.sub).map(f => [f, true])];
-  let html = group('共用', '脸、五官这些换衣服也不变的图', shared, '', '');
+  let html = group('共用', '脸、五官等不随服装变化的图', shared, '', '');
   // 还没有素体：在共用下面留一个位置，点一下就建（建好后这里就是素体的分组，能直接拖图）
-  if (!looksOf(c).some(l => l.kind === 'base')) html += `<div class="look-group loose"><div class="look-title"><b title="素体是同一个角色换成浅灰色合身训练服的图，只用来看身材比例。建好后把素体图拖到这一组">素体</b> <span class="muted small">还没有</span>
+  if (!looksOf(c).some(l => l.kind === 'base')) html += `<div class="look-group loose"><div class="look-title"><b title="素体是同一个角色换成浅灰色合身训练服的图，只用来看身材比例。建好后把素体图拖到这一组">素体</b> <span class="muted small">暂无</span>
       <span class="acts"><button class="btn primary" data-newbase>新建素体造型</button></span></div>
       </div>`;
   for (const l of looksOf(c)) {
@@ -84,10 +84,10 @@ function folderGroups(c, fig) {
   const loose = folders.filter(d => !d.look && !d.ignored);
   const ignored = folders.filter(d => d.ignored);
   return `${loose.map(d => `<div class="look-group loose"><div class="look-title"><b>文件夹 ${esc(d.name)}</b>
-      <span class="muted small">还没归到造型</span>
-      <span class="acts"><button class="btn" data-folderlook="${esc(d.name)}">归到造型…</button><button class="btn" data-folderignore="${esc(d.name)}">不用这个文件夹</button></span></div>
+      <span class="muted small">未归入造型</span>
+      <span class="acts"><button class="btn" data-folderlook="${esc(d.name)}">归到造型…</button><button class="btn" data-folderignore="${esc(d.name)}">忽略此文件夹</button></span></div>
       ${d.count ? `<div class="refs">${fo.filter(f => f.sub === d.name).map(f => fig(f, true)).join('')}</div>` : '<p class="muted small">里面没有图。</p>'}</div>`).join('')}
-    ${ignored.length ? `<p class="muted small">不用的文件夹：${ignored.map(d => `${esc(d.name)}（${d.count} 张） <button class="btn" data-folderuse="${esc(d.name)}">恢复</button>`).join('　')}</p>` : ''}`;
+    ${ignored.length ? `<p class="muted small">已忽略的文件夹：${ignored.map(d => `${esc(d.name)}（${d.count} 张） <button class="btn" data-folderuse="${esc(d.name)}">恢复</button>`).join('　')}</p>` : ''}`;
 }
 
 // 造型的代表图：正面全身 → 三视图 → 这个造型的第一张
@@ -103,31 +103,31 @@ function lookPanels(c) {
     const rel = f && `${c._dir}/${f.file}`;
     const pits = l.pitfalls || [];
     const detail = l.kind === 'base' ? '' : l.outfit
-      ? `<details class="look-more"><summary class="small">服装描述${l.promptBlock ? '、提示词' : ''}${pits.length ? `、${pits.length} 条容易画错` : ''}</summary>
+      ? `<details class="look-more"><summary class="small">服装描述${l.promptBlock ? '、提示词' : ''}${pits.length ? `、${pits.length} 条易错点` : ''}</summary>
           <p>${esc(l.outfit)}</p>
           ${l.promptBlock ? `<div class="prompt"><pre>${esc(l.promptBlock)}</pre><button class="btn copy" data-copy="${esc(l.promptBlock)}">复制</button></div>` : ''}
           ${pits.length ? `<ul class="list small">${pits.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</details>`
-      : '<p class="muted small">还没写服装描述：让 AI 分析这个造型的图来写。</p>';
+      : '<p class="muted small">尚无服装描述：让 AI 分析这个造型的图来写。</p>';
     return `<div class="look-card">
       ${rel ? `<img class="look-thumb" src="${thumbUrl(rel)}" ${LAZY} data-zoom="${dataUrl(rel)}" data-caption="${esc(f.note || l.name)}" alt="">` : '<div class="look-thumb empty">没图</div>'}
       <div class="look-main">
-        <div class="look-head"><a href="#/character/${encodeURIComponent(c.id)}" data-scrolllook="${esc(l.id)}" title="跳到左边这个造型的参考图"><b>${esc(l.name)}</b></a>
+        <div class="look-head"><a href="#/character/${encodeURIComponent(c.id)}" data-scrolllook="${esc(l.id)}" title="跳转到左侧该造型的参考图"><b>${esc(l.name)}</b></a>
           <span class="tag">${KIND_WORD[l.kind] || ''}</span><span class="muted small">${n} 张图</span>
-          <span class="acts">${cardMenuBtn()}${menuActs(`<button data-editlook="${esc(l.id)}">改名字、类型…</button><button data-danger data-dellook="${esc(l.id)}">删除造型…</button>`)}</span></div>
+          <span class="acts">${cardMenuBtn()}${menuActs(`<button data-editlook="${esc(l.id)}">修改名称、类型…</button><button data-danger data-dellook="${esc(l.id)}">删除造型…</button>`)}</span></div>
         ${detail}</div></div>`;
   };
-  return `<div class="panel" id="sec-looks"><h2>造型 <span class="h2-acts"><button class="btn" data-newoutfit title="写一句想要的衣服，带上这个角色的脸和素体出几张正面全身，挑好的存成新造型">生成新造型…</button><button class="btn" id="addlook" title="先建一个空的造型，图自己拖进来">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>
-    <p class="muted small" style="margin-top:-6px">一套衣服一个造型，配方里选用哪个；「素体」只用来看脸和身材比例。</p>
-    ${looks.length ? looks.map(row).join('') : '<p class="muted">还没有造型。</p>'}</div>`;
+  return `<div class="panel" id="sec-looks"><h2>造型 <span class="h2-acts"><button class="btn" data-newoutfit title="填写目标服装，参考角色的脸和素体生成几张正面全身图，选中的存为新造型">生成新造型…</button><button class="btn" id="addlook" title="新建一个空造型，再拖入图片">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>
+    <p class="muted small" style="margin-top:-6px">每套服装为一个造型，在配方中选用；「素体」仅用于参考脸和身材比例。</p>
+    ${looks.length ? looks.map(row).join('') : '<p class="muted">暂无造型。</p>'}</div>`;
 }
 
 // 选造型的下拉框（共用 + 每个造型）
 function lookSelect(c, cur, name = 'look') {
-  return `<select name="${name}"><option value="">共用（不属于哪个造型）</option>${looksOf(c).map(l => `<option value="${esc(l.id)}" ${l.id === cur ? 'selected' : ''}>${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}</select>`;
+  return `<select name="${name}"><option value="">共用（不所属造型）</option>${looksOf(c).map(l => `<option value="${esc(l.id)}" ${l.id === cur ? 'selected' : ''}>${esc(l.name)}（${KIND_WORD[l.kind] || ''}）</option>`).join('')}</select>`;
 }
 
 // 详情页左上角回列表的链接（和模型页一样）
-const backLink = (href, text) => `<a class="back-link" href="${href}" title="回到列表">← ${text}</a>`;
+const backLink = (href, text) => `<a class="back-link" href="${href}" title="返回列表">← ${text}</a>`;
 // 长页面顶上一行目录（往下翻时贴顶）：点一下滚到那一块。items：[[块的 id, 名字]]，没有的块不列
 function pageToc(items) {
   const have = items.filter(([id]) => view.querySelector('#' + id));
@@ -157,13 +157,13 @@ function pageToc(items) {
 // 标题行：名字 · 状态小标 …… 操作 ⋯（和配方页、转换配方一个排法，样子是 style.css 的 .rhead）；下面一行是说明，再下面是「跳到」
 function cardHead(x, sub, { tags = '', acts = '', menu = '' } = {}) {
   return `<div class="head rhead rhead-card"><h1>${esc(x.name)}</h1>${tags}
-      <span class="rhead-acts">${acts}<button class="btn" id="rename">改名字和说明</button>${menu}</span>
+      <span class="rhead-acts">${acts}<button class="btn" id="rename">修改名称和说明</button>${menu}</span>
     ${sub ? `<p class="muted">${esc(sub)}</p>` : ''}</div>`;
 }
 
 function usedBy(field, id) {
   const rs = LIB.recipes.filter(r => r[field] === id);
-  return rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : '<p class="muted">还没有配方用到它。</p>';
+  return rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : '<p class="muted">尚无配方使用。</p>';
 }
 
 function pageCharacter(id) {
@@ -206,12 +206,12 @@ function charOverview(c) {
       <span class="ov-mark">${ok === true ? '✓' : ok === false ? '✗' : ''}</span><span class="ov-label">${label}</span><b>${value}</b></button>`;
   return `<div class="panel ov" id="sec-overview">
     <div class="ov-grid">
-      ${item(outfits.length ? withTurn === outfits.length : false, '全身三视图', `${withTurn}/${outfits.length} 个造型`, 'sec-ops', '每个造型都要有一张')}
-      ${item(hasBase, '素体', hasBase ? '有' : '还没有', 'sec-ops')}
-      ${item(any('head'), '头部三视图', any('head') ? '有' : '还没有', 'sec-ops')}
-      ${item(any('expr'), '表情差分', any('expr') ? '有' : '还没有', 'sec-ops')}
-      ${item(any('live2d'), 'Live2D 立绘', any('live2d') ? '有' : '还没有', 'sec-ops')}
-      ${item(paletteOf(c).length > 0, '色板', paletteOf(c).length ? `${paletteOf(c).length} 个` : '还没有', 'sec-palette')}
+      ${item(outfits.length ? withTurn === outfits.length : false, '全身三视图', `${withTurn}/${outfits.length} 个造型`, 'sec-ops', '每个造型均需一张')}
+      ${item(hasBase, '素体', hasBase ? '有' : '暂无', 'sec-ops')}
+      ${item(any('head'), '头部三视图', any('head') ? '有' : '暂无', 'sec-ops')}
+      ${item(any('expr'), '表情差分', any('expr') ? '有' : '暂无', 'sec-ops')}
+      ${item(any('live2d'), 'Live2D 立绘', any('live2d') ? '有' : '暂无', 'sec-ops')}
+      ${item(paletteOf(c).length > 0, '色板', paletteOf(c).length ? `${paletteOf(c).length} 个` : '暂无', 'sec-palette')}
       ${item(null, '造型', `${outfits.length} 套`, 'sec-looks')}
       ${item(null, '配方', `${recipes} 个`, 'sec-recipes')}
     </div></div>`;
@@ -223,12 +223,12 @@ function aiSpecPanel(c) {
   const sec = (key, title, summary, body) => `<details class="ai-spec" data-key="ai-${key}"><summary><b>${title}</b><span class="muted small">${summary}</span></summary><div class="ai-spec-body">${body}</div></details>`;
   const traits = c.traits || [], pits = c.pitfalls || [];
   return `<div class="panel" id="sec-ai"><h2>给 AI 看的设定</h2>
-    <p class="muted small" style="margin:-6px 0 8px">AI 写提示词、改卡片时照这些写。让 AI 分析参考图会自动更新；平时不用看。</p>
-    ${sec('traits', '不能变的特征', traits.length ? `${traits.length} 条：${esc(traits.map(t => t.part).join('、'))}` : '还没写',
-      traits.length ? `<table>${traits.map(t => `<tr><th>${esc(t.part)}</th><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="muted">还没写。把参考图拖进左边，再点「让 AI 分析」。</p>')}
+    <p class="muted small" style="margin:-6px 0 8px">AI 据此编写提示词、修改卡片。让 AI 分析参考图会自动更新；通常无需查看。</p>
+    ${sec('traits', '固定特征', traits.length ? `${traits.length} 条：${esc(traits.map(t => t.part).join('、'))}` : '未填写',
+      traits.length ? `<table>${traits.map(t => `<tr><th>${esc(t.part)}</th><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="muted">未填写。把参考图拖进左边，再点「让 AI 分析」。</p>')}
     ${c.promptBlock ? sec('prompt', '提示词里的角色描述', line(c.promptBlock), `<div class="prompt"><pre>${esc(c.promptBlock)}</pre><button class="btn copy" data-copy="${esc(c.promptBlock)}">复制</button></div>`) : ''}
-    ${sec('ownstyle', '人设图自己的画风', c.ownStyle ? '不要带进新图 · ' + line(c.ownStyle) : '—', `<p>${esc(c.ownStyle || '—')}</p>`)}
-    ${sec('pitfalls', '容易画错的地方', pits.length ? `${pits.length} 条` : '还没写', `<ul class="list">${pits.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`)}
+    ${sec('ownstyle', '人设图的原画风', c.ownStyle ? '不要带进新图 · ' + line(c.ownStyle) : '—', `<p>${esc(c.ownStyle || '—')}</p>`)}
+    ${sec('pitfalls', '易错点', pits.length ? `${pits.length} 条` : '未填写', `<ul class="list">${pits.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`)}
   </div>`;
 }
 
@@ -252,8 +252,8 @@ document.addEventListener('click', e => {
 
 // 内置风格（app/defaults/styles，随代码装的，只读）标「内置」；从内置复制到数据文件夹的那份标「改自内置」
 function builtinChip(x) {
-  if (x._builtin) return '<span class="state-chip" title="随 ArtLoom 一起装的风格，只有文字描述、没有参考图。只读：要改就先复制一份到你的数据文件夹">内置</span>';
-  if (x._builtinCopy) return '<span class="state-chip" title="从内置风格复制来的，改的是你数据文件夹里这份。删掉数据文件夹里这个风格的文件夹，就回到内置的">改自内置</span>';
+  if (x._builtin) return '<span class="state-chip" title="随 ArtLoom 提供的风格，仅含文字描述，无参考图。只读：如需修改，请先复制到数据文件夹">内置</span>';
+  if (x._builtinCopy) return '<span class="state-chip" title="复制自内置风格，修改保存在数据文件夹中。删除数据文件夹中该风格的文件夹即可恢复内置版本">改自内置</span>';
   return '';
 }
 // 风格卡里现成的风格描述（prompt：zh 给即梦这类中文模型，en、negative 给 ComfyUI 的 SD 系）
@@ -266,7 +266,7 @@ function stylePromptPanel(s) {
     ${line('英文', p.en, 'ComfyUI（SD 系）的正向标签')}
     ${line('负向', p.negative, 'ComfyUI（SD 系）的负向标签')}</div>`;
 }
-const aspectsPanel = s => `<div class="panel" id="sec-aspects"><h2>风格要点</h2>${(s.aspects || []).length ? `<table>${s.aspects.map(a => `<tr><th>${esc(a.name)}</th><td>${esc(a.text)}</td></tr>`).join('')}</table>` : '<p class="muted">还没写。把参考图拖进左边，再点「让 AI 分析」。</p>'}</div>
+const aspectsPanel = s => `<div class="panel" id="sec-aspects"><h2>风格要点</h2>${(s.aspects || []).length ? `<table>${s.aspects.map(a => `<tr><th>${esc(a.name)}</th><td>${esc(a.text)}</td></tr>`).join('')}</table>` : '<p class="muted">未填写。把参考图拖进左边，再点「让 AI 分析」。</p>'}</div>
     <div class="panel" id="sec-avoid"><h2>不要出现</h2><ul class="list">${(s.avoid || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
 const styleToc = (s, hasPrompt) => [['sec-refs', '参考图'], ...(s.pixel ? [['sec-pixel', '像素画']] : []), ...(hasPrompt ? [['sec-prompt', '风格描述']] : []),
   ['sec-aspects', '风格要点'], ['sec-avoid', '不要出现'], ['sec-recipes', '用到的配方']];
@@ -277,7 +277,7 @@ function pageStyle(id) {
   if (!s) return view.innerHTML = '<p>找不到这个风格。</p>';
   if (s._builtin) return pageBuiltinStyle(s);
   const prompt = stylePromptPanel(s);
-  view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布多大、几种颜色、怎么描边；配方提示词里的像素画要求按它写">设成像素画</button>' })}
+  view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布尺寸、颜色数、描边方式；配方提示词里的像素画要求按它写">设为像素画</button>' })}
     <div class="split"><div class="col-img">${refsPanel('styles', s)}
     <p class="section-title" id="sec-recipes">用到这个风格的配方</p>${usedBy('style', s.id)}</div><div class="col-text">
     ${s.pixel ? pixelPanel(s) : ''}${prompt}${aspectsPanel(s)}
@@ -290,16 +290,16 @@ function pageStyle(id) {
 function pageBuiltinStyle(s) {
   const prompt = stylePromptPanel(s);
   view.innerHTML = `${backLink('#/styles', '所有风格')}<div class="head rhead rhead-card"><h1>${esc(s.name)}</h1>${builtinChip(s)}
-      <span class="rhead-acts"><button class="btn primary" id="copystyle" title="复制到你的数据文件夹的 styles/${esc(s.id)}/，id 不变，用到它的配方跟着用这份；复制后就能改名字、加参考图、改要点">复制一份来改</button></span>
+      <span class="rhead-acts"><button class="btn primary" id="copystyle" title="复制到你的数据文件夹的 styles/${esc(s.id)}/，id 不变，用到它的配方跟着用这份；复制后就能修改名称、加参考图、改要点">复制后修改</button></span>
     ${s.summary ? `<p class="muted">${esc(s.summary)}</p>` : ''}</div>
     <div class="split"><div class="col-img"><div class="panel" id="sec-refs"><h2>参考图</h2>
-      <div class="empty" title="想更像某张画：点上面的「复制一份来改」，再把你自己的参考图拖进复制出来的那份">内置风格，没有参考图：出图时只靠文字。<br>想更像，就复制一份，往里加你自己的参考图。</div></div>
+      <div class="empty" title="如需更接近某张作品：点上方的「复制后修改」，再将参考图拖入副本">内置风格，没有参考图：出图时只靠文字。<br>如需更接近目标画风，请复制后添加自己的参考图。</div></div>
     <p class="section-title" id="sec-recipes">用到这个风格的配方</p>${usedBy('style', s.id)}</div><div class="col-text">
     ${s.pixel ? pixelPanel(s, true) : ''}${prompt}${aspectsPanel(s)}
     </div></div>`;
   pageToc(styleToc(s, !!prompt));
   document.getElementById('copystyle').onclick = async () => {
-    try { await api('POST', `/api/styles/${encodeURIComponent(s.id)}/copy`); await load(); render(); toast('复制好了，现在能改了'); }
+    try { await api('POST', `/api/styles/${encodeURIComponent(s.id)}/copy`); await load(); render(); toast('已复制，可以修改'); }
     catch (e) { toast(e.message); }
   };
 }
@@ -309,7 +309,7 @@ const outlineName = o => LIB.outlines?.[o] || o;
 function pixelPanel(s, readOnly = false) {
   const px = s.pixel, pp = s._pixelPrompt || {};
   const line = (label, text, tip) => text ? `<div class="pixel-prompt"><span class="small muted" title="${esc(tip)}">${label}</span><p>${esc(text)}</p><button class="btn" data-copy="${esc(text)}">复制</button></div>` : '';
-  return `<div class="panel" id="sec-pixel"><div class="panel-head"><h2>像素画 <span class="state-chip" data-state="on" title="配方提示词里的像素画要求按它写；出好的图用转换配方转成严格像素画（图上右键「送去转换…」），新建转换配方时颜色数（${esc(px.colors)}）、去不去背景按它填">像素画风格</span></h2>
+  return `<div class="panel" id="sec-pixel"><div class="panel-head"><h2>像素画 <span class="state-chip" data-state="on" title="配方提示词里的像素画要求按它写；完成的图用转换配方转成严格像素画（图上右键「送去转换…」），新建转换配方时颜色数（${esc(px.colors)}）、去不去背景按它填">像素画风格</span></h2>
       ${readOnly ? '' : '<span class="set-acts"><button class="btn" id="pixeledit">改</button></span>'}</div>
     <table><tr><th>画布</th><td>${esc(px.size.join('×'))} 格</td></tr><tr><th>颜色</th><td>最多 ${esc(px.colors)} 种</td></tr><tr><th>描边</th><td>${esc(outlineName(px.outline))}</td></tr>
       <tr><th>背景</th><td title="${px.cutBg ? '转像素时从四边起，把和背景色很近、连成一片的格子变透明；背景不占颜色名额，也吞不掉角色最暗、最亮的颜色' : '转像素时背景原样留着'}">${px.cutBg ? '去掉纯色背景（透明）' : '留着'}</td></tr></table>
@@ -319,12 +319,12 @@ function pixelPanel(s, readOnly = false) {
 }
 async function pixelDialog(s) {
   const px = s.pixel || { size: [64, 64], colors: 16, outline: 'dark' };
-  const v = await askForm(s.pixel ? '改像素画要求' : '设成像素画风格', `
+  const v = await askForm(s.pixel ? '改像素画要求' : '设为像素画风格', `
     <label>画布（宽×高，多少格）<span class="row-input"><input name="w" type="number" min="8" max="512" value="${esc(px.size[0])}" required> × <input name="h" type="number" min="8" max="512" value="${esc(px.size[1])}" required></span></label>
     <label>最多几种颜色<input name="colors" type="number" min="2" max="64" value="${esc(px.colors)}" required></label>
     <label>描边 <select name="outline">${Object.entries(LIB.outlines || { dark: '深色描边' }).map(([k, n]) => `<option value="${esc(k)}" ${k === px.outline ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <label class="check" title="转像素时把纯色背景变透明；提示词里会要一种纯色、和角色拉开的中间色背景。场景背景不会去"><input type="checkbox" name="cutBg" ${px.cutBg ? 'checked' : ''}> 去掉纯色背景（透明）</label>
-    ${s.pixel ? '<label class="check"><input type="checkbox" name="off"> 不再是像素画风格</label>' : ''}`);
+    ${s.pixel ? '<label class="check"><input type="checkbox" name="off"> 已取消像素画风格</label>' : ''}`);
   if (!v) return;
   const pixel = v.get('off') ? null : { size: [v.get('w'), v.get('h')], colors: v.get('colors'), outline: v.get('outline'), cutBg: !!v.get('cutBg') };
   try { await api('PATCH', `/api/styles/${encodeURIComponent(s.id)}`, { pixel }); await load(); render(); toast(pixel ? '已保存' : '已改回普通风格'); }
@@ -341,7 +341,7 @@ function bindCard(kind, x) {
     const sub = kind === 'characters' ? 'alias' : 'summary';
     const v = await askForm(`改${word}的名字和说明`, `<label>名字<input name="name" value="${esc(x.name)}" required></label>
       <p class="muted small">用到它的配方会跟着改名（配方名就是「角色名 × 风格名」）。文件夹名不变。</p>
-      <label>${kind === 'characters' ? '别名或说明（显示在名字下面，可以不写）' : '一句话说明（显示在名字下面，可以不写）'}
+      <label>${kind === 'characters' ? '别名或说明（显示在名称下方，选填）' : '一句话说明（显示在名称下方，选填）'}
         <input name="sub" value="${esc(x[sub] || '')}"></label>
       ${kind === 'characters' ? `<label>英文名（整理文件名时用，只能小写字母、数字和 -）<input name="slug" value="${esc(x.slug || '')}" placeholder="${esc((x.id || '').toLowerCase())}"></label>` : ''}`);
     if (!v) return;
@@ -355,15 +355,15 @@ function bindCard(kind, x) {
 
   document.getElementById('setfolder').onclick = async () => {
     const v = await askForm('关联参考图文件夹', `<label>文件夹路径
-        <span class="row-input"><input name="dir" value="${esc(x.refFolder || '')}" placeholder="比如 D:\\画画\\${esc(x.name)}\\参考图">
+        <span class="row-input"><input name="dir" value="${esc(x.refFolder || '')}" placeholder="例如 D:\\画画\\${esc(x.name)}\\参考图">
         <button type="button" class="btn" id="browse">浏览…</button></span></label>
       <p class="muted small">文件夹里的图直接拿来用，不会复制进 ArtLoom，也不会被改动。只看这一层，不看子文件夹。</p>`, form => {
       form.querySelector('#browse').onclick = async () => {
-        toast('选文件夹的窗口打开了，没看到的话在浏览器后面');
+        toast('已打开文件夹选择窗口，如未看到，请查看浏览器后方');
         try {
           const r = await api('POST', '/api/pick-folder');
           if (r.path) form.querySelector('[name=dir]').value = r.path;
-          else if (r.unsupported) toast('这台电脑上不能弹窗选，请直接粘贴路径');
+          else if (r.unsupported) toast('本机上不能弹窗选，请直接粘贴路径');
         } catch (e) { toast(e.message); }
       };
     });
@@ -372,7 +372,7 @@ function bindCard(kind, x) {
   };
   const un = document.getElementById('unfolder');
   if (un) un.onclick = async () => {
-    if (!await askConfirm('取消关联这个文件夹？', '文件夹里的图不会被删，只是这里不再显示。', { ok: '取消关联' })) return;
+    if (!await askConfirm('取消关联这个文件夹？', '文件夹中的图片不会删除，仅不在此处显示。', { ok: '取消关联' })) return;
     try { await api('PATCH', base, { refFolder: '' }); await refresh('已取消关联'); } catch (e) { toast(e.message); }
   };
 
@@ -380,8 +380,8 @@ function bindCard(kind, x) {
     const f = allRefs(x).find(r => r.file === b.dataset.refnote);
     const canLook = kind === 'characters' && !f.folder; // 文件夹里的图属于哪个造型，由文件夹决定
     const v = await askForm('参考图说明', `<img src="${dataUrl(`${x._dir}/${f.file}`)}" alt="">
-      <label>这张图看什么、适合配什么<textarea name="note" placeholder="比如：半身，看服装">${esc(f.note || '')}</textarea></label>
-      ${canLook ? `<label>属于哪个造型${lookSelect(x, f.look)}</label>
+      <label>这张图的参考重点、适用场景<textarea name="note" placeholder="例如：半身，看服装">${esc(f.note || '')}</textarea></label>
+      ${canLook ? `<label>所属造型${lookSelect(x, f.look)}</label>
         ${viewSelect(f.view)}` : ''}`);
     if (!v) return;
     const patch = { file: f.file, note: v.get('note') };
@@ -404,11 +404,11 @@ function bindCard(kind, x) {
         英文名：${looksOf(x).map(l => `${esc(l.name)} = <code>${esc(plan.lookSlugs[l.id])}</code>`).join('，')}（在造型的「改」里能换）。关联的文件夹不会动；配方里用到的图路径自动跟着改。</p>
       ${plan.folders.length ? `<div class="look-title"><b>文件夹</b></div><ul class="rename-list">${plan.folders.map(f => `<li>${esc(f.from || '（没有）')} → <b>${esc(f.to)}</b> <span class="muted">${esc(f.name)}</span></li>`).join('')}</ul>` : ''}
       ${renames.length ? `<div class="look-title"><b>改名（${renames.length}）</b></div><ul class="rename-list">${renames.map(f => `<li><span class="muted">${esc(short(f.from))}</span><br>→ <b>${esc(short(f.to))}</b></li>`).join('')}</ul>` : ''}
-      ${plan.pending.length ? `<div class="analyze"><div><b>${plan.pending.length} 张图还不知道是哪种图</b>（正脸、全身背面……），这次只跟着文件夹挪，不改名。
-          <div class="small muted">让 AI 看图补上，或者在图下面的「写说明」里自己选图类，然后再整理一次。</div>
+      ${plan.pending.length ? `<div class="analyze"><div><b>${plan.pending.length} 张图未标注图类</b>（正脸、全身背面……），这次只跟着文件夹挪，不改名。
+          <div class="small muted">可让 AI 看图标注，或在图片下方的「写说明」中选择图类，再重新整理。</div>
           <ul class="rename-list">${plan.pending.map(p => `<li>${esc(short(p.file))}${p.note ? ` <span class="muted">${esc(p.note)}</span>` : ''}</li>`).join('')}</ul></div>
         <div class="acts"><button class="btn" id="askviews">让 AI 补图类</button></div></div>` : ''}
-      ${total ? `<div class="acts" style="justify-content:flex-end;display:flex;gap:8px"><button class="btn" data-close>取消</button><button class="btn primary" id="dorename">确认改名</button></div>` : '<p>文件名都已经符合规则，不用改。</p>'}
+      ${total ? `<div class="acts" style="justify-content:flex-end;display:flex;gap:8px"><button class="btn" data-close>取消</button><button class="btn primary" id="dorename">确认改名</button></div>` : '<p>文件名都已经符合规则，无需修改。</p>'}
     </div>`;
     modal.showModal();
     const ask = document.getElementById('askviews');
@@ -416,7 +416,7 @@ function bindCard(kind, x) {
     const go = document.getElementById('dorename');
     if (go) go.onclick = async () => {
       go.disabled = true;
-      try { const r = await api('POST', `${base}/rename`); modal.close(); await refresh(`改好了：${r.renamed} 个文件${r.folders ? `、${r.folders} 个文件夹` : ''}`); }
+      try { const r = await api('POST', `${base}/rename`); modal.close(); await refresh(`已修改：${r.renamed} 个文件${r.folders ? `、${r.folders} 个文件夹` : ''}`); }
       catch (e) { go.disabled = false; toast(e.message); }
     };
   };
@@ -428,8 +428,8 @@ function bindCard(kind, x) {
   view.querySelectorAll('[data-newoutfit]').forEach(b => b.onclick = () => sheetDialog(x, 'outfit', '')); // sheets.js
   const addLook = document.getElementById('addlook');
   if (addLook) addLook.onclick = async () => {
-    const v = await askForm('新建造型', `<label>名字<input name="name" required placeholder="比如：战斗装"></label>
-      <label>英文名（文件名用，可以不写：常见的会自动翻译）<input name="slug" placeholder="比如 combat"></label>
+    const v = await askForm('新建造型', `<label>名字<input name="name" required placeholder="例如：战斗装"></label>
+      <label>英文名（文件名用，可以不写：常见的会自动翻译）<input name="slug" placeholder="例如 combat"></label>
       <label>类型<select name="kind">${kindOpts('outfit')}</select></label>
       ${x.refFolder ? `<label>对应关联文件夹里的哪个子文件夹<select name="folder">${folderOpts('')}</select></label>` : ''}
       <p class="muted small">服装描述可以让 AI 看图来写。</p>`);
@@ -439,7 +439,7 @@ function bindCard(kind, x) {
   view.querySelectorAll('[data-editlook]').forEach(b => b.onclick = async () => {
     const l = x.looks.find(o => o.id === b.dataset.editlook);
     const v = await askForm('改造型', `<label>名字<input name="name" value="${esc(l.name)}" required></label>
-      <label>英文名（文件名用，可以不写：常见的会自动翻译）<input name="slug" value="${esc(l.slug || '')}" placeholder="比如 combat"></label>
+      <label>英文名（文件名用，可以不写：常见的会自动翻译）<input name="slug" value="${esc(l.slug || '')}" placeholder="例如 combat"></label>
       <label>类型<select name="kind">${kindOpts(l.kind)}</select></label>
       ${x.refFolder ? `<label>对应关联文件夹里的哪个子文件夹<select name="link">${folderOpts(l.linkFolder ?? l.folder)}</select></label>` : ''}
       <p class="muted small">改了英文名后，点参考图上方的「整理文件名」，文件夹和文件名会跟着改。服装描述、提示词让 AI 看图来写。</p>`);
@@ -450,14 +450,14 @@ function bindCard(kind, x) {
   });
   view.querySelectorAll('[data-dellook]').forEach(b => b.onclick = async () => {
     const l = x.looks.find(o => o.id === b.dataset.dellook);
-    if (!await askConfirm(`删除造型「${l.name}」？`, '它的上传图会变成「共用」，它对应的文件夹会变回「还没归到造型」。\n图片都不会删。', { ok: '删除造型', danger: true })) return;
+    if (!await askConfirm(`删除造型「${l.name}」？`, '它的上传图会变成「共用」，它对应的文件夹会变回「未归入造型」。\n图片都不会删。', { ok: '删除造型', danger: true })) return;
     try { await api('DELETE', `${lbase}/${encodeURIComponent(l.id)}`); await refresh('已删除造型'); } catch (e) { toast(e.message); }
   });
   view.querySelectorAll('[data-folderlook]').forEach(b => b.onclick = async () => {
     const folder = b.dataset.folderlook;
     const guess = folder.replace(/^\d+[-_ .、]*/, '') || folder;
     const linkedNow = l => { const lf = l.linkFolder ?? l.folder; return lf && (x._folders || []).some(d => d.name === lf) ? lf : ''; };
-    const v = await askForm(`文件夹「${folder}」归到哪个造型`, `<label>归到<select name="to"><option value="__new">新建一个造型</option>${looksOf(x).map(l => `<option value="${esc(l.id)}">${esc(l.name)}${linkedNow(l) ? `（现在对应 ${esc(linkedNow(l))}，会换成这个）` : ''}</option>`).join('')}</select></label>
+    const v = await askForm(`文件夹「${folder}」归入的造型`, `<label>归到<select name="to"><option value="__new">新建一个造型</option>${looksOf(x).map(l => `<option value="${esc(l.id)}">${esc(l.name)}${linkedNow(l) ? `（现在对应 ${esc(linkedNow(l))}，会换成这个）` : ''}</option>`).join('')}</select></label>
       <label>新造型的名字（选「新建」时用）<input name="name" value="${esc(guess)}"></label>
       <label>新造型的类型<select name="kind">${kindOpts(/素体/.test(folder) ? 'base' : 'outfit')}</select></label>`);
     if (!v) return;
@@ -481,7 +481,7 @@ function bindCard(kind, x) {
   const all = document.getElementById('skipall');
   if (all) all.onclick = async () => {
     const files = newRefs(x).map(f => f.file);
-    if (await askConfirm(`把这 ${files.length} 张图都标成不用分析？`, '去掉它们的「新」标记，AI 不会再来分析。卡片里的文字不会变。', { ok: '都不用分析' })) skip(files);
+    if (await askConfirm(`把这 ${files.length} 张图都标为无需分析？`, '去掉它们的「新」标记，AI 不会再来分析。卡片里的文字不会变。', { ok: '全部无需分析' })) skip(files);
   };
   view.querySelectorAll('[data-setcover]').forEach(b => b.onclick = async () => {
     try { await api('PATCH', base, { cover: b.dataset.setcover }); await autoFav(`${x._dir}/${b.dataset.setcover}`); await refresh('已设为封面'); } catch (e) { toast(e.message); }
@@ -512,7 +512,7 @@ function bindCard(kind, x) {
         }
         catch (err) { toast(err.message); break; }
       }
-      await refresh((kind === 'characters' ? `已加 ${n} 张到「${look ? lookName(x, look) : '共用'}」` : `已加 ${n} 张参考图`) + '，说明可以之后再写' + (dups.length ? `；${dups.length} 张已经有了，没再存（${dups.join('，')}）` : '') + (skipped.length ? `；${skipped.length} 张和已有的太像，跳过了` : ''));
+      await refresh((kind === 'characters' ? `已加 ${n} 张到「${look ? lookName(x, look) : '共用'}」` : `已加 ${n} 张参考图`) + '，说明可以之后再写' + (dups.length ? `；${dups.length} 张已存在，未重复保存（${dups.join('，')}）` : '') + (skipped.length ? `；${skipped.length} 张与已有图片过于相似，已跳过` : ''));
     });
   });
 
@@ -522,14 +522,14 @@ function bindCard(kind, x) {
     for (const f of files) {
       if (!await okIfSimilar(f, known)) continue;
       const url = URL.createObjectURL(f);
-      const v = await askForm('加一张参考图', `<img src="${url}" alt="">
-        <label>这张图看什么、适合配什么（可以不写）<textarea name="note" placeholder="比如：脸部特写，看五官"></textarea></label>
-        ${kind === 'characters' ? `<label>属于哪个造型${lookSelect(x, '')}</label>${viewSelect('')}` : ''}`);
+      const v = await askForm('添加参考图', `<img src="${url}" alt="">
+        <label>这张图的参考重点、适用场景（选填）<textarea name="note" placeholder="例如：脸部特写，看五官"></textarea></label>
+        ${kind === 'characters' ? `<label>所属造型${lookSelect(x, '')}</label>${viewSelect('')}` : ''}`);
       URL.revokeObjectURL(url);
       if (!v) break;
       try {
         const r = await api('POST', base + '/refs', { filename: f.name || 'paste.png', note: v.get('note'), look: v.get('look') || '', view: v.get('view') || '', dataBase64: await fileToBase64(f) });
-        toast(r.duplicate ? `这张图已经有了（${sameName(r.file)}），没再存` : '已存进参考图');
+        toast(r.duplicate ? `这张图已存在（${sameName(r.file)}），未重复保存` : '已存进参考图');
       }
       catch (e) { toast(e.message); break; }
     }

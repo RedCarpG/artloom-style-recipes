@@ -18,7 +18,7 @@ node <ArtLoom>\tools\draw.mjs "提示词" --model <模型> --ratio <比例> [--r
 - 要好几张不同的图可以同时跑几条命令（即梦），文件名不会撞；本机 ComfyUI 一张一张画，同时交也只是排队。选项名、数字写错会直接报错，不会照默认出。
 - `--json` 时最后一行是 JSON：`{"ok":true,"files":[...],"kept":[...]}`（`files` 是给调用方的，`kept` 是草稿里那份的完整路径）。
 - `--credits` 看即梦还剩多少积分；`--history [--last 20] [--from 名字]` 看出图记录。
-- 以前的版本把图存在项目的 `tmp/quick/<日期>/`：`--migrate-quick` 按来源搬进草稿（先复制、确认好了再删原图，可以反复跑）；ArtLoom「草稿」页也有「搬进草稿」。
+- 以前的版本把图存在项目的 `tmp/quick/<日期>/`：`--migrate-quick` 按来源搬进草稿（先复制、确认好了再删原图，可以反复跑）；ArtLoom「草稿」页也有「移入草稿」。
 
 ## 按转换配方转一张图（`--convert`）
 
@@ -59,7 +59,7 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 
 ## 在线接口（OpenRouter、谷歌……）
 
-- 要先在 ArtLoom「模型」页填 key 并勾上「用」。key 让用户自己填，**别让用户把 key 发到对话里**，也别去读设置文件里的 key。
+- 要先在 ArtLoom「模型」页填 key 并勾上「启用」。key 让用户自己填，**别让用户把 key 发到对话里**，也别去读设置文件里的 key。
 - 一定先报价：不发出图请求、不花钱，退出码 10，输出里有大概多少钱和续跑命令。把价钱告诉用户，同意了才运行 `--resume <id> --approve`；没同意别自己加 `--approve`。
 - 一份报价只能出一次。出错了要重新报价、重新问用户：那一家可能已经收过钱。
 - 「按用量计费」的报不准，照实说「大概」；实际花的（那一家给了的话）记在图旁边 `.json` 的 `api.cost`。
@@ -81,11 +81,11 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 
 | 报错 | 怎么办 |
 |---|---|
-| 没找到即梦 CLI / 没登录 | 让用户双击 ArtLoom 的 `安装作图环境.cmd` |
+| 未找到即梦 CLI / 未登录 | 让用户双击 ArtLoom 的 `安装作图环境.cmd` |
 | `local_state_io_failed` | 环境变量 `DREAMINA_CANVAS_STATE_DIR` 没指到 ArtLoom 的 `tmp\jimeng-state`，同上 |
-| 这台电脑没选「X」 | 让用户在 ArtLoom「模型」页勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
+| 本机未启用「X」 | 让用户在 ArtLoom「模型」页勾上（马上生效；或运行 `tools\setup.ps1 -ChooseModels`），别替用户改 `models` |
 | 找不到 ComfyUI | `tools\setup.ps1 -ComfyHome <便携版文件夹>` |
-| 没填 key | 让用户在 ArtLoom「模型」页那一家点「填 key」 |
+| 未填写密钥 | 让用户在 ArtLoom「模型」页那一家点「填写密钥」 |
 | 提交后超时 | 不重新提交；按输出里的 `operation wait` 命令接着等 |
 | 上传参考图超时 | 超过 2 MB 的参考图出图命令会先用 Python（Pillow）压成同尺寸 JPG 再传（存在 `tmp/quick/ref-cache`）；没装 Pillow 就照原图传，还超时就自己先压小 |
 

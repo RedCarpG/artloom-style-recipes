@@ -25,7 +25,7 @@ export async function cancelDrawJob(id, comfyUrl) {
   if (!j) throw Object.assign(new Error('找不到这个出图任务'), { code: 404 });
   if (j.state !== 'running' || !c) return { stopped: false, state: j.state };
   if (c.resume) throw Object.assign(new Error(c.engine === 'api' ? '已经交出去了，停不了（照样收费），等它出完' : '已经交给即梦了，停不了（照样扣积分），等它出完'), { code: 409 });
-  j.cancelled = true; j.state = 'failed'; j.error = '停下了'; j.endedAt = Date.now();
+  j.cancelled = true; j.state = 'failed'; j.error = '已停止'; j.endedAt = Date.now();
   c.child.kill();
   let interrupted = false;
   if (c.engine === 'comfyui' && comfyUrl) try { interrupted = (await fetch(comfyUrl + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(5000) })).ok; } catch { /* ComfyUI 没开 */ }

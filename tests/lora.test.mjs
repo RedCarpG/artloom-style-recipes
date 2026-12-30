@@ -97,7 +97,7 @@ test('导出的护栏：不能导进数据文件夹，不能夹带别的文件�
   assert.equal(rel.status, 400);
   const sneaky = await srv.api('POST', '/api/characters/Cirra/lora/export', { look: 'daily', dest: out, items: [{ src: 'favorites.json', caption: 'x' }, { src: '../package.json', caption: 'x' }] });
   assert.equal(sneaky.status, 400);
-  assert.match(sneaky.json.error, /一张图都没选/);
+  assert.match(sneaky.json.error, /未选择图片/);
   assert.equal((await srv.api('GET', '/api/characters/NoSuch/lora')).status, 404);
 });
 

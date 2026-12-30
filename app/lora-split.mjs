@@ -23,7 +23,7 @@ export function loraFiles(id, b) {
   const res = loraFor(id, b.look, b.trigger);
   const allowed = new Map(res.items.map(it => [it.src, it]));
   const items = (Array.isArray(b.items) ? b.items : []).filter(it => allowed.has(String(it.src)) && !allowed.get(String(it.src)).missing);
-  if (!items.length) throw new Error('一张图都没选');
+  if (!items.length) throw new Error('未选择图片');
   const names = exportNames(items);
   const files = items.flatMap((it, i) => [
     { name: names[i].image, data: fs.readFileSync(resolveData(it.src)) },

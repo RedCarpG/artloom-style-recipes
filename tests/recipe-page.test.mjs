@@ -66,14 +66,14 @@ test('出图区标题：当前版本的均分和「没挑的 N」（点了从第
   p.run('pageRecipe("c__s")');
   const h = p.view.innerHTML;
   assert.match(h, /<h2>出图 <span class="muted small rd-avg"[^>]*>v2 · 均分 8</);
-  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>没挑的 2<\/button>/);
+  assert.match(h, /<button type="button" class="chip todo-chip" data-nextscore[^>]*>未挑选的 2<\/button>/);
   assert.equal((h.match(/class="upload"/g) || []).length, 4);
   assert.match(h, /class="panel recipe-refs"/);
   assert.match(read('style.css'), /\.recipe-refs \.uploads \{ grid-template-columns: repeat\(auto-fill, 96px\)/, '参考图缩成小图，第一屏看得到出图');
   // 都打完了就不显示
   r.runs.forEach(x => { x.score ??= 6; });
   p.run('pageRecipe("c__s")');
-  assert.doesNotMatch(p.view.innerHTML, /没挑的 \d/);
+  assert.doesNotMatch(p.view.innerHTML, /未挑选的 \d/);
 });
 
 test('出图条：顶上一行「模型 · 比例 · 张数 · 改设置 · 主按钮」，用的是出图条组件的 compact；抽屉里那条没有主按钮', () => {
@@ -110,7 +110,7 @@ test('「改设置」「版本详情」「经验」三个抽屉都在，原来�
     assert.match(use, re, `改设置里有${what}`);
   // 版本详情 = 原来的「这一版」页签 + 小标 + 版本说明
   const ver = d.slice(d.indexOf('data-rtab="ver"'), d.indexOf('data-rtab="lessons"'));
-  for (const re of [/href="#\/character\/c">角色：Cirra/, /造型：日常/, /href="#\/style\/s">风格：厚涂/, /用途：壁纸/, /已验证/, /改了构图/, /在 v1 基础上改/, /画面要求/, /这一版改了什么/, /和 v1 对比/])
+  for (const re of [/href="#\/character\/c">角色：Cirra/, /造型：日常/, /href="#\/style\/s">风格：厚涂/, /用途：壁纸/, /已验证/, /改了构图/, /在 v1 基础上改/, /画面要求/, /本版改动/, /和 v1 对比/])
     assert.match(ver, re);
   assert.match(d.slice(d.indexOf('data-rtab="lessons"')), /少写形容词/);
   assert.match(d, /data-drawerclose/);
@@ -137,7 +137,7 @@ test('「⋯」菜单：经验、让 AI 改下一版、让 AI 挑参考图、换
   const h = p.view.innerHTML, menu = h.slice(h.indexOf('class="head-menu-pop"'), h.indexOf('</details>', h.indexOf('class="head-menu-pop"')));
   assert.match(menu, /data-drawer="lessons">经验（1 条）/);
   assert.match(menu, /data-nextround[^>]*>让 AI 改下一版/);
-  assert.match(menu, /data-askclaude="看看这个配方当前这一版（v2）的参考图[^"]*">让 AI 挑参考图/);
+  assert.match(menu, /data-askclaude="看看这个配方当前这一版（v2）的参考图[^"]*">让 AI 选择参考图/);
   assert.match(menu, /id="changelook"[^>]*>换造型/);
   // 让 AI 打分还在每一版出图的标题上
   assert.match(h, /data-aiscore=[^>]*>让 AI 打分（2 张）/);
@@ -149,5 +149,5 @@ test('参考图是一排小缩略图：「复制图片」「换一张」在图�
   const h = p.view.innerHTML, refs = h.slice(h.indexOf('class="panel recipe-refs"'), h.indexOf('<h2>出图'));
   assert.equal((refs.match(/class="upload"/g) || []).length, 4);
   assert.doesNotMatch(refs, /data-copyimg/, '复制图片用右键菜单里的');
-  assert.match(refs, /<span class="menu-acts" hidden><button class="btn" data-swap="图1"[^>]*>换一张/, '换一张收进右键菜单');
+  assert.match(refs, /<span class="menu-acts" hidden><button class="btn" data-swap="图1"[^>]*>更换/, '换一张收进右键菜单');
 });

@@ -16,7 +16,7 @@ export function wallpaperTool(...args) {
     p.stdout.on('data', c => out += c); p.stderr.on('data', c => err += c);
     p.on('error', reject);
     p.on('close', code => {
-      if (code) return reject(new Error('Windows 没让改壁纸：' + (err.trim().split(/\r?\n/)[0] || `出错了（${code}）`)));
+      if (code) return reject(new Error('Windows 拒绝更改壁纸：' + (err.trim().split(/\r?\n/)[0] || `出错了（${code}）`)));
       try { resolve(JSON.parse(out)); } catch { reject(new Error('读不懂壁纸工具的输出：' + out.slice(0, 200))); }
     });
   });
@@ -37,7 +37,7 @@ export function wallpaperSource(rel) {
 export async function copyToWallpapers(rel) {
   const src = wallpaperSource(rel);
   const { folder } = await wallpaperInfo();
-  if (!folder) throw Object.assign(new Error('还没有壁纸文件夹，先选一个'), { needFolder: true });
+  if (!folder) throw Object.assign(new Error('尚未设置壁纸文件夹，请先选择'), { needFolder: true });
   const buf = fs.readFileSync(src);
   const key = crypto.createHash('md5').update(buf).digest('hex');
   // 文件夹里已经有内容一样的图（哪怕名字不同）：不再放第二份

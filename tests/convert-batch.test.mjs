@@ -79,7 +79,7 @@ test('批量重转（只有本机步骤）：一张张直接转，转不了的�
     // 这个配方最近的一批（页面重新打开时接着看）
     assert.equal((await s.api('GET', `/api/recipes/${CONVERT}/batch`)).json.id, latestId);
     // 没选原图、原图不存在
-    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [] })).json.error, /没选/);
+    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: [] })).json.error, /未选择/);
     assert.match((await s.api('POST', `/api/recipes/${CONVERT}/batch`, { sources: ['nope'] })).json.error, /没有这张原图/);
   } finally { await s.stop(); }
 });

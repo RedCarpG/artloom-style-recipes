@@ -472,7 +472,6 @@ body.chat-resizing iframe { pointer-events: none; }
 .tab:hover { color: var(--ink); }
 .tab.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 /* 模型页 */
-.card .cover.no-cover { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .back-link { display: inline-flex; align-items: center; gap: 4px; margin: -4px 0 10px -8px; padding: 3px 10px 3px 8px;
   border: 1px solid transparent; border-radius: 999px; color: var(--muted); font-size: 14px; transition: color .15s, background .15s; }
 .back-link:hover { text-decoration: none; color: var(--accent); background: var(--accent-soft); }
@@ -1120,24 +1119,23 @@ span.mf-toggle { cursor: default; }
 .mf-more { padding: 2px 0 10px 20px; line-height: 1.8; }
 .mf-more code { font-size: 12px; word-break: break-all; }
 .mf-hash code { font-size: 12px; word-break: break-all; }
-/* 「适合这台电脑」（model-fit.js）：一行一个模型，名字和一句话 · 发布 · 小标 · 原因 · 量化 · 大小 · 速度 · 下载或已装 */
+/* 「适合这台电脑」（model-fit.js）：一行一个模型，名字和一句话 · 要不要自己配 · 小标 · 大小 · 速度 · 去下载 */
 #model-fit { margin-top: 18px; }
 #model-fit .panel-head { flex-wrap: wrap; gap: 6px 10px; }
 .fit-hw { color: var(--muted); }
 .fit-uses { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
-.fit-row { display: grid; grid-template-columns: minmax(0, 2.4fr) 58px 64px minmax(0, 1.4fr) 168px 56px 92px 64px; align-items: center; gap: 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.fit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px 60px 92px 76px; align-items: center; gap: 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
 .fit-row > * { min-width: 0; }
 .fit-row .state-chip { justify-self: start; white-space: nowrap; }
 .fit-title { display: flex; flex-direction: column; min-width: 0; }
 .fit-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fit-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fit-quant { max-width: 100%; font-size: 12px; }
 .fit-size, .fit-speed { text-align: right; white-space: nowrap; }
 .fit-act { justify-self: end; white-space: nowrap; }
 .fit-more { margin: 8px 2px 0; }
 .fit-more button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .fit-more button:hover { text-decoration: underline; }
-@media (max-width: 900px) { .fit-row { grid-template-columns: minmax(0, 1fr) 64px 120px 64px; } .fit-date, .fit-why, .fit-speed, .fit-size { display: none; } }
+@media (max-width: 900px) { .fit-row { grid-template-columns: minmax(0, 1fr) auto 64px 60px 76px; } .fit-speed { display: none; } }
 .cv-card .fit-chip { margin-left: 2px; }
 .cv-file .fit-chip, .cv-main-act .fit-chip { margin-left: 6px; }
 /* ComfyUI 插件（comfy-plugins.js）：一行一个插件，名字 · 小标 · 仓库 · 按钮靠右 */
@@ -1145,6 +1143,7 @@ span.mf-toggle { cursor: default; }
 .plug-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 2px; border-top: 1px solid var(--line); font-size: 14px; }
 .panel-head + .plug-row { margin-top: 10px; }
 .plug-row .set-acts { margin-left: auto; }
+#model-fit .panel-head .set-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .plug-name { cursor: default; }
 .plug-job { padding: 0 2px 6px; }
 .check-list .plug-job { padding: 2px 0 0; }
@@ -1171,12 +1170,20 @@ span.mf-toggle { cursor: default; }
   .mf-used { grid-column: 2 / -1; }
 }
 /* 「模型」页（models.js 的 pageModels）：卡片在前，本机设置的几块在后；长面板默认收起；可点的不小于 28px */
-/* 第一段「能用来出图的」：一行一个模型 */
+/* 「用这台电脑画」一行一个模型，「在线画」一行一家 */
 .models-page > .head { margin-bottom: 14px; }
 .comp select.db-plus { width: 56px; min-height: 28px; }
-.ml-kind, .ml-row, .ml-acct { display: flex; align-items: center; gap: 6px 12px; min-height: 40px; border-top: 1px solid var(--line); }
-.ml-kind { flex-wrap: wrap; padding-top: 14px; border-top: 0; }
-.ml-kind .state-chip { white-space: nowrap; }
+.ml-row { display: flex; align-items: center; gap: 6px 12px; min-height: 40px; border-top: 1px solid var(--line); }
+.ml-lead { margin: 0 0 14px; }
+#ml-use .panel + .panel { margin-top: 14px; }
+.ml-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; }
+.ml-svc { gap: 6px 10px; }
+.ml-svc .ml-name[data-mlrow] { cursor: pointer; }
+.ml-caret { flex: none; width: 28px; height: 28px; margin: 0 -4px 0 -8px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 12px; }
+button.ml-caret { cursor: pointer; }
+button.ml-caret:hover, button.ml-caret:focus-visible { color: var(--accent); }
+.ml-more { padding: 0 0 8px 30px; }
+.ml-more p { margin: 8px 0 0; }
 .ml-row { padding: 4px 0; }
 .ml-row .ml-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--ink); text-decoration: none; }
 .ml-row .ml-name:hover b { color: var(--accent); }
@@ -1189,14 +1196,14 @@ span.mf-toggle { cursor: default; }
 .ml-row .state-chip, .ml-row .btn { flex: none; white-space: nowrap; }
 .ml-row span.ml-name:hover b { color: inherit; }
 .ml-keyform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; }
+.ml-keyform > .muted { flex-basis: 100%; }
 .ml-keyform input { flex: 1 1 240px; max-width: 420px; min-height: 28px; }
-.ml-acct:first-child { border-top: 0; }
 /* 后三段：标题一行，收起时右边写状态 */
+.ml-row .ml-thumb:not([style]) { border-style: dashed; }
 .ml-sec { margin-top: 14px; }
 .ml-sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 36px; }
 .ml-sec-head h2 { margin: 0; font-size: 16px; }
 .ml-sum { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
-.ml-path { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-sec-body { margin-top: 6px; }
 .ml-sec-body[hidden] { display: none; }
 @media (max-width: 640px) { .ml-row { flex-wrap: wrap; } .ml-num { width: auto; margin-left: 52px; text-align: left; } .ml-row .ml-pick { margin-left: auto; } .ml-row .ml-name { flex-basis: 100%; } }
@@ -1524,3 +1531,8 @@ label.check[hidden] { display: none; }
 .cutat-bar label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
 .cutat-bar [data-tolv] { min-width: 2em; font-variant-numeric: tabular-nums; }
 .cutat-bar [data-save] { margin-left: auto; }
+/* 配方页：还没出图的分支平时收成一行，拖着图进来时才一个个列出来 */
+.look-group.sub.no-runs { display: none; }
+body.drag-files .look-group.sub.no-runs { display: block; }
+body.drag-files .no-runs-line { display: none; }
+.no-runs-line { margin: 10px 0 4px; }

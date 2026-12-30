@@ -37,7 +37,7 @@ export function opFor(opId, model) {
   if (!op || op.input !== 'region') throw new Error('没有这个操作：' + opId);
   const prof = findProfile(model);
   if (!prof) throw new Error('没有这个模型的档案：' + model);
-  if (!prof.operations || !(opId in prof.operations)) throw new Error(`「${prof.name}」还不能做「${op.name}」（模型档案里没写 operations.${opId}）`);
+  if (!prof.operations || !(opId in prof.operations)) throw new Error(`「${prof.name}」暂不支持「${op.name}」（模型档案中未填写 operations.${opId}）`);
   return { op, prof };
 }
 export function readCharacter(cid) { try { return readJson(cardPath('characters', cid)); } catch { return null; } }

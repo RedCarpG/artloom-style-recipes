@@ -159,12 +159,12 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
   // 每家 AI 能不能用；hint 是用不了时显示给用户的话
   async function status(provider) {
     if (provider === 'codex') {
-      if (!await codexBin()) return { ready: false, installed: false, hint: '这台电脑上找不到 Codex。装好 Codex（OpenAI 的编程助手）再回来。' };
-      if (!await codexAuth.get()) return { ready: false, installed: true, login: loginInfo(), hint: 'ArtLoom 的 Codex 还没登录：点右上角齿轮 →「设置」里的「登录 Codex」，按提示在网页上输入一次性代码。这是单独给 ArtLoom 用的登录，不影响你自己的 Codex。' };
+      if (!await codexBin()) return { ready: false, installed: false, hint: '本机未找到 Codex。请先安装 Codex（OpenAI 的编程助手）。' };
+      if (!await codexAuth.get()) return { ready: false, installed: true, login: loginInfo(), hint: 'ArtLoom 的 Codex 未登录：点右上角齿轮 →「设置」里的「登录 Codex」，按提示在网页上输入一次性代码。这是单独给 ArtLoom 用的登录，不影响你自己的 Codex。' };
       return { ready: true, installed: true, models: codexModels() };
     }
-    if (!await claudeBin()) return { ready: false, installed: false, hint: '这台电脑上找不到 Claude Code。在命令行运行 npm install -g @anthropic-ai/claude-code 装好再回来。' };
-    if (!await claudeAuth.get()) return { ready: false, installed: true, login: cLoginInfo(), hint: 'Claude 还没登录（或登录过期了）：点右上角齿轮 →「设置」里的「登录 Claude」，在打开的网页里登录你的 Claude 账号。' };
+    if (!await claudeBin()) return { ready: false, installed: false, hint: '本机未找到 Claude Code。在命令行运行 npm install -g @anthropic-ai/claude-code 安装后重试。' };
+    if (!await claudeAuth.get()) return { ready: false, installed: true, login: cLoginInfo(), hint: 'Claude 未登录（或登录已过期）：点右上角齿轮 →「设置」里的「登录 Claude」，在打开的网页里登录你的 Claude 账号。' };
     return { ready: true, installed: true };
   }
   // Claude 登录了没有：claude auth status 输出 JSON 的 loggedIn
@@ -175,7 +175,7 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
   const cLoginInfo = () => cLogin && !cLogin.done && cLogin.url ? { url: cLogin.url, at: cLogin.at, pasteCode: true } : cLogin?.error ? { error: cLogin.error } : null;
   async function claudeLogin() {
     const bin = await claudeBin();
-    if (!bin) throw new Error('这台电脑上找不到 Claude Code');
+    if (!bin) throw new Error('本机未找到 Claude Code');
     if (cLogin && !cLogin.done && cLogin.url) return cLoginInfo();
     if (cLogin?.child && !cLogin.done) cLogin.child.kill();
     const child = spawn(bin, ['auth', 'login'], { env: scrubbedEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -183,7 +183,7 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
     let out = '';
     const clean = s => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { child.kill(); reject(new Error('Claude 没给登录网址：' + clean(out).slice(-200))); }, 20000);
+      const timer = setTimeout(() => { child.kill(); reject(new Error('Claude 未返回登录网址：' + clean(out).slice(-200))); }, 20000);
       const take = c => {
         out += c;
         const url = /https:\/\/\S+/.exec(clean(out))?.[0];
@@ -194,7 +194,7 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
       child.on('error', e => { clearTimeout(timer); cur.done = true; reject(new Error('打开 Claude 登录失败：' + e.message)); });
       child.on('close', code => {
         cur.done = true; claudeAuth.at = 0;
-        if (code && cur.url) cur.error = '上次登录没成功：' + (clean(out).trim().split('\n').pop() || `退出码 ${code}`).slice(0, 200) + '。再点一次「登录 Claude」';
+        if (code && cur.url) cur.error = '上次登录失败：' + (clean(out).trim().split('\n').pop() || `退出码 ${code}`).slice(0, 200) + '。再点一次「登录 Claude」';
         if (!cur.url) { clearTimeout(timer); reject(new Error('Claude 登录出错：' + (clean(out).trim().split('\n').pop() || `退出码 ${code}`))); }
       });
     });
@@ -214,14 +214,14 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
   const loginInfo = () => login && !login.done && login.code ? { url: login.url, code: login.code, at: login.at } : login?.error ? { error: login.error } : null;
   async function codexLogin() {
     const bin = await codexBin();
-    if (!bin) throw new Error('这台电脑上找不到 Codex');
+    if (!bin) throw new Error('本机未找到 Codex');
     if (login && !login.done && login.code) return loginInfo(); // 已经在等用户输入代码了，给同一个
     if (login?.child && !login.done) login.child.kill();
     const child = spawn(bin, ['login', '--device-auth'], { env: codexEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const cur = login = { child, url: '', code: '', at: Date.now(), done: false, error: '' };
     let out = '';
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { child.kill(); reject(new Error('Codex 没给登录代码：' + clean(out).slice(-200))); }, 15000);
+      const timer = setTimeout(() => { child.kill(); reject(new Error('Codex 未返回登录代码：' + clean(out).slice(-200))); }, 15000);
       const clean = s => s.replace(/\x1b\[[0-9;]*m/g, '');
       const take = c => {
         out += c;
@@ -235,7 +235,7 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
       child.on('error', e => { clearTimeout(timer); cur.done = true; reject(new Error('打开 Codex 登录失败：' + e.message)); });
       child.on('close', code => {
         cur.done = true; codexAuth.at = 0;
-        if (code && cur.code) cur.error = '上次登录没成功（代码过期或被取消了），再点一次「登录 Codex」';
+        if (code && cur.code) cur.error = '上次登录失败（代码过期或被取消了），再点一次「登录 Codex」';
         if (!cur.code) { clearTimeout(timer); reject(new Error('Codex 登录出错：' + (clean(out).trim().split('\n').pop() || `退出码 ${code}`))); }
       });
     });
@@ -476,7 +476,7 @@ ${card}`,
     let cropNote = '';
     if (crops && attached.length) {
       const found = await findCrops(attached.map(x => x.src));
-      if (found.error) cropNote = `没裁手和脸（${found.error}）`;
+      if (found.error) cropNote = `未裁切手和脸（${found.error}）`;
       else {
         const NAMES = { hand: '手', face: '脸' };
         attached.forEach(x => {
@@ -563,7 +563,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (scoreNotes.length) { reply.tools.push(...scoreNotes); for (const t of scoreNotes) write({ type: 'tool', text: t }); }
       // AI 写的出图提议（.chat/draw-plan.json）：校验、补估时，放进这句回复；页面画成卡片，用户点了才出
       let dp = null;
-      if (drawPlan && drawEnv) { try { dp = drawPlan.read(drawEnv); } catch (e) { dp = { plans: [], note: '出图提议没读出来：' + e.message }; } }
+      if (drawPlan && drawEnv) { try { dp = drawPlan.read(drawEnv); } catch (e) { dp = { plans: [], note: '无法读取出图提议：' + e.message }; } }
       if (dp?.note) { reply.tools.push(dp.note); write({ type: 'tool', text: dp.note }); }
       if (dp?.plans?.length) reply.plans = dp.plans;
       const after = snapshot();
@@ -584,7 +584,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
     const kick = () => {
       if (!codex) return;
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => { if (!finished) { child.kill(); finish({ error: 'Codex 2 分钟没有动静，已经停下了（多半是它运行命令的环境卡住了）。可以再试一次，或者在设置里换成 Claude。' }); } }, 120000);
+      idleTimer = setTimeout(() => { if (!finished) { child.kill(); finish({ error: 'Codex 2 分钟无响应，已停止（可能是命令运行环境异常）。请重试，或在设置中切换为 Claude。' }); } }, 120000);
     };
 
     // 接着聊的会话在 AI 那边找不到了（比如数据文件夹搬过家：Claude Code 的会话记录按文件夹路径存，旧路径下的记录新路径找不到）：
@@ -690,7 +690,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
         usage = { input: Math.max(0, (u.input_tokens || 0) - cached), cacheRead: cached, cacheWrite: u.cache_write_input_tokens || 0, output: u.output_tokens || 0, cost: null };
         thread.ctxTokens = (u.input_tokens || 0) + (u.output_tokens || 0);
         finish();
-      } else if (m.type === 'turn.failed') finish({ error: friendlyError(m.error?.message || 'Codex 没做完', provider) });
+      } else if (m.type === 'turn.failed') finish({ error: friendlyError(m.error?.message || 'Codex 未完成', provider) });
       else if (m.type === 'error' && m.message) err += m.message + '\n';
     }
     start();
@@ -702,21 +702,21 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
   function friendlyError(s, provider = 'claude', subtype = '') {
     const t = String(s);
     if (/No conversation found|no rollout found|thread\/resume failed/i.test(t))
-      return '上次的对话接不上了（AI 那边找不到这段对话的记录），重新开始也没成功。再发一次就会开新对话。';
+      return '无法继续上次的对话（AI 服务中无此对话记录），重新开始也失败。请重新发送以新建对话。';
     if (provider === 'codex' && /code-mode host|orchestrator_helper|Failed to create unified exec|sandbox setup/i.test(t))
       return 'Codex 运行命令的环境起不来（Windows 沙箱或 code mode 卡住了），看不了文件也改不了。先在右上角齿轮 →「设置」里换成 Claude。';
     if (/model_not_found|model is not supported/i.test(t)) return '你登录的账号用不了这个模型，在「问 AI」右上角换一个（选「默认」最稳）';
     if (/not logged in|login|authentication|401/i.test(t)) {
-      if (provider === 'codex') { codexAuth.at = 0; return 'ArtLoom 的 Codex 还没登录或登录过期了：点右上角齿轮，在「设置」里「登录 Codex」'; }
+      if (provider === 'codex') { codexAuth.at = 0; return 'ArtLoom 的 Codex 未登录或登录已过期：点右上角齿轮，在「设置」里「登录 Codex」'; }
       claudeAuth.at = 0;
-      return 'Claude 还没登录或登录过期了：点右上角齿轮，在「设置」里「登录 Claude」';
+      return 'Claude 未登录或登录已过期：点右上角齿轮，在「设置」里「登录 Claude」';
     }
     if (/rate|429|overloaded/i.test(t)) return 'AI 现在太忙或用量到了上限，过一会儿再试';
     if (/max.?turns/i.test(t + subtype)) return '这件事步骤太多，做到一半停了。可以说「继续」';
     if (subtype === 'error_during_execution' || /error_during_execution/.test(t)) {
       // 只剩代号没有原因时就不重复写代号；stderr 可能很长，取最后一行有字的
       const why = t.replace(/error_during_execution/g, '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).pop() || '';
-      return 'AI 这一句没跑完，中途出错了' + (why ? `：${why.slice(0, 200)}` : '（它没说具体原因）') + '。可以再发一次试试；老是这样就点「新对话」从头开始。';
+      return 'AI 回复中断，出现错误' + (why ? `：${why.slice(0, 200)}` : '（未返回具体原因）') + '。请重新发送；如反复出现，请点「新对话」重新开始。';
     }
     return '出错了：' + t.slice(0, 300);
   }
@@ -748,8 +748,8 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
         }
         if (n) writeAtomic(rp, JSON.stringify(r, null, 2) + '\n');
         fs.rmSync(sp);
-        notes.push(`把 ${n} 张出图的 AI 评分写进了 ${d}${missing.length ? `（${missing.join('、')} 没找到这张出图或分数不对，跳过了）` : ''}`);
-      } catch (e) { notes.push(`${d}/ai-scores.json 读不出来，没写进出图记录：${e.message}`); }
+        notes.push(`把 ${n} 张出图的 AI 评分写进了 ${d}${missing.length ? `（${missing.join('、')} 未找到该出图或分数无效，已跳过）` : ''}`);
+      } catch (e) { notes.push(`${d}/ai-scores.json 无法读取，未写入出图记录：${e.message}`); }
     }
     return notes;
   }
@@ -774,14 +774,14 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (!(r in rec.after)) continue;
       const now = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
       if (now === null) { if (r in rec.before) conflicts.push(`${r}（文件已经不在了）`); continue; }
-      if (!(r in rec.before)) { if (now === rec.after[r]) fs.rmSync(p); else conflicts.push(`${r}（后来又改过，没删）`); continue; }
+      if (!(r in rec.before)) { if (now === rec.after[r]) fs.rmSync(p); else conflicts.push(`${r}（之后又有修改，未删除）`); continue; }
       let res;
       try {
         const edits = (rec.edits[r] || []).map(e => ({ prev: JSON.parse(e.prev), next: JSON.parse(e.next) }));
         res = revertJson(JSON.parse(rec.before[r]), JSON.parse(rec.after[r]), JSON.parse(now), edits);
       } catch {
         // 读不成 JSON（写坏了）：没人再改过才整份写回去
-        if (now === rec.after[r]) writeAtomic(p, rec.before[r]); else conflicts.push(`${r}（读不出来，没动）`);
+        if (now === rec.after[r]) writeAtomic(p, rec.before[r]); else conflicts.push(`${r}（无法读取，未改动）`);
         continue;
       }
       if (res.reverted) writeAtomic(p, JSON.stringify(res.value, null, 2) + '\n');

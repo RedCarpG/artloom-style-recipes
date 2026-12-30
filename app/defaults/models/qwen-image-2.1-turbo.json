@@ -1,5 +1,6 @@
 {
   "name": "Qwen-Image-2.1 Turbo（ComfyUI）",
+  "goodFor": "多图参考，保持人物外貌，支持画面文字",
   "aliases": [
     "qwen_image_2.1_turbo_int8_convrot",
     "qwen_image_2.1_turbo_bf16",

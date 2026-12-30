@@ -161,7 +161,7 @@ test('改做法：转过图的版本另存新的一版，没转过的直接改�
   try {
     const url = `/api/recipes/${CONVERT}/versions`;
     const same = await s.api('POST', url, { basedOn: 'v1', steps: [{ type: 'pixel', cell: 8, colors: 16 }] });
-    assert.match(same.json.error, /没变/);
+    assert.match(same.json.error, /无变化/);
     const v2 = await s.api('POST', url, { basedOn: 'v1', steps: [{ type: 'pixel', cell: 8, colors: 12 }], summary: '颜色 16 → 12', changes: [{ fix: '颜色 16 → 12' }] });
     assert.equal(v2.status, 200, v2.text);
     assert.deepEqual(v2.json, { version: 'v2', created: true });

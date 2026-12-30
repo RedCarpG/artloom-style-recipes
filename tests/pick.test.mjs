@@ -111,7 +111,7 @@ test('配方页：最新一批出图组上有挑图格子（★ 最好、✕ 不
   const grid = h.slice(h.indexOf('class="pk-grid"'), h.indexOf('class="runs"'));
   assert.ok(grid.length > 0, '有挑图格子');
   assert.match(grid, /data-pkids="r3,r4,r5,r6"/, '只是新的那一批，按出图顺序');
-  assert.match(grid, /挑好了 · 最好 1 张 · 不要 1 张/);
+  assert.match(grid, /挑选完成 · 最好 1 张 · 不要 1 张/);
   assert.match(grid, /data-pick-state="best"[\s\S]*data-pkset="best" data-pkrun="r5" aria-pressed="true"/);
   assert.match(grid, /<details class="pk-drop"><summary[^>]*>不要的 1 张/);
   assert.match(grid, /data-aiscore=[^>]*>让 AI 先排/, '4 张以上给「让 AI 先排」');

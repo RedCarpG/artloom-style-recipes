@@ -1,5 +1,5 @@
 // 转换配方的原图：移除（DELETE /api/recipes/:id/sources/:key）只改这份配方的 sources，不删文件；转出过结果的、正在转的不让移除。
-// 还有步骤定义里「用不用模型」的字段（STEP_TYPES 的 local），页面的「不用模型 · 不花钱」小标只看它。
+// 还有步骤定义里「用不用模型」的字段（STEP_TYPES 的 local），页面的「不使用模型 · 免费」小标只看它。
 // 即梦用假的 CLI（只报价，不出图、不花积分）
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ test('步骤定义：转像素、去背景、裁边、补边、缩放不用模�
   // 页面只看这个字段，不另写一份步骤名单
   const js = pageJs();
   assert.ok(js.includes('const stepNoModel = type => !!LIB.convertSteps?.[type]?.local'));
-  assert.ok(js.includes('不用模型 · 不花钱'));
+  assert.ok(js.includes('不使用模型 · 免费'));
   assert.doesNotMatch(js, /\[\s*'pixel',\s*'cut-bg'/, '页面里没有散写的步骤 id 列表');
 });
 

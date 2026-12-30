@@ -61,7 +61,7 @@ test('方案 + 临时强度：改方案里的、0 去掉、方案里没有的加
   assert.deepEqual(st(['pixel-art-xl-1.5=0']), [], '0 = 这次不挂');
   const files = [...FILES, { id: 'cirra-v1', type: 'lora', arch: 'sdxl', file: 'cirra-v1.safetensors', strength: 0.8 }, { id: 'q', type: 'lora', arch: 'qwen-image', file: 'q.safetensors' }];
   assert.deepEqual(schemeStack(p, files, { wf, overrides: { 'cirra-v1': 0.7 } }).loras.map(l => [l.id, l.strength]), [['pixel-art-xl-1.5', 0.6], ['cirra-v1', 0.7]], '方案里没有的加上');
-  assert.throws(() => schemeStack(p, files, { wf, overrides: { nope: 1 } }), /nope 没登记/);
+  assert.throws(() => schemeStack(p, files, { wf, overrides: { nope: 1 } }), /nope 未登记/);
   assert.throws(() => schemeStack(p, files, { wf, overrides: { q: 1 } }), /挂不到/);
   const withClip = { ...p, comfy: { ...p.comfy, loras: [{ file: 'pixel-art-xl-1.5', strength: 0.6, clip: 0.3 }] } };
   assert.equal(schemeStack(withClip, FILES, { wf, overrides: { 'pixel-art-xl-1.5': 0.5 } }).loras[0].clip, undefined, '临时改的强度模型、文本编码一起改');
@@ -145,7 +145,7 @@ test('配方页出图框：带 loras 的这一批按临时强度出、记进出�
     await run();
     assert.deepEqual(loraNodes(c.graphs.at(-1)), [[PX_FILE, 0.6, 0.6]]);
     const bad = await s.api('POST', `/api/recipes/${RECIPE}/comfy`, { version: v.id, model: PX, loras: { nope: 0.5 } });
-    assert.match(bad.json.error, /nope 没登记/);
+    assert.match(bad.json.error, /nope 未登记/);
   } finally { await s.stop(); c.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

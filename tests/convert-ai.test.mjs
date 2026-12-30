@@ -233,7 +233,7 @@ test('页面：本机 ComfyUI 图生图（原图 + 强度）；后面的转像�
     const retry = await s.api('POST', `/api/recipes/${id}/runs/${run.id}/retry`);
     assert.notEqual(retry.status, 200, '1×1 的图还是转不了');
     assert.equal(comfy.st.prompts.length, promptsBefore, '重试不再调 ComfyUI');
-    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/runs/r1/retry`)).json.error, /没出错/);
+    assert.match((await s.api('POST', `/api/recipes/${CONVERT}/runs/r1/retry`)).json.error, /没有错误/);
     // 换成转得了的中间图（像用户修好了 look.py 那样），重试就成了正常的结果
     if (CAN_PIXEL) {
       fs.copyFileSync(SPRITE, path.join(s.data, 'recipes', id, run.steps[0].file));

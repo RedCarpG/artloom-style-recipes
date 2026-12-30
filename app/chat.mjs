@@ -810,7 +810,7 @@ ${attached.map((x, i) => `å›¾${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}ï
     save();
     return { ok: true, files: msg.changed, conflicts };
   }
-  const writeAtomic = (p, text) => { fs.writeFileSync(p + '.tmp', text); fs.renameSync(p + '.tmp', p); };
+  const writeAtomic = (p, text) => { fs.writeFileSync(p + '.tmp', text, { flush: true }); fs.renameSync(p + '.tmp', p); };
 
   async function thread(ctx, provider = 'claude') {
     const st = await status(provider);

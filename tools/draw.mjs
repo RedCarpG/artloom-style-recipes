@@ -35,6 +35,7 @@
 //   --resume <submitId>           报过价（或超了上限）停下的那一单：带上 --max-credits 接着出，不会重复建
 // 在线接口：
 //   --resolution 2K               这个模型有的档位（不写用它的第一档）；--count 一批最多 4 张
+//                                 已经提交过、因断网没取到图的单子：只取回图，不再提交、不再扣积分
 //   --resume <id> --approve       报过价的那一单，用户同意了：接着出。没有「直接出」的写法，一定先报价（不发请求、不花钱）。
 //                                 一份报价只能出一次；实际花多少以那一家的账单为准
 // ComfyUI：
@@ -258,6 +259,13 @@ function jimengCanvas() {
 }
 
 const pendingFile = id => path.join(QUICK, 'pending', id + '.json');
+function savePending(pend) {
+  const f = pendingFile(pend.submitId);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f + '.tmp', JSON.stringify(pend, null, 2));
+  fs.renameSync(f + '.tmp', f);
+}
+const dropPending = pend => { try { fs.unlinkSync(pendingFile(pend.submitId)); } catch { /* 没有 */ } };
 
 // 2～4 MB 的 PNG 传给即梦常常超时（实测：素体三视图连试 6 次都没传上）：超过 2 MB 的参考图先用 Python（Pillow）
 // 另存成同尺寸、质量 92 的 JPG（约 500 KB），放 tmp/quick/ref-cache，按内容缓存；没装 Pillow 就照原图传
@@ -346,13 +354,16 @@ async function drawJimeng(o, job) {
   let pend;
   if (o.resume) {
     try { pend = readJson(pendingFile(o.resume)); } catch { fail('未找到这一单：' + o.resume); }
-    if (quoteOnly) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
+    if (quoteOnly && !pend.submitted) fail(`这一单要 ${pend.need ?? '?'} 积分：用户同意后加上 --max-credits ${pend.need ?? '<积分>'} 再运行`);
     Object.assign(job, pend.job);
     // 报价单里记的文件夹可能是以前的 tmp/quick/<日期>：普通出图一律放草稿（报价那天的日期、报价时的来源），转换配方的照旧
     if (!job.convert) { const d = path.basename(job.out || ''); job.out = path.join(draftsDir(DATA), sourceFolder(job.from || pend.record?.from || from), /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : stamp().day); ensureDrafts(DATA); }
-    current = { ...(pend.record || current), credits: pend.need };
+    current = { ...(pend.record || current), credits: pend.need, resume: o.resume };
     if (!o.out && pend.outDir) o.out = pend.outDir; // 报价时写了 --out：续跑命令里没有它，照报价时的放
     checkOut(o);
+    // 上次已经交出去、没取到图的：只问状态、下载，不再提交
+    if (pend.submitted) log('这一单已提交给即梦，只取回图，不再扣积分');
+    else {
     log(`接着出报过价的那一单（要 ${pend.need ?? '?'} 积分，同意的上限 ${ceiling}）`);
     const c = jimeng(['node', 'confirm', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--credit-ceiling', String(ceiling)]);
     const token = findKey(c.json?.data, 'creditConfirmationToken') || findKey(c.json?.data, 'token');
@@ -360,6 +371,8 @@ async function drawJimeng(o, job) {
     const r = jimeng(['node', 'run', '--project-id', pend.projectId, '--node-id', pend.nodeId, '--submit-id', pend.submitId, '--credit-token', token]);
     if (!r.json?.ok) fail('提交失败：' + jimengError(r));
     pend.submitted = true;
+    savePending(pend);
+    }
   } else {
     // 余额查询要 5～7 秒：只报价时一开始就在后台查，和上传、建节点同时跑
     const balanceLater = quoteOnly ? jimengBalanceAsync() : null;
@@ -397,8 +410,7 @@ async function drawJimeng(o, job) {
       const need = r.json?.creditConfirmation?.minimumCreditCeiling;
       step('balance', '查账户还剩多少积分');
       const bal =balanceLater ? await balanceLater : jimengBalance();
-      fs.mkdirSync(path.dirname(pendingFile(ids.submitId)), { recursive: true });
-      fs.writeFileSync(pendingFile(ids.submitId), JSON.stringify({ ...ids, need, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) }, null, 2));
+      savePending({ ...ids, need, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) });
       const what = `即梦 ${model} · ${job.resolution} · ${job.ratio} · ${count} 张`;
       const head = quoteOnly ? `报价：${what}，要 ${need ?? '（算不出）'} 积分` : `${what} 要 ${need ?? '（算不出）'} 积分，超过同意的上限 ${ceiling}`;
       const msg = `${head}（账户剩余 ${bal?.available ?? '查不到'}）。还没扣分。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${ids.submitId} --max-credits ${need ?? '<积分>'}`;
@@ -407,15 +419,24 @@ async function drawJimeng(o, job) {
       fail(msg, 10, extra);
     }
     if (!r.json?.ok) fail('提交失败：' + jimengError(r));
-    pend = { ...ids, submitted: true };
+    pend = { ...ids, submitted: true, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) };
+    savePending(pend);
   }
   log('已提交，等即梦出图……');
   const w = await waitJimeng(pend, job);
-  if (!w.json?.ok || w.json.data?.state !== 'succeeded') fail(`仍未完成或已失败（${w.json?.data?.state || jimengError(w)}）。之后可以运行：dreamina-canvas operation wait ${pend.submitId} --project-id ${pend.projectId}`);
+  // 没等到（断网、排队太久）：单子留着，之后 --resume 只取图、不再提交。unfinished 给 ArtLoom 看，它会自己再取
+  const state = w.json?.ok ? w.json.data?.state : null;
+  const later = `图可能已经生成。稍后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${pend.submitId}，只取回图，不再扣积分`;
+  if (!state || JIMENG_STATES[state]) fail(`${state ? `等了 15 分钟仍未完成（${JIMENG_STATES[state]}）` : '暂时无法从即梦取回结果：' + jimengError(w)}。${later}`, 1, { unfinished: pend.submitId });
+  if (state !== 'succeeded') { dropPending(pend); fail(`即梦出图失败（${state}）。到画布上看看：${pend.webUrl || pend.projectId}`); }
   const files = [];
   const ready = (w.json.data.resources || []).filter(x => x.state === 'succeeded');
+  if (!ready.length) dropPending(pend);
   if (!ready.length) fail(`即梦说出完了，但没有一张成功的图。到画布上看看：${pend.webUrl || pend.projectId}`);
   for (const [i, res] of ready.entries()) {
+    // 上次下载到一半断的：下好的那几张不再下
+    const got = pend.got?.[res.resourceId];
+    if (got && fs.existsSync(got.file)) { files.push(got); continue; }
     // --resume 时 job.out 是报价那天的文件夹，可能还不存在：claimName 会建
     const file = `${claimName(job.out, `${job.base}${i ? '_' + (i + 1) : ''}`)}.${res.format || 'png'}`;
     // 下载偶尔超时：图已经生成好了，只重下，不重新提交
@@ -425,11 +446,13 @@ async function drawJimeng(o, job) {
       if (d.json?.ok) break;
       if (i < 3) log(`下载失败（${jimengError(d).slice(0, 60)}），第 ${i + 1} 次重试`);
     }
-    if (!d.json?.ok) fail(`下载失败（试了 3 次，图已经生成好了，不要重新提交）：${jimengError(d)}。之后可以运行：dreamina-canvas resource download ${res.resourceId} --project-id ${pend.projectId} --output <文件>`);
+    if (!d.json?.ok) fail(`下载失败（试了 3 次）：${jimengError(d)}。${later}`, 1, { unfinished: pend.submitId });
     files.push({ file, width: res.width, height: res.height, resourceId: res.resourceId });
+    (pend.got ||= {})[res.resourceId] = files.at(-1);
+    savePending(pend);
     progress({ stage: 'download', label: `下载好了 ${files.length} 张`, done: files.length, total: w.json.data.resources.length });
   }
-  try { fs.unlinkSync(pendingFile(pend.submitId)); } catch {}
+  dropPending(pend);
   job.jimeng = { canvas: pend.projectId, webUrl: pend.webUrl, nodeId: pend.nodeId, submitId: pend.submitId };
   return files;
 }
@@ -452,16 +475,18 @@ function typicalSeconds(job, { status = 'done', perImage = false, fallback = sta
 const JIMENG_STATES = { pending: '排队中', running: '生成中' };
 async function waitJimeng(pend, job) {
   const estimate = typicalSeconds(job), until = Date.now() + 15 * 60e3;
-  let last = null, misses = 0, w;
+  let last = null, missAt = 0, w;
+  const patience = Number(process.env.RECIPE_JIMENG_MISS_MS) || 3 * 60e3; // 问不到（断网）最多忍多久
   for (;;) {
     w = jimeng(['operation', 'status', pend.submitId, '--project-id', pend.projectId]);
     const st = w.json?.ok ? w.json.data?.state : null;
     if (st && !JIMENG_STATES[st]) return w; // succeeded、failed……都是出完了
     if (!st) {
-      // 登录、权限这类问题等也没用；网络抖一下就再问
-      if (w.code === 11 || ++misses >= 5) return w;
+      // 登录、权限这类问题等也没用；断网就接着问
+      if (!missAt) { missAt = Date.now(); log(`暂时问不到即梦的进度（${jimengError(w).slice(0, 60)}），接着等`); }
+      if (w.code === 11 || Date.now() - missAt >= patience) return w;
     } else {
-      misses = 0;
+      missAt = 0;
       if (st !== last) { log('即梦：' + JIMENG_STATES[st]); last = st; }
       progress({ stage: st, label: '即梦' + JIMENG_STATES[st], estimate, limit: '15 分钟' });
     }
@@ -479,7 +504,7 @@ async function drawApi(o, job) {
     let pend;
     try { pend = readJson(pendingFile(o.resume)); fs.unlinkSync(pendingFile(o.resume)); } catch { fail('未找到这一单（已出图或报价单已失效），请重新报价：' + o.resume); }
     Object.assign(job, pend.job);
-    current = { ...pend.record, quote: pend.quote };
+    current = { ...pend.record, quote: pend.quote, resume: o.resume };
     if (!o.out && pend.outDir) o.out = pend.outDir;
     checkOut(o);
     const { provider: p, model: m } = apiModel(job.model) || {};

@@ -147,6 +147,11 @@ export const chat = createChat({
   resolveImage: rel => { const p = typeof rel === 'string' && resolveData(rel); return p && IMAGE_EXT.has(path.extname(p).toLowerCase()) ? p : null; },
 });
 setOnJsonWrite(chat.noteWrite);
+// 出好的图记进配方（POST /api/draw 的 save）；后台重启后接着记也用它（server.mjs 启动时的 recoverDrawJobs）
+export const saveToRecipe = save => ({ files }) => {
+  try { return { runs: addDraftRuns(String(save.recipe), { ...save, files }).map(r => r.duplicate ? { id: r.run.id, duplicate: true } : { id: r.id }) }; }
+  catch (e) { console.error('出图没有记进配方：', e.message); return { saveError: e.message }; }
+};
 Object.assign(routes, {
   'GET /api/chat': (req, p, url) => chat.thread(url.searchParams.get('ctx') || 'home', PROVIDERS.includes(url.searchParams.get('provider')) ? url.searchParams.get('provider') : 'claude'),
   // 设置里显示：每家 AI 能不能用；Codex 没登录时可以点「登录 Codex」
@@ -233,7 +238,7 @@ Object.assign(routes, {
   'POST /api/comfy/jobs/:id/cancel': (req, { id }) => cancelComfyJob(id),
   // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里
   'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches }) }),
-  // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（任务和进度都在内存里，重启就丢）
+  // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（在线出图重启后接得上，draw-jobs.mjs 的 recoverDrawJobs；本机 ComfyUI 的任务只在内存里，重启就丢）
   'GET /api/busy': () => {
     const draw = [...drawJobs.values()].filter(j => j.state === 'running').length;
     const comfy = comfyJobs.filter(j => j.state === 'running').length;
@@ -365,11 +370,8 @@ Object.assign(routes, {
     // 页面刷新、关掉也不会漏。记不进去（版本删了……）不算出图失败：图在草稿里，原因写在 result.saveError
     const save = b.resume && b.save ? b.save : null;
     if (save && !readJson(recipePath(String(save.recipe))).versions?.some(v => v.id === save.version)) throw new Error('没有这个版本：' + save.version);
-    const onDone = save && (({ files }) => {
-      try { return { runs: addDraftRuns(String(save.recipe), { ...save, files }).map(r => r.duplicate ? { id: r.run.id, duplicate: true } : { id: r.id }) }; }
-      catch (e) { console.error('出图没有记进配方：', e.message); return { saveError: e.message }; }
-    });
-    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine }, onDone);
+    const onDone = save && saveToRecipe(save);
+    return startDrawJob(args, b.resume ? { origin: cleanOrigin(b.origin) } : { origin: cleanOrigin(b.origin), model: m.name.replace(/[（(][^）)]*[）)]\s*$/, ''), count: parseInt(b.count, 10) || 1, engine: m.engine }, onDone, save);
   },
   // 停下出图命令的任务（本机出图、报价）：结束子进程。即梦已经交出去的停不了（照样扣积分），返回 409
   'POST /api/draw/jobs/:id/cancel': (req, { id }) => cancelDrawJob(id, comfyConfig().url),

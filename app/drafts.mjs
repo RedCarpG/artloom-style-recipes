@@ -199,9 +199,13 @@ export function listDrafts(data) {
 // 删掉几张草稿：挪进 drafts/<来源>/_deleted（连同 .json），返回挪了哪些（撤销用）
 export function deleteDrafts(data, rels) {
   const moved = [];
-  for (const rel of rels) {
+  // 先全查一遍再动：有一张找不到（在另一个窗口里删了）就一张都不挪，免得挪了一半、又没有「撤销」
+  const files = [...new Set(rels)].map(rel => {
     const f = draftFile(data, rel);
     if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel);
+    return [rel, f];
+  });
+  for (const [rel, f] of files) {
     const folder = String(rel).split(/[\\/]+/)[1];
     const bin = path.join(draftsDir(data), folder, '_deleted');
     fs.mkdirSync(bin, { recursive: true });

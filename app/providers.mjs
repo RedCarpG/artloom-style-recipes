@@ -261,14 +261,14 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
   if (!key) throw new Error(`未填写${p.name}的密钥（API Key）：设环境变量 ${p.keyEnv}，或写进本机设置的 providerKeys.${p.id}`);
   const bad = jobProblem(p, m, job);
   if (bad) throw new Error(bad);
-  // 问状态、取结果、下载图都不另外花钱，断了、那家临时出错就再试两次：单子已经交了，不能因为一次断网白花钱。交单的 POST 不重试，免得花两份
+  // 问状态、取结果、下载图都不另外花钱，断了、那家临时出错就接着试，一共约两分钟：单子已经交了，不能因为一次断网白花钱。交单的 POST 不重试，免得花两份
   const again = async (url, init) => {
     for (let n = 0; ; n++) {
       try {
         const res = await fetch(url, init);
-        if (n >= 2 || !(res.status === 429 || res.status >= 500)) return res;
-      } catch (e) { if (n >= 2) throw e; }
-      await new Promise(r => setTimeout(r, pollMs * (n + 1)));
+        if (n >= 10 || !(res.status === 429 || res.status >= 500)) return res;
+      } catch (e) { if (n >= 10) throw e; }
+      await new Promise(r => setTimeout(r, Math.min(pollMs * (n + 1), 15e3)));
     }
   };
   const call = async r => {

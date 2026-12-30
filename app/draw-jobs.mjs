@@ -1,4 +1,5 @@
 // 出图任务：后台跑 tools/draw.mjs（从 server.mjs 拆出来的）。
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -6,6 +7,7 @@ import { jimengModels, parseJimengModels } from './jimeng-models.mjs';
 import { APP_DIR, DATA, readJson, readSettings } from './paths.mjs';
 import { listModels } from './cards.mjs';
 import { creditsStale } from './jimeng.mjs';
+import { draftsLog } from './drafts.mjs';
 import { listTools } from './tools.mjs';
 import { loadWorkflow } from './comfy-jobs.mjs';
 import { listProviders, providerKey, apiModelItem } from './providers.mjs';
@@ -72,7 +74,8 @@ export function drawModels() {
 // meta：{ origin（从哪发起，running-jobs.mjs 的 cleanOrigin）, model（给人看的名字）, count }，页面角落的「出图中」小卡用（GET /api/jobs）。
 // 接着出报过价的单（--resume）不用再给：照那一单报价时的
 // onDone（可选）：出好了、还没报「出完」时调一次，传 result，返回的字段并进 result（在线模型出的配方图在这里记进出图记录，不靠页面开着）
-export function startDrawJob(args, meta = {}, onDone = null) {
+// save（可选）：{ recipe, version, … }，和 onDone 一起给，写进单子文件：后台中途关了，下次启动照它接着记（recoverDrawJobs）
+export function startDrawJob(args, meta = {}, onDone = null, save = null) {
   const id = crypto.randomUUID().slice(0, 8);
   const quoted = args[0] === '--resume' ? [...drawJobs.values()].find(x => x.result?.resume === args[1]) : null;
   const given = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
@@ -82,10 +85,25 @@ export function startDrawJob(args, meta = {}, onDone = null) {
   j.done = new Promise(ok => { settle = ok; }); // 结束时（出好、报价、出错）兑现成 j：批量重转一张张等它
   drawJobs.set(id, j);
   if (drawJobs.size > 30) drawJobs.delete(drawJobs.keys().next().value);
+  const slip = args[0] === '--resume' && /^[\w.-]+$/.test(args[1]) ? { id, resume: args[1], args, data: DATA, at: Date.now(), save, meta: given({ origin: j.origin, model: j.model, count: j.count, engine: meta.engine || quoted?.engine }) } : null;
+  runDraw(id, j, args, { onDone, settle, slip, engine: meta.engine || quoted?.engine || '' });
+  return { job: id };
+}
+
+// ---- 已经交出去的单子（--resume，花了积分的）记一份在 tmp/quick/sent/，出完就删。
+// 后台中途关了（重启、断电），下次启动照它接着：出图命令还在跑就等它；图已经在草稿里就记进配方；还没取回就再取（不再提交）
+const SENT = path.join(QUICK_DIR, 'sent');
+const slipFile = resume => path.join(SENT, resume + '.json');
+const dropSlip = s => { try { fs.rmSync(slipFile(s.resume), { force: true }); } catch { /* 下次启动再看 */ } };
+function keepSlip(s) { try { fs.mkdirSync(SENT, { recursive: true }); fs.writeFileSync(slipFile(s.resume) + '.tmp', JSON.stringify(s)); fs.renameSync(slipFile(s.resume) + '.tmp', slipFile(s.resume)); } catch (e) { console.error('出图单子没有存下来：', e.message); } }
+const RETRY_MS = Number(process.env.RECIPE_DRAW_RETRY_MS) || 60e3, RETRIES = 5;
+
+function runDraw(id, j, args, { onDone, settle, slip, engine, tries = 0 }) {
   // RECIPE_DATA：转换配方（--convert）要把结果记进 ArtLoom 正在用的数据文件夹
   const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', 'ArtLoom'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA } });
   // 停下用（cancelDrawJob）；不放进 j（j 会整个发给页面）。接着出报过价的单（--resume）是即梦已经在出了，停不了
-  drawChildren.set(id, { child, resume: args[0] === '--resume', engine: meta.engine || quoted?.engine || '' });
+  drawChildren.set(id, { child, resume: args[0] === '--resume', engine });
+  if (slip) { slip.pid = child.pid; keepSlip(slip); }
   let out = '';
   child.stdout.on('data', d => out += d);
   // 按整行收（一块数据可能断在半行）；「@progress {…}」行是进度（tools/draw.mjs 的 progress()），不进日志
@@ -99,7 +117,7 @@ export function startDrawJob(args, meta = {}, onDone = null) {
     }
     if (j.log.length > 200) j.log.splice(0, j.log.length - 50);
   });
-  child.on('error', e => { drawChildren.delete(id); j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; settle(j); });
+  child.on('error', e => { drawChildren.delete(id); j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; if (slip) dropSlip(slip); settle(j); });
   child.on('close', code => {
     drawChildren.delete(id);
     if (j.cancelled) { j.endedAt ||= Date.now(); settle(j); return; } // 停下了：cancelDrawJob 已经写好状态
@@ -110,10 +128,59 @@ export function startDrawJob(args, meta = {}, onDone = null) {
     if (r?.quote || r?.needsApproval) { j.state = 'quote'; j.result = { quote: r.quote, resume: r.resume || null, message: r.message || r.error }; }
     else if (r?.ok && r.run) { j.state = 'done'; j.result = { run: r.run, files: (r.kept || []).map(toDataRel) }; } // 转换配方（draw.mjs --convert）：已经记进配方了
     else if (r?.ok && r.kept) { j.state = 'done'; j.result = { files: r.kept.map(toDataRel) }; }
+    else if (r?.unfinished && tries < RETRIES) { // 交出去了、没取到图（断网）：过一会儿再取，不再提交
+      j.log.push(`暂时没有取到图，${Math.round(RETRY_MS / 1000)} 秒后再取（不再扣积分）`);
+      j.progress = null;
+      setTimeout(() => runDraw(id, j, args, { onDone, settle, slip, engine, tries: tries + 1 }), RETRY_MS);
+      return;
+    }
     else { j.state = 'failed'; j.error = r?.error || j.log.slice(-3).join('\n') || `出图命令退出了（${code}）`; }
     if (j.state === 'done' && onDone) Object.assign(j.result, onDone(j.result));
+    if (slip && !r?.unfinished) dropSlip(slip); // 还没取回的留着，下次启动再取
     j.endedAt = Date.now();
     settle(j);
   });
-  return { job: id };
+}
+
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+// 这一单在出图记录里的最后一行（drafts/log.jsonl）
+function lastLog(resume) {
+  let text = '';
+  try { text = fs.readFileSync(draftsLog(DATA), 'utf8'); } catch { return null; }
+  return text.split('\n').filter(l => l.includes(resume)).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(e => e?.resume === resume && e.status !== 'quote').pop() || null;
+}
+// 启动时调一次：接上次没做完的单子。saver(save) 返回 onDone（记进配方）
+export function recoverDrawJobs(saver) {
+  let names = [];
+  try { names = fs.readdirSync(SENT).filter(n => n.endsWith('.json')); } catch { return; }
+  for (const n of names) {
+    let s;
+    try { s = readJson(path.join(SENT, n)); } catch { continue; }
+    if (s.data !== DATA) continue; // 别的数据文件夹的
+    if (Date.now() - s.at > 7 * 864e5) { dropSlip(s); continue; }
+    // 任务 id 不变：重启前就开着的页面接着看得到
+    const id = s.id, onDone = s.save ? saver(s.save) : null;
+    const j = { state: 'running', log: ['ArtLoom 重启过，正在接上这一单'], result: null, error: null, startedAt: s.at, quoteOnly: false, ...s.meta };
+    let settle;
+    j.done = new Promise(ok => { settle = ok; });
+    drawJobs.set(id, j);
+    drawChildren.set(id, { child: null, resume: true, engine: s.meta?.engine || '' }); // 停不了
+    const until = Date.now() + 30 * 60e3;
+    const check = () => {
+      if (s.pid && Date.now() < until && alive(s.pid)) { setTimeout(check, 1000); return; } // 上次的出图命令还在跑：等它，别同时取两份
+      const e = lastLog(s.resume);
+      let pend = null;
+      try { pend = readJson(path.join(QUICK_DIR, 'pending', s.resume + '.json')); } catch { /* 取完了，或没有 */ }
+      if (e?.status !== 'done' && pend?.submitted) return runDraw(id, j, s.args, { onDone, settle, slip: s, engine: s.meta?.engine || '' });
+      drawChildren.delete(id);
+      if (e?.status === 'done' && e.kept) {
+        j.state = 'done'; j.result = { files: e.kept.map(toDataRel) };
+        if (onDone) Object.assign(j.result, onDone(j.result));
+      } else { j.state = 'failed'; j.error = e?.error || '出图时 ArtLoom 关闭了，这一单没有完成'; }
+      dropSlip(s);
+      j.endedAt = Date.now();
+      settle(j);
+    };
+    check();
+  }
 }

@@ -17,7 +17,7 @@ async function openSite(id) {
   toast(`正在打开${t.name}网页，请稍候…`);
   try {
     const r = await api('POST', '/api/open-site', { tool: id });
-    if (r.ok) { siteOpen.add(id); paintToolsStrip(); toast(`已在旁边打开${t.name}，将完成的图拖入此处即可保存`); }
+    if (r.ok) { siteOpen.add(id); paintToolsStrip(); toast(`已在旁边打开${t.name}，将完成的作品拖入此处即可保存`); }
     else window.open(t.site, '_blank', 'noopener');
   } catch (e) { toast(e.message); }
   finally { siteOpening.delete(id); }
@@ -430,7 +430,8 @@ function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
   const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${comfyStateName(c)}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「模型与服务」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
-  const sites = siteTools().filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
+  // 只做某一类的网站（kinds，如只做 3D 模型的）只列在菜单里，不占顶栏
+  const sites = siteTools().filter(t => !t.kinds).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
     const num = cr?.state === 'ok' ? `<span class="credit-num">剩余 <b>${esc(String(cr.available))}</b></span>` : '';
     const dot = !t.draw ? '' : `<i aria-hidden="true"></i>`;

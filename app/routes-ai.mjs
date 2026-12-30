@@ -21,7 +21,7 @@ import { listRecipes, findRecipe, planRecipe, canScene } from './recipe-call.mjs
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { addDraftRuns, recipePath } from './recipes.mjs';
-import { capsContext, drawJobs, drawModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
+import { capsContext, drawJobs, drawModels, draw3dModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -51,19 +51,31 @@ async function currentHardware(fresh = false) {
 // 「模型」页的 ComfyUI 位置和端口（GET /api/comfy/home）
 // 视频（POST /api/draw，kind: 'video'）：{ prompt, model, ratio, resolution, duration, audio, frames: [首帧, 尾帧], refs, origin }，图是相对数据文件夹的路径。
 // 只报价；同意了和在线出图一样 { resume, approve: true }。能不能做由出图命令查（app/video-providers.mjs 的 videoProblem）
+const refFiles = l => (Array.isArray(l) ? l : []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f) || !IMAGE_EXT.has(path.extname(f).toLowerCase())) throw new Error('找不到图片：' + r); return f; });
 function startVideoQuote(b) {
   const m = drawVideoModels().find(x => x.id === b.model);
   if (!m) throw new Error('本机没有启用这个视频模型：' + b.model);
   if (!b.quote) throw new Error('视频要先报价，同意了再生成');
   if (!String(b.prompt || '').trim() || !/^\d+:\d+$/.test(b.ratio || '')) throw new Error('要有提示词和比例');
-  const files = l => (Array.isArray(l) ? l : []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f) || !IMAGE_EXT.has(path.extname(f).toLowerCase())) throw new Error('找不到图片：' + r); return f; });
-  const [first, last, more] = files(b.frames), refs = files(b.refs);
+  const [first, last, more] = refFiles(b.frames), refs = refFiles(b.refs);
   if (more) throw new Error('首尾帧最多两张');
   const origin = cleanOrigin(b.origin), who = origin?.character;
   return startDrawJob([String(b.prompt).replace(/^--/, ' --'), '--kind', 'video', '--model', m.id, '--ratio', b.ratio, '--name', 'video', '--quote',
     ...(b.resolution ? ['--resolution', String(b.resolution)] : []), ...(b.duration ? ['--duration', String(b.duration)] : []), ...(b.audio === false && m.caps.audio === 'optional' ? ['--no-audio'] : []),
     ...(first ? ['--first-frame', first] : []), ...(last ? ['--last-frame', last] : []), ...refs.flatMap(f => ['--ref', f]),
     ...(who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json')) ? ['--character', who] : [])], { origin, model: m.name, count: 1, engine: 'api', media: 'video' });
+}
+// 3D 模型（kind: '3d'）：{ prompt?, model, texture, faces?, refs, views?, origin }。同样只报价，同意了 { resume, approve: true }；收不收由出图命令查（model3d-providers.mjs 的 problem3d）
+function start3dQuote(b) {
+  const m = draw3dModels().find(x => x.id === b.model);
+  if (!m) throw new Error('本机没有启用这个 3D 模型接口：' + b.model);
+  if (!b.quote) throw new Error('3D 模型要先报价，同意了再生成');
+  const refs = refFiles(b.refs), prompt = String(b.prompt || '').trim(), origin = cleanOrigin(b.origin), who = origin?.character;
+  if (!refs.length && !prompt) throw new Error('请提供图片或文字描述');
+  return startDrawJob([...(prompt ? [prompt.replace(/^--/, ' --')] : []), '--kind', '3d', '--model', m.id, '--name', 'model', '--quote',
+    ...(b.texture ? ['--texture', String(b.texture)] : []), ...(b.faces ? ['--faces', String(b.faces)] : []), ...refs.flatMap(f => ['--ref', f]),
+    ...(refs.length && Array.isArray(b.views) && b.views.length ? ['--views', b.views.map(String).join(',')] : []),
+    ...(who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json')) ? ['--character', who] : [])], { origin, model: m.name, count: 1, engine: 'api', media: '3d' });
 }
 function comfyHomeView() {
   const c = comfyConfig(), s = readSettings(), port = Number(s.comfyPort);
@@ -324,6 +336,7 @@ Object.assign(routes, {
   // 即梦按 CLI 的模型列表一项一项列（id 写成 jimeng:<即梦里的模型名>，带比例、分辨率、张数、参考图上限），再加有 ComfyUI 工作流的模型档案
   'GET /api/draw/models': () => drawModels().models,
   'GET /api/draw/video-models': () => drawVideoModels(),
+  'GET /api/draw/3d-models': () => draw3dModels(),
   // 出图条的「＋ LoRA」：?model=<档案 id> → { arch, checked: 看过本机装了没有, loras: [{ id, name, file, strength, trigger, installed }] }
   // 只列装好的、和这个方案底模同一系的（schemes.mjs 的 loraChoices）；不能挂 LoRA 的模型给空的
   'GET /api/draw/loras': async (req, p, url) => {
@@ -366,9 +379,10 @@ Object.assign(routes, {
     const b = await body(req);
     let args;
     if (!b.resume && b.kind === 'video') return startVideoQuote(b);
+    if (!b.resume && b.kind === '3d') return start3dQuote(b);
     const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
     if (!b.resume && !m) throw new Error('本机没有这个出图模型：' + b.model);
-    if (b.resume && /^(api|vid)-/.test(b.resume)) {
+    if (b.resume && /^(api|vid|m3d)-/.test(b.resume)) {
       if (b.approve !== true) throw new Error('先看报价，同意了再出');
       args = ['--resume', String(b.resume), '--approve'];
     } else if (b.resume) {

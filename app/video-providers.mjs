@@ -12,16 +12,10 @@
 // 做一段要几分钟，中途断网、重启是常事，所以分两步：submitVideo 交单，返回能存盘的 remote（单号）；checkVideo 拿 remote 问好了没有。
 // 交单只交一次（花钱的是它）；问状态、下载不花钱，断了照 remote 接着来。
 // 接口的样子照各家 2026-12 的文档写，除了测试里的假回答没有真调过。
-import fs from 'node:fs';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { dataUrl } from './providers.mjs';
+import { bearer, checkRemote, join, post, saveRemote, submitRemote, words } from './remote-jobs.mjs';
 
-const join = (base, p) => String(base).replace(/\/+$/, '') + p;
-const bearer = key => ({ Authorization: 'Bearer ' + key });
-const post = (url, headers, body) => ({ url, method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 const imageUrl = r => ({ type: 'image_url', image_url: { url: dataUrl(r) } });
-const words = e => (typeof e === 'string' ? e : e?.message || (Array.isArray(e) ? e.map(x => x?.msg || x?.message).filter(Boolean).join('；') : ''));
 
 // 每种说法：submit(p, m, job, key) → 请求；remote(json, p) → 存盘用的单号；poll(p, remote, key) → 问状态的请求；
 //          read(json, p, remote) → { state: 'queued' | 'running' | 'done' | 'failed', progress?（0～1）, url | b64, cost?, error?, next?（再问一个地址） }
@@ -127,50 +121,11 @@ export function quoteVideo(p, m, job) {
     note: `按 ${job.duration} 秒估算${job.refs?.length ? '，参考图可能另收费' : ''}；单价是 ${m.price.checked || p.checked || '以前'} 查的，以${p.name}的账单为准` };
 }
 
-// ---- 交单、问状态、下载 ----
-// err.sent：'no' 肯定没交成（那家拒绝了、根本没连上）；'maybe' 说不准（发出去了没等到回答）：不能自动再交
-const NOT_SENT = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
-const failure = (msg, x) => Object.assign(new Error(msg), x);
-async function readBody(res) { const t = await res.text(); try { return JSON.parse(t); } catch { return { error: t.slice(0, 200) }; } }
-export async function submitVideo(p, m, job, { key, fetch = globalThis.fetch, timeoutMs = 120e3 } = {}) {
-  const proto = VIDEO_PROTOCOLS[p.videoProtocol], r = proto.submit(p, m, job, key);
-  let res, j;
-  try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body, signal: AbortSignal.timeout(timeoutMs) }); j = await readBody(res); } catch (e) {
-    throw failure(`连不上${p.name}：${e.cause?.message || e.message}`, { sent: NOT_SENT.has(e.cause?.code) ? 'no' : 'maybe' });
-  }
-  if (!res.ok) throw failure(`${p.name}未接受此请求（${res.status}）：${(words(j.error ?? j.detail ?? j.message) || `HTTP ${res.status}`).slice(0, 300)}`, { sent: res.status < 500 && res.status !== 408 ? 'no' : 'maybe' });
-  const remote = proto.remote(j, p);
-  if (!remote) throw failure(`${p.name}的回答里没有单号：${JSON.stringify(j).slice(0, 200)}`, { sent: 'maybe' });
+// ---- 交单、问状态、下载（app/remote-jobs.mjs，和 3D 模型共用）----
+export async function submitVideo(p, m, job, { key, ...x } = {}) {
+  const proto = VIDEO_PROTOCOLS[p.videoProtocol], remote = await submitRemote(p, proto, () => proto.submit(p, m, job, key), x);
   // 单价跟着单子走：按 token 收费的，做完用实际用量算
   return m.price?.unit === 'token' ? { ...remote, perMillion: rate(m.price, job.resolution), currency: m.price.currency } : remote;
 }
-// 问一次。连不上、那家临时出错抛 { retry: true }；单子查不到了、key 不对抛普通错误
-export async function checkVideo(p, remote, { key, fetch = globalThis.fetch } = {}) {
-  const proto = VIDEO_PROTOCOLS[p.videoProtocol];
-  let r = proto.poll(p, remote, key);
-  for (let i = 0; i < 2; i++) {
-    let res, j;
-    try { res = await fetch(r.url, { headers: r.headers, signal: AbortSignal.timeout(120e3) }); j = await readBody(res); } catch (e) { throw failure(`连不上${p.name}：${e.cause?.message || e.message}`, { retry: true }); }
-    if (!res.ok) throw failure(`${p.name}查询失败（${res.status}）：${(words(j.error ?? j.detail ?? j.message) || `HTTP ${res.status}`).slice(0, 300)}`, { retry: res.status === 429 || res.status === 408 || res.status >= 500 });
-    const s = proto.read(j, p, remote);
-    if (!s.next) return s;
-    r = { ...r, url: s.next };
-  }
-  throw failure(`${p.name}说做完了，但没有给出视频`, {});
-}
-// 存到 file（边下边写，不整个读进内存）。key 只发给那一家自己的地址，不跟着跳转、也不给存视频的网站
-export async function saveVideo(p, got, file, { key, fetch = globalThis.fetch } = {}) {
-  if (got.b64) return fs.writeFileSync(file, Buffer.from(got.b64, 'base64'));
-  if (!got.url) throw new Error(`${p.name}说做完了，但没有给出视频`);
-  // 自己的地址：同一个网址，或它的下级域名（OpenRouter 会给 eu.openrouter.ai）
-  const base = new URL(p.baseUrl), own = u => { const x = new URL(u); return x.origin === base.origin || (x.protocol === 'https:' && x.hostname.endsWith('.' + base.hostname)); };
-  const headers = p.videoProtocol === 'gemini-omni' ? { 'x-goog-api-key': key } : bearer(key);
-  let url = got.url, res;
-  for (let i = 0; ; i++) {
-    res = await fetch(url, { headers: own(url) ? headers : {}, redirect: 'manual' });
-    if (!(res.status >= 300 && res.status < 400) || !res.headers.get('location') || i >= 5) break;
-    url = new URL(res.headers.get('location'), url).href;
-  }
-  if (!res.ok || !res.body) throw new Error(`下载失败（${res.status}）`);
-  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(file));
-}
+export const checkVideo = (p, remote, x) => checkRemote(p, VIDEO_PROTOCOLS[p.videoProtocol], remote, { what: '视频', ...x });
+export const saveVideo = (p, got, file, { key, ...x } = {}) => saveRemote(p, got, file, { what: '视频', headers: p.videoProtocol === 'gemini-omni' ? { 'x-goog-api-key': key } : bearer(key), ...x });

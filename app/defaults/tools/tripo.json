@@ -1,0 +1,11 @@
+{
+  "name": "Tripo",
+  "goodFor": "在其网站生成 3D 模型后导入",
+  "kind": "online",
+  "kinds": ["3d"],
+  "aliases": ["Tripo", "Tripo Studio", "Tripo3D"],
+  "cost": "使用网站会员积分",
+  "site": "https://studio.tripo3d.ai",
+  "draw": null,
+  "note": "网站会员的积分在它的网站上用；不经过网站、直接生成要接口密钥，余额另算（app/defaults/providers/tripo.json）。"
+}

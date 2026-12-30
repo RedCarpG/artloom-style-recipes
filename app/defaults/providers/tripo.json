@@ -1,0 +1,140 @@
+{
+  "name": "Tripo",
+  "goodFor": "图片或文字生成 3D 模型",
+  "baseUrl": "https://openapi.tripo3d.ai/v3",
+  "keyEnv": "TRIPO_API_KEY",
+  "site": "https://www.tripo3d.ai",
+  "keyPage": "https://developers.tripo3d.ai/en/keys",
+  "pricePage": "https://developers.tripo3d.ai/en/pricing",
+  "checked": "2026-12-30",
+  "note": "接口余额需单独充值，Tripo 网站的会员积分不能用于接口（官方页面写明付费的个人会员另送 1000 接口积分）。要用会员积分，请建立网站任务。生成失败不扣费（按官方说明）。",
+  "modelProtocol": "tripo-v3",
+  "models3d": [
+    {
+      "id": "v3.5-20261108",
+      "name": "Tripo H3.5",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false,
+          "pbr": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        },
+        "detailed": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "detailed"
+        },
+        "extreme": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "extreme"
+        }
+      },
+      "faces": {
+        "min": 1000,
+        "max": 2000000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 0.3,
+          "standard": 0.4,
+          "detailed": 0.5,
+          "extreme": 0.6
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "细节最多，适合展示和渲染"
+    },
+    {
+      "id": "P1-20260311",
+      "name": "Tripo P1 低面数",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false,
+          "pbr": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        }
+      },
+      "faces": {
+        "min": 50,
+        "max": 20000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 0.4,
+          "standard": 0.5
+        },
+        "text": {
+          "none": 0.3,
+          "standard": 0.4
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "面数少、布线规整，适合游戏"
+    },
+    {
+      "id": "v3.1-20260211",
+      "name": "Tripo H3.1",
+      "text": true,
+      "promptLimit": 1024,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "texture": false,
+          "pbr": false
+        },
+        "standard": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "standard"
+        },
+        "detailed": {
+          "texture": true,
+          "pbr": true,
+          "texture_quality": "detailed"
+        }
+      },
+      "faces": {
+        "min": 1000,
+        "max": 2000000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 0.2,
+          "standard": 0.3,
+          "detailed": 0.4
+        },
+        "text": {
+          "none": 0.1,
+          "standard": 0.2,
+          "detailed": 0.3
+        },
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "上一代，价格较低"
+    }
+  ]
+}

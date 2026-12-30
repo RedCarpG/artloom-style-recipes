@@ -41,5 +41,6 @@ else if (cmd === 'resource download') {
 } else { out = { ok: false, error: { message: 'fake: unknown ' + cmd } }; code = 1; }
 
 fs.appendFileSync(STATE, JSON.stringify({ cmd, start, end: Date.now() }) + '\n');
+if (cmd === 'node run' && fs.existsSync(STATE + '.lag')) sleep(3000); // 已经收下这一单，回话慢：测试在这中间关掉出图命令
 console.log(JSON.stringify(out));
 process.exit(code);

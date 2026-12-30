@@ -14,6 +14,7 @@ import { attachGen, favMoved, folderImages, fullHash, listKind, listModels, list
 import { VIEWS, tidyCards } from './charfiles.mjs';
 import { defaultLoras, withRunChecks } from './comfy-jobs.mjs';
 import { videoModels } from './video-providers.mjs';
+import { models3d } from './model3d-providers.mjs';
 import { lookPy } from './convert-jobs.mjs';
 import { draftFile, noteSaved } from './drafts.mjs';
 
@@ -161,7 +162,7 @@ export function library() {
     tools: listTools(DATA),
     kinds: MODEL_KINDS,
     // 在线接口的模型（<接口>:<模型>）叫什么：出图记录、草稿里显示名字用（model-ref.js 的 modelLabel）
-    apiModels: listProviders(DATA).flatMap(p => [...p.models, ...videoModels(p)].map(m => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, provider: p.name }))),
+    apiModels: listProviders(DATA).flatMap(p => [...p.models, ...videoModels(p), ...models3d(p)].map(m => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, provider: p.name }))),
     // 操作（修手、修脸……）的名字和说明；每个模型能做哪些写在模型档案的 operations 里
     operations: Object.fromEntries(Object.entries(OPERATIONS).map(([id, o]) => [id, { name: o.name, input: o.input, region: o.region || null, hint: o.hint }])),
     favorites: readFavs().filter(f => { const a = resolveData(f.path); return a && fs.existsSync(a); }),

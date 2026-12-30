@@ -9,7 +9,8 @@ import { today } from './convert.mjs';
 import { normPalette } from './palette.mjs';
 import { writeFolder } from './lora.mjs';
 import { listTools } from './tools.mjs';
-import { IMPORT_MAX, cleanStale, createTask, finishImport, importTemp, listTasks, readTask, resolveSite, setImportInfo, setTaskStatus } from './draft-tasks.mjs';
+import { IMPORT_MAX, cleanStale, createTask, markOpened, finishImport, importTemp, listTasks, readTask, resolveSite, setImportInfo, setTaskStatus } from './draft-tasks.mjs';
+import { findDownloads, importDownload } from './downloads.mjs';
 import { APP_DIR, DATA, IMAGE_EXT, inside, readJson, updateSettings, writeJsonAtomic } from './paths.mjs';
 import { FOLDER, KINDS, addCardRef, sameCardImage, autoLooks, builtinStylePath, cardPath, copyBuiltinStyle, linkOf, listCards, listKind, pickFolder, resolveData, safeName, setFav, syncRecipeNames, uniqueLookId } from './cards.mjs';
 import { VIEW_IDS, applyRefMap, applyRenames, charSlug, lookFolder, lookSlug, moveRefFile, renamePlan, slugOf, tidyCards } from './charfiles.mjs';
@@ -17,7 +18,7 @@ import { addDraftRuns, addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawF
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
-import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
+import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, savePoster, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { appBrowser, siteWins } from './app-window.mjs';
 import { listPages, webPageRoutes } from './web-pages.mjs';
@@ -52,18 +53,27 @@ export const routes = {
       return await finishImport(DATA, tmp, { name: q.get('name') || '', task: q.get('task') || '' });
     } finally { fs.rmSync(tmp, { force: true }); }
   },
+  // 3D 模型的预览图：页面打开预览时截的 PNG（请求体就是图），?file=drafts/…；已经有了不换
+  'POST /api/drafts/poster': async (req, p, url) => {
+    const parts = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > 8 << 20) throw new Error('预览图太大'); parts.push(c); }
+    return savePoster(DATA, url.searchParams.get('file') || '', Buffer.concat(parts));
+  },
   // 写导入的平台和提示词（一个或一批）：{ files, site, prompt }；没写的项不动
   'POST /api/drafts/info': async req => {
     const b = await body(req);
     return setImportInfo(DATA, Array.isArray(b.files) ? b.files.map(String) : [], { ...(b.prompt !== undefined ? { prompt: b.prompt } : {}), ...(b.site !== undefined ? { site: resolveSite(DATA, b.site, listPages()) } : {}) });
   },
-  // 建一个待在网站完成的任务：{ site（工具 id、page:<网页 id>，或平台名字）, kind: 'image' | 'video', prompt, ratio?, characters? }
+  // 建一个待在网站完成的任务：{ site（工具 id、page:<网页 id>，或平台名字）, kind: 'image' | 'video' | '3d', prompt, ratio?, characters? }
   'POST /api/drafts/tasks': async req => { const b = await body(req); 
     // 参考图只认数据文件夹里的图片（相对路径）
     const refs = (Array.isArray(b.refs) ? b.refs : []).map(r => { const f = resolveData(String(r)); if (!f || !fs.existsSync(f) || !IMAGE_EXT.has(path.extname(f).toLowerCase())) throw new Error('找不到参考图：' + r); return f; });
     return createTask(DATA, { ...b, refs, from: 'ArtLoom', site: resolveSite(DATA, b.site, listPages()) }); },
-  // 改任务的状态：{ status: 'open' | 'done' | 'cancelled' }
-  'POST /api/drafts/tasks/:id': async (req, { id }) => setTaskStatus(DATA, id, (await body(req)).status),
+  // 改任务的状态：{ status: 'open' | 'done' | 'cancelled' }；打开了网站：{ opened: true }
+  'POST /api/drafts/tasks/:id': async (req, { id }) => { const b = await body(req); return b.opened ? markOpened(DATA, id) : setTaskStatus(DATA, id, b.status); },
+  // 「下载」文件夹里可能是成品的新文件：{ found: { 任务 id: [{ name, size, at }] } }；导入一个：{ task, name }（app/downloads.mjs）
+  'GET /api/drafts/downloads': async () => ({ found: await findDownloads(DATA) }),
+  'POST /api/drafts/downloads': async req => { const b = await body(req); return importDownload(DATA, String(b.task || ''), String(b.name || '')); },
   // 改来源：{ folder, name?（显示名，空 = 用文件夹名）, into?（并进哪个来源，空 = 拆出来）}；写进 drafts/sources.json（进 git）
   'POST /api/drafts/source': async req => { const b = await body(req); return setSource(DATA, b.folder, { name: b.name, into: b.into }); },
   // 拆开一组：{ group }，并进来的来源各自回到自己一组

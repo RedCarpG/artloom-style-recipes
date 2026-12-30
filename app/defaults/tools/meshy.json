@@ -1,0 +1,11 @@
+{
+  "name": "Meshy",
+  "goodFor": "在其网站生成 3D 模型后导入",
+  "kind": "online",
+  "kinds": ["3d"],
+  "aliases": ["Meshy", "Meshy AI"],
+  "cost": "使用网站积分",
+  "site": "https://www.meshy.ai",
+  "draw": null,
+  "note": "直接生成要接口密钥，见 app/defaults/providers/meshy.json。"
+}

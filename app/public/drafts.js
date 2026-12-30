@@ -5,7 +5,7 @@
 'use strict';
 
 const DRAFT_PAGE = 24; // 每组先显示几张
-const draftUi = { shown: {}, data: null, select: false, picked: new Set(), noWho: false, type: '', place: '' }; // type、place：只看图片 / 视频、只看哪个平台； select：多选中；picked：选了哪些草稿；noWho：多选时只列没指定角色的
+const draftUi = { shown: {}, data: null, select: false, picked: new Set(), noWho: false, type: '', place: '' }; // type、place：只看图片 / 视频 / 3D 模型、只看哪个平台； select：多选中；picked：选了哪些草稿；noWho：多选时只列没指定角色的
 const draftTime = at => { const d = new Date(at); return isNaN(d) ? '' : `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model); // model-ref.js
 
@@ -21,21 +21,22 @@ const draftWho = it => it.characters.map(id => byId(LIB.characters, id)?.name ||
 // 一张草稿的格子。cid：在哪个角色的页面上（主按钮是「存进…」），不写就是作品页（主按钮是「收进配方」）
 function draftFig(g, it, cid = '') {
   const src = dataUrl(it.file), who = cid ? '' : draftWho(it);
-  const video = it.type === 'video', place = it.site ? it.site.name : it.model ? draftModel(it) : '';
+  const video = it.type === 'video', solid = it.type === '3d', place = it.site ? it.site.name : it.model ? draftModel(it) : '';
   const cap = `${g.name} · ${draftTime(it.at)}${place ? ' · ' + place : ''} · ${it.file.split('/').pop()}${it.prompt ? ' · ' + it.prompt.replace(/\s+/g, ' ').slice(0, 60) : ''}`;
   const keep = `data-draftkeep="${esc(it.file)}" title="复制一份写入某个配方这一版的出图记录（作品留着）"`;
   const pick = draftUi.select && !cid, on = pick && draftUi.picked.has(it.file); // 多选只在作品页
   return `<figure class="${pick ? 'pickable' : ''} ${on ? 'picked' : ''}" data-draft="${esc(it.file)}">
-      ${video ? `<button type="button" class="draft-video" data-draftinfo="${esc(it.file)}" title="播放" aria-label="播放视频"><video src="${src}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video><span class="play-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></button>`
+      ${solid ? tile3d(it, `data-draftinfo="${esc(it.file)}"`) : video ? `<button type="button" class="draft-video" data-draftinfo="${esc(it.file)}" title="播放" aria-label="播放视频"><video src="${src}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video><span class="play-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></button>`
     : `<img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">`}
       ${pick ? `<span class="pickmark" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
       <figcaption><span title="${esc(it.prompt)}">${cid ? esc(g.name) + ' · ' : ''}${esc(draftTime(it.at))}${place ? ' · ' + esc(place) : ''}${who ? ' · ' + esc(who) : ''}</span>
         ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收入</span>` : ''}
-        ${pick ? '' : `<div class="acts">${video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（作品留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收入配方</button>`}${cardMenuBtn()}
+        ${pick ? '' : `<div class="acts">${solid ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">预览</button>` : video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : cid ? `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（作品留着）">存进…</button>` : `<button type="button" class="btn" ${keep}>收入配方</button>`}${cardMenuBtn()}
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
           ${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}
-          ${cid && !video ? `<button type="button" ${keep}>收入配方…</button>` : ''}
-          ${video ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : ''}
+          ${cid && !video && !solid ? `<button type="button" ${keep}>收入配方…</button>` : ''}
+          ${video || solid ? '' : `<button type="button" data-to3d="${esc(it.file)}" title="带着这张图前往「创作」页">生成 3D 模型…</button>`}
+          ${video || solid ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : ''}
           <button type="button" data-draftwho="${esc(it.file)}" title="指定这张作品归属的角色">指定角色…</button>
           <button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>`)}</div>`}</figcaption></figure>`;
 }
@@ -68,16 +69,16 @@ function paintDrafts() {
       <div class="refs">${g.items.slice(0, n).map(it => draftFig(g, it)).join('')}</div>
       ${draftMoreBtn(g.id, more)}</section>`;
   };
-  view.innerHTML = `<div class="draft-page">${workTabs('all')}<div class="panel-head"><h1>作品</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${draftNum(groups.flatMap(g => g.items))}` : ''}</span><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片或视频：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片或视频，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
+  view.innerHTML = `<div class="draft-page">${workTabs('all')}<div class="panel-head"><h1>作品</h1><span class="draft-head"><span class="muted small">${total ? `${groups.length} 个来源 · ${draftNum(groups.flatMap(g => g.items))}` : ''}</span><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片、视频或 3D 模型：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片、视频或 3D 模型，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
     ${sel ? `<div class="filter fav-bar draft-sel"><div class="frow"><label class="small muted check"><input type="checkbox" data-draftnowho ${draftUi.noWho ? 'checked' : ''}> 仅看未指定角色</label>
       <span class="fav-acts"><span class="small" data-draftcount></span><button type="button" class="btn primary" data-draftwhoall>指定角色…</button><button type="button" class="btn" data-draftsel="off">完成</button></span></div></div>` : ''}
-    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">在 ArtLoom 和其他项目中生成的图、从各平台导入的图片和视频存放在此。图片可收入配方或角色。</p>
+    <p class="muted" title="图在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">在 ArtLoom 和其他项目中生成的图、从各平台导入的图片、视频和 3D 模型存放在此。图片可收入配方或角色。</p>
     <div class="drop-hint">拖到此处导入作品；拖到某个任务上，则作为该任务的成品</div>
     ${sel ? '' : draftTasksHtml()}
     ${filterHtml}
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入作品：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入作品</button></div>` : ''}
-    ${total ? groups.map(groupHtml).join('') : any ? `<div class="empty">${draftUi.type || draftUi.place ? '没有符合筛选条件的作品。' : '作品都指定过角色了。'}</div>` : '<div class="empty">暂无作品。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；也可以导入图片和视频。</div>'}</div>`;
+    ${total ? groups.map(groupHtml).join('') : any ? `<div class="empty">${draftUi.type || draftUi.place ? '没有符合筛选条件的作品。' : '作品都指定过角色了。'}</div>` : '<div class="empty">暂无作品。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；也可以导入图片、视频和 3D 模型。</div>'}</div>`;
   bindDrafts();
 }
 
@@ -104,14 +105,15 @@ async function loadCharDrafts(cid) {
 }
 function paintCharDrafts(cid, err = '') {
   const box = document.getElementById('sec-drafts'), name = byId(LIB.characters, cid)?.name || cid;
-  const all = charDraftsOf(cid), videos = all.filter(x => x.it.type === 'video'), todo = all.filter(x => x.it.type !== 'video' && !x.it.savedTo.length), done = all.filter(x => x.it.savedTo.length);
+  const all = charDraftsOf(cid), videos = all.filter(x => x.it.type === 'video'), solids = all.filter(x => x.it.type === '3d'), todo = all.filter(x => x.it.type === 'image' && !x.it.savedTo.length), done = all.filter(x => x.it.savedTo.length);
   const list = (items, key) => { const n = Math.max(draftUi.shown[key] || 0, DRAFT_PAGE); return `<div class="refs">${items.slice(0, n).map(x => draftFig(x.g, x.it, cid)).join('')}</div>${draftMoreBtn(key, items.length - n)}`; };
-  const open = box.querySelector('[data-key=drafts-done]')?.open, openV = box.querySelector('[data-key=drafts-video]')?.open;
+  const open = box.querySelector('[data-key=drafts-done]')?.open, openV = box.querySelector('[data-key=drafts-video]')?.open, open3 = box.querySelector('[data-key=drafts-3d]')?.open;
   box.innerHTML = `<h2 title="其他项目通过出图命令指定了 --character，或使用了该角色参考图的作品。存入时复制一份，保留作品">作品 <span class="muted small">${todo.length ? `${todo.length} 张待挑选` : ''}</span></h2>
     ${err ? `<p class="warn">无法读取作品：${esc(err)}</p>` : ''}
     ${todo.length ? list(todo, 'char:' + cid) : err ? '' : `<p class="muted">暂无待挑选的 ${esc(name)} 作品。</p>`}
     ${done.length ? `<details class="draft-done" data-key="drafts-done" ${open ? 'open' : ''}><summary class="small">已收入的 ${done.length} 张</summary>${list(done, 'done:' + cid)}</details>` : ''}
-    ${videos.length ? `<details class="draft-done" data-key="drafts-video" ${openV ? 'open' : ''}><summary class="small">视频 ${videos.length} 个</summary>${list(videos, 'video:' + cid)}</details>` : ''}`;
+    ${videos.length ? `<details class="draft-done" data-key="drafts-video" ${openV ? 'open' : ''}><summary class="small">视频 ${videos.length} 个</summary>${list(videos, 'video:' + cid)}</details>` : ''}
+    ${solids.length ? `<details class="draft-done" data-key="drafts-3d" ${open3 ? 'open' : ''}><summary class="small">3D 模型 ${solids.length} 个</summary>${list(solids, '3d:' + cid)}</details>` : ''}`;
   bindDrafts();
 }
 // 存进角色：挑造型、图类，写一句说明，复制成角色的参考图。造型先按这张用的参考图猜
@@ -174,6 +176,7 @@ function bindDrafts() {
   if (!draftsHere()) bindDraftImport(); // draft-tasks.js
   on('[data-draftedit]', b => editImport(b.dataset.draftedit));
   on('[data-draftinfo]', b => draftInfo(b.dataset.draftinfo));
+  on('[data-to3d]', b => to3d(b.dataset.to3d)); // model3d.js
   on('[data-draftkeep]', b => keepDraft(b.dataset.draftkeep));
   on('[data-draftchar]', b => saveDraftToChar(b.dataset.draftchar, b.dataset.cid));
   on('[data-draftwho]', b => editDraftWho([b.dataset.draftwho]));
@@ -208,28 +211,34 @@ function bindDrafts() {
 function draftInfo(file) {
   const { g, it } = draftItemOf(file);
   if (!it) return;
-  const video = it.type === 'video';
+  const video = it.type === 'video', solid = it.type === '3d';
   const here = draftsHere(); // 在角色页打开的：主按钮是「存进…」
   // 数据文件夹里的参考图显示小图；别处的（调用方项目里的）只写名字，完整路径在悬停里
   const refs = it.refs.map((r, i) => r.rel ? `<figure><img src="${thumbUrl(r.rel)}" data-zoom="${dataUrl(r.rel)}" alt=""><figcaption>图${i + 1} · ${esc(r.name)}</figcaption></figure>` : '').join('');
   const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}</span>`).filter(Boolean).join('、');
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b><button type="button" class="btn" data-close>关闭</button></div>
-    ${video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">`}
+    ${solid ? view3dHtml(it) : video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">`}
     ${row('平台', it.site ? esc(it.site.name) : '')}${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('配方', it.recipe ? esc(`${(r => r ? recipeName(r) : it.recipe.id)(byId(LIB.recipes || [], it.recipe.id))} · ${it.recipe.version}`) : '')}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
+    ${solid ? row('贴图', esc(TEX_3D[it.texture] || '')) + row('面数', it.faces ? esc(facesText(it.faces)) : '') + row('大小', esc(sizeText(it.size))) : ''}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
     ${it.savedTo.length ? row('已收入', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
-    <div class="acts"><button type="button" class="btn danger" data-del>删除</button>${video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
-  if (here && !video) modal.querySelector('[data-tochar]').onclick = () => saveDraftToChar(file, here);
+    <div class="acts"><button type="button" class="btn danger" data-del>删除</button>${solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" class="btn primary" data-dl3d>下载</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
+  if (here && !video && !solid) modal.querySelector('[data-tochar]').onclick = () => saveDraftToChar(file, here);
   modal.querySelector('[data-close]').onclick = () => modal.close();
-  if (video) modal.addEventListener('close', () => modal.querySelector('video')?.remove(), { once: true }); // 关掉就停，不在后台接着响
+  if (solid) {
+    modal.querySelector('[data-dl3d]').onclick = () => Object.assign(document.createElement('a'), { href: dataUrl(it.file), download: it.file.split('/').pop() }).click();
+    modal.addEventListener('close', () => hide3d(it), { once: true });
+  }
+  else if (video) modal.addEventListener('close', () => modal.querySelector('video')?.remove(), { once: true }); // 关掉就停，不在后台接着响
   else modal.querySelector('[data-keep]').onclick = () => keepDraft(file);
   modal.querySelector('[data-del]').onclick = () => { modal.close(); deleteDraft(file); };
   modal.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
   if (!modal.open) modal.showModal();
+  if (solid) show3d(modal.querySelector('[data-view3d]'), it); // model3d.js
 }
 
 // 收进配方：挑配方和版本，复制一份记进那一版的出图记录（复用 POST /api/recipes/:id/runs/from-drafts）

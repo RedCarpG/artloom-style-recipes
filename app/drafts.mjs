@@ -21,7 +21,15 @@ const isImage = n => IMAGE_EXT.has(path.extname(n).toLowerCase());
 // 视频只有导入来的（draft-tasks.mjs）：作品页能看、能删、能指定角色，不能收进配方、存进角色（那边都只认图片）
 export const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
 export const isVideo = n => VIDEO_EXT.has(path.extname(n).toLowerCase());
-const isMedia = n => isImage(n) || isVideo(n);
+// 3D 模型：在线接口生成的（.glb）和导入来的。能看、删、指定角色，规矩和视频一样
+export const MODEL_EXT = new Set(['.glb', '.vrm', '.fbx', '.obj', '.stl']);
+export const isModel = n => MODEL_EXT.has(path.extname(n).toLowerCase());
+export const mediaType = n => (isVideo(n) ? 'video' : isModel(n) ? '3d' : 'image');
+const isMedia = n => isImage(n) || isVideo(n) || isModel(n);
+// 3D 模型的预览图：旁边的 <名字>.poster.png（接口给的，或页面打开预览时截的），不单独算一张作品
+export const posterName = (f, ext) => f.replace(/\.[^.]+$/, '.poster' + ext);
+export const postersOf = f => ['.png', '.jpg', '.webp'].map(x => posterName(f, x)).filter(p => fs.existsSync(p));
+export const isPoster = f => { const m = f.match(/^(.*)\.poster\.(png|jpg|webp)$/); return !!m && [...MODEL_EXT].some(x => fs.existsSync(m[1] + x)); };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const draftsDir = data => path.join(data, 'drafts');
 export const draftsLog = data => path.join(draftsDir(data), 'log.jsonl');
@@ -96,7 +104,7 @@ export function splitGroup(data, group) {
 
 // ---- 列草稿 ----
 // 草稿的相对路径（相对数据文件夹，drafts/<来源>/…）→ 绝对路径；不是草稿（跑出去、不是图片、在下划线开头的文件夹里）返回 null。
-// 默认只认图片：收进配方、存进角色都走这里，视频进不去；看、删、指定角色的传 { video: true }
+// 默认只认图片：收进配方、存进角色都走这里，视频、3D 模型进不去；看、删、指定角色的传 { video: true }（视频、3D 都认）
 export function draftFile(data, rel, { video = false } = {}) {
   const parts = String(rel || '').split(/[\\/]+/).filter(Boolean);
   if (parts[0] !== 'drafts' || parts.length < 3 || parts.some(p => p === '..' || p === '.' || p === '_deleted' || p.startsWith('.'))) return null;
@@ -161,13 +169,28 @@ export const refItems = (data, refs) => (Array.isArray(refs) ? refs : []).map(r 
   const rel = refRel(data, String(r)), name = String(r).split(/[\\/]+/).at(-1);
   return rel ? { rel, name } : { name, path: String(r) };
 });
+// 3D 模型多给几项：预览图、文件大小、贴图、面数
+function model3dInfo(data, f, meta) {
+  const poster = postersOf(f)[0];
+  let size = null;
+  try { size = fs.statSync(f).size; } catch { /* 刚删掉 */ }
+  return { poster: poster ? toRel(data, poster) : '', size, texture: meta.texture || '', faces: meta.faces || null };
+}
+// 页面打开预览时截的一张（PNG），存成预览图；已经有了不换
+export function savePoster(data, rel, png) {
+  const f = draftFile(data, rel, { video: true });
+  if (!f || !isModel(f) || !fs.existsSync(f)) throw new Error('找不到这个 3D 模型：' + rel);
+  if (!(png.length > 8 && png.readUInt32BE(0) === 0x89504e47)) throw new Error('预览图要是 PNG');
+  if (!postersOf(f).length) fs.writeFileSync(posterName(f, '.png'), png);
+  return { poster: toRel(data, postersOf(f)[0]) };
+}
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
 function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};
   let at = meta.createdAt;
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
   const refs = refItems(data, meta.refs);
-  return { file: toRel(data, f), folder, at, type: isVideo(f) ? 'video' : 'image', site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
+  return { file: toRel(data, f), folder, at, type: mediaType(f), ...(isModel(f) ? model3dInfo(data, f, meta) : {}), site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
     from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
     recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
 }
@@ -185,7 +208,7 @@ export function listDrafts(data) {
       for (const e of ents) {
         if (e.name.startsWith('.') || e.name === '_deleted') continue;
         const p = path.join(d, e.name);
-        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isMedia(e.name)) items.push(draftItem(data, folder, p, chars));
+        if (e.isDirectory()) { if (depth < 2) walk(p, depth + 1); } else if (isMedia(e.name) && !isPoster(p)) items.push(draftItem(data, folder, p, chars));
       }
     })(path.join(dir, folder), 0);
     if (!items.length) continue;
@@ -224,6 +247,7 @@ export function deleteDrafts(data, rels) {
     fs.renameSync(f, to);
     const pair = [{ from: f, to }];
     if (fs.existsSync(sidecar(f))) { fs.renameSync(sidecar(f), sidecar(to)); pair.push({ from: sidecar(f), to: sidecar(to) }); }
+    for (const p of isModel(f) ? postersOf(f) : []) { const q = posterName(to, path.extname(p)); fs.renameSync(p, q); pair.push({ from: p, to: q }); }
     moved.push(...pair);
   }
   return moved;

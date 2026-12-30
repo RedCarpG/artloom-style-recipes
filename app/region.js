@@ -158,8 +158,7 @@ async function regionDialog(t) {
     let row = '';
     if (m && local()) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rgo', st.busy ? '正在出图…' : '出图') });
     else if (m && !st.quote) row = drawBarHtml(st.bar, { busy: st.busy, main: main('data-rquote', st.busy ? '正在报价…' : '报价') });
-    else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : drawPriceLabel(st.quote)),
-      after: `<button type="button" class="btn" data-rquote ${ready ? '' : 'disabled'} title="${esc(why)}">改了再报价</button>` });
+    else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : drawPriceLabel(st.quote)) });
     form.innerHTML = `<label class="label" for="region-text">这块改成什么</label>
       <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，例如 open hand, five fingers, holding a brush' : '例如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
       <div class="region-run">
@@ -188,7 +187,10 @@ async function regionDialog(t) {
     // 出图条：换了模型提示词要重写；改了分辨率、LoRA、参数报的价就不算了
     if (st.bar) drawBarBind(form, st.bar, what => {
       if (what === 'model') { fitModel(); st.prompt = ''; }
-      if (what !== 'view') { st.quote = null; st.resume = null; }
+      if (what !== 'view') {
+        if (st.quote) requoteSoon(() => { if (alive() && !st.busy && !st.quote && st.painted && st.text.trim() && curModel() && !local()) runOnline(true); });
+        st.quote = null; st.resume = null;
+      }
       paintForm();
     });
     const om = q('[data-ropenmodels]');
@@ -243,6 +245,7 @@ async function regionDialog(t) {
   }
   // 在线模型：先报价（不扣分），点「出图」才按报的价出（/api/draw，和设定图同一套），出好的图在草稿里，挑一张贴回
   async function runOnline(quote) {
+    requoteStop();
     setBusy(true, quote ? '裁图…' : '');
     try {
       let body;

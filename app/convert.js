@@ -249,7 +249,7 @@ function goAiHtml(r, v, vid, pick, ai) {
     main: { attr: 'id="paidconvert"', label: job.quote?.engine === 'api' ? drawPriceLabel(job.quote) : `按 ${job.quote?.credits ?? '?'} 积分出`, why: job.quote?.engine === 'api' ? '尚未产生费用，点击后才计费' : '尚未扣除积分，点击后才扣除' } };
   else {
     const quote = online && !useReuse;
-    opts = { main: { attr: 'id="doconvert"', label: quote ? '报价' : '转换', disabled: !pick || !!stop,
+    opts = { main: { attr: `id="doconvert"${quote ? ` data-quote="${esc(vid)}"` : ''}`, label: quote ? '报价' : '转换', disabled: !pick || !!stop,
       why: stop || (!pick ? '请先添加原图' : `用 ${vid} 的做法转这张${spec ? '（模型、LoRA、参数照出图条，只管这一次）' : ''}${useReuse ? '：沿用以前的 AI 结果，免费' : quote ? isApiModel(m) ? '：先报价，此步免费' : '：先问即梦要多少积分，还不扣' : '：本机 ComfyUI 出，免费'}`) } };
   }
   return `${reuseRow}${job?.phase === 'failed' ? `<div class="credit-bad small">${esc(job.msg)}</div>` : ''}
@@ -266,12 +266,20 @@ function paintGo() {
   const r = cj && byId(LIB.recipes, cj.rid);
   if (r) paintGoFor(r, cj.vid, convertUi.pick[r.id]);
 }
+// 改了设置后自动重新报价：主按钮还是这张原图的「报价」（data-quote）才点它；变成「转换」（本地模型、沿用 AI 结果）就不动，那一下会直接转
+function cvRequote(rid, vid, pick) {
+  const go = document.querySelector('#convert-go #doconvert[data-quote]');
+  if (!cj && go && !go.disabled && location.hash.startsWith('#/recipe/' + encodeURIComponent(rid)) && convertUi.pick[rid] === pick && go.dataset.quote === vid) go.click();
+}
 function bindGo(r, vid, pick) {
   const v = byId(r.versions || [], vid) || {}, ai = aiOf(v.steps);
   const bar = ai && drawModelsCache ? cvBar(r, vid, ai) : null, box = document.getElementById('convert-go');
   if (bar && box) drawBarBind(box, bar, what => {
     if (what === 'model') cvOnModel(bar);
-    if (what !== 'view' && cj && cj.rid === r.id && /^(quote|failed)$/.test(cj.phase)) cj = null; // 改了模型、分辨率这些：报的价不算了
+    if (what !== 'view' && cj && cj.rid === r.id && /^(quote|failed)$/.test(cj.phase)) {
+      if (cj.phase === 'quote') requoteSoon(() => cvRequote(r.id, vid, pick)); // 自动重新报价（draw-bar.js）
+      cj = null; // 改了模型、分辨率这些：报的价不算了
+    }
     if (what === 'model') return render(); // 参考图那一行跟着模型换
     paintGoFor(r, vid, pick);
   });
@@ -423,6 +431,7 @@ async function addSources(r, files) {
 // 转一次。只有本机步骤（或沿用 AI 结果）：接口直接回新记录；有 AI 步骤：回一个出图任务，按 1.5 秒看进度，
 // 在线模型先停在报价（cj.phase = 'quote'），用户点「按 N 积分出」「出图（约 $0.05）」再带 resume 出
 async function startConvert(r, key, vid, extra, btn) {
+  requoteStop();
   const was = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = '转换中…'; }
   const body = extra.resume ? extra : { source: key, version: vid, ...extra };

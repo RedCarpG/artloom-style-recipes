@@ -44,6 +44,12 @@ function priceText(q) {
 const drawPriceLabel = q => q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
 // 点了「出图」= 同意这份报价：即梦带同意的积分上限，在线接口带 approve
 const resumeBody = (resume, q) => q?.engine === 'api' ? { resume, approve: true } : { resume, maxCredits: q?.credits };
+// 看过报价又改了设置：停手一会儿自动重新报价（不花钱），不用再点一次「报价」；出图还是要点。
+// 报价时出图条锁着，所以等 REQUOTE_MS，连着改两三项只报一次。run 自己查还能不能报（窗口关了、换成本地模型就不报）
+const REQUOTE_MS = 1200;
+let requoteTimer = 0;
+const requoteStop = () => clearTimeout(requoteTimer);
+function requoteSoon(run) { requoteStop(); requoteTimer = setTimeout(run, REQUOTE_MS); }
 const modelKindOf = m => m.kind || (m.engine === 'comfyui' || m.comfy?.workflow || m.img2img?.workflow ? 'local' : 'online');
 function modelOptions(models, { value = m => m.id, selected = () => false, note } = {}) {
   const other = m => modelKindOf(m) === 'online' && /^jimeng:/.test(m.id || '') && !m.profile;

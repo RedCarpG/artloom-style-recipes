@@ -696,7 +696,7 @@ select option { background: var(--panel); color: var(--ink); }
 
 /* 收藏页：筛选排序一行（贴顶），多选时点图是勾选 */
 .fav-bar { margin: 0 0 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.fav-bar select { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); max-width: 18em; }
+.fav-bar select { font: inherit; font-size: 13px; padding: 3px 26px 3px 8px; border: 1px solid var(--line); border-radius: 6px; background-color: var(--bg); color: var(--ink); max-width: 18em; }
 .fav-bar .check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .fav-acts { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .refs figure { position: relative; }
@@ -715,8 +715,8 @@ select option { background: var(--panel); color: var(--ink); }
 .seg .chip:last-child { border-radius: 0 999px 999px 0; }
 .seg .chip.on { position: relative; z-index: 1; }
 .fsel { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
-.fsel select { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); max-width: 10em; }
-.fsel.on select { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.fsel select { font: inherit; font-size: 13px; padding: 2px 26px 2px 10px; border: 1px solid var(--line); border-radius: 999px; background-color: var(--bg); color: var(--ink); max-width: 10em; }
+.fsel.on select { border-color: var(--accent); background-color: var(--accent-soft); color: var(--accent); }
 
 /* 「用哪个模型」单独一块，放在设置上面（它管设置和提示词两块） */
 .panel.model-pick { padding-top: 12px; padding-bottom: 12px; }

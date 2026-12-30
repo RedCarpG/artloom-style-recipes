@@ -242,13 +242,15 @@ async function cdStart(key) {
   live.starting = true; cdPaint(key);
   try {
     const q = live.quote;
-    const req = cdRequest(key, cdIsLocal(plan) ? {} : resumeBody(q?.resume, q?.quote));
     if (!cdIsLocal(plan) && !q?.resume) throw new Error('尚未完成报价');
+    // 在线模型出的配方图：出好由后台记进这一版的出图记录，带上报价时的出法、模型名
+    const pid = rdPid(drawBarModel(live.bar)), dm = drawBarModel(live.bar), v = cdVersion(plan);
+    const save = plan.kind === 'recipe' ? { save: { recipe: plan.recipe, version: plan.version, variant: plan.variant || '', how: q?.how,
+      model: rdRefId(v?.settings?.['模型']) === pid ? '' : isApiModel(dm) ? dm.id : (byId(LIB.models || [], pid)?.name || dm.name) } } : {};
+    const req = cdRequest(key, cdIsLocal(plan) ? {} : { ...resumeBody(q.resume, q.quote), ...save });
     const res = await req.run();
     const job = res.kind === 'comfy' ? { type: 'comfy', id: res.job.id } : { type: 'draw', id: res.job, ...(cdIsLocal(plan) ? {} : { jimeng: true }) };
     drawCardTrack(`${job.type}:${job.id}`, location.hash);
-    // 在线模型出好以后要记进配方：报价时的出法、模型名记在这一批上（刷新页面后接着记）
-    if (!cdIsLocal(plan) && plan.kind === 'recipe') { const v = cdVersion(plan); live.save = { how: q.how, model: rdRefId(v?.settings?.['模型']) === rdPid(req.m) ? '' : isApiModel(req.m) ? req.m.id : (byId(LIB.models || [], rdPid(req.m))?.name || req.m.name) }; }
     live.starting = false; live.progress = null; live.step = '';
     await cdSave(key, { state: 'running', job });
   } catch (e) { live.starting = false; toast(e.message); cdPaint(key); }
@@ -289,12 +291,12 @@ async function cdWatch(key) {
     }
     let j;
     try { j = await pollDrawJob(job.id, x => { live.progress = x.progress; live.step = x.log?.at(-1) || ''; cdPaint(key); }); }
-    catch (e) { return finish({ state: /已停止/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? '后台已重启，无法继续显示本批进度，请到「草稿」页查看' : e.message }); }
+    catch (e) { return finish({ state: /已停止/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? `后台已重启，无法继续显示本批进度，请到${plan.kind === 'recipe' ? '配方页' : '「草稿」页'}查看` : e.message }); }
     const files = j.result?.files || [];
     if (plan.kind !== 'recipe') return finish({ state: 'done', files });
-    // 在线模型出的配方图：从草稿记进这一版的出图记录
-    const runs = await saveRecipeDrafts({ recipe: plan.recipe, version: plan.version, variant: plan.variant || '', files, model: live.save?.model || '', how: live.save?.how });
-    return finish({ state: 'done', runs: runs.map(x => x.id), files });
+    // 配方图后台已经记进这一版的出图记录
+    if (j.result?.saveError) return finish({ state: 'failed', error: `图已完成，在「草稿」页，但没有写入出图记录（${j.result.saveError}）` });
+    return finish({ state: 'done', runs: (j.result?.runs || []).map(x => x.id), files });
   } catch (e) { return finish({ state: 'failed', error: e.message }); }
 }
 // 出好以后：别的卡片的缩略图也要用新读的 LIB 重画

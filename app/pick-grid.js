@@ -22,7 +22,7 @@ function pickGridHtml(r, runs, o = {}) {
     ? aiScoreBtn(r, runs[0].version, todo.slice(0, SCORE_MAX), runs[0].variant || '', '让 AI 先排') : '';
   const head = runs.some(x => x.pick)
     ? `<span class="muted small">挑选完成${nBest ? ` · 最好 ${nBest} 张` : ''}${drop.length ? ` · 不要 ${drop.length} 张` : ''}</span>`
-    : '<span class="small">选出最好的和不要的</span>';
+    : '<span class="small">选出最好的和不要的，用于计算平均分和改进下一版</span>';
   const ids = esc(list.map(x => x.id).join(','));
   return `<div class="pk-grid" data-pkrecipe="${esc(r.id)}" data-pkids="${ids}">
     <div class="pk-head">${head}${aiBtn ? `<span class="acts">${aiBtn}</span>` : ''}</div>
@@ -36,14 +36,16 @@ function pickItemHtml(r, x, top) {
   return `<div class="pk-item" data-pick-state="${esc(x.pick || '')}"${top ? ' data-aitop' : ''}>
     <img src="${thumbOf(dataUrl(`${r._dir}/${x.file}`))}" ${LAZY} data-pkzoom="${esc(x.id)}" title="${esc(tip)}" alt="${esc(label)}">
     <button type="button" class="pk-btn pk-x" data-pkset="drop" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'drop'}" title="${x.pick === 'drop' ? '取消「不要」' : '不要（还算进平均分，按 3 分）'}" aria-label="不要">✕</button>
-    <button type="button" class="pk-btn pk-best" data-pkset="best" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'best'}" title="${x.pick === 'best' ? '取消最好' : '最好（按 8 分计算；可多选）'}" aria-label="最好">★</button>
+    <button type="button" class="pk-btn pk-best" data-pkset="best" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'best'}" title="${x.pick === 'best' ? '取消最好' : BEST_TIP}" aria-label="最好">★</button>
     ${x.aiScore != null ? `<span class="pk-ai small" title="AI 打的分">AI ${esc(x.aiScore)}</span>` : ''}
   </div>`;
 }
 
 // 一张图的挑选：最好 / 一般 / 不要三个按钮（出图卡、转换结果卡、看大图右边都用它）。再点一次取消。
 // 打过具体分的（⋯ →「打分…」）旁边写分：平均分按分算，不看挑的
-const PICK_TIP = { best: '最好（按 8 分计算；可多选）', ok: '一般（按 6 分计算）', drop: '不要（按 3 分计算，保留图片）' };
+// 「最好」和「收藏」的区别（试用时分不清）：最好管评分和改下一版，收藏只为以后找图
+const BEST_TIP = '最好：计入平均分（按 8 分），供 AI 改进下一版时参考；可多选。\n只想以后方便找到这张图，请用 ♡ 收藏';
+const PICK_TIP = { best: BEST_TIP, ok: '一般（按 6 分计算）', drop: '不要（按 3 分计算，保留图片）' };
 function pickSegHtml(r, x) {
   return `<span class="pick3" role="group" aria-label="挑选图片" data-picksrecipe="${esc(r.id)}" data-picksrun="${esc(x.id)}">${Object.entries(PICK_WORD).map(([k, t]) =>
     `<button type="button" data-pickset="${k}" aria-pressed="${x.pick === k}" title="${x.pick === k ? '再点一次取消' : PICK_TIP[k]}">${t}</button>`).join('')}</span>`

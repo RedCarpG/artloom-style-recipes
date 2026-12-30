@@ -172,7 +172,7 @@ function pageFavorites() {
   } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
-  view.innerHTML = `<h1>收藏</h1><p class="muted">点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
+  view.innerHTML = `<h1>收藏</h1><p class="muted">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
     ${all.length ? `<div class="filter fav-bar"><div class="frow">
       <label class="small muted">来源 <select data-favui="from">${opt('', favUi.from, `全部（${all.length}）`)}
         ${[...sources.values()].sort((a, b) => b.n - a.n).map(s => opt(s.key, favUi.from, `${KIND[s.kind] || ''}：${s.name}（${s.n}）`)).join('')}</select></label>

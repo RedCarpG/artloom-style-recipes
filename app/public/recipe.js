@@ -80,6 +80,7 @@ function pageRecipe(id) {
     <div class="panel rd-strip">${(cur.prompt && recipeDrawHtml(r, vid, cur, cur.prompt, '', 'strip'))
       || `<div class="db-row"><span class="muted small">${drawModelsCache ? '这一版没有能直接出图的提示词' : '正在读取出图模型…'}</span><span class="acts"><button type="button" class="btn" data-drawer="use" title="复制提示词用于其他工具，查看设置和模型档案">改设置</button></span></div>`}</div>
 
+    ${batchPanel(r, vid, runGroups)}
     <div class="panel recipe-refs"><h2>参考图 <span class="muted small" style="font-weight:400" title="点击放大；右键复制图片、更换">${(v.uploads || []).length} 张</span></h2>
       <div class="uploads">${(v.uploads || []).map(u => `<div class="upload" title="${esc([u.slot, u.use].filter(Boolean).join('：'))}">
         <img src="${thumbUrl(u.file)}" ${LAZY} data-zoom="${dataUrl(u.file)}" alt="">
@@ -419,7 +420,7 @@ function runGroupHtml(r, g, best) {
     const k = n < list.length ? runPending.push({ later: list.slice(n), variants: g.variants }) - 1 : -1;
     return `<div class="runs"${k >= 0 ? ` data-runpend="${k}"` : ''}>${list.slice(0, n).map(x => runCard(r, x, best, g.variants)).join('')}</div>`;
   };
-  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}${howGroupMenu(r, g.id, g.primary || g.groups?.[0])}</span></div>${howGroupsHtml(g, g.id, x => howGroupMenu(r, g.id, x))}${editedBatchesHtml(r, g)}${pickGridHtml(r, latestBatchRuns(g), { ai: true })}`;
+  const head = `<div class="look-title"><b>${esc(g.id)}</b> <span class="muted small">${statsText(g, g.id)}</span><span class="acts">${scoreBtn(r, g.id, g)}${openBtn(r, g.id)}${howGroupMenu(r, g.id, g.primary || g.groups?.[0])}</span></div>${howGroupsHtml(g, g.id, x => howGroupMenu(r, g.id, x))}${editedBatchesHtml(r, g)}`;
   if (!g.variants) return `<div class="look-group drop-target" data-dropversion="${esc(g.id)}">${head}${cards(g.runs)}
     <div class="drop-hint">拖入出图，直接保存为 ${esc(g.id)} 的出图（先不评分）；也可以直接放进它的文件夹</div></div>`;
   // 还没出图的分支收成一行（点名字打开它的文件夹）；拖着图进来时照样一个个列出来，能直接拖进去
@@ -529,7 +530,23 @@ function rerenderRecipe() {
 
 const runZoom = (r, x) => ({ src: dataUrl(`${r._dir}/${x.file}`), caption: x.version + (x.variant ? ' · ' + x.variant : '') + ' · ' + x.id + ' · ' + x.date, ctx: { recipe: r.id, run: x.id } });
 // 以前的「下一步」横条去掉了：「没挑的 N」在出图区标题上，「让 AI 改下一版」在「⋯」里（对话面板的建议里也有），「让 AI 打分」在每一版出图的标题上
+// 出好的这一批：放在出图条下面，挑完直接写下一版
+function batchPanel(r, vid, groups) {
+  const g = groups.find(x => x.id === vid), rs = g ? latestBatchRuns(g) : [];
+  if (!rs.length) return '';
+  const picked = rs.some(x => x.pick || x.score != null);
+  return `<div class="panel batch-panel"><h2>这一批 <span class="muted small" style="font-weight:400">${esc(vid)} · ${rs.length} 张</span></h2>
+    ${pickGridHtml(r, rs, { ai: true })}
+    ${picked ? `<form class="next-round" data-nextform><input name="want" autocomplete="off" aria-label="下一版的修改要求" placeholder="下一版要改什么？可不填，由 AI 根据挑选结果判断"><button class="btn primary">让 AI 写下一版</button></form>` : ''}</div>`;
+}
+function askNextRound(r, vid, want) {
+  const g = { runs: (r.runs || []).filter(x => x.version === vid).reverse() }, rs = latestBatchRuns(g), ids = k => rs.filter(x => x.pick === k).map(x => x.id).join('、');
+  askNow([`按配方 ${r.id} 的出图记录改下一版，在 ${vid} 基础上改，直接写成新的一版。`, ids('best') && `这一批最好的是 ${ids('best')}。`, ids('drop') && `不要的是 ${ids('drop')}。`, want && `我的要求：${want}`].filter(Boolean).join('\n'),
+    `改下一版（在 ${vid} 基础上）${want ? '：' + want : ''}`);
+}
 function bindNextStep(r, vid) {
+  const nf = view.querySelector('[data-nextform]');
+  if (nf) nf.onsubmit = e => { e.preventDefault(); askNextRound(r, vid, nf.want.value.trim()); };
   const sc = view.querySelector('[data-nextscore]');
   if (sc) sc.onclick = () => {
     const items = (r.runs || []).filter(x => x.version === vid && myScore(x) == null).reverse().map(x => runZoom(r, x));

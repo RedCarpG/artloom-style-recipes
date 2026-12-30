@@ -21,8 +21,8 @@ function pickGridHtml(r, runs, o = {}) {
   const aiBtn = o.ai && runs.length >= PICK_AI_MIN && todo.length && typeof aiScoreBtn === 'function'
     ? aiScoreBtn(r, runs[0].version, todo.slice(0, SCORE_MAX), runs[0].variant || '', '让 AI 先排') : '';
   const head = runs.some(x => x.pick)
-    ? `<span class="muted small">挑好了${nBest ? ` · 最好 ${nBest} 张` : ''}${drop.length ? ` · 不要 ${drop.length} 张` : ''}</span>`
-    : '<span class="small">哪张最好？哪张不要？</span>';
+    ? `<span class="muted small">挑选完成${nBest ? ` · 最好 ${nBest} 张` : ''}${drop.length ? ` · 不要 ${drop.length} 张` : ''}</span>`
+    : '<span class="small">选出最好的和不要的</span>';
   const ids = esc(list.map(x => x.id).join(','));
   return `<div class="pk-grid" data-pkrecipe="${esc(r.id)}" data-pkids="${ids}">
     <div class="pk-head">${head}${aiBtn ? `<span class="acts">${aiBtn}</span>` : ''}</div>
@@ -32,29 +32,29 @@ function pickGridHtml(r, runs, o = {}) {
 }
 function pickItemHtml(r, x, top) {
   const label = `${x.version}${x.variant ? ' · ' + x.variant : ''} · ${x.id}`;
-  const tip = [label, x.score != null ? `我的评分 ${x.score} 分（打了分就按分算，不看挑的）` : '', x.aiScore != null ? `AI ${x.aiScore} 分` : '', top ? 'AI 觉得这张最好' : ''].filter(Boolean).join('\n');
+  const tip = [label, x.score != null ? `我的评分 ${x.score} 分（已打分时以分数为准）` : '', x.aiScore != null ? `AI ${x.aiScore} 分` : '', top ? 'AI 觉得这张最好' : ''].filter(Boolean).join('\n');
   return `<div class="pk-item" data-pick-state="${esc(x.pick || '')}"${top ? ' data-aitop' : ''}>
     <img src="${thumbOf(dataUrl(`${r._dir}/${x.file}`))}" ${LAZY} data-pkzoom="${esc(x.id)}" title="${esc(tip)}" alt="${esc(label)}">
-    <button type="button" class="pk-btn pk-x" data-pkset="drop" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'drop'}" title="${x.pick === 'drop' ? '不是不要了' : '不要（还算进平均分，按 3 分）'}" aria-label="不要">✕</button>
-    <button type="button" class="pk-btn pk-best" data-pkset="best" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'best'}" title="${x.pick === 'best' ? '取消最好' : '最好（按 8 分算；可以挑几张）'}" aria-label="最好">★</button>
+    <button type="button" class="pk-btn pk-x" data-pkset="drop" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'drop'}" title="${x.pick === 'drop' ? '取消「不要」' : '不要（还算进平均分，按 3 分）'}" aria-label="不要">✕</button>
+    <button type="button" class="pk-btn pk-best" data-pkset="best" data-pkrun="${esc(x.id)}" aria-pressed="${x.pick === 'best'}" title="${x.pick === 'best' ? '取消最好' : '最好（按 8 分计算；可多选）'}" aria-label="最好">★</button>
     ${x.aiScore != null ? `<span class="pk-ai small" title="AI 打的分">AI ${esc(x.aiScore)}</span>` : ''}
   </div>`;
 }
 
 // 一张图的挑选：最好 / 一般 / 不要三个按钮（出图卡、转换结果卡、看大图右边都用它）。再点一次取消。
 // 打过具体分的（⋯ →「打分…」）旁边写分：平均分按分算，不看挑的
-const PICK_TIP = { best: '最好（按 8 分算；可以挑几张）', ok: '一般（按 6 分算）', drop: '不要（按 3 分算，图还留着）' };
+const PICK_TIP = { best: '最好（按 8 分计算；可多选）', ok: '一般（按 6 分计算）', drop: '不要（按 3 分计算，保留图片）' };
 function pickSegHtml(r, x) {
-  return `<span class="pick3" role="group" aria-label="挑图" data-picksrecipe="${esc(r.id)}" data-picksrun="${esc(x.id)}">${Object.entries(PICK_WORD).map(([k, t]) =>
+  return `<span class="pick3" role="group" aria-label="挑选图片" data-picksrecipe="${esc(r.id)}" data-picksrun="${esc(x.id)}">${Object.entries(PICK_WORD).map(([k, t]) =>
     `<button type="button" data-pickset="${k}" aria-pressed="${x.pick === k}" title="${x.pick === k ? '再点一次取消' : PICK_TIP[k]}">${t}</button>`).join('')}</span>`
-    + (x.score != null ? `<span class="tag score-tag" title="我打的分，平均分按它算、不看挑的。在「⋯」→「打分…」里改或清掉">${esc(x.score)} 分</span>` : '');
+    + (x.score != null ? `<span class="tag score-tag" title="我的评分，平均分以此为准。可在「⋯」→「打分…」中修改或清除">${esc(x.score)} 分</span>` : '');
 }
 // 「打分…」：要写具体分数时用（以前卡上那排星星）
 async function scoreDialog(r, x) {
-  const f = await askForm(`给 ${x.id} 打分`, `<label title="打了分，平均分就按分算，不看挑的">我的评分 <select name="score">${scoreOptions(x.score)}</select></label>`, null, '保存');
+  const f = await askForm(`给 ${x.id} 打分`, `<label title="打分后，平均分以分数为准">我的评分 <select name="score">${scoreOptions(x.score)}</select></label>`, null, '保存');
   if (f) saveRun(r, x.id, { score: f.get('score') === '' ? null : Number(f.get('score')) }); // recipe.js
 }
-const scoreOptions = cur => ['', 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => `<option value="${n}" ${n === '' ? (cur == null ? 'selected' : '') : n === cur ? 'selected' : ''}>${n === '' ? '不打分，按挑的算' : n + ' 分'}</option>`).join('')
+const scoreOptions = cur => ['', 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => `<option value="${n}" ${n === '' ? (cur == null ? 'selected' : '') : n === cur ? 'selected' : ''}>${n === '' ? '不打分，以挑选结果计算' : n + ' 分'}</option>`).join('')
   + (cur === 0 ? '<option value="0" selected>0 分</option>' : '');
 
 // 存一张的挑选：再点同一个就取消（回到一般；这一批第一次挑之前就是没挑）。存好重读 ArtLoom，配方页重画、对话里的出图卡重画
@@ -64,9 +64,9 @@ async function savePick(r, x, val, clear = false) {
   const { _draw, ...res } = await api('PATCH', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}`, { pick });
   if (!('pick' in res)) delete x.pick;
   Object.assign(x, res);
-  if (x.score != null && pick) toast(`记下了。这张打过 ${x.score} 分，平均分还按 ${x.score} 分算`);
+  if (x.score != null && pick) toast(`已保存。这张打过 ${x.score} 分，平均分还按 ${x.score} 分算`);
   // 挑了「最好」：这一版还没有默认出法，后台记成了这张那组；已经有了、这张是另一组，给个按钮
-  if (_draw?.set) { forgetDrawBars(r, x.version); drawUndoToast(r, x.version, '记成了这一版的默认', _draw.undo); }
+  if (_draw?.set) { forgetDrawBars(r, x.version); drawUndoToast(r, x.version, '已设为这一版的默认', _draw.undo); }
   else if (_draw?.other) toastAct('这张和这一版的默认不是一种出法', '设成这一版的默认', () => setVersionDraw(r, x.version, x.id));
   return x;
 }

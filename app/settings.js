@@ -15,7 +15,7 @@ function aboutUrlHtml(port) {
   const url = `http://localhost:${port}`;
   return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>
     <span class="muted small" title="后台实际在听的端口：默认 17567，设了环境变量 PORT 就用它">端口 ${esc(port)}</span>
-    <button class="btn" id="copy-url" data-url="${esc(url)}" title="复制这个地址，在别的浏览器里打开">复制</button>`;
+    <button class="btn" id="copy-url" data-url="${esc(url)}" title="复制此地址，在其他浏览器中打开">复制</button>`;
 }
 async function fillAboutUrl(seq) {
   const paint = () => {
@@ -23,13 +23,13 @@ async function fillAboutUrl(seq) {
     if (!el) return;
     el.innerHTML = aboutUrlHtml(aboutPortLast);
     const b = document.getElementById('copy-url');
-    if (b) b.onclick = () => copyText(b.dataset.url).catch(() => toast('复制不了，照着打一下'));
+    if (b) b.onclick = () => copyText(b.dataset.url).catch(() => toast('复制失败，请手动输入'));
   };
   paint();
   if (DEMO) return;
   try { aboutPortLast = (await api('GET', '/api/version?quick=1')).port || null; } catch { /* 问不到就留着上次的 */ }
   if (seq !== settingsDialog.seq || !modal.open) return;
-  if (!aboutPortLast) { const el = document.getElementById('about-url'); if (el) el.innerHTML = '<span class="muted">查不到</span>'; return; }
+  if (!aboutPortLast) { const el = document.getElementById('about-url'); if (el) el.innerHTML = '<span class="muted">查询失败</span>'; return; }
   paint();
 }
 
@@ -45,20 +45,20 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group" id="set-models">${modelsLinkHtml(drawChoicesLast)}</section>
     <section class="set-group" id="set-cache">${cacheSectionHtml(undefined)}</section>
     <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
-    <section class="set-group"><div class="set-row"><h3 title="图的右键菜单里能「设为桌面背景」「放进壁纸文件夹」；这里看是哪个文件夹、换一个。只支持 Windows">桌面壁纸</h3>
+    <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">桌面壁纸</h3>
       <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
     ${restartSection()}`;
   const about = `
     <div class="about">
       <div class="about-name">ArtLoom <span class="muted small">版本 ${APP_VERSION}</span></div>
-      <p>把自己的角色画成想要的画风：角色卡、风格卡、提示词配方和每次出图、打分都存下来，按出图记录一版版改；出过好图的配方，下次直接复制提示词就能用。</p>
+      <p>将自己的角色画成目标画风：保存角色卡、风格卡、提示词配方以及每次出图和评分，并按出图记录逐版改进；出过好图的配方，下次直接复制提示词就能用。</p>
       <dl>
-        <dt>数据</dt><dd>都在本机的数据文件夹里（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；想放别处（比如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\\setup.ps1 -DataDir</code>。</dd>
+        <dt>数据</dt><dd>保存在本机的数据文件夹中（角色卡、风格卡、配方、出图），不上传。默认是项目的 <code>data/</code>；如需更改位置（例如自己的私有 git 仓库）就在 <code>app/settings.local.json</code> 写 <code>dataDir</code>，或运行 <code>tools\\setup.ps1 -DataDir</code>。</dd>
         <dt>本地链接</dt><dd class="about-url" id="about-url">${aboutUrlHtml(aboutPortLast)}</dd>
         <dt>源代码</dt><dd><a href="https://github.com/RedCarpG/artloom-style-recipes" target="_blank" rel="noopener">github.com/RedCarpG/artloom-style-recipes</a>（MIT 许可）</dd>
         <dt>问 AI</dt><dd>${esc(cur.name)}：${esc(cur.how)}。它能看图、改卡片和配方，改过的文件可以一键撤销；${cur.id === 'codex' ? '只能改 data 文件夹，不能上网' : '不能运行命令、不能上网'}。</dd>
         <dt>写卡片的规则</dt><dd>项目 skill <code>recipes</code>、<code>character-design</code>（<code>.claude/skills/</code>）</dd>
-        <dt>技术</dt><dd>Node.js 小应用，不装别的包；页面是纯 HTML/JS。</dd>
+        <dt>技术</dt><dd>基于 Node.js，无第三方依赖；页面是纯 HTML/JS。</dd>
       </dl>
       <p class="muted small">用法说明见项目里的 <code>README.md</code>。</p>
     </div>`;
@@ -109,11 +109,11 @@ function aiSectionHtml(st) {
     if (!st) return ' <span class="state-chip">查询中…</span>';
     const s = st[p.id];
     if (!s) return '';
-    if (s.ready) return ' <span class="state-chip" data-state="on">能用</span>';
-    if (s.installed) return ' <span class="state-chip" data-state="bad">没登录</span>';
-    return ` <span class="state-chip" data-state="bad" title="这台电脑上找不到 ${esc(p.name)}">没装</span>`;
+    if (s.ready) return ' <span class="state-chip" data-state="on">可用</span>';
+    if (s.installed) return ' <span class="state-chip" data-state="bad">未登录</span>';
+    return ` <span class="state-chip" data-state="bad" title="本机上找不到 ${esc(p.name)}">未安装</span>`;
   };
-  return `<h3 title="具体用哪个模型，在「问 AI」对话框右上角选，每家分开记。换一家时，当前这页会开新对话，之前说的话会带过去。">「问 AI」用哪家</h3>
+  return `<h3 title="具体模型在「问 AI」对话框右上角选择，各服务分别记录。切换服务后，当前页面会新建对话并带入之前的内容。">「问 AI」服务</h3>
       ${AI_PROVIDERS.map(p => `<label class="provider ${p.wired ? '' : 'off'}" title="${esc(p.how)}">
         <input type="radio" name="provider" value="${esc(p.id)}" ${p.id === cur.id ? 'checked' : ''} ${p.wired ? '' : 'disabled'}>
         <span><b>${esc(p.name)}</b>${p.wired ? badge(p) : ' <span class="state-chip">暂不支持</span>'}</span></label>${st?.[p.id]?.installed && !st[p.id].ready ? (p.id === 'codex' ? codexLoginBox(st.codex.login) : p.id === 'claude' ? claudeLoginBox(st.claude.login) : '') : ''}`).join('')}`;
@@ -122,7 +122,7 @@ function bindAiSection(st) {
   modal.querySelectorAll('input[name=provider]').forEach(x => x.onchange = () => {
     setChatProvider(x.value);
     const s = aiStatusLast?.[x.value];
-    toast('问 AI 换成了 ' + chatProvider().name + (s && !s.ready ? '（还不能用，见上面的说明）' : ''));
+    toast('问 AI 已切换为 ' + chatProvider().name + (s && !s.ready ? '（暂不能用，见上面的说明）' : ''));
     if (chatUi.open && !chatUi.busy) refreshChat();
   });
   const login = document.getElementById('codex-login');
@@ -132,7 +132,7 @@ function bindAiSection(st) {
     settingsDialog('settings');
   };
   const copy = document.getElementById('codex-code-copy');
-  if (copy) copy.onclick = () => navigator.clipboard.writeText(copy.dataset.code).then(() => toast('代码复制好了'), () => toast('复制不了，照着打一下'));
+  if (copy) copy.onclick = () => navigator.clipboard.writeText(copy.dataset.code).then(() => toast('代码已复制'), () => toast('复制失败，请手动输入'));
   modal.querySelectorAll('[data-recheck]').forEach(b => b.onclick = () => settingsDialog('settings'));
   const cl = document.getElementById('claude-login');
   if (cl) cl.onclick = async () => {
@@ -143,7 +143,7 @@ function bindAiSection(st) {
   const codeForm = document.getElementById('claude-code-form');
   if (codeForm) codeForm.onsubmit = async e => {
     e.preventDefault();
-    try { await api('POST', '/api/claude/login/code', { code: codeForm.code.value }); toast('代码交给 Claude 了，等它确认…'); } catch (err) { toast(err.message); }
+    try { await api('POST', '/api/claude/login/code', { code: codeForm.code.value }); toast('已提交代码，等待确认…'); } catch (err) { toast(err.message); }
   };
   // 等用户在网页上登录：每 3 秒问一次，哪家登录好了就刷新这个窗口
   clearInterval(settingsDialog.poll);
@@ -153,15 +153,15 @@ function bindAiSection(st) {
     try {
       const now = await api('GET', '/api/ai/status');
       const done = waiting.find(k => now[k]?.ready);
-      if (done) { clearInterval(settingsDialog.poll); toast(`${done === 'codex' ? 'Codex' : 'Claude'} 登录好了`); settingsDialog('settings'); if (chatUi.open && !chatUi.busy) refreshChat(); }
+      if (done) { clearInterval(settingsDialog.poll); toast(`${done === 'codex' ? 'Codex' : 'Claude'} 登录成功`); settingsDialog('settings'); if (chatUi.open && !chatUi.busy) refreshChat(); }
     } catch { /* 下次再问 */ }
   }, 3000);
 }
 // 「出图模型」：在「模型」页勾（models.js），这里只写用着几个、给个入口
 function modelsLinkHtml(d) {
   const n = d?.choices?.filter(c => c.chosen).length;
-  const word = !d ? '<span class="muted small">正在查…</span>' : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会报「还没选出图模型」：至少勾一个">一个都没选</span>' : `<span class="muted small">${d.chosen == null ? '没选过，全都能用' : `用 ${n} 个`}</span>`;
-  return `<div class="set-row"><h3 title="出图的下拉框里只列勾上的；在「模型」页勾">出图模型</h3>${word}<button type="button" class="btn" data-gomodels>去模型页选</button></div>`;
+  const word = !d ? '<span class="muted small">正在查…</span>' : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会提示「未选择出图模型」：请至少启用一个">未选择任何模型</span>' : `<span class="muted small">${d.chosen == null ? '未设置，全部可用' : `用 ${n} 个`}</span>`;
+  return `<div class="set-row"><h3 title="出图的下拉框里只列勾上的；在「模型」页勾">出图模型</h3>${word}<button type="button" class="btn" data-gomodels>前往模型页选择</button></div>`;
 }
 function bindCacheSection() {
   const clear = document.getElementById('cache-clear');
@@ -169,7 +169,7 @@ function bindCacheSection() {
     clear.disabled = true; clear.textContent = '正在清理…';
     try {
       const r = await api('POST', '/api/cache/clear');
-      toast(r.files ? `清理好了，腾出 ${fmtBytes(r.freed)}` : '没有要清理的');
+      toast(r.files ? `清理完成，释放 ${fmtBytes(r.freed)}` : '无需清理');
     } catch (e) { toast(e.message); }
     settingsDialog('settings');
   };
@@ -186,13 +186,13 @@ function cacheSectionHtml(caches) {
 // 设置里的「出图完成时提醒」（notify.js）：开关存在这个浏览器的 localStorage；小标说系统通知现在能不能弹
 function notifySectionHtml() {
   const on = notifyOn(), perm = notifyPerm();
-  const tip = '页面不在前台（切到别的窗口、最小化）时，出图、转换、试跑做完或没出成：标题前加「✓ 出好了」，再弹一条系统通知，点通知回到那一页。开关只记在这个浏览器里';
+  const tip = '页面不在前台（切到别的窗口、最小化）时，出图、转换、试跑完成或失败：标题前加「✓ 已完成」，再弹一条系统通知，点通知回到那一页。开关只记在这个浏览器里';
   let chip = '';
-  if (on && perm === 'unsupported') chip = `<span class="state-chip" title="${DEMO ? '演示版不弹系统通知' : '这个浏览器弹不了系统通知'}，只在标题前加「✓ 出好了」">只改标题</span>`;
-  else if (on && perm === 'denied') chip = `<span class="state-chip" data-state="bad" title="${esc(`浏览器挡住了这个网页的通知。Edge：打开 edge://settings/content/notifications（Chrome 是 chrome://settings/content/notifications），把 ${location.host} 从「阻止」里删掉，回来刷新页面。标题前的「✓ 出好了」照常有`)}">浏览器不让弹通知</span>`;
-  else if (on && perm === 'default') chip = '<span class="state-chip" title="第一次要提醒时浏览器会问一次能不能弹通知；点「试一下」现在就问">还没允许</span>';
-  else if (on && perm === 'granted') chip = '<span class="state-chip" data-state="on" title="系统通知能弹">能用</span>';
-  const test = on && perm !== 'unsupported' && perm !== 'denied' ? '<button type="button" class="btn" id="notify-test" title="现在弹一条试试（还没允许的话浏览器会先问）">试一下</button>' : '';
+  if (on && perm === 'unsupported') chip = `<span class="state-chip" title="${DEMO ? '演示版不弹系统通知' : '这个浏览器弹不了系统通知'}，只在标题前加「✓ 已完成」">只改标题</span>`;
+  else if (on && perm === 'denied') chip = `<span class="state-chip" data-state="bad" title="${esc(`浏览器挡住了这个网页的通知。Edge：打开 edge://settings/content/notifications（Chrome 是 chrome://settings/content/notifications），把 ${location.host} 从「阻止」里删除，回来刷新页面。标题前的「✓ 已完成」仍会显示`)}">浏览器不让弹通知</span>`;
+  else if (on && perm === 'default') chip = '<span class="state-chip" title="第一次要提醒时浏览器会问一次能不能弹通知；点「试一下」现在就问">未授权</span>';
+  else if (on && perm === 'granted') chip = '<span class="state-chip" data-state="on" title="系统通知能弹">可用</span>';
+  const test = on && perm !== 'unsupported' && perm !== 'denied' ? '<button type="button" class="btn" id="notify-test" title="发送一条测试通知（未授权时浏览器会先询问）">试一下</button>' : '';
   return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check"><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}> 出图完成时提醒</label></h3>${chip}${test}</div>`;
 }
 function paintNotifySection() {
@@ -218,12 +218,12 @@ function bindNotifySection() {
 // Claude 还没登录时的登录区：没开始 → 按钮；开始了 → 浏览器应该已经打开，给个备用网址和贴代码的框
 function claudeLoginBox(l) {
   if (l?.url) return `<div class="login-box waiting">
-    <div>浏览器里应该已经打开了 Claude 的登录网页，登录你的 Claude 账号（用订阅的那个）。没看到的话点这里打开：<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">登录网页</a></div>
-    <form id="claude-code-form" class="code-form"><span class="muted small">网页最后给了一段代码的话，贴在这里：</span>
+    <div>浏览器中已打开 Claude 登录网页，请登录已订阅的 Claude 账号。如未打开，请点击：<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">登录网页</a></div>
+    <form id="claude-code-form" class="code-form"><span class="muted small">如网页最后显示一段代码，请粘贴到此处：</span>
       <input name="code" autocomplete="off" spellcheck="false" placeholder="粘贴代码"><button class="btn small-btn">交给 Claude</button></form>
-    <div class="muted small">登录好了这里会自动变成「能用」，没变就点 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。</div></div>`;
+    <div class="muted small">登录成功后自动变为「可用」，如未更新请点击 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。</div></div>`;
   return `<div class="login-box">${l?.error ? `<div class="warn">${esc(l.error)}</div>` : ''}
-    <button type="button" class="btn small-btn" id="claude-login" title="打开 Claude 的登录网页。登录的是这台电脑上的 Claude Code，命令行里的 claude 也会一起登录好">登录 Claude</button></div>`;
+    <button type="button" class="btn small-btn" id="claude-login" title="打开 Claude 的登录网页。登录的是本机上的 Claude Code，命令行里的 claude 也会一起登录好">登录 Claude</button></div>`;
 }
 // Codex 还没登录时，选项下面的登录区：没开始 → 按钮；开始了 → 网址和一次性代码
 function codexLoginBox(l) {
@@ -231,9 +231,9 @@ function codexLoginBox(l) {
     <div>1. 打开 <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a>，登录你的 ChatGPT / OpenAI 账号</div>
     <div>2. 输入这个一次性代码（15 分钟内有效）：<code class="login-code">${esc(l.code)}</code>
       <button type="button" class="btn small-btn" id="codex-code-copy" data-code="${esc(l.code)}">复制</button></div>
-    <div class="muted small">登录好了这里会自动变成「能用」，没变就点 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。这是 ArtLoom 单独用的登录，你自己的 Codex 不受影响。</div></div>`;
+    <div class="muted small">登录成功后自动变为「可用」，如未更新请点击 <button type="button" class="btn small-btn" data-recheck>再看一下</button>。这是 ArtLoom 单独用的登录，不影响本机其他 Codex。</div></div>`;
   return `<div class="login-box">${l?.error ? `<div class="warn">${esc(l.error)}</div>` : ''}
-    <button type="button" class="btn small-btn" id="codex-login" title="拿一个一次性代码，在网页上输入就登录好了。这是 ArtLoom 单独用的登录，你自己的 Codex 不受影响">登录 Codex</button></div>`;
+    <button type="button" class="btn small-btn" id="codex-login" title="获取一次性代码，在网页上输入即可登录。这是 ArtLoom 单独用的登录，不影响本机其他 Codex">登录 Codex</button></div>`;
 }
 document.getElementById('settings').onclick = () => settingsDialog();
 // 别处（出图对话框的「去勾选」、设置）去「模型」页勾出图模型：关掉对话框，到第一段

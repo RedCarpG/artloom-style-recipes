@@ -48,7 +48,7 @@ const detailsKeys = () => { const seen = {}; return [...view.querySelectorAll('d
 let libError = ''; // 第一次读资料失败的原因
 function render() {
   // 资料（LIB）还没读完：先说一句，读完了 load().then 会再画（刚打开页面就点了别的页、或直接打开角色页地址时）
-  if (!LIB) { view.innerHTML = libError ? `<p>读不到 ArtLoom：${esc(libError)}</p>` : '<p class="muted">读取中…</p>'; return; }
+  if (!LIB) { view.innerHTML = libError ? `<p>无法读取 ArtLoom：${esc(libError)}</p>` : '<p class="muted">读取中…</p>'; return; }
   // 同一页重画（新建造型、存了评分……）：整页和右栏的滚动位置都留住，不跳回最上面
   const same = keptFor === location.hash;
   const y = scrollY, colY = view.querySelector('.col-text')?.scrollTop || 0;

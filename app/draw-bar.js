@@ -21,8 +21,8 @@ const DB_RATIOS = ['16:9', '3:2', '4:3', '1:1', '3:4', '2:3', '9:16', '21:9'];
 // 「改参数」里的项（顺序照 app/model-caps.mjs 的 PARAM_KEYS）：模型能改（caps.params）且页面能传（opts.params）的才列
 const DB_PARAMS = {
   // 正向提示词只给本地模型、页面要了的（配方页）：改了的一批出图组上能「另存成新的一版」
-  prompt: { name: '正向提示词', text: true, rows: 4, tip: '只管这一批；改了的那批出图可以另存成新的一版' },
-  negative: { name: '负向提示词', text: true, tip: '不想要的东西，英文标签' },
+  prompt: { name: '正向提示词', text: true, rows: 4, tip: '仅对本批生效；改了的那批出图可以另存为新的一版' },
+  negative: { name: '负向提示词', text: true, tip: '需要排除的内容，英文标签' },
   seed: { name: 'seed', min: 0, step: 1, tip: '不填 = 每张随机；固定了张数多于 1 张时往上加 1' },
   steps: { name: '步数', min: 1, max: 150, step: 1, tip: '不填照工作流' },
   cfg: { name: 'CFG', min: 0, max: 30, step: 0.5, tip: '不填照工作流' },
@@ -47,7 +47,7 @@ const resumeBody = (resume, q) => q?.engine === 'api' ? { resume, approve: true 
 const modelKindOf = m => m.kind || (m.engine === 'comfyui' || m.comfy?.workflow || m.img2img?.workflow ? 'local' : 'online');
 function modelOptions(models, { value = m => m.id, selected = () => false, note } = {}) {
   const other = m => modelKindOf(m) === 'online' && /^jimeng:/.test(m.id || '') && !m.profile;
-  const groups = [['本地模型（不花钱）', m => modelKindOf(m) === 'local'], ['在线模型（花积分）', m => modelKindOf(m) === 'online' && !other(m) && !isApiModel(m)], ['其它即梦模型', other], ['在线模型（自己的 key，按量收费）', isApiModel]];
+  const groups = [['本地模型（免费）', m => modelKindOf(m) === 'local'], ['在线模型（花积分）', m => modelKindOf(m) === 'online' && !other(m) && !isApiModel(m)], ['其它即梦模型', other], ['在线模型（使用自己的密钥，按量计费）', isApiModel]];
   return groups.map(([label, is]) => { const g = models.filter(is); return g.length ? `<optgroup label="${label}">${g.map(m => `<option value="${esc(value(m))}" ${selected(m) ? 'selected' : ''}>${esc(modelLabel(m, 'long'))}${(n => n ? '　' + esc(n) : '')(note?.(m))}</option>`).join('')}</optgroup>` : ''; }).join('');
 }
 const dbRatioVal = r => { const [a, b] = String(r).split(':').map(Number); return Math.log(a / b); };
@@ -190,23 +190,23 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const canLora = drawBarCanLora(bar, m), ls = drawBarDefaultLoras(bar, m), added = canLora ? bar.added : [];
   const loraTag = (l, extra) => {
     const v = l.id in bar.loras ? Number(bar.loras[l.id]) : l.strength, off = v === 0, changed = extra || v !== l.strength, word = (typeof bar.opts.loraWord === 'function' ? bar.opts.loraWord(m) : bar.opts.loraWord) || '方案里';
-    if (off && !extra) return `<span class="db-lora off${l.strength !== 0 ? ' changed' : ''}" title="${esc(l.file)}：${l.strength !== 0 ? `这一批不挂（${word}是 ${l.strength}）` : `${word}不挂`}"><s>${esc(l.name)}</s><button type="button" class="db-x" data-dbloraon="${esc(l.id)}" title="${l.strength !== 0 ? `挂回去（${l.strength}）` : '挂上（强度 1）'}" ${dis}>↺</button></span>`;
-    const tip = extra ? `${l.file}：${word}没有，这一批加上（LoRA 自带的强度是 ${l.strength}）${l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''}` : `${l.file}：${word}是 ${l.strength}，改了只管这一批（记进出图记录）`;
+    if (off && !extra) return `<span class="db-lora off${l.strength !== 0 ? ' changed' : ''}" title="${esc(l.file)}：${l.strength !== 0 ? `这一批不挂（${word}是 ${l.strength}）` : `${word}不挂`}"><s>${esc(l.name)}</s><button type="button" class="db-x" data-dbloraon="${esc(l.id)}" title="${l.strength !== 0 ? `重新添加（${l.strength}）` : '挂上（强度 1）'}" ${dis}>↺</button></span>`;
+    const tip = extra ? `${l.file}：${word}没有，这一批加上（LoRA 自带的强度是 ${l.strength}）${l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''}` : `${l.file}：${word}是 ${l.strength}，改了仅对本批生效（写入出图记录）`;
     return `<span class="db-lora${changed ? ' changed' : ''}" title="${esc(tip)}"><span>${esc(l.name)}</span><input type="number" step="0.05" min="-2" max="2" value="${esc(v)}" data-dblora="${esc(l.id)}" aria-label="${esc(l.name)} 强度" ${dis}><button type="button" class="db-x" ${extra ? 'data-dbloradrop' : 'data-dbloraoff'}="${esc(l.id)}" title="${extra ? '拿掉' : '这一批不挂'}" ${dis}>×</button></span>`;
   };
   const ch = canLora ? DB_LORA_CHOICES[dbProfileId(m)] : null;
   const have = new Set([...ls, ...added].map(l => l.id)), pick = (ch?.list || []).filter(l => !have.has(l.id));
-  const plus = !canLora ? '' : !ch || ch.loading ? `<button type="button" class="db-plus" disabled title="正在看装了哪些 LoRA">＋</button>`
-    : ch.error ? `<button type="button" class="db-plus" disabled title="${esc('查不到装了哪些 LoRA：' + ch.error)}">＋</button>`
-    : !pick.length ? `<button type="button" class="db-plus" disabled title="${esc(ch.list.length ? '装好的、和底模同一系的 LoRA 都挂上了' : '没有装好的、和底模同一系的 LoRA（在「模型」页登记、下载）')}">＋</button>`
-    : `<select class="db-plus" data-dbloraadd title="${esc(`挂一个装好的、和底模同一系的 LoRA，只管这一批${ch.checked ? '' : '（没找到本机 ComfyUI，装没装看不出来，登记过的都列）'}`)}" aria-label="加 LoRA" ${dis}><option value="">＋</option>${pick.map(l => `<option value="${esc(l.id)}" title="${esc(l.file + (l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''))}">${esc(l.name)} ${esc(l.strength)}</option>`).join('')}</select>`;
+  const plus = !canLora ? '' : !ch || ch.loading ? `<button type="button" class="db-plus" disabled title="正在读取已安装的 LoRA">＋</button>`
+    : ch.error ? `<button type="button" class="db-plus" disabled title="${esc('无法读取已安装的 LoRA：' + ch.error)}">＋</button>`
+    : !pick.length ? `<button type="button" class="db-plus" disabled title="${esc(ch.list.length ? '已安装的、和底模同一系的 LoRA 均已添加' : '没有已安装的、和底模同一系的 LoRA（在「模型」页登记、下载）')}">＋</button>`
+    : `<select class="db-plus" data-dbloraadd title="${esc(`添添加已安装的、和底模同一系的 LoRA，仅对本批生效${ch.checked ? '' : '（未找到本机 ComfyUI，无法确认安装情况，已登记的全部列出）'}`)}" aria-label="加 LoRA" ${dis}><option value="">＋</option>${pick.map(l => `<option value="${esc(l.id)}" title="${esc(l.file + (l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''))}">${esc(l.name)} ${esc(l.strength)}</option>`).join('')}</select>`;
   const loraHtml = ls.length || added.length || plus ? `<span class="db-loras"><span class="small muted">LoRA</span>${ls.map(l => loraTag(l, false)).join('')}${added.map(l => loraTag(l, true)).join('')}${plus}</span>` : '';
   const counts = c.count && c.count[1] > c.count[0] ? Array.from({ length: c.count[1] - c.count[0] + 1 }, (_, i) => c.count[0] + i) : null;
   const block = drawBarBlocked(bar, refs);
   const mainBtn = main ? `<button type="button" class="btn primary" ${main.attr} ${main.disabled || block ? 'disabled' : ''} title="${esc(block || main.why || '')}">${esc(main.label)}</button>` : '';
   const refsHtml = refs != null && m ? `<span class="db-refs small${block ? ' over' : ''}" title="${esc(block || (c.maxRefs != null ? `这个模型最多 ${c.maxRefs} 张参考图` : '参考图张数'))}">参考图 ${refs}${c.maxRefs != null ? '/' + c.maxRefs : ''}</span>` : '';
   const diff = drawBarChanges(bar), word0 = typeof bar.opts.loraWord === 'function' ? '这一版的' : '默认';
-  const diffHtml = diff.length ? `<span class="db-diff"><span class="state-chip" data-state="busy" title="只管这一批，和默认不一样：${esc(diff.join('、'))}">改了 ${diff.length} 项</span><button type="button" class="db-x" data-dbreset title="改回${word0}" aria-label="改回${word0}" ${dis}>↺</button></span>` : '';
+  const diffHtml = diff.length ? `<span class="db-diff"><span class="state-chip" data-state="busy" title="仅对本批生效，和默认不一样：${esc(diff.join('、'))}">改了 ${diff.length} 项</span><button type="button" class="db-x" data-dbreset title="改回${word0}" aria-label="改回${word0}" ${dis}>↺</button></span>` : '';
   const ratioHtml = bar.opts.need.ratio ? sel('data-dbratio', '比例', c.ratios || DB_RATIOS, bar.ratio, '', diff.includes('比例')) : '';
   const resHtml = !c.local && c.resolutions?.length ? sel('data-dbres', '分辨率', c.resolutions, bar.resolution, '', diff.includes('分辨率')) : '';
   if (compact) return `<div class="draw-bar compact" data-drawbar>
@@ -219,7 +219,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
     if (p.text) return `<label class="db-prow"><span>${p.name}</span><textarea rows="${p.rows || 2}" data-dbparam="${k}" class="${cls}" placeholder="${esc(d ?? '不填照工作流')}" title="${esc(p.tip)}" ${dis}>${esc(v)}</textarea></label>`;
     return `<label class="small" title="${esc(p.tip)}">${p.name} <input type="number" data-dbparam="${k}" class="${cls}" ${p.min != null ? `min="${p.min}"` : ''} ${p.max != null ? `max="${p.max}"` : ''} step="${p.step}" value="${esc(v)}" placeholder="${esc(d ?? '默认')}" ${dis}></label>`;
   };
-  const paramsHtml = keys.length ? `<button type="button" class="db-toggle" data-dbtoggle aria-expanded="${bar.open}" title="${bar.open ? '收起' : '出图前临时改这些，只管这一批'}">改参数</button>` : '';
+  const paramsHtml = keys.length ? `<button type="button" class="db-toggle" data-dbtoggle aria-expanded="${bar.open}" title="${bar.open ? '收起' : '出图前临时改这些，仅对本批生效'}">改参数</button>` : '';
   const body = keys.length && bar.open ? `<div class="db-params">${keys.filter(k => DB_PARAMS[k].text).map(field).join('')}
     <div class="db-nums">${keys.filter(k => !DB_PARAMS[k].text).map(field).join('')}</div></div>` : '';
   return `<div class="draw-bar" data-drawbar>

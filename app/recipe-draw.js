@@ -46,7 +46,7 @@ function plainStats(rs) {
     aiUnscored: rs.filter(x => x.aiScore == null).length, aiAvg: avgOf(x => x.aiScore) };
 }
 // 「我的平均分」的悬停：几张是挑的、几张打了分（都是打分的就不说）
-const mineTip = s => s.picked ? `${s.picked} 张是挑的（最好 8、一般 6、不要 3），${s.starred} 张打了分` : '';
+const mineTip = s => s.picked ? `${s.picked} 张按挑选结果（最好 8、一般 6、不要 3），${s.starred} 张打了分` : '';
 // 给了版本 v：平均分按模型 + LoRA 分组（model-ref.js 的 howGroups），avg / aiAvg 是主要那组的（这一版设置的那组；它还没出图就是图最多的那组）；
 // groups 是各组；primary 是主要那组（只有一组、又正好是这一版设置的那组时不给，页面照旧不写组名）。runs、unscored、aiUnscored 还是全部的（打分按钮用）
 function runStats(rs, v) {
@@ -57,11 +57,11 @@ function runStats(rs, v) {
   const p = groups[0];
   return { ...all, groups, primary: p, avg: p.avg, aiAvg: p.aiAvg };
 }
-const howGroupLabel = how => (how.model ? howLabel(how) : '') || '没认出模型';
+const howGroupLabel = how => (how.model ? howLabel(how) : '') || '未识别模型';
 // 分组展开了哪些（localStorage 记着，重画页面不丢）
 const howOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('howOpen') || '[]'); } catch { return []; } })());
 const saveHowOpen = () => { try { localStorage.setItem('howOpen', JSON.stringify([...howOpen].slice(-200))); } catch { /* 存不了就算了 */ } };
-const scoreText = (avg, todo) => `${avg != null ? avg : '还没评'}${avg != null && todo ? `（${todo} 张没评）` : ''}`;
+const scoreText = (avg, todo) => `${avg != null ? avg : '未评分'}${avg != null && todo ? `（${todo} 张未评分）` : ''}`;
 // open：给了展开键（版本 id、版本/分支）时，有别的组就带「另外 N 组」按钮，各组在 howGroupsHtml 里
 const statsText = (g, open) => {
   if (!g.runs.length) return '0 张';
@@ -69,9 +69,9 @@ const statsText = (g, open) => {
   // 一行只写「N 张 · 均分 X」：怎么算的、AI 的平均分、哪几张不算，都在悬停里
   const off = offList(g.runs);
   const tip = [`我的平均分：${scoreText(s.avg, s.unscored)}`, mineTip(s), `AI 平均分：${scoreText(s.aiAvg, s.aiUnscored)}`,
-    p ? (p.main ? `只算这一版默认的「${p.label}」出的；换了模型、LoRA 或强度的分开算` : `这一版默认的模型和 LoRA 还没出过图，先算图最多的「${p.label}」`) : '',
+    p ? (p.main ? `只算这一版默认的「${p.label}」出的；换了模型、LoRA 或强度的分开算` : `这一版默认的模型和 LoRA 尚未出图，先算图最多的「${p.label}」`) : '',
     g.fixed ? `平均分不算修过的 ${g.fixed} 张` : '', off.length ? `参数改过的 ${off.length} 张不算平均分：${off.map(x => x.id).join('、')}` : ''].filter(Boolean).join('\n');
-  return `${g.runs.length} 张 · <span class="avg-word" title="${esc(tip)}">${s.avg != null ? `均分 ${s.avg}` : s.aiAvg != null ? `AI 均分 ${s.aiAvg}` : '还没评'}</span>`
+  return `${g.runs.length} 张 · <span class="avg-word" title="${esc(tip)}">${s.avg != null ? `均分 ${s.avg}` : s.aiAvg != null ? `AI 均分 ${s.aiAvg}` : '未评分'}</span>`
     + (more && open ? ` <button type="button" class="how-more" data-howmore="${esc(open)}" aria-expanded="${howOpen.has(open)}" title="${howOpen.has(open) ? '收起' : '换了模型、LoRA 或强度出的图，各组分开算平均分'}">另外 ${more} 组 ${howOpen.has(open) ? '▾' : '▸'}</button>` : '');
 };
 // 「另外 N 组」：原地展开 / 收起各组的平均分，不重画整页（配方页、转换配方页都用）
@@ -101,7 +101,7 @@ function howGroupMenu(r, vid, x) {
   const prof = byId(LIB.models || [], x.how.model), items = [];
   if (!x.main && run) items.push(`<button type="button" data-drawset="${esc(run.id)}" data-drawrecipe="${esc(r.id)}" data-drawver="${esc(vid)}">设成这一版的默认</button>`);
   if (prof?.comfy?.workflow && howKey(x.how) !== howKey(modelHowOf(prof.id, LIB.models || [])))
-    items.push(`<button type="button" data-schemesave="${esc(prof.id)}" data-schemeloras="${esc(JSON.stringify(x.how.loras))}" title="这组的 LoRA 和「${esc(prof.name)}」现在挂的不一样：另存成新方案，别的配方也能用">存成方案</button>`);
+    items.push(`<button type="button" data-schemesave="${esc(prof.id)}" data-schemeloras="${esc(JSON.stringify(x.how.loras))}" title="这组的 LoRA 和「${esc(prof.name)}」当前使用的不同：可另存为新方案，供其他配方使用">存成方案</button>`);
   return items.length ? ` <details class="head-menu right how-menu"><summary class="btn" title="这组出法的更多操作" aria-label="这组出法的更多操作">⋯</summary><div class="head-menu-pop">${items.join('')}</div></details>` : '';
 }
 document.addEventListener('click', async e => {
@@ -112,9 +112,9 @@ document.addEventListener('click', async e => {
   const m = byId(LIB.models || [], sv.dataset.schemesave);
   if (!m) return;
   const v = await askForm('存成方案', `<label>新方案的名字<input name="name" value="${esc(m.name.replace(/[（(]ComfyUI[）)]\s*$/, ''))} 副本" required></label>
-    <p class="muted small">照「${esc(m.name)}」另存，LoRA 换成这组的。存进数据文件夹的 models/，别的配方也能选。</p>`, null, '存');
+    <p class="muted small">照「${esc(m.name)}」另存，LoRA 改为本组设置。保存到数据文件夹的 models/，其他配方也可选用。</p>`, null, '存');
   if (!v) return;
-  try { const s = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, { ...Object.fromEntries(v), loras: JSON.parse(sv.dataset.schemeloras || '[]') }); await load(); toast('新方案存好了'); location.hash = '#/model/' + encodeURIComponent(s.id); }
+  try { const s = await api('POST', `/api/models/${encodeURIComponent(m.id)}/save-as`, { ...Object.fromEntries(v), loras: JSON.parse(sv.dataset.schemeloras || '[]') }); await load(); toast('新方案已保存'); location.hash = '#/model/' + encodeURIComponent(s.id); }
   catch (err) { toast(err.message); }
 });
 // 「让 AI 打分」：有 AI 还没打的就只打那几张，都打过了就全部重打
@@ -157,7 +157,7 @@ function scoreBtn(r, ver, g, variant) {
   const todo = g.aiUnscored ? g.runs.filter(x => x.aiScore == null) : g.runs;
   const text = g.aiUnscored ? `让 AI 打分（${g.aiUnscored} 张）` : '让 AI 重新打分';
   if (todo.length <= SCORE_MAX) return aiScoreBtn(r, ver, todo, variant, text);
-  if (g.variants) return `<button type="button" class="btn" disabled title="${todo.length} 张太多，一次最多让 AI 看 ${SCORE_MAX} 张：在下面按分支分开打">让 AI 打分</button>`;
+  if (g.variants) return `<button type="button" class="btn" disabled title="${todo.length} 张过多，AI 一次最多评 ${SCORE_MAX} 张，请在下方按分支分别打分">让 AI 打分</button>`;
   const more = `${g.aiUnscored ? '让 AI 打分' : '让 AI 重新打分'}（先打 ${SCORE_MAX} 张）`;
   return aiScoreBtn(r, ver, todo.slice(0, SCORE_MAX), variant, more);
 }
@@ -174,8 +174,8 @@ function splitNotes(t = '') {
   return { good: '', bad: t };
 }
 const joinNotes = (good, bad) => [good.trim() && `好：${good.trim()}`, bad.trim() && `不好：${bad.trim()}`].filter(Boolean).join('\n');
-const notesHtml = (attr, n) => `<div class="notes2"><label><span class="good">好</span><textarea ${attr} data-half="good" placeholder="哪里对了">${esc(n.good)}</textarea></label>
-  <label><span class="bad">不好</span><textarea ${attr} data-half="bad" placeholder="哪里不对，下次改版用">${esc(n.bad)}</textarea></label></div>`;
+const notesHtml = (attr, n) => `<div class="notes2"><label><span class="good">好</span><textarea ${attr} data-half="good" placeholder="做得好的地方">${esc(n.good)}</textarea></label>
+  <label><span class="bad">不好</span><textarea ${attr} data-half="bad" placeholder="存在的问题，供下次改版参考">${esc(n.bad)}</textarea></label></div>`;
 // 配方页的模型候选（「给别的模型写一份」、出图记录上的「模型」）：设置里勾了的出图模型（GET /api/draw/models 带的档案 id，
 // 列表存在 sheets.js 的 drawModelsCache），加只能复制提示词的在线模型（Midjourney 这类没接出图命令的，设置里本来就勾不了）。
 // 列表还没取到时照旧列全部档案（pageRecipe 取到了会重画一次）
@@ -212,8 +212,8 @@ function howTag(r, x) {
   // 比例、分辨率、固定的 seed 是这一批的选择，不算「改过参数」（改过的不算平均分）
   const txt = ([k, v]) => `${HOW_PARAM[k] || k} ${String(v).length > 40 ? String(v).slice(0, 40) + '…' : v}`;
   const all = Object.entries(how.params || {}), picked = all.filter(([k]) => HOW_PICKED.has(k)), changed = all.filter(([k]) => !HOW_PICKED.has(k));
-  const tip = [`模型：${modelLabel(how.model, 'long')}`, how.loras.length ? `LoRA：${how.loras.map(l => `${loraShort(l.file)} ${l.strength}`).join('、')}` : prof?.comfy?.workflow ? 'LoRA：没挂' : '',
-    picked.map(txt).join('、'), changed.length ? `这一批改过：${changed.map(txt).join('、')}` : '', how.derived ? '（以前出的图，按当时记下的推出来的）' : ''].filter(Boolean).join('\n');
+  const tip = [`模型：${modelLabel(how.model, 'long')}`, how.loras.length ? `LoRA：${how.loras.map(l => `${loraShort(l.file)} ${l.strength}`).join('、')}` : prof?.comfy?.workflow ? 'LoRA：未添加' : '',
+    picked.map(txt).join('、'), changed.length ? `这一批改过：${changed.map(txt).join('、')}` : '', how.derived ? '（历史出图，根据当时的记录推断）' : ''].filter(Boolean).join('\n');
   return `<span class="how-tag small muted" title="${esc(tip)}">${esc(howLabel(how))}${changed.length ? ' · 改过参数' : ''}</span>`;
 }
 // 「设置」和「提示词」两块（在「改设置」抽屉里，抽屉挂在 body 上，所以找元素用 recipe.js 的 recipeEl / recipeEls，页面和抽屉都找）：跟着选中的模型走。点模型标签时只换这两块，不重画整页（整页重画图片会闪一下）
@@ -244,9 +244,9 @@ function renderPanels(r, v, vid) {
       <div class="prompt"><pre>${esc(cur.prompt || '')}</pre></div>
       ${cur.prompt && missingTriggers(prof, cur.prompt).length ? `<p class="trig-warn small"><span class="warn">提示词里没有 LoRA 的触发词 <b>${esc(missingTriggers(prof, cur.prompt).join(', '))}</b></span>
         <button class="btn" data-addtrigger="${esc(missingTriggers(prof, cur.prompt).join(', '))}" data-trigmodel="${esc(cur.main ? '' : cur.model)}" title="加到这份提示词开头，存进配方">加到开头</button></p>` : ''}
-      ${cur.negative ? `<div class="extra"><div class="label">负向提示词（不想要的东西）</div>
+      ${cur.negative ? `<div class="extra"><div class="label">负向提示词（需要排除的内容）</div>
         <div class="prompt"><pre>${esc(cur.negative)}</pre><button class="btn copy" data-copy="${esc(cur.negative)}">复制</button></div></div>` : ''}
-      ${(cur.extras || []).length ? `<div class="extra"><div class="label">其他写法（${cur.extras.length} 份，点开看全文、复制）</div>
+      ${(cur.extras || []).length ? `<div class="extra"><div class="label">其他写法（${cur.extras.length} 份，展开查看全文和复制）</div>
         ${cur.extras.map(e => `<details class="fold"><summary><span>${esc(e.label)}</span></summary>
           <div class="fold-body"><div class="prompt"><pre>${esc(e.text)}</pre><button class="btn copy" data-copy="${esc(e.text)}">复制</button></div>${variantBody(r, vid, cur, e, prof)}</div></details>`).join('')}</div>` : ''}
     </div>
@@ -256,7 +256,7 @@ function renderPanels(r, v, vid) {
 function variantBody(r, vid, cur, e, prof) {
   if (!isVariant(e)) return '';
   const c = VariantPrompt.compose(cur.prompt, e);
-  if (c.error) return `<p class="muted small" style="margin:6px 0 0">没法自动拼成完整提示词（${esc(c.error)}），要出这一份请自己替换后复制。</p>`;
+  if (c.error) return `<p class="muted small" style="margin:6px 0 0">无法自动拼成完整提示词（${esc(c.error)}），请手动替换后复制。</p>`;
   const id = e.label.split(/[：:（(]/)[0].trim();
   return `<div class="variant-full"><button class="btn" data-copy="${esc(c.prompt)}" title="主提示词里「${esc(c.replaced.slice(0, 12))}…」那一段换成上面这段">复制拼好的完整提示词</button>
       <details class="fold"><summary><span class="muted small">看拼好的完整提示词</span></summary><div class="fold-body"><div class="prompt"><pre>${esc(c.prompt)}</pre></div></div></details>
@@ -293,10 +293,10 @@ function editedBatchesHtml(r, g) {
   return [...batches].map(([b, xs]) => {
     const x = xs[0], saved = x.comfy.savedAs, what = x.comfy.edited.filter(e => /提示词/.test(e)).join('、');
     const ids = xs.map(y => y.id).join('、');
-    if (saved) return `<p class="batch-note small muted" title="${esc(ids)}">这一批（${xs.length} 张）的提示词${saved === g.id ? '已存进这一版' : `已另存成 ${esc(saved)}`}</p>`;
+    if (saved) return `<p class="batch-note small muted" title="${esc(ids)}">这一批（${xs.length} 张）的提示词${saved === g.id ? '已存进这一版' : `已另存为 ${esc(saved)}`}</p>`;
     return `<p class="batch-note small"><span class="state-chip" data-state="busy" title="${esc(ids)} 出图时改了${esc(what)}，用的提示词在看图时的「出图参数」里">提示词和这一版不一样</span>
       <span class="muted">这一批 ${xs.length} 张</span>
-      <button class="btn" data-savebatch="${esc(b)}" data-saveversion="${esc(g.id)}" data-savemodel="${esc(x.model || byId(r.versions || [], g.id)?.settings?.['模型'] || '')}" title="把这一批用的提示词存成版本：这一版只有这一批的出图就直接改这一版，不然另存一版">另存成新的一版</button></p>`;
+      <button class="btn" data-savebatch="${esc(b)}" data-saveversion="${esc(g.id)}" data-savemodel="${esc(x.model || byId(r.versions || [], g.id)?.settings?.['模型'] || '')}" title="把这一批用的提示词存成版本：这一版只有这一批的出图就直接改这一版，不然另存一版">另存为新的一版</button></p>`;
   }).join('');
 }
 function bindEditedBatches(r) {
@@ -305,7 +305,7 @@ function bindEditedBatches(r) {
     const url = `/api/recipes/${encodeURIComponent(r.id)}/comfy-save`;
     let plan;
     try { plan = await api('POST', url, { ...req, dry: true }); } catch (e) { return toast(e.message); }
-    const f = await askForm(plan.created ? `另存成 ${plan.version}` : `存进 ${plan.version}`, `
+    const f = await askForm(plan.created ? `另存为 ${plan.version}` : `存进 ${plan.version}`, `
       <p class="muted small">${plan.created ? `在 ${esc(req.version)} 基础上另存一版，参考图和设置照旧` : `${esc(req.version)} 只有这一批的出图，直接改这一版`}</p>
       <label>说明<input name="summary" value="${esc(plan.summary)}"></label>
       <label>改了什么<textarea readonly rows="3">${esc(plan.fix)}</textarea></label>`, null, '存');
@@ -314,7 +314,7 @@ function bindEditedBatches(r) {
       const res = await api('POST', url, { ...req, summary: f.get('summary') });
       ui.version[r.id] = res.version;
       await load(); render();
-      toast(res.created ? `已另存成 ${res.version}` : `已存进 ${res.version}`);
+      toast(res.created ? `已另存为 ${res.version}` : `已存进 ${res.version}`);
     } catch (e) { toast(e.message); }
   });
 }
@@ -365,7 +365,7 @@ function rdBar(ctx) {
     bar.def = { ratio: bar.ratio, resolution: bar.resolution };
     rdBars.set(ctx.key, bar);
   } else if (bar.models !== models) { bar.models = models; if (!drawBarModel(bar)) drawBarSetModel(bar, models[0]?.id || ''); drawBarFit(bar); }
-  bar.opts.optNote = m => rdPromptFor(ctx, m) ? '' : '没提示词';
+  bar.opts.optNote = m => rdPromptFor(ctx, m) ? '' : '无提示词';
   rdDrawDefaults(bar, vd);
   bar.opts.need.ratio = !rdLocal(drawBarModel(bar)); // 本地模型的尺寸照设置里的「尺寸」和工作流，不用比例
   return bar;
@@ -381,7 +381,7 @@ function rdDrawDefaults(bar, vd) {
 // mode：'' 一整条（「其他写法」里的替换段）· 'strip' 配方页顶上那一行（模型 · 张数 · 估时 · 改设置 · 出图，进度也在它下面）·
 // 'set' 「改设置」抽屉里的那条（LoRA、比例、分辨率、改参数；没有主按钮，出图在顶上那一行点）。strip 和 set 是同一份（同一个 key、同一个 bar）
 function recipeDrawHtml(r, vid, cur, prompt = cur.prompt, variant = '', mode = '') {
-  if (!drawModelsCache) return '<p class="muted small rd-wait">正在读出图模型…</p>';
+  if (!drawModelsCache) return '<p class="muted small rd-wait">正在读取出图模型…</p>';
   const key = rdKey(r, vid, variant), ctx = { key, r, v: byId(r.versions || [], vid) || {}, vid, cur, prompt, variant };
   if (!rdModels().some(m => rdPromptFor(ctx, m))) return ''; // 哪个勾了的模型都没有能用的提示词（比如只写了 Midjourney 的）：不放出图条
   rdCtxs.set(key, ctx);
@@ -410,23 +410,23 @@ function rdInner(ctx, mode = '') {
   const prof = byId(LIB.models || [], rdPid(m));
   const note = p ? '' : `<span class="rd-miss small"><span class="muted">这一版没有给它的提示词</span>${ctx.v.intent && prof
     ? ` <button type="button" class="btn" data-askfresh data-askshow="让 AI 给 ${esc(ctx.vid)} 写一份「${esc(prof.name)}」的提示词" data-askclaude="${esc(renderAsk(ctx.r, ctx.vid, prof))}">让 AI 写</button>`
-    : ` <span class="muted" title="先写好「画面要求」（版本页签），AI 才能照着它给别的模型写提示词">· 先写画面要求</span>`}</span>`;
+    : ` <span class="muted" title="请先填写「画面要求」（版本页签），AI 据此为其他模型编写提示词">· 先写画面要求</span>`}</span>`;
   const why = !p ? '这一版没有给这个模型的提示词' : '';
   const busy = mine && jmBusy;
   let opts;
-  if (local) opts = { main: { attr: 'data-rdgo', label: '出图', disabled: !p || comfyRunning, why: why || (comfyRunning ? 'ComfyUI 正在出图，等它出完' : `用这份提示词${noRefs ? '（这个模型不用参考图）' : `和 ${n} 张参考图`}让本机 ComfyUI 出图；出好的图自动记进出图记录`) } };
+  if (local) opts = { main: { attr: 'data-rdgo', label: '出图', disabled: !p || comfyRunning, why: why || (comfyRunning ? 'ComfyUI 正在出图，等它出完' : `用这份提示词${noRefs ? '（这个模型不使用参考图）' : `和 ${n} 张参考图`}让本机 ComfyUI 出图；完成后自动写入出图记录`) } };
   else if (mine && jm.phase === 'quote') opts = { before: quoteHtml(jm.quote, `<span class="muted small">${jm.quote?.count ?? bar.count} 张 ${esc(jm.quote?.resolution || bar.resolution || '')}</span> `),
-    main: { attr: 'data-rddraw', label: drawPriceLabel(jm.quote), why: `按这个价出图，出好的图记进 ${ctx.vid}${ctx.variant ? ' · ' + ctx.variant : ''} 的出图记录` },
+    main: { attr: 'data-rddraw', label: drawPriceLabel(jm.quote), why: `按这个价出图，完成后写入 ${ctx.vid}${ctx.variant ? ' · ' + ctx.variant : ''} 的出图记录` },
     after: '<button type="button" class="btn" data-rdcancel>取消</button>' };
   else opts = { main: { attr: `data-rdquote="${isApiModel(m) ? 'api' : 'jimeng'}"`, label: busy ? '正在报价…' : '报价', disabled: !p || jmBusy, why: why || (jmBusy ? '另一份提示词在用在线模型出图，等它出完' : `用这份提示词和 ${n} 张参考图让${isApiModel(m) ? m.providerName : '即梦'}出图；先报价，不${isApiModel(m) ? '花钱' : '扣分'}`) } };
   // 没登录、没勾即梦、正在登录：替换主按钮那一块
-  const needLogin = mine && !isApiModel(m) && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /没登录|authentication/i.test(jm.msg || '')));
-  if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 这边的即梦还没登录${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">没登录</span><button class="btn primary" data-jmlogin title="在浏览器里打开即梦的授权页，确认后这里就能出图">登录即梦</button>` };
-  else if (!local && mine && jm.phase === 'loggingin') opts = { after: '<button class="btn" data-rdcancel>不登了</button>' };
+  const needLogin = mine && !isApiModel(m) && (jm.phase === 'needlogin' || (jm.phase === 'failed' && /未登录|authentication/i.test(jm.msg || '')));
+  if (!local && needLogin) opts = { after: `<span class="state-chip" data-state="bad" title="ArtLoom 尚未登录即梦${jm.phase === 'failed' ? `（${esc(jm.msg)}）` : ''}。点「登录即梦」，在浏览器里确认一下就好">未登录</span><button class="btn primary" data-jmlogin title="在浏览器中打开即梦授权页，确认后即可出图">登录即梦</button>` };
+  else if (!local && mine && jm.phase === 'loggingin') opts = { after: '<button class="btn" data-rdcancel>取消登录</button>' };
   if (mode === 'set') return drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, hide: ['model', 'count'] });
   if (mode === 'strip') {
     const secs = local && rdSecs(m, bar.count);
-    const est = secs ? `<span class="small muted rd-est" title="按这台电脑以前出图的用时估的；没出过就按显卡估">${cdSecs(secs)}</span>` : '';
+    const est = secs ? `<span class="small muted rd-est" title="按本机以往出图用时估算；没有记录时按显卡估算">${cdSecs(secs)}</span>` : '';
     opts.before = `${est}${opts.before || ''}<button type="button" class="btn" data-drawer="use" title="LoRA、参数，提示词和模型档案">改设置</button>`;
   }
   const html = drawBarHtml(bar, { refs: noRefs ? null : n, busy, note, compact: mode === 'strip', ...opts });
@@ -435,13 +435,13 @@ function rdInner(ctx, mode = '') {
   if (local) status = `<span class="comfy-status muted small" data-comfyfor="${esc(ctx.key)}"></span>`;
   else if (mine) {
     const t = jm.phase === 'quoting' || jm.phase === 'drawing' ? null
-      : jm.phase === 'loggingin' ? `已在浏览器打开即梦的授权页，确认后这里会自动接着走（最多等 5 分钟）。${jm.login?.url ? `浏览器没打开的话<a href="${esc(jm.login.url)}" target="_blank" rel="noopener">点这里</a>${jm.login.userCode ? `，验证码 <b>${esc(jm.login.userCode)}</b>` : ''}。` : ''}`
-      : jm.phase === 'loggedin' ? '即梦登录好了，再点「报价」'
-      : jm.phase === 'saving' ? '出好了，正在记进出图记录…'
-      : jm.phase === 'done' ? esc(jm.msg) : jm.phase === 'quote' || needLogin ? '' : '没出成：' + esc(jm.msg || '');
+      : jm.phase === 'loggingin' ? `已在浏览器中打开即梦授权页，确认后这里会自动继续（最多等 5 分钟）。${jm.login?.url ? `浏览器未打开时<a href="${esc(jm.login.url)}" target="_blank" rel="noopener">点击此处</a>${jm.login.userCode ? `，验证码 <b>${esc(jm.login.userCode)}</b>` : ''}。` : ''}`
+      : jm.phase === 'loggedin' ? '即梦登录成功，再点「报价」'
+      : jm.phase === 'saving' ? '出图完成，正在写入出图记录…'
+      : jm.phase === 'done' ? esc(jm.msg) : jm.phase === 'quote' || needLogin ? '' : '出图失败：' + esc(jm.msg || '');
     status = t == null ? drawProgressHtml(jm.progress, jm.log?.at(-1) || (jm.phase === 'quoting' ? `正在${isApiModel(m) ? '查价钱' : '问即梦要多少积分'}…` : ''))
       : t ? `<span class="small ${jm.phase === 'failed' ? 'err' : 'muted'}">${t}</span>` : '';
-    if (jm.phase === 'failed' && jm.noJimeng) status = `<span class="small err">${esc(jm.msg)}</span> <button class="btn" data-jmsettings title="去「模型」页勾上（不用重启）">去勾选</button>`;
+    if (jm.phase === 'failed' && jm.noJimeng) status = `<span class="small err">${esc(jm.msg)}</span> <button class="btn" data-jmsettings title="前往「模型」页启用（无需重启）">前往启用</button>`;
   }
   return html + (status ? `<div class="rd-status">${status}</div>` : '');
 }
@@ -553,9 +553,9 @@ function comfyPaint() {
   recipeEls('.comfy-status').forEach(el => {
     const mine = j && el.dataset.comfyfor === `${j.recipe}/${j.version}/${j.variant || ''}`;
     if (running) el.innerHTML = mine ? drawProgressHtml(j.progress, `${j.op ? j.op + '：' : ''}${j.step || '出图中'}`) : esc(`另一批（${j.version}${j.variant ? ' · ' + j.variant : ''}）在出图，等它出完`);
-    else if (!mine) el.textContent = 'ComfyUI 没开会自动启动';
-    else if (j.state === 'done') el.textContent = `出好 ${j.done} 张，已经记进 ${j.version}${j.variant ? ' · ' + j.variant : ''} 的出图记录${j.secs?.length ? `（每张 ${j.secs.join('、')} 秒）` : ''}`;
-    else el.textContent = '没出成：' + j.error + (j.done ? `（之前出好的 ${j.done} 张已经记下）` : '');
+    else if (!mine) el.textContent = 'ComfyUI 未运行时自动启动';
+    else if (j.state === 'done') el.textContent = `完成 ${j.done} 张，已写入 ${j.version}${j.variant ? ' · ' + j.variant : ''} 的出图记录${j.secs?.length ? `（每张 ${j.secs.join('、')} 秒）` : ''}`;
+    else el.textContent = '出图失败：' + j.error + (j.done ? `（此前完成的 ${j.done} 张已保存）` : '');
   });
   recipeEls('[data-rdgo]').forEach(b => { if (running) { b.disabled = true; b.title = 'ComfyUI 正在出图，等它出完'; } });
 }
@@ -581,8 +581,8 @@ function comfyWatch(job) {
     comfyPaint();
     if (j.state !== 'running') {
       clearInterval(comfyTimer);
-      toast(j.state === 'done' ? (j.op ? `ComfyUI ${j.op}好了，记成 ${j.runs.join('、')}` : j.try ? `试跑「${j.try}」出好了` : `ComfyUI 出好 ${j.done} 张，记进了 ${j.version}`) : 'ComfyUI 没出成：' + j.error);
-      notifyDone({ ok: j.state === 'done', text: j.state !== 'done' ? '没出成：' + j.error : j.op ? `${j.op}好了` : j.try ? `试跑「${j.try}」出好了` : `出好 ${j.done} 张`, where: recipeWhere(j.recipe, j.version), recipe: j.recipe, version: j.version });
+      toast(j.state === 'done' ? (j.op ? `ComfyUI ${j.op}已完成，保存为 ${j.runs.join('、')}` : j.try ? `试跑「${j.try}」已完成` : `ComfyUI 完成 ${j.done} 张，已写入 ${j.version}`) : 'ComfyUI 出图失败：' + j.error);
+      notifyDone({ ok: j.state === 'done', text: j.state !== 'done' ? '出图失败：' + j.error : j.op ? `${j.op}好了` : j.try ? `试跑「${j.try}」已完成` : `完成 ${j.done} 张`, where: recipeWhere(j.recipe, j.version), recipe: j.recipe, version: j.version });
     }
   }, 3000);
 }
@@ -617,7 +617,7 @@ function drawProgressCalc(p) {
   return { f: Math.min(0.99, f), text: `${p.label} · ${note}` };
 }
 // 即梦报价：价钱醒目，余额跟在后面；「还没扣分」进悬停（按钮上已经写了「最多 N 积分」）
-const quoteHtml = (q, what = '') => q?.engine === 'api' ? `<span class="quote" title="${esc((q.note || '') + '。还没花钱，点「出图」才花')}">${what}<b class="quote-num">${esc(priceText(q))}</b></span>` : `<span class="quote" title="还没扣分，点「出图」才扣">${what}<b class="quote-num">${q?.credits ?? '?'} 积分</b> <span class="${q?.balance == null ? 'credit-bad' : 'muted'}">余额 ${q?.balance ?? '查不到'}</span></span>`;
+const quoteHtml = (q, what = '') => q?.engine === 'api' ? `<span class="quote" title="${esc((q.note || '') + '。尚未产生费用，点「出图」后才计费')}">${what}<b class="quote-num">${esc(priceText(q))}</b></span>` : `<span class="quote" title="尚未扣除积分，点「出图」后才扣除">${what}<b class="quote-num">${q?.credits ?? '?'} 积分</b> <span class="${q?.balance == null ? 'credit-bad' : 'muted'}">余额 ${q?.balance ?? '查不到'}</span></span>`;
 // 页面上有即梦的出图条就在后台先问一次登没登录（CLI 要 3 秒左右，后台会记一会儿），点「用即梦出图」时不用等
 let jmAuth = null, jmAuthAsking = null; // { loggedIn, error, at }
 function jimengAuthPrefetch(fresh = false) {
@@ -644,12 +644,12 @@ async function jimengLoginWait(tab, live, onLogin) {
       await new Promise(res => setTimeout(res, 2000));
       if (!live()) return false;
       a = await api('GET', '/api/jimeng/auth');
-      if (a.login?.state === 'failed') throw new Error(a.login.error || '没登录上');
+      if (a.login?.state === 'failed') throw new Error(a.login.error || '登录失败');
     }
-    if (!a.loggedIn) throw new Error('5 分钟内没在浏览器里确认，再点一次「登录即梦」');
+    if (!a.loggedIn) throw new Error('5 分钟内未在浏览器中确认，请重新点击「登录即梦」');
     jmAuth = { loggedIn: true, at: Date.now() };
     return true;
-  } catch (e) { try { tab?.close(); } catch { /* 用户自己关了 */ } throw new Error(/没登录/.test(e.message) ? e.message : '即梦没登录上：' + e.message); }
+  } catch (e) { try { tab?.close(); } catch { /* 用户自己关了 */ } throw new Error(/未登录/.test(e.message) ? e.message : '即梦登录失败：' + e.message); }
 }
 async function jimengLoginFlow(ctx) {
   const tab = jimengLoginTab();
@@ -684,7 +684,7 @@ async function jimengQuote(ctx) {
     // 出图记录的 how：报价时的模型、比例、分辨率（出图时照这一单出）
     jm.how = { model: rdPid(m), params: { ratio: b.ratio, ...(b.resolution ? { resolution: b.resolution } : {}) } };
     jm.modelName = rdRefId(v.settings?.['模型']) === rdPid(m) ? '' : isApiModel(m) ? m.id : (byId(LIB.models || [], rdPid(m))?.name || m.name);
-    if (!jm.resume) throw new Error(j.result?.message || `${jm.who}没给报价`);
+    if (!jm.resume) throw new Error(j.result?.message || `${jm.who}未返回报价`);
   } catch (e) { jm.phase = 'failed'; jm.msg = e.message; jm.noJimeng = /没有这个出图模型/.test(e.message); }
   rdPaint();
 }
@@ -698,12 +698,12 @@ async function jimengDraw(ctx) {
     // 不是这一版设置里的模型：记上模型名（和 ComfyUI 出的一样）。替换段记成那个分支；how 记出图当时的模型、比例、分辨率
     const runs = await saveRecipeDrafts({ recipe: r.id, version: vid, variant, files: j.result.files, model: jm.modelName || '', how: jm.how });
     const added = runs.filter(x => !x.duplicate);
-    jm.phase = 'done'; jm.msg = `出好 ${j.result.files.length} 张，${added.length ? `记进了 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '都和已有的出图一样，没再记'}`;
+    jm.phase = 'done'; jm.msg = `完成 ${j.result.files.length} 张，${added.length ? `已写入 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '均与已有出图相同，未重复记录'}`;
     toast(jm.msg);
-    notifyDone({ ok: true, text: `出好 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid });
+    notifyDone({ ok: true, text: `完成 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid });
     await load();
     if (location.hash.startsWith('#/recipe/')) render();
-  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast(`${jm?.who || '在线模型'}没出成：` + e.message); notifyDone({ ok: false, text: `${jm?.who || '在线模型'}没出成：` + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid }); }
+  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast(`${jm?.who || '在线模型'}出图失败：` + e.message); notifyDone({ ok: false, text: `${jm?.who || '在线模型'}出图失败：` + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid }); }
   rdPaint();
 }
 // 打开页面时，服务器上有还在跑的任务就接着看

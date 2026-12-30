@@ -20,11 +20,11 @@ function palettePanel(c) {
       <button type="button" class="pal-sw" style="background:${esc(e.hex)}" data-copy="${esc(e.hex)}" title="复制色号 ${esc(e.hex)}"></button>
       <span class="pal-name" title="${esc([e.note, e.from && '取自 ' + e.from].filter(Boolean).join('\n'))}">${esc(e.name)}</span>
       <code class="pal-hex" data-copy="${esc(e.hex)}" title="复制">${esc(e.hex)}</code>
-      <button type="button" class="btn icon-btn" data-paledit="${e.i}" title="改名字、色号">✎</button>
-      <button type="button" class="btn danger icon-btn" data-paldel="${e.i}" title="删掉这个颜色">×</button></div>`;
+      <button type="button" class="btn icon-btn" data-paledit="${e.i}" title="修改名称、色号">✎</button>
+      <button type="button" class="btn danger icon-btn" data-paldel="${e.i}" title="删除这个颜色">×</button></div>`;
   return `<div class="panel" id="sec-palette"><div class="panel-head">
-      <h2 title="角色的主色：画图、拆 Live2D 图层、核对颜色用。点色块或色号复制；共用的是发色、瞳色、肤色这些，衣服的颜色按造型分">色板 <span class="tag">${n ? `${n} 个` : '还没有'}</span></h2>
-      <span class="acts"><button class="btn" data-paladd>加一个</button><button class="btn ${n ? '' : 'primary'}" data-palai title="打开「问 AI」，请它看定稿头像和当前造型的正面全身，取 6～10 个主色写进角色卡">让 AI 取色板</button></span></div>
+      <h2 title="角色的主色：画图、拆 Live2D 图层、核对颜色用。点色块或色号复制；共用的是发色、瞳色、肤色这些，衣服的颜色按造型分">色板 <span class="tag">${n ? `${n} 个` : '暂无'}</span></h2>
+      <span class="acts"><button class="btn" data-paladd>添加</button><button class="btn ${n ? '' : 'primary'}" data-palai title="打开「问 AI」，请它看定稿头像和当前造型的正面全身，取 6～10 个主色写进角色卡">让 AI 取色板</button></span></div>
     ${n ? groups.map(g => `<p class="section-title pal-group">${esc(g.name)}</p><div class="pal-list">${g.items.map(row).join('')}</div>`).join('') : ''}
   </div>`;
 }
@@ -42,8 +42,8 @@ async function paletteForm(c, i) {
   const list = Array.isArray(c.palette) ? c.palette.map(e => ({ ...e })) : [];
   const cur = i == null ? { name: '', hex: '#888888', look: '' } : list[i];
   const looks = looksOf(c);
-  const fd = await askForm(i == null ? '加一个颜色' : '改颜色', `
-    <label>名字 <input name="name" value="${esc(cur.name || '')}" placeholder="比如 发色（主）、瞳色、外套" required maxlength="40"></label>
+  const fd = await askForm(i == null ? '添加颜色' : '改颜色', `
+    <label>名字 <input name="name" value="${esc(cur.name || '')}" placeholder="例如 发色（主）、瞳色、外套" required maxlength="40"></label>
     <label>色号 <span class="pal-hexin"><input type="color" data-colorpick value="${esc(normHexJs(cur.hex) || '#888888')}"><input name="hex" value="${esc(cur.hex || '')}" placeholder="#c8ccd6" required></span></label>
     <label>属于 <select name="look"><option value="">共用（发色、瞳色、肤色……）</option>${looks.map(l => `<option value="${esc(l.id)}" ${cur.look === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <label>说明 <input name="note" value="${esc(cur.note || '')}" placeholder="可以不写"></label>`, form => {
@@ -58,7 +58,7 @@ async function paletteForm(c, i) {
   if (!e.look) delete e.look;
   if (!e.note) delete e.note;
   if (i == null) list.push(e); else list[i] = e;
-  if (await savePalette(c, list)) toast(i == null ? `加好了：${e.name}` : `改好了：${e.name}`);
+  if (await savePalette(c, list)) toast(i == null ? `已添加：${e.name}` : `已修改：${e.name}`);
 }
 
 // 「让 AI 取色板」的那段话：看哪几张图、取哪些颜色、写到哪、写完列表核对（做法在 recipes skill 的 schema.md「色板」）
@@ -85,9 +85,9 @@ function bindPalette(c) {
   view.querySelectorAll('[data-paledit]').forEach(b => b.onclick = () => paletteForm(c, +b.dataset.paledit));
   view.querySelectorAll('[data-paldel]').forEach(b => b.onclick = async () => {
     const all = list(), e = all[+b.dataset.paldel];
-    if (!e || !(await askConfirm(`删掉「${e.name}」（${e.hex}）？`, '', { ok: '删掉', danger: true }))) return;
+    if (!e || !(await askConfirm(`删除「${e.name}」（${e.hex}）？`, '', { ok: '删除', danger: true }))) return;
     all.splice(+b.dataset.paldel, 1);
-    if (await savePalette(c, all)) toast(`删掉了：${e.name}`);
+    if (await savePalette(c, all)) toast(`已删除：${e.name}`);
   });
   view.querySelectorAll('[data-palai]').forEach(b => b.onclick = () => prefillChat(paletteAsk(c, sheetLook[c.id])));
 }
@@ -104,7 +104,7 @@ const fitRowHeight = (aspects, width, gap, maxH) => aspects.length ? Math.min(ma
 
 async function composeSheetDialog(c, lookId) {
   const look = looksOf(c).find(l => l.id === lookId && l.kind !== 'base') || looksOf(c).find(l => l.kind !== 'base');
-  if (!look) return toast('这个角色还没有服装造型');
+  if (!look) return toast('这个角色暂无服装造型');
   const slotOf = k => SHEET_SLOTS.find(s => s.key === k);
   const viewName = v => (LIB.views || []).find(x => x[0] === v)?.[1] || v;
   const groups = COMPOSE_ROWS.flatMap(r => r.slots).map(k => ({ key: k, title: slotOf(k).title, items: sheetItems(c, slotOf(k), look.id).map(f => ({ rel: `${c._dir}/${f.file}`, cap: k === 'base' ? '素体' : k === 'expr' ? (f.note || '').replace(/^表情差分[：:]\s*/, '').split(/[（(，,]/)[0] || viewName(f._view) : slotOf(k).title })) }));
@@ -186,21 +186,21 @@ async function composeSheetDialog(c, lookId) {
     if (my !== drawing) return;
     canvas = rows.length ? cv : null;
     const box = modal.querySelector('[data-preview]');
-    if (box) { box.innerHTML = ''; if (canvas) box.append(canvas); else box.innerHTML = '<p class="muted">还没挑图。</p>'; }
+    if (box) { box.innerHTML = ''; if (canvas) box.append(canvas); else box.innerHTML = '<p class="muted">未挑选图片。</p>'; }
     modal.querySelectorAll('[data-dl],[data-savesheet]').forEach(b => b.disabled = !canvas);
   }
 
-  const blob = () => new Promise((res, rej) => canvas ? canvas.toBlob(b => b ? res(b) : rej(new Error('拼图没生成出来')), 'image/png') : rej(new Error('还没挑图')));
+  const blob = () => new Promise((res, rej) => canvas ? canvas.toBlob(b => b ? res(b) : rej(new Error('拼图生成失败')), 'image/png') : rej(new Error('未挑选图片')));
   function paint() {
     const n = groups.reduce((k, g) => k + g.items.length, 0);
     modal.innerHTML = `<div class="dlg form compose-dlg"><div class="dlg-head"><b>拼设定表 · ${esc(title)}</b><button class="btn" data-close>关闭</button></div>
-      ${n ? '' : '<p class="warn small">这个造型还没有设定图：先在「设定图」里生成或拖进来。</p>'}
+      ${n ? '' : '<p class="warn small">这个造型暂无设定图：先在「设定图」里生成或拖进来。</p>'}
       <div class="compose-pick">${groups.filter(g => g.items.length).map(g => `<div class="compose-group"><span class="small muted">${esc(g.title)}</span>
         <div class="compose-thumbs">${g.items.map(it => `<button type="button" class="compose-thumb ${picked.has(it.rel) ? 'on' : ''}" data-pickimg="${esc(it.rel)}" title="${esc(it.cap)}"><img src="${thumbUrl(it.rel)}" alt=""></button>`).join('')}</div></div>`).join('')}
         ${pal.length ? `<label class="small compose-pal"><input type="checkbox" data-withpal ${withPalette ? 'checked' : ''}> 色板（${pal.length} 个）</label>` : ''}</div>
       <div class="compose-preview" data-preview><p class="muted small">正在拼…</p></div>
       <div class="acts"><button type="button" class="btn" data-dl disabled>下载</button>
-        <button type="button" class="btn primary" data-savesheet disabled title="存进「${esc(look.name)}」，图类记成「拼好的设定表」">存进「${esc(look.name)}」</button></div></div>`;
+        <button type="button" class="btn primary" data-savesheet disabled title="存进「${esc(look.name)}」，图类保存为「拼好的设定表」">存进「${esc(look.name)}」</button></div></div>`;
     if (!modal.open) modal.showModal();
     modal.querySelectorAll('[data-pickimg]').forEach(b => b.onclick = () => {
       const r = b.dataset.pickimg;
@@ -224,7 +224,7 @@ async function composeSheetDialog(c, lookId) {
         const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(b); });
         const r = await api('POST', `/api/characters/${encodeURIComponent(c.id)}/refs`, { filename: 'character-sheet.png', dataBase64: b64, look: look.id, view: 'character-sheet', analyzed: true,
           note: `拼好的设定表（${look.name}）：${groups.filter(g => g.items.some(it => picked.has(it.rel))).map(g => g.title).concat(withPalette && pal.length ? ['色板'] : []).join('、')}` });
-        if (r.duplicate) toast('一样的设定表已经存过了');
+        if (r.duplicate) toast('相同的设定表已存在');
         else { toast(`存进「${look.name}」了`); modal.close(); await load(); render(); }
       } catch (err) { toast(err.message); }
       btn.disabled = !canvas;

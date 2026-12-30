@@ -28,7 +28,7 @@ const fixRun = t => { const r = t.target.recipe && byId(LIB.recipes || [], t.tar
 function fixTabsHtml(t, cur) {
   if (!fixRun(t)) return ''; // 角色参考图：只有自己圈
   const tab = (id, name, tip) => `<button type="button" class="chip ${id === cur ? 'on' : ''}" data-fixtab="${esc(id)}" aria-pressed="${id === cur}" title="${esc(tip)}">${esc(name)}</button>`;
-  return `<div class="fix-tabs"><span class="seg">${regionOps().map(id => tab(id, opName(id), LIB.operations[id].hint || '')).join('')}${tab('mask', '自己圈', '在图上框一块或涂一块，写这块改成什么，只重画那块')}</span></div>`;
+  return `<div class="fix-tabs"><span class="seg">${regionOps().map(id => tab(id, opName(id), LIB.operations[id].hint || '')).join('')}${tab('mask', '局部重绘', '框选或涂抹区域，写这块改成什么，仅重绘该区域')}</span></div>`;
 }
 function bindFixTabs(t, cur) {
   modal.querySelectorAll('[data-fixtab]').forEach(b => b.onclick = () => { if (b.dataset.fixtab !== cur) fixDialog(t, b.dataset.fixtab); });
@@ -43,7 +43,7 @@ function fixDialog(t, op = null) {
 }
 
 const REGION_DENOISE = 0.9; // 本地模型重画的改动幅度默认值：圈的范围里几乎整块重画
-const REGION_TOOLS = [['rect', '框', '拖一个矩形'], ['brush', '画笔', '涂出不规则的范围'], ['erase', '橡皮', '擦掉多圈的']];
+const REGION_TOOLS = [['rect', '框', '拖一个矩形'], ['brush', '画笔', '涂出不规则的范围'], ['erase', '橡皮', '擦除多选区域']];
 async function regionDialog(t) {
   const { target, src, title } = t;
   // bar：出图条（draw-bar.js）管模型、LoRA、分辨率、改动幅度、改参数（负向、seed），模型列表读到了才建
@@ -73,7 +73,7 @@ async function regionDialog(t) {
   // ---- 画遮罩：canvas 和原图一样大（按原图像素记），用 CSS 缩到和图一样大显示 ----
   await new Promise(res => { img.onload = res; img.onerror = res; img.src = src; });
   if (!alive()) return;
-  if (!img.naturalWidth) { form.innerHTML = '<p class="err">图读不出来</p>'; return; }
+  if (!img.naturalWidth) { form.innerHTML = '<p class="err">图无法读取</p>'; return; }
   cv.width = img.naturalWidth; cv.height = img.naturalHeight;
   st.size = Math.max(8, Math.round(Math.max(cv.width, cv.height) / 25 / 2) * 2);
   ctx.fillStyle = ctx.strokeStyle = 'rgb(255, 64, 64)';
@@ -144,7 +144,7 @@ async function regionDialog(t) {
   function paintInfo() {
     const b = st.painted ? maskBox() : null;
     if (!b) st.painted = false;
-    $('[data-rinfo]').textContent = b ? `圈了 ${b[2] - b[0]}×${b[3] - b[1]}（原图 ${cv.width}×${cv.height}）` : `原图 ${cv.width}×${cv.height}，在图上框一块或涂一块`;
+    $('[data-rinfo]').textContent = b ? `已选 ${b[2] - b[0]}×${b[3] - b[1]}（原图 ${cv.width}×${cv.height}）` : `原图 ${cv.width}×${cv.height}，框选或涂抹区域`;
   }
 
   // ---- 下面的表：这块改成什么、用哪个模型、报价 / 重画、结果 ----
@@ -161,19 +161,19 @@ async function regionDialog(t) {
     else if (m) row = drawBarHtml(st.bar, { busy: st.busy, before: `<span class="small">${quoteHtml(st.quote)}</span>`, main: main('data-rdraw', st.busy ? '正在出图…' : drawPriceLabel(st.quote)),
       after: `<button type="button" class="btn" data-rquote ${ready ? '' : 'disabled'} title="${esc(why)}">改了再报价</button>` });
     form.innerHTML = `<label class="label" for="region-text">这块改成什么</label>
-      <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，比如 open hand, five fingers, holding a brush' : '比如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
+      <textarea id="region-text" data-rtext rows="3" placeholder="${m && local() ? '英文标签，写这块是什么，例如 open hand, five fingers, holding a brush' : '例如：右手画成张开的手，五根手指'}">${esc(st.text)}</textarea>
       <div class="region-run">
         ${st.models ? (models.length ? row
-          : `<span class="state-chip" data-state="bad" title="本地模型要在模型档案里挂局部重绘的工作流（operations.inpaint.workflow），在线模型要在「模型」页勾上">没有能用的模型</span><button type="button" class="btn" data-ropenmodels>去勾选</button>`)
+          : `<span class="state-chip" data-state="bad" title="本地模型要在模型档案里挂局部重绘的工作流（operations.inpaint.workflow），在线模型要在「模型」页勾上">没有能用的模型</span><button type="button" class="btn" data-ropenmodels>前往启用</button>`)
           : st.modelsErr ? `<span class="err small">${esc(st.modelsErr)}</span>` : '<span class="muted small">正在读模型…</span>'}
 </div>
       ${st.prompt && m && !local() ? `<details class="small region-prompt"><summary class="muted">发给模型的提示词</summary><p>${esc(st.prompt)}</p></details>` : ''}
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1) || st.msg)}</div>` : st.msg ? `<p class="small ${st.msgErr ? 'err' : 'muted'}">${esc(st.msg)}</p>` : ''}
-      ${st.busy && !local() ? '<p class="muted small">关掉这个窗口也会接着出，出好的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
-      ${st.files.length ? `<div class="label">出好了 <span class="muted small">挑一张贴回原图，只换圈里的</span></div>
-        <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="出好的第 ${i + 1} 张" alt="">
-          <figcaption>${st.pasted.has(f) ? '<span class="tag ok">贴好了</span>' : `<button type="button" class="btn primary" data-rpaste="${esc(f)}">贴回</button>`}</figcaption></figure>`).join('')}</div>` : ''}
-      ${st.done ? `<p class="small"><span class="tag ok">贴好了</span> ${esc(st.done.label)} <button type="button" class="btn" data-rshow>看结果</button></p>` : ''}`;
+      ${st.busy && !local() ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
+      ${st.files.length ? `<div class="label">已完成 <span class="muted small">选择一张贴回原图，仅替换所选区域</span></div>
+        <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="完成的第 ${i + 1} 张" alt="">
+          <figcaption>${st.pasted.has(f) ? '<span class="tag ok">已贴回</span>' : `<button type="button" class="btn primary" data-rpaste="${esc(f)}">贴回</button>`}</figcaption></figure>`).join('')}</div>` : ''}
+      ${st.done ? `<p class="small"><span class="tag ok">已贴回</span> ${esc(st.done.label)} <button type="button" class="btn" data-rshow>看结果</button></p>` : ''}`;
     bindForm();
   }
   function bindForm() {
@@ -217,7 +217,7 @@ async function regionDialog(t) {
   // 页面在后台时的提醒（notify.js）：在哪 = 配方名，或角色名
   const tell = (ok, text) => notifyDone({ ok, text, where: target.recipe ? recipeWhere(target.recipe) : (byId(LIB.characters || [], target.character)?.name || ''),
     recipe: target.recipe || '', href: target.character ? '#/character/' + encodeURIComponent(target.character) : '' });
-  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); tell(false, '局部重绘没出成：' + e.message); };
+  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); tell(false, '局部重绘出图失败：' + e.message); };
 
   // 本机 ComfyUI：交给后台跑，出好自动贴回；这里每 1.5 秒看一次进度
   async function runComfy() {
@@ -235,7 +235,7 @@ async function regionDialog(t) {
         st.progress = j.progress; st.msg = j.step || '';
         if (alive()) { const bar = form.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.msg); }
         if (j.state === 'running') continue;
-        if (j.state !== 'done') throw new Error('ComfyUI 没出成：' + (j.error || '没说原因'));
+        if (j.state !== 'done') throw new Error('ComfyUI 出图失败：' + (j.error || '未返回原因'));
         await finished(j.result);
         break;
       }
@@ -265,15 +265,15 @@ async function regionDialog(t) {
         st.log = j.log || []; st.progress = j.progress;
         if (alive()) { const bar = form.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.log.at(-1)); }
         if (j.state === 'running') continue;
-        if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; if (!st.resume) throw new Error(j.result.message || '没报出价来'); }
+        if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; if (!st.resume) throw new Error(j.result.message || '报价失败'); }
         else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; st.resume = null; }
         else throw new Error(j.error || '出图失败');
         break;
       }
       st.busy = false; st.msg = '';
       if (alive()) paintForm();
-      else if (st.files.length && !quote) toast('局部重绘出好了，在「草稿」页；再点一次「修图…」不会自动贴回，要贴回请别关窗口');
-      if (!quote && st.files.length) tell(true, '局部重绘出好了，挑一张贴回');
+      else if (st.files.length && !quote) toast('局部重绘已完成，在「草稿」页；重新点「修图…」不会自动贴回，如需贴回请勿关闭窗口');
+      if (!quote && st.files.length) tell(true, '局部重绘已完成，选择一张贴回');
     } catch (e) { fail(e); }
   }
   async function pasteBack(file, b) {
@@ -289,12 +289,12 @@ async function regionDialog(t) {
   // 贴好了：刷新页面数据，告诉用户记成了哪条
   async function finished(r) {
     st.busy = false; st.msg = '';
-    st.done = r?.kind === 'run' ? { label: `记成 ${r.run.id}（局部重绘 · 从 ${target.run} 改来）`, r }
-      : r?.duplicate ? { label: '和已有的参考图一样，没再存', r } : { label: `存成参考图 ${r?.ref?.file?.split('/').pop() || ''}`, r };
+    st.done = r?.kind === 'run' ? { label: `保存为 ${r.run.id}（局部重绘 · 从 ${target.run} 改来）`, r }
+      : r?.duplicate ? { label: '与已有参考图相同，未重复保存', r } : { label: `存成参考图 ${r?.ref?.file?.split('/').pop() || ''}`, r };
     await load(); render();
     if (alive()) paintForm();
-    toast('局部重绘好了：' + st.done.label);
-    tell(true, '局部重绘好了');
+    toast('局部重绘已完成：' + st.done.label);
+    tell(true, '局部重绘已完成');
   }
   function showDone() {
     const r = st.done?.r;

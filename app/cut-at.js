@@ -29,14 +29,14 @@ async function cutAtDialog(r, x) {
   const st = { points: [], tol: cut?.tol ?? (steps.some(s => s.type === 'pixel') ? 12 : 30), busy: false, note: '' };
   const img = new Image();
   img.src = dataUrl(`${r._dir}/${x.file}`);
-  try { await img.decode(); } catch { return toast('这张图读不出来'); }
+  try { await img.decode(); } catch { return toast('这张图无法读取'); }
   const w = img.naturalWidth, h = img.naturalHeight;
   modal.innerHTML = `<div class="dlg form cutat-dlg"><div class="dlg-head"><b>点掉背景 · ${esc(x.id)}</b><button class="btn" data-close>关闭</button></div>
     <p class="muted small" style="margin:0">点一下要去掉的那块，和它颜色接近、连在一起的都变透明。点多了就撤销，或把色差调小再点。</p>
     <div class="cutat-stage"><canvas width="${w}" height="${h}" aria-label="点要去掉的背景"></canvas></div>
     <div class="cutat-bar"><label class="small" title="和点到的颜色差多少以内算同一块：调大去得多，调小去得少。只影响后面点的">色差 <input type="range" min="1" max="120" value="${st.tol}" data-tol> <span data-tolv>${st.tol}</span></label>
       <button type="button" class="btn" data-undo title="Ctrl+Z">撤销</button><span class="muted small" data-note role="status"></span>
-      <button type="button" class="btn primary" data-save title="原来那张不动">存成新的一张</button></div></div>`;
+      <button type="button" class="btn primary" data-save title="原图不变">另存为新图</button></div></div>`;
   const $ = q => modal.querySelector(q), cv = $('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
   // 图放大到看得清：小像素画按整数倍放大，大图缩到窗口里
   const fit = Math.min((Math.min(innerWidth * .94, 900) - 40) / w, (innerHeight * .9 - 190) / h);
@@ -53,8 +53,8 @@ async function cutAtDialog(r, x) {
   const paint = () => {
     $('[data-undo]').disabled = st.busy || !st.points.length;
     $('[data-save]').disabled = st.busy || !st.points.length;
-    $('[data-save]').textContent = st.busy ? '正在存…' : '存成新的一张';
-    $('[data-note]').textContent = st.note || (st.points.length ? `点了 ${st.points.length} 处` : '还没点');
+    $('[data-save]').textContent = st.busy ? '正在存…' : '另存为新图';
+    $('[data-note]').textContent = st.note || (st.points.length ? `点了 ${st.points.length} 处` : '未选取');
   };
   const undo = () => { if (st.busy || !st.points.length) return; st.points.pop(); st.note = ''; redraw(); };
   cv.onclick = e => {
@@ -79,7 +79,7 @@ async function cutAtDialog(r, x) {
     st.busy = true; st.note = ''; paint();
     try {
       const run = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(x.id)}/cut-at`, { points: st.points.map(({ x, y, tol }) => ({ x, y, tol })) });
-      modal.close(); await load(); render(); toast(`存成 ${run.id} 了，${x.id} 没动`);
+      modal.close(); await load(); render(); toast(`存成 ${run.id} 了，${x.id} 未改动`);
     } catch (e) { st.busy = false; st.note = ''; toast(e.message); if (cv.isConnected) paint(); }
   };
   redraw();

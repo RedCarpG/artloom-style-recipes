@@ -494,7 +494,13 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
   } catch (e) { reply.error = e.name === 'AbortError' ? '已停止' : e.message; }
   chatUi.busy = false; chatUi.abort = null;
   // 改了文件：重新读库，页面马上显示新内容
-  if (reply.changed.length) { await load(); render(); toast('AI 修改了 ' + reply.changed.length + ' 个文件，页面已更新'); }
+  if (reply.changed.length) {
+    // AI 给正在看的配方写了新的一版：切过去，不用自己找
+    const rid = ctx.startsWith('recipe:') ? ctx.slice(7) : '', had = new Set((byId(LIB.recipes || [], rid)?.versions || []).map(v => v.id));
+    await load();
+    const last = byId(LIB.recipes || [], rid)?.versions?.at(-1);
+    if (last && had.size && !had.has(last.id)) ui.version[rid] = last.id;
+    render(); toast('AI 修改了 ' + reply.changed.length + ' 个文件，页面已更新'); }
   if (chatUi.ctx === ctx) drawChat();
 }
 

@@ -198,6 +198,8 @@ test('配方页：出图途中刷新页面，进度接得上，出好报结果�
   let state = 'running';
   await page.route('**/api/jobs', r => r.fulfill({ json: { jobs: [{ id: 'draw:zz', kind: 'recipe', state, recipe: RECIPE, version, variant: '', model: 'Seedream 5.5', count: 2, done: 0, progress: null, href: '#/recipe/' + RECIPE, doneHref: '#/recipe/' + RECIPE }] } }));
   await page.route('**/api/draw/jobs/zz', r => r.fulfill({ json: state === 'running' ? { state, log: [], progress: null } : { state, result: { files: ['drafts/a.png', 'drafts/b.png'], runs: [{ id: 'r901' }, { id: 'r902' }] } } }));
+  // 后面的脚本晚到，任务状态先回来：也要接得上
+  await page.route('**/recipe.js*', async r => { await new Promise(ok => setTimeout(ok, 800)); await r.continue(); });
   await page.reload();
   const strip = page.locator('.rd-box[data-rdmode=strip]');
   await strip.getByText('正在出图').or(strip.getByText('出图中')).first().waitFor();

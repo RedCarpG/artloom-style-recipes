@@ -102,13 +102,15 @@ test('平均分：没有 pick 的旧数据和以前一样；挑过的算进我�
   assert.equal(s2.starred, 3);
 });
 
-test('配方页：最新一批出图组上有挑图格子（★ 最好、✕ 不要、不要的折起来）；打完分的旧批不出', () => {
+test('配方页：最新一批在出图条下面有挑图格子（★ 最好、✕ 不要、不要的折起来）；打完分的旧批不出', () => {
   const runs = [{ id: 'r1', comfy: { batch: 'old' }, score: 7 }, { id: 'r2', comfy: { batch: 'old' }, score: 8 },
     { id: 'r3', comfy: { batch: 'new' } }, { id: 'r4', comfy: { batch: 'new' }, pick: 'drop' }, { id: 'r5', comfy: { batch: 'new' }, pick: 'best' }, { id: 'r6', comfy: { batch: 'new' } }];
   const p = page({ ...LIB0, recipes: [recipe(runs)] });
   p.run('pageRecipe("c__s")');
   const h = p.view.innerHTML;
-  const grid = h.slice(h.indexOf('class="pk-grid"'), h.indexOf('class="runs"'));
+  assert.ok(h.indexOf('class="pk-grid"') < h.indexOf('class="panel recipe-refs"'), '在参考图上面');
+  assert.equal(h.split('class="pk-grid"').length, 2, '只有一处');
+  const grid = h.slice(h.indexOf('class="pk-grid"'), h.indexOf('class="panel recipe-refs"'));
   assert.ok(grid.length > 0, '有挑图格子');
   assert.match(grid, /data-pkids="r3,r4,r5,r6"/, '只是新的那一批，按出图顺序');
   assert.match(grid, /挑选完成 · 最好 1 张 · 不要 1 张/);
@@ -120,13 +122,19 @@ test('配方页：最新一批出图组上有挑图格子（★ 最好、✕ 不
   assert.match(h, /<span class="tag score-tag"[^>]*>8 分<\/span>/, '打过具体分的，分还在、写在旁边');
   assert.doesNotMatch(h, /class="stars"/, '不再一排十颗星');
 
-  // 都挑完了：正看着的这次还留着格子；下次打开就不出了
+  // 都挑完了：最新的一版下次打开还在，接着写下一版；后面有了新的一版就不出了
   runs.forEach(x => { x.pick ??= 'ok'; });
   p.run('pageRecipe("c__s")');
   assert.match(p.view.innerHTML, /class="pk-grid"/);
   const p2 = page({ ...LIB0, recipes: [recipe(runs)] });
   p2.run('pageRecipe("c__s")');
-  assert.doesNotMatch(p2.view.innerHTML, /class="pk-grid"/);
+  assert.match(p2.view.innerHTML, /class="pk-grid"/);
+  assert.match(p2.view.innerHTML, /data-nextform/);
+  const r3 = recipe(runs);
+  r3.versions.push({ ...r3.versions[0], id: 'v2' });
+  const p3 = page({ ...LIB0, recipes: [r3] });
+  p3.run('ui.version.c__s = "v1"; pageRecipe("c__s")');
+  assert.doesNotMatch(p3.view.innerHTML, /class="pk-grid"|data-nextform/);
 
   // 旧批都打了分、新批没有 batch：不出格子
   const q = page({ ...LIB0, recipes: [recipe([{ id: 'r1', comfy: { batch: 'old' }, score: 7 }, { id: 'r2' }])] });

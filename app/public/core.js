@@ -5,7 +5,7 @@
 let LIB = null;
 const view = document.getElementById('view');
 const modal = document.getElementById('modal');
-const ui = { version: {}, filter: {}, branch: {}, only: {}, model: {}, render: {}, picked: [] };
+const ui = { version: {}, filter: {}, branch: {}, only: {}, model: {}, render: {}, picked: [], want: {} };
 // 页面上显示着进度的出图任务：任务 id（GET /api/jobs 里的，draw:… / comfy:… / batch:…）→ 显示在哪一页（#/…）。
 // 页面开始看一个任务的进度时记一笔；左下角「出图中」小卡（draw-card.js）在那一页不重复显示，点小卡也跳回这一页
 const drawShown = new Map();

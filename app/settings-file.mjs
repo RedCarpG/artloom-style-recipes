@@ -7,6 +7,7 @@
 // 改设置一律走 updateSettingsFile：文件存在却读不出来（或不是一个 JSON 对象）就报错、不写，原文件一个字不动。
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace-file.mjs';
 
 export const stripBom = text => String(text).replace(/^﻿/, '');
 export const parseJsonText = text => JSON.parse(stripBom(text));
@@ -43,6 +44,6 @@ export function updateSettingsFile(file, fn) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  replaceFile(tmp, file);
   return out;
 }

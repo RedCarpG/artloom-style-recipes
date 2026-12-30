@@ -315,7 +315,7 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     await p.selectOption('dialog[open] [name=look]', 'daily');
     await p.click('dialog[open] button[value=ok]');
     await p.waitForSelector('#sec-drafts .draft-done');
-    assert.match(await p.textContent('#sec-drafts'), /暂无待挑选的 Cirra 草稿[^]*已收入的 1 张/);
+    assert.match(await p.textContent('#sec-drafts'), /暂无待挑选的 Cirra 作品[^]*已收入的 1 张/);
     const card = JSON.parse(fs.readFileSync(path.join(srv.data, 'characters', 'Cirra', 'character.json'), 'utf8'));
     assert.equal(card.refs.at(-1).look, 'daily');
     // 草稿页多选：只看没指定角色的，全选，一次指定
@@ -329,14 +329,14 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     await p.click('[data-draftwhoall]');
     await p.check('dialog[open] [name=who]');
     await p.click('dialog[open] button[value=ok]');
-    await p.waitForSelector('text=草稿都指定过角色了');
+    await p.waitForSelector('text=作品都指定过角色了');
     await p.click('[data-draftsel=off]');
     assert.equal(await p.locator('figure[data-draft]').count(), 2);
     assert.deepEqual(errors, []);
   } finally { await b.close(); await srv.stop(); }
 });
 
-test('页面：顶栏有「草稿」，drafts.js 加进了 index.html，演示版给 /api/drafts 一个空的回答', () => {
+test('页面：顶栏有「作品」，drafts.js 加进了 index.html，演示版给 /api/drafts 一个空的回答', () => {
   const html = fs.readFileSync(path.join(ROOT, 'app', 'public', 'index.html'), 'utf8');
   assert.match(html, /href="#\/drafts"/);
   assert.match(html, /<script src="drafts.js"><\/script>/);

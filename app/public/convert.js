@@ -99,7 +99,7 @@ function pageConvert(r) {
   const chip = (attr, val, on, text) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(text)}</button>`;
   const pickRuns = pick ? all.filter(x => x.source === pick).length : 0;
 
-  view.innerHTML = `${backLink('#/', '所有配方')}
+  view.innerHTML = `${backLink('#/recipes', '所有配方')}
     <div class="rhead">
       <h1>${esc(recipeName(r))}</h1><span class="state-chip" title="转换配方：做法固定，每次放进一张要转的图">转换</span>
       <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}"${x.summary ? ` title="${esc(x.summary)}"` : ''}>${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>

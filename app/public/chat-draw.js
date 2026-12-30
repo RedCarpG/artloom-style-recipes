@@ -90,7 +90,7 @@ function cdInner(key) {
 }
 // 出到哪：只有不是这一页的配方、不是正在看的那一版才写；随手出图写「进草稿」
 function cdWhere(plan) {
-  if (plan.kind !== 'recipe') return '进草稿';
+  if (plan.kind !== 'recipe') return '存入作品';
   const r = cdRecipe(plan), here = chatUi.ctx === `recipe:${plan.recipe}`;
   const seen = (typeof ui !== 'undefined' && ui.version?.[plan.recipe]) || r?.versions?.at(-1)?.id;
   const ver = !here || plan.version !== seen ? plan.version || '' : '';
@@ -106,11 +106,11 @@ function cdBody(key, plan, live, bar) {
   }
   if (st === 'done' || ((st === 'failed' || st === 'stopped') && (plan.runs?.length || plan.files?.length))) {
     const imgs = cdImages(plan);
-    const note = st === 'done' ? (plan.kind === 'recipe' ? `已写入 ${plan.version}${plan.variant ? ' · ' + plan.variant : ''} 的出图记录` : '在「草稿」页') : '';
+    const note = st === 'done' ? (plan.kind === 'recipe' ? `已写入 ${plan.version}${plan.variant ? ' · ' + plan.variant : ''} 的出图记录` : '在「作品」页') : '';
     const pickRuns = plan.kind === 'recipe' ? cdRuns(plan) : [];
     const grid = pickRuns.length ? pickGridHtml(cdRecipe(plan), pickRuns) : `<div class="cd-thumbs">${imgs.map(x => `<button type="button" class="cd-thumb" data-cdimg="${esc(x.src)}" title="${esc(x.label)}"><img src="${esc(dataUrl(x.src))}" alt="${esc(x.label)}" loading="lazy"></button>`).join('')}</div>`;
     return `${st !== 'done' ? cdFailLine(plan) : ''}${grid}
-      ${note ? `<div class="small muted">${note}${plan.kind === 'recipe' ? ` · <a href="#/recipe/${encodeURIComponent(plan.recipe)}" data-cdgo>前往配方页</a>` : ' · <a href="#/drafts">前往草稿页</a>'}</div>` : ''}`;
+      ${note ? `<div class="small muted">${note}${plan.kind === 'recipe' ? ` · <a href="#/recipe/${encodeURIComponent(plan.recipe)}" data-cdgo>前往配方页</a>` : ' · <a href="#/drafts">前往作品页</a>'}</div>` : ''}`;
   }
   if (st === 'failed' || st === 'stopped') return `${cdFailLine(plan)}<div class="cd-acts"><button type="button" class="btn" data-cdretry title="回到提议，可以改设置再出">再试</button></div>`;
   if (st === 'dropped') return `<div class="cd-acts"><span class="small muted">没出</span><button type="button" class="btn" data-cdretry title="恢复提议">还是要出</button></div>`;
@@ -120,7 +120,7 @@ function cdBody(key, plan, live, bar) {
   let main, before = '', after = '';
   const blocked = plan.blocked || (!bar && '正在读取出图模型…');
   if (plan.blocked) main = { label: '出图', disabled: true, why: plan.blocked };
-  else if (local) main = { label: '出图', disabled: !!blocked || other || live.starting, why: blocked || (other ? '另一批正在出图，请等待完成' : `点击后由本机 ComfyUI 出图${plan.startComfy ? '（ComfyUI 未运行，会先自动启动，约需 1～2 分钟）' : ''}；完成的图${plan.kind === 'recipe' ? '写入出图记录' : '进草稿'}`) };
+  else if (local) main = { label: '出图', disabled: !!blocked || other || live.starting, why: blocked || (other ? '另一批正在出图，请等待完成' : `点击后由本机 ComfyUI 出图${plan.startComfy ? '（ComfyUI 未运行，会先自动启动，约需 1～2 分钟）' : ''}；完成的图${plan.kind === 'recipe' ? '写入出图记录' : '进作品'}`) };
   else if (q.phase === 'quote') main = { label: `出图 · ${priceText(q.quote)}`, disabled: !!blocked || live.starting, why: q.quote?.engine === 'api' ? q.quote.note : `按这个价出（最多 ${priceText(q.quote)}）${q.quote?.balance != null ? `，余额 ${q.quote.balance}` : ''}` };
   else if (q.phase === 'needlogin' || q.phase === 'loggingin') {
     main = null;
@@ -291,11 +291,11 @@ async function cdWatch(key) {
     }
     let j;
     try { j = await pollDrawJob(job.id, x => { live.progress = x.progress; live.step = x.log?.at(-1) || ''; cdPaint(key); }); }
-    catch (e) { return finish({ state: /已停止/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? `后台已重启，无法继续显示本批进度，请到${plan.kind === 'recipe' ? '配方页' : '「草稿」页'}查看` : e.message }); }
+    catch (e) { return finish({ state: /已停止/.test(e.message) ? 'stopped' : 'failed', error: /找不到这个出图任务/.test(e.message) ? `后台已重启，无法继续显示本批进度，请到${plan.kind === 'recipe' ? '配方页' : '「作品」页'}查看` : e.message }); }
     const files = j.result?.files || [];
     if (plan.kind !== 'recipe') return finish({ state: 'done', files });
     // 配方图后台已经记进这一版的出图记录
-    if (j.result?.saveError) return finish({ state: 'failed', error: `图已完成，在「草稿」页，但没有写入出图记录（${j.result.saveError}）` });
+    if (j.result?.saveError) return finish({ state: 'failed', error: `图已完成，在「作品」页，但没有写入出图记录（${j.result.saveError}）` });
     return finish({ state: 'done', runs: (j.result?.runs || []).map(x => x.id), files });
   } catch (e) { return finish({ state: 'failed', error: e.message }); }
 }

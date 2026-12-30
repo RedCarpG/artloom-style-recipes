@@ -1,11 +1,11 @@
-// ArtLoom 前端 · 顶栏：刷新页面、打开和刷新在线工具的网页、拖文件进窗口的提示、重启后台和更新提示、「出图工具」菜单、在线工具的积分
+// ArtLoom 前端 · 顶栏：刷新页面、打开和刷新在线工具的网页、拖文件进窗口的提示、重启后台和更新提示、「模型与服务」菜单、在线工具的积分
 // 从 app.js 拆出来的普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
 
 // ---------- 打开在线工具的网页（即梦、Midjourney……）----------
 // 这些网站不让嵌进别的页面，所以在 ArtLoom 旁边另开一个没有地址栏的窗口（后台用 Edge 应用窗口开，登录状态和平常的 Edge 共用），
 // 出好的图直接拖回 ArtLoom。网址用工具清单的 site。没有 Edge / Chrome 就开新标签页。
-// 资料（LIB）还没读完（刚打开页面就点了「出图工具」）时是空的，菜单里写「读取中…」，读完了再画
+// 资料（LIB）还没读完（刚打开页面就点了「模型与服务」）时是空的，菜单里写「读取中…」，读完了再画
 const siteTools = () => (LIB?.tools || []).filter(t => t.kind === 'online' && /^https?:\/\//i.test(t.site || ''));
 const siteBtn = (t, cls = 'btn') => t?.site ? `<button type="button" class="${cls}" data-opensite="${esc(t.id)}" title="在 ArtLoom 旁边开一个${esc(t.name)}窗口（登录和平常的 Edge 共用），完成的图拖回 ArtLoom">打开${/^[A-Za-z0-9]/.test(t.name) ? ' ' : ''}${esc(t.name)}</button>` : '';
 const siteOpening = new Set(); // 正在开的：开窗口要几秒，期间再点不会多开一个
@@ -22,7 +22,7 @@ async function openSite(id) {
   } catch (e) { toast(e.message); }
   finally { siteOpening.delete(id); }
 }
-// 「出图工具」菜单里「刷新」：这个工具从 ArtLoom 开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
+// 「模型与服务」菜单里「刷新」：这个工具从 ArtLoom 开的窗口还开着，就切过去按 F5；已经关了，就照常另开一个
 async function refreshSite(id) {
   const t = (LIB?.tools || []).find(t => t.id === id);
   if (!t) return;
@@ -72,7 +72,7 @@ async function reloadPage() {
   let jobs = [];
   try { jobs = (await api('GET', '/api/jobs'))?.jobs || []; } catch { /* 问不到就当没有 */ }
   const n = jobs.filter(x => x.state === 'running' && x.dialog && x.id.startsWith('draw:')).length;
-  if (n) lose.push(`还有 ${n} 个设定图或局部重绘任务正在出图：完成后存入「草稿」页，需在那里查看。`);
+  if (n) lose.push(`还有 ${n} 个设定图或局部重绘任务正在出图：完成后存入「作品」页，需在那里查看。`);
   if (lose.length && !await askConfirm('刷新页面？', lose.join('\n'), { ok: '刷新' })) return;
   location.reload();
 }
@@ -151,7 +151,7 @@ checkVersion();
 setInterval(checkVersion, 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 
-// ---------- 顶栏「出图工具」：本机 ComfyUI 的状态和开关、在线出图网页、去「模型」页 ----------
+// ---------- 顶栏「模型与服务」：本机 ComfyUI 的状态和开关、在线出图网页、去「模型」页 ----------
 // 按钮上的小圆点是本机 ComfyUI：灰的没开，绿的开着，黄的闪是正在出图或正在启动；这台电脑没选本地模型（/api/comfy/status 的 local 是 false）就不显示圆点和 ComfyUI 那组。
 // 页面看得见时每 45 秒问一次（在出图、在启动时 15 秒），切到后台不问，切回来马上问一次。
 // 菜单用 popovertarget 打开：Esc、点别处会关，关了焦点回到按钮；方向键、Tab 能走到每一项
@@ -166,9 +166,9 @@ function paintComfyDot(c) {
   comfyDotLast = c;
   const st = c?.local ? comfyState(c) : null;
   toolsBtn.dataset.state = st || '';
-  toolsBtn.innerHTML = `${st ? '<i aria-hidden="true"></i>' : ''}出图工具`;
-  toolsBtn.title = st ? `本机 ComfyUI ${comfyStateName(c)}。展开可释放显存、关闭程序、查看即梦状态、打开出图网页` : '出图工具：看 ComfyUI、即梦的状态，打开出图网页';
-  toolsBtn.setAttribute('aria-label', st ? `出图工具（本机 ComfyUI ${comfyStateName(c)}）` : '出图工具');
+  toolsBtn.innerHTML = `${st ? '<i aria-hidden="true"></i>' : ''}模型<span class="nav-more">与服务</span>`;
+  toolsBtn.title = st ? `本机 ComfyUI ${comfyStateName(c)}。展开可释放显存、关闭程序、查看即梦状态、打开出图网页` : '查看 ComfyUI、在线工具的状态，打开网页，管理模型';
+  toolsBtn.setAttribute('aria-label', st ? `模型与服务（本机 ComfyUI ${comfyStateName(c)}）` : '模型与服务');
   if (toolsMenu.matches(':popover-open')) fillToolsMenu();
   comfyTabSync(c); // 「ComfyUI」页（comfy-tab.js）
   paintToolsStrip();
@@ -311,7 +311,7 @@ function fillToolsMenu() {
     `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，完成的图拖回 ArtLoom">在线</div>
       ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都未安装完成' : '工具清单里暂无在线工具'}</p>`}
     ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">未安装完成：${esc(notReady.join('、'))}</a>` : ''}
-    <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">更多设置（模型页）</a>`;
+    <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">管理模型（启用、安装、填写密钥）</a>`;
   if (html === fillToolsMenu.last && toolsMenu.childElementCount) return; // 没变就不重画：免得正要点的那项被换掉
   toolsMenu.innerHTML = fillToolsMenu.last = html;
   if (keep != null) [...toolsMenu.querySelectorAll('[role=menuitem]')].find(el => itemKey(el) === keep)?.focus(); // 状态刷新了，焦点留在原来那项
@@ -334,7 +334,7 @@ toolsMenu.addEventListener('beforetoggle', e => {
   loadSiteOpen(); // 在线工具的窗口还开没开着（开着的那行显示「刷新」）
 });
 
-// ---------- 在线工具还剩多少积分：顶栏「出图工具」菜单和「模型」页 ----------
+// ---------- 在线工具还剩多少积分：顶栏「模型与服务」菜单和「模型」页 ----------
 // GET /api/credits：后台记着上次查的（即梦查一次要 5～7 秒），先给旧的、过期了自己在后台重查（refreshing），这边过几秒再问一次。
 // 没有查余额办法的工具（Midjourney 这类，工具清单没写 balance）写它怎么收费、余额去网站看，不编数字
 let creditsLast = {}, creditsTimer = 0; // 工具 id → 后台给的那一项
@@ -422,14 +422,14 @@ async function comfyAct(what) {
   } catch (err) { toast(err.message); }
   pollComfyDot();
 }
-// ---------- 窗口够宽时「出图工具」横着摊开 ----------
+// ---------- 窗口够宽时「模型与服务」横着摊开 ----------
 // 顶栏放得下就不收进菜单：本机 ComfyUI（点了去「ComfyUI」页，圆点是开没开）、能用的在线工具（点了打开或刷新它的窗口，带剩多少积分）一个个排开，
-// 行尾 ▾ 打开原来的菜单（释放显存、关闭、积分详情）。放不下（导航被挤、顶栏溢出）就收回成「出图工具」按钮
+// 行尾 ▾ 打开原来的菜单（释放显存、关闭、积分详情）。放不下（导航被挤、顶栏溢出）就收回成「模型与服务」按钮
 const toolsStrip = document.getElementById('tools-strip');
 function toolsStripHtml() {
   const c = comfyDotLast, st = c?.local ? comfyState(c) : null;
   const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${comfyStateName(c)}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
-  // 在线工具的小块只看状态、点了展开「出图工具」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
+  // 在线工具的小块只看状态、点了展开「模型与服务」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
   const sites = siteTools().filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
     const num = cr?.state === 'ok' ? `<span class="credit-num">剩余 <b>${esc(String(cr.available))}</b></span>` : '';
@@ -437,7 +437,7 @@ function toolsStripHtml() {
     const tip = t.draw ? (cr?.state === 'ok' ? `${t.name} CLI 已连接` : bad ? `${t.name} CLI ${cr.state === 'nocli' ? '未安装' : '未登录'}` : `${t.name} CLI 状态查询中`) : t.name;
     return `<button type="button" class="tool-chip" popovertarget="draw-tools-menu" ${t.draw ? `data-state="${cr?.state === 'ok' ? 'on' : bad ? 'bad' : ''}"` : ''} title="${esc(tip)}。展开菜单可「打开网页」">${dot}${esc(t.name)}${bad ? `<span class="credit-num">${cr.state === 'nocli' ? '未安装' : '未登录'}</span>` : num}</button>`;
   }).join('');
-  return `<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="出图工具：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">出图工具 ▾</button>${comfy}${sites}`;
+  return `<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="模型与服务：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">模型与服务 ▾</button>${comfy}${sites}`;
 }
 function paintToolsStrip() {
   const html = toolsStripHtml();

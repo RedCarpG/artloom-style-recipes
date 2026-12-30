@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 出一张（临时）图：别的工具或 AI 要图时调这个，不用开 ArtLoom。图存进数据文件夹的草稿 drafts/<来源>/<日期>/（不进 git），
-// 旁边一份同名 .json 记着提示词和参数；ArtLoom 的「草稿」页按来源分组看，满意的收进配方（app/drafts.mjs）。
+// 旁边一份同名 .json 记着提示词和参数；ArtLoom 的「作品」页按来源分组看，满意的收进配方（app/drafts.mjs）。
 //
 //   node tools/draw.mjs "提示词" --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --prompt-file 提示词.txt --model <模型> --ratio <比例> [选项]
@@ -14,7 +14,7 @@
 //
 // 只能在网站上做的平台、做好的图片和视频（ArtLoom 不操作那些网站，由用户自己做，成品都进草稿）：
 //   node tools/draw.mjs --task "提示词" --site midjourney [--kind video] [--ratio 16:9] [--ref 图] [--character 角色] [--from 名字]
-//                                 建一个「待在网站完成」的任务，用户在「草稿」页复制提示词、打开网站、导入成品
+//                                 建一个「待在网站完成」的任务，用户在「作品」页复制提示词、打开网站、导入成品
 //   node tools/draw.mjs --tasks [--for <任务 id>]   看任务做完没有、成品在哪
 //   node tools/draw.mjs --import <文件> [--import <文件>] [--for <任务 id>] [--site 平台] [--prompt-file 提示词.txt | "提示词"] [--from 名字]
 //                                 把已有的图片、视频登记进草稿（复制，原文件不动）；写了 --for 就算那个任务的成品
@@ -788,7 +788,7 @@ async function siteWork() {
       const refs = o.ref.map(r => path.resolve(r)), miss = refs.find(r => !fs.existsSync(r));
       if (miss) throw new Error('找不到参考图：' + miss);
       const t = createTask(DATA, { site, kind: o.kind, prompt: o.prompt, ratio: o.ratio, from, refs, characters });
-      say({ task: t }, `已建任务 ${t.id}（${t.site.name}）：请用户在 ArtLoom「草稿」页按提示完成。\n做完没有：node tools/draw.mjs --tasks --for ${t.id}`);
+      say({ task: t }, `已建任务 ${t.id}（${t.site.name}）：请用户在 ArtLoom「作品」页按提示完成。\n做完没有：node tools/draw.mjs --tasks --for ${t.id}`);
     }
     if (o.for && (o.site || o.prompt || o.character || o.from)) throw new Error('写了 --for 就照任务的平台、提示词、角色和来源，不用再写');
     const files = [];
@@ -894,7 +894,7 @@ function copyNew(f, dir) {
     try { fs.copyFileSync(f, d, fs.constants.COPYFILE_EXCL); return d; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
 }
-// 调用方要的位置（--out）另外复制一份；草稿里的那份留着，ArtLoom 的「草稿」页和出图记录里查得到
+// 调用方要的位置（--out）另外复制一份；草稿里的那份留着，ArtLoom 的「作品」页和出图记录里查得到
 const kept = files.map(f => f.file);
 let delivered = kept;
 if (o.out) {
@@ -907,7 +907,7 @@ record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.s
 if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.recipe ? { recipe: job.recipe.id, version: job.recipe.version } : {}), ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
 else {
   log(`出好了（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);
-  log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「草稿」页能看到，满意的收进配方');
+  log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「作品」页能看到，满意的收进配方');
   if (job.jimeng?.webUrl) log('即梦画布：' + job.jimeng.webUrl);
 }
 

@@ -182,7 +182,7 @@ function pageCharacter(id) {
     ${lookPanels(c)}
     ${aiSpecPanel(c)}
     </div></div>`;
-  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-drafts', '草稿'], ['sec-recipes', '用到的配方']]);
+  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-drafts', '作品'], ['sec-recipes', '用到的配方']]);
   bindCard('characters', c);
   bindAiOps(c);
   bindPalette(c);

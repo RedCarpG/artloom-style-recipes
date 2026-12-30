@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEFAULTS } from './datadir.mjs';
+import { replaceFile } from './replace-file.mjs';
 import { parseLoraOverrides } from './schemes.mjs';
 
 const int = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
@@ -239,7 +240,7 @@ const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 export function writeJsonAtomic(p, obj) {
   const tmp = `${p}.${process.pid}.${Date.now().toString(36)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', { flush: true });
-  fs.renameSync(tmp, p);
+  replaceFile(tmp, p);
 }
 const inside = (base, rel) => { const p = path.resolve(base, rel); return p === base || p.startsWith(base + path.sep) ? p : null; };
 // 改一个配方的 recipe.json 时排队：出图命令可能同时跑好几个（别的项目一次转一批图），各自「读 → 加一条 → 写回」会把别人刚加的盖掉。

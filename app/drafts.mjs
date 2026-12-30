@@ -1,4 +1,4 @@
-// 草稿：出图命令（tools/draw.mjs）出的图先放数据文件夹的 drafts/<来源>/<日期>/，ArtLoom 的「草稿」页按来源分组看。
+// 草稿：出图命令（tools/draw.mjs）出的图先放数据文件夹的 drafts/<来源>/<日期>/，ArtLoom 的「作品」页按来源分组看。
 // 出图命令和 ArtLoom 都用这里（不依赖 paths.mjs：draw.mjs 不开 ArtLoom 也要能写），函数都传数据文件夹进来。
 //
 //   drafts/.gitignore      草稿图和出图记录不进 git（ensureDrafts 写），只有 sources.json 进
@@ -7,17 +7,18 @@
 //   drafts/<来源>/<日期>/<名字>.png + 同名 .json（提示词、模型、参考图……）
 //   drafts/<来源>/_deleted/  删掉的草稿（不彻底删）
 //   drafts/_tasks/         待在网站完成的任务，一个一份 .json；drafts/_import/ 正在导入的临时文件（app/draft-tasks.mjs）
-//   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；草稿页不列：下划线开头的不是来源）
+//   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；作品页不列：下划线开头的不是来源）
 // 来源 = 出图命令的 --from（没写用调用方当前目录名），做成安全的文件夹名（sourceFolder）。
 // 画的是哪个角色：出图命令的 --character 记进草稿 .json 的 characters（角色 id 的数组，页面上能改）；没写的看参考图用了谁的（charactersOf）
 // 收进配方、存进角色时才把图复制进会进 git 的地方；草稿 .json 的 savedTo 记着收到哪去了。
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceFile } from './replace-file.mjs';
 
 export const UNGROUPED = '未分组';
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const isImage = n => IMAGE_EXT.has(path.extname(n).toLowerCase());
-// 视频只有导入来的（draft-tasks.mjs）：草稿页能看、能删、能指定角色，不能收进配方、存进角色（那边都只认图片）
+// 视频只有导入来的（draft-tasks.mjs）：作品页能看、能删、能指定角色，不能收进配方、存进角色（那边都只认图片）
 export const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov']);
 export const isVideo = n => VIDEO_EXT.has(path.extname(n).toLowerCase());
 const isMedia = n => isImage(n) || isVideo(n);
@@ -64,7 +65,7 @@ function writeSources(data, s) {
   for (const [k, v] of Object.entries(s.sources)) if (!v?.name && !v?.into) delete s.sources[k];
   const f = sourcesFile(data), tmp = f + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(s, null, 2) + '\n');
-  fs.renameSync(tmp, f);
+  replaceFile(tmp, f);
   return s;
 }
 // 这个文件夹最后归到哪一组（顺着 into 走，绕回自己就停）
@@ -150,7 +151,7 @@ export function setDraftCharacters(data, rels, ids) {
   const metas = files.map(f => { const j = sidecar(f); return [j, fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() }]; });
   for (const [j, meta] of metas) {
     fs.writeFileSync(j + '.tmp', JSON.stringify({ ...meta, characters: list }, null, 2));
-    fs.renameSync(j + '.tmp', j);
+    replaceFile(j + '.tmp', j);
   }
   return { count: files.length, characters: list };
 }

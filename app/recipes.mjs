@@ -254,7 +254,7 @@ export function drawAfterBest(r, x, profiles) {
 // 草稿（出图命令出的图，drafts/…）收进这一版的出图记录：{ files: [相对数据文件夹的路径], version, variant?, model?, how? }
 // 复制一份进配方（草稿留着），一张一张记，内容一样的跳过；这一次记进来的算一批（挑图用）
 export function addDraftRuns(id, b) {
-  const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + x); return f; });
+  const files = (Array.isArray(b.files) ? b.files : []).map(x => { const f = draftFile(DATA, x); if (!f || !fs.existsSync(f)) throw new Error('找不到这张作品：' + x); return f; });
   if (!files.length) throw new Error('没有要记的图');
   const batch = 'd' + Date.now().toString(36);
   return files.map(f => {
@@ -293,7 +293,8 @@ export function addRecipeRun(id, b) {
   if (how) run.how = how;
   attachGen(r, run, data); // 文件里带着出图参数的（ComfyUI 等），记下来；切到的模型标签优先
   r.runs.push(run);
-  writeJsonAtomic(p, r);
+  // 记录没写成：图也拿掉，不然下次整理会把它补记成一张没有批次、没有评语的
+  try { writeJsonAtomic(p, r); } catch (e) { fs.rmSync(path.join(outDir, fname), { force: true }); throw e; }
   return run;
 }
 

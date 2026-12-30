@@ -39,7 +39,7 @@ test('系统里没有文件管理器：「在文件夹中显示」报错，后�
 test('没装 AI：点「新建配方」先提示，不让人填完表单才报错；装了就照常', { skip }, () => open(async ({ srv, page, json }) => {
   let st = { ready: false, installed: false, hint: '本机未找到 Claude Code。' };
   await json('**/api/ai/status', () => ({ claude: st, codex: st }));
-  await page.goto(srv.base); await ready(page);
+  await page.goto(srv.base + '/#/recipes'); await ready(page);
   await page.click('#newrecipe');
   await page.locator('#confirm-dlg', { hasText: '未安装' }).waitFor();
   await shot(page, 'fu-ai');

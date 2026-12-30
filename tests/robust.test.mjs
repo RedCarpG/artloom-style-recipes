@@ -64,7 +64,7 @@ test('页面地址有坏的编码不报错；对话里解不开的链接当普�
 });
 
 test('所有页面打开都没有 JS 报错', { skip: noBrowser }, async () => {
-  for (const hash of ['#/', `#/recipe/${RECIPE}`, '#/characters', '#/character/Cirra', '#/styles', '#/style/painterly-splash', '#/favorites', '#/models']) {
+  for (const hash of ['#/', '#/recipes', '#/drafts', `#/recipe/${RECIPE}`, '#/characters', '#/character/Cirra', '#/styles', '#/style/painterly-splash', '#/favorites', '#/models']) {
     const { errors } = await inPage(hash);
     assert.deepEqual(errors, [], hash);
   }

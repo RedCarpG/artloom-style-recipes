@@ -3,15 +3,15 @@
 // 普通脚本（不是模块），和别的前端文件共用全局（draftUi 这些在 drafts.js）；加载顺序见 index.html。
 'use strict';
 
-const IMPORT_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mov';
-const importable = f => /^(image|video)\//.test(f.type) || /\.(png|jpe?g|webp|gif|mp4|webm|mov)$/i.test(f.name);
+const IMPORT_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mov,.glb,.vrm,.fbx,.obj,.stl';
+const importable = f => /^(image|video)\//.test(f.type) || /\.(png|jpe?g|webp|gif|mp4|webm|mov|glb|vrm|fbx|obj|stl)$/i.test(f.name);
 const PLACE_KEY = 'artloom.place'; // 上次选的平台
 const draftImport = { busy: false };
-const kindWord = k => k === 'video' ? '视频' : '图片';
-// 几张图、几个视频
+const kindWord = k => ({ video: '视频', '3d': '3D 模型' })[k] || '图片';
+// 几张图、几个视频、几个 3D 模型
 const draftNum = items => {
-  const v = items.filter(it => it.type === 'video').length, n = items.length - v;
-  return [n || !v ? `${n} 张` : '', v ? `${v} 个视频` : ''].filter(Boolean).join(' · ');
+  const v = items.filter(it => it.type === 'video').length, d = items.filter(it => it.type === '3d').length, n = items.length - v - d;
+  return [n || !items.length ? `${n} 张` : '', v ? `${v} 个视频` : '', d ? `${d} 个 3D 模型` : ''].filter(Boolean).join(' · ');
 };
 // 在哪做的：导入时写的平台；出图命令出的看模型
 function draftPlace(it) {
@@ -22,15 +22,15 @@ function draftPlace(it) {
 }
 
 // ---------- 筛选 ----------
-// 有视频才有「类型」，有两个以上平台才有「平台」
+// 有两种以上才有「类型」，有两个以上平台才有「平台」
 function draftFilterHtml() {
   const all = (draftUi.data?.groups || []).flatMap(g => g.items), places = [...new Set(all.map(draftPlace))].sort((a, b) => a.localeCompare(b));
-  const videos = all.filter(it => it.type === 'video').length;
+  const kinds = ['image', 'video', '3d'].map(k => [k, all.filter(it => it.type === k).length]).filter(([, n]) => n);
   // 选着的那种已经没有了（刚删掉最后一个）：回到全部
   if (draftUi.type && !all.some(it => it.type === draftUi.type)) draftUi.type = '';
   if (draftUi.place && !places.includes(draftUi.place)) draftUi.place = '';
   const chip = (v, t, n) => `<button type="button" class="chip ${draftUi.type === v ? 'on' : ''}" data-drafttype="${v}" aria-pressed="${draftUi.type === v}">${t} <span class="n">${n}</span></button>`;
-  const type = videos && videos < all.length ? chip('', '全部', all.length) + chip('image', '图片', all.length - videos) + chip('video', '视频', videos) : '';
+  const type = kinds.length > 1 ? chip('', '全部', all.length) + kinds.map(([k, n]) => chip(k, kindWord(k), n)).join('') : '';
   const place = places.length > 1 ? `<label class="small muted">平台 <select data-draftplace><option value="">全部</option>${places.map(p => `<option ${draftUi.place === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '';
   return type || place ? `<div class="frow draft-filter">${type}${place}</div>` : '';
 }
@@ -86,9 +86,9 @@ async function placeField(cur, { optional = false } = {}) {
 }
 async function newTask() {
   const place = await placeField(null);
-  const fd = await askForm('新建网站任务', `<p class="muted small">用于只能在网站上完成的图片或视频。ArtLoom 保存提示词，完成后将成品导入作品。</p>
+  const fd = await askForm('新建网站任务', `<p class="muted small">用于只能在网站上完成的图片、视频或 3D 模型。ArtLoom 保存提示词，完成后将成品导入作品。</p>
     ${place.html}
-    <label>类型 <select name="kind"><option value="image">图片</option><option value="video">视频</option></select></label>
+    <label>类型 <select name="kind"><option value="image">图片</option><option value="video">视频</option><option value="3d">3D 模型</option></select></label>
     <label>提示词 <textarea name="prompt" rows="5" required></textarea></label>
     <label>比例 <input name="ratio" maxlength="20" placeholder="可不填，例如 16:9"></label>
     ${(LIB.characters || []).length ? `<label>角色 <select name="who"><option value="">不指定</option>${LIB.characters.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>` : ''}`, place.setup, '新建');
@@ -139,7 +139,7 @@ async function uploadDrafts(files, task) {
 }
 async function importDrafts(list, task = '') {
   const files = list.filter(importable);
-  if (!files.length) return toast('只支持 PNG、JPG、WebP、GIF 图片和 MP4、WebM、MOV 视频');
+  if (!files.length) return toast('只支持 PNG、JPG、WebP、GIF 图片，MP4、WebM、MOV 视频，以及 GLB、VRM、FBX、OBJ、STL 模型');
   if (draftImport.busy) return toast('正在导入，请稍候');
   let info = null;
   draftImport.busy = true; // 表单开着时也占住：不会叠出第二张

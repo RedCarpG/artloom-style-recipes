@@ -40,7 +40,7 @@ node <ArtLoom>\tools\draw.mjs --recipe <配方> --scene "画面内容" [--ratio 
 
 ## 只能在网站上做的平台、登记成品（`--task`、`--import`）
 
-命令出不了的平台（如 Midjourney；视频先看下面「直接生成视频」）建一个任务，由用户在网站上做。**不要自己去操作那些网站**：
+命令出不了的平台（如 Midjourney；视频、3D 模型先看下面两节）建一个任务，由用户在网站上做。**不要自己去操作那些网站**：
 
 ```
 node <ArtLoom>\tools\draw.mjs --task "提示词" --site <平台> [--kind video] [--ratio 16:9] [--ref 图片 ...] [--character 角色] [--from 谁要的] [--json]
@@ -96,6 +96,18 @@ node <ArtLoom>\tools\draw.mjs --convert <转换配方 id> --input <图> [--out �
 - 一份报价只能出一次。出错了要重新报价、重新问用户：那一家可能已经收过钱。
 - 「按用量计费」的报不准，照实说「大概」；实际花的（那一家给了的话）记在图旁边 `.json` 的 `api.cost`。
 - 一批最多 4 张；`--ratio`、`--resolution` 只能写这个模型有的，写错会列出能选的。转换配方的「AI 改图」也能用，规矩一样。提示词里参考图写「图1」「图2」。
+
+## 生成 3D 模型（`--kind 3d`）
+
+```
+node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模型> [--ref 正面图 --ref 背面图 --views front,back] [--texture standard] [--faces 10000] [--from 谁要的] --json
+```
+
+- 能用的模型看 `--list` 的【3D 模型】一栏；没有就是没填 key，请用户去「模型」页填，或改用 `--task --kind 3d` 建网站任务。
+- 有图就按图做，文字只作备注（Rodin 除外）；没图才按文字做。几张图必须是同一个物体的不同面，正面必有。图里只有一个主体、背景干净、整个物体在画面内，效果更好。
+- 不用写 `--ratio`。用在游戏里的先问用户要多少面，写 `--faces`。
+- 规矩和视频一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`；只交一次，断了再跑同一句取回。成品是 `.glb`。
+- 不做绑骨、动作、减面。
 
 ## 直接生成视频（`--kind video`）
 

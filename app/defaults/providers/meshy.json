@@ -1,0 +1,62 @@
+{
+  "name": "Meshy",
+  "goodFor": "图片或文字生成 3D 模型",
+  "baseUrl": "https://api.meshy.ai/openapi/v2",
+  "keyEnv": "MESHY_API_KEY",
+  "site": "https://www.meshy.ai",
+  "keyPage": "https://www.meshy.ai/developers/keys",
+  "pricePage": "https://docs.meshy.ai/en/api/pricing",
+  "checked": "2026-12-30",
+  "note": "接口需要 Pro 或更高的订阅，直接使用订阅中的积分。",
+  "modelProtocol": "meshy-v2",
+  "models3d": [
+    {
+      "id": "meshy-7.5",
+      "name": "Meshy 7.5",
+      "text": true,
+      "promptLimit": 800,
+      "maxRefs": 4,
+      "views": "named",
+      "textures": {
+        "none": {
+          "should_texture": false
+        },
+        "standard": {
+          "should_texture": true,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "2k"
+        },
+        "detailed": {
+          "should_texture": true,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "4k"
+        },
+        "extreme": {
+          "should_texture": true,
+          "texture_model": "meshy-7",
+          "enable_pbr": true,
+          "texture_resolution": "8k"
+        }
+      },
+      "faces": {
+        "min": 100,
+        "max": 300000
+      },
+      "price": {
+        "unit": "model",
+        "byTexture": {
+          "none": 20,
+          "standard": 30,
+          "detailed": 30,
+          "extreme": 35
+        },
+        "perCredit": 0.02,
+        "currency": "USD",
+        "checked": "2026-12-30"
+      },
+      "note": "使用 Meshy 订阅的积分"
+    }
+  ]
+}

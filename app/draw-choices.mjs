@@ -13,6 +13,7 @@ import { comfyHomeFor, loadWorkflow } from './comfy-jobs.mjs';
 import { comfyModelsDir, extraModelDirs } from './comfy.mjs';
 import { listProviders, providerKey } from './providers.mjs';
 import { perSecond, videoModels } from './video-providers.mjs';
+import { models3d, price3d } from './model3d-providers.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 
 // 出图命令接了的在线引擎（tools/draw.mjs 的 ENGINES 里除了 comfyui 的）
@@ -92,7 +93,8 @@ export function drawChoices({ status = true } = {}) {
   const apis = listProviders(DATA).map(p => ({ id: p.id, name: p.name, kind: 'online', engine: 'api', cost: '按量收费', chosen: on(p.id), keyPage: p.keyPage || p.site || '', note: p.note || '',
     goodFor: p.goodFor || '', site: p.site || '', pricePage: p.pricePage || '',
     models: p.models.map(m => m.name || m.id), modelInfo: p.models.map(m => ({ name: m.name || m.id, maxRefs: m.maxRefs ?? null, price: priceRange(m.price), note: m.note || '' })),
-    videos: videoModels(p).map(m => ({ name: m.name || m.id, price: videoPrice(m), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
+    videos: videoModels(p).map(m => ({ name: m.name || m.id, price: videoPrice(m), note: m.note || '' })),
+    models3d: models3d(p).map(m => ({ name: m.name || m.id, price: price3d(m), note: m.note || '' })), ...(status ? { keyFrom: process.env[p.keyEnv] ? 'env' : settings.providerKeys?.[p.id] ? 'settings' : '',
       status: providerKey(p, { settings }) ? { state: 'on', text: '已填 key', why: process.env[p.keyEnv] ? `key 来自环境变量 ${p.keyEnv}` : 'key 存在本机设置里，不进 git' }
         : { state: 'bad', text: '没填 key', why: `到${p.name}的网站申请一个 key，点「填 key」贴进来` } } : {}) }));
   return { chosen, kinds: MODEL_KINDS, choices: [...local, ...online, ...apis] };

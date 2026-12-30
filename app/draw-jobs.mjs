@@ -12,6 +12,7 @@ import { listTools } from './tools.mjs';
 import { loadWorkflow } from './comfy-jobs.mjs';
 import { listProviders, providerKey, apiModelItem } from './providers.mjs';
 import { videoItem, videoModels } from './video-providers.mjs';
+import { item3d, models3d } from './model3d-providers.mjs';
 import { profileCaps, jimengCaps, jimengProfileId, modelCaps as capsFor, resolveModelRef } from './model-caps.mjs';
 
 
@@ -76,6 +77,11 @@ export function drawModels() {
 export function drawVideoModels() {
   const settings = readSettings();
   return listProviders(DATA).filter(p => modelChosen(p.id) && providerKey(p, { settings })).flatMap(p => videoModels(p).map(m => videoItem(p, m)));
+}
+// 能生成 3D 模型的（app/model3d-providers.mjs）
+export function draw3dModels() {
+  const settings = readSettings();
+  return listProviders(DATA).filter(p => modelChosen(p.id) && providerKey(p, { settings })).flatMap(p => models3d(p).map(m => item3d(p, m)));
 }
 // meta：{ origin（从哪发起，running-jobs.mjs 的 cleanOrigin）, model（给人看的名字）, count }，页面角落的「出图中」小卡用（GET /api/jobs）。
 // 接着出报过价的单（--resume）不用再给：照那一单报价时的

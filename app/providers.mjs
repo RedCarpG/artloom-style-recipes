@@ -27,7 +27,7 @@ export function listProviders(data) {
   for (const { name: n, file, from } of layeredFiles(data || DEFAULTS, 'providers')) {
     try {
       const p = readJson(file);
-      if (!PROTOCOLS[p.protocol]) continue;
+      if (!PROTOCOLS[p.protocol] && !(p.modelProtocol && !p.protocol)) continue; // 只做 3D 模型的（Tripo、Meshy）不写 protocol
       out.push({ id: path.basename(n, '.json'), ...p, models: Array.isArray(p.models) ? p.models : [], _from: from });
     } catch { /* 跳过 */ }
   }
@@ -37,7 +37,7 @@ export function listProviders(data) {
 export function findModel(providers, ref) {
   const s = String(ref || ''), i = s.indexOf(':');
   const p = i > 0 ? providers.find(x => x.id === s.slice(0, i)) : null;
-  if (!p) return null;
+  if (!p?.protocol) return null; // 没有这一家，或它不出图片
   const id = s.slice(i + 1);
   return id ? { provider: p, model: p.models.find(m => m.id === id) || { id, single: true } } : null;
 }

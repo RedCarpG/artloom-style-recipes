@@ -208,17 +208,20 @@ function useModelsHtml(d) {
   }).join('');
   // 自己填 key 的几家（app/providers.mjs）：没填的收成一行「还能接 N 家」
   const apis = (d?.choices || []).filter(c => c.engine === 'api'), isOn = c => c.status?.state === 'on';
-  const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = info.map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
+  const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = (info.length ? info : c.models3d || []).map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
     const more = info.map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note || '')}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(refsWord(m.maxRefs))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.videos || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['视频', m.note].filter(Boolean).join(' · '))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
+      + (c.models3d || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['3D 模型', m.note].filter(Boolean).join(' · '))}</span></span></span>
+        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
+      + (c.note && !info.length ? `<p class="muted small">${esc(c.note)}</p>` : '')
       + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
-    return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
+    return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length && !c.models3d?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
       state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。账户需有余额才能出图，余额请在官网查看">密钥已填写</span>` : '',
       act: c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
       pickHtml: on ? pick(c) : '', more })
-      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型出图，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
+      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
           <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的密钥" placeholder="${on ? '粘贴新密钥；留空保存即删除' : '粘贴密钥'}">
           <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
   const off = apis.filter(c => !isOn(c)), offOpen = mlOpen.has('off') || off.some(c => c.id === apiKeyOpen);

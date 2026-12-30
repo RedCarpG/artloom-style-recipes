@@ -108,6 +108,7 @@ node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模�
 - 不用写 `--ratio`。用在游戏里的先问用户要多少面，写 `--faces`。
 - 规矩和视频一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`；只交一次，断了再跑同一句取回。成品是 `.glb`。
 - 不做绑骨、动作、减面。
+- 用户想用 Tripo 网站的会员积分：接口用不了，改用 `--task "描述" --site tripo --kind 3d --ref 正面图 --views front` 建网站任务，由用户在网站做。如果这个会话里已经连着 Tripo 官方的 Studio MCP，它用的就是会员积分：先说明大概扣多少、用户同意了再调用，导出 GLB 下载到本机后用 `--import <文件> --site tripo` 登记。
 
 ## 直接生成视频（`--kind video`）
 

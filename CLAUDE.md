@@ -52,7 +52,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - 「创作」页（`public/create.js`，首页）只是入口：出图走 `POST /api/draw`（选了配方传 `recipe: { id, version, scene }`，后台转成 `--recipe`），网站平台走任务，不另开口子；在线模型一律先报价。直接生成视频见下一条。界面上叫「作品」的就是草稿文件夹 `drafts/`。
 - 直接生成视频（`app/video-providers.mjs`，出图命令的 `--kind video`、`drawRemote`）和图片在线接口共用档案和 key，档案另写 `videoProtocol`、`videos`；说法不一样的在 `VIDEO_PROTOCOLS` 里加，配假 `fetch` 的测试（`tests/video-providers.test.mjs`）。规矩：先报价；**一单只交一次**——交单前独占新建 `pending/<id>.sent`，拿到单号先存盘，之后只问状态、下载；说不准有没有交成的不自动再交，让用户去那家网站看。改这里要跑 `tests/video-draw.test.mjs`。
 - 生成 3D 模型（`app/model3d-providers.mjs`，出图命令的 `--kind 3d`）和视频走同一套（`drawRemote`、`app/remote-jobs.mjs`），规矩一样；档案另写 `modelProtocol`、`models3d`，只做 3D 的（Tripo、Meshy）不写 `protocol`。每个模型的参数名、贴图档写在档案里。改这里要跑 `tests/model3d-providers.test.mjs`、`tests/model3d-draw.test.mjs`，改 `remote-jobs.mjs` 两边都跑。预览用 `app/public/vendor/model-viewer.min.js`（第三方文件，不改内容），预览图是旁边的 `<名字>.poster.png`，不算一张作品。
-- 只能在网站上做的平台走任务（`app/draft-tasks.mjs`：`--task`、`--tasks`、`--import` 和「作品」页共用），一个任务一份 `drafts/_tasks/<id>.json`。视频、3D 模型只在草稿里：`draftFile` 默认只认图片，看、删、指定角色才传 `{ video: true }`。不自动操作任何平台的网页。
+- 只能在网站上做的平台走任务（`app/draft-tasks.mjs`：`--task`、`--tasks`、`--import` 和「作品」页共用），一个任务一份 `drafts/_tasks/<id>.json`。视频、3D 模型只在草稿里：`draftFile` 默认只认图片，看、删、指定角色才传 `{ video: true }`。不自动操作任何平台的网页。网站做好的文件靠「下载」文件夹认（`app/downloads.mjs`）：只在任务点过「打开网站」之后看，用户点了才复制导入；测试用 `RECIPE_DOWNLOADS` 指临时文件夹，别看真的下载文件夹。只做某一类的网站在工具清单里写 `kinds`。
 - 每一单记进数据文件夹的 `drafts/log.jsonl`（`--history` 看，不进 git），`--from` 记是哪个项目要的；`--out` 只是另外复制，草稿里总留一份。测试里跑出图命令的数据文件夹要用临时拷贝（会写 `drafts/`），别直接指 `tests/fixtures/data`。
 
 ## 项目 skill

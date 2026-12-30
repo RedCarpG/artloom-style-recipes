@@ -936,7 +936,7 @@ else for (const k of ['duration', 'first-frame', 'last-frame', 'no-audio']) if (
 async function siteWork() {
   if ([o.task, o.tasks, o.import].filter(Boolean).length > 1) fail('--task、--tasks、--import 一次只能写一样');
   // 写了用不上的选项就说，免得以为会出图、会按它做
-  const ok = { task: ['task', 'prompt', 'prompt-file', 'site', 'kind', 'ratio', 'ref', 'character', 'from'], tasks: ['tasks', 'for', 'from'], import: ['import', 'for', 'site', 'prompt', 'prompt-file', 'character', 'from'] }[o.task ? 'task' : o.tasks ? 'tasks' : 'import'];
+  const ok = { task: ['task', 'prompt', 'prompt-file', 'site', 'kind', 'ratio', 'ref', 'views', 'character', 'from'], tasks: ['tasks', 'for', 'from'], import: ['import', 'for', 'site', 'prompt', 'prompt-file', 'character', 'from'] }[o.task ? 'task' : o.tasks ? 'tasks' : 'import'];
   const extra = Object.keys(o).find(k => !['json', ...ok].includes(k) && !(k === 'ref' && !o.ref.length));
   if (extra) fail(`--${extra} 不能和 --${ok[0]} 一起用`);
   const say = (obj, text) => { if (asJson) console.log(JSON.stringify({ ok: true, ...obj })); else log(text); process.exit(0); };
@@ -953,7 +953,7 @@ async function siteWork() {
       if (!site) throw new Error('--site 要写在哪个平台做（--list 里的在线工具、「网页」标签里的网页，或平台名字）');
       const refs = o.ref.map(r => path.resolve(r)), miss = refs.find(r => !fs.existsSync(r));
       if (miss) throw new Error('找不到参考图：' + miss);
-      const t = createTask(DATA, { site, kind: o.kind, prompt: o.prompt, ratio: o.ratio, from, refs, characters });
+      const t = createTask(DATA, { site, kind: o.kind, prompt: o.prompt, ratio: o.ratio, from, refs, views: o.views ? String(o.views).split(/[,，]/).map(x => x.trim()) : null, characters });
       say({ task: t }, `已建任务 ${t.id}（${t.site.name}）：请用户在 ArtLoom「作品」页按提示完成。\n做完没有：node tools/draw.mjs --tasks --for ${t.id}`);
     }
     if (o.for && (o.site || o.prompt || o.character || o.from)) throw new Error('写了 --for 就照任务的平台、提示词、角色和来源，不用再写');

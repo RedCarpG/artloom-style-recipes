@@ -1381,6 +1381,7 @@ html[data-demo] #chat { top: calc(49px + var(--demo-h, 0px)); }
 .task-main { flex: 1; min-width: 0; }
 .task-prompt { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .task-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.task-found { margin-top: 8px; }
 .task-refs img { width: 44px; height: 44px; object-fit: cover; object-position: top; border-radius: 6px; cursor: zoom-in; }
 .task-row > .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 @media (max-width: 760px) { .task-row { flex-direction: column; align-items: stretch; } .task-row > .acts { justify-content: flex-start; } .draft-head { flex-wrap: wrap; } }

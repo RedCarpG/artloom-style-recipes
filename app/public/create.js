@@ -15,8 +15,8 @@ for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && 
 const createHere = () => /^(#\/?|#\/create)?$/.test(location.hash) && !DEMO || location.hash === '#/create';
 const create3d = () => createUi.kind === '3d';
 const createBar = () => createUi.kind === 'video' ? createUi.vbar : create3d() ? createUi.mbar : createUi.bar;
-// 在网站做的：3D 模型不列画图的工具，只列自己加的网页和「其他网站」
-const createSites = () => create3d() ? createUi.sites.filter(([id]) => id.startsWith('page:')) : createUi.sites;
+// 在网站做的：只列能做这一类的网站（工具清单的 kinds），自己加的网页都列
+const createSites = () => createUi.sites.filter(([,, kinds]) => !kinds || kinds.includes(createUi.kind));
 const createIsSite = () => createUi.use.startsWith('site:');
 const createRecipe = () => createUi.kind === 'image' && createUi.recipe ? byId(LIB.recipes || [], createUi.recipe) : null;
 const createWho = () => createRecipe() ? null : byId(LIB.characters || [], createUi.who);
@@ -157,7 +157,7 @@ function createPaintGo() {
   const u = createUi, r = createRecipe(), box = view.querySelector('[data-createbar]'), refBox = view.querySelector('[data-createrefs]');
   if (!box) return;
   const own = createRefs(), whoRef = createWhoRef(), base = r ? (u.plan?.refs || []).map(x => x.file) : [];
-  const uses = createImgUses(), use = createImgUse(), caps = createIsSite() || !createBar() ? null : drawBarCaps(drawBarModel(createBar()));
+  const uses = createImgUses(), use = createImgUse(), caps = createIsSite() ? (create3d() ? { views: 'named', text: true } : null) : !createBar() ? null : drawBarCaps(drawBarModel(createBar()));
   const solid = create3d() && caps, views = solid && caps.views !== 'any' && own.length > 1 ? views3d(own, u.views) : null;
   const word = i => use === 'frames' ? ['首帧', '尾帧'][i] || '超出数量' : `图${i + 1}`;
   const thumb = (f, i, x = '') => `<span class="create-ref"><img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${word(i)}" title="${word(i)}" alt="${word(i)}">${use === 'frames' ? `<span class="small create-frame">${word(i)}</span>` : ''}${views ? `<select data-view3="${esc(f)}" aria-label="${word(i)}是哪一面">${Object.entries(VIEWS_3D).map(([v, t]) => `<option value="${v}" ${v === views[i] ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}${x}</span>`;
@@ -176,7 +176,7 @@ function createPaintGo() {
   if (createIsSite()) {
     const name = u.use === 'site:*' ? u.other.trim() : u.sites.find(([id]) => 'site:' + id === u.use)?.[1] || '';
     box.innerHTML = `<div class="draw-bar"><div class="db-row">${create3d() ? '' : `<label class="small">比例 <select data-siteratio>${[...new Set([u.siteRatio, ...DB_RATIOS])].map(x => `<option ${x === u.siteRatio ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`}
-      <span class="acts">${note('复制提示词到网站完成，再导入成品')}<button type="button" class="btn primary" data-creatego ${why || !name || u.sending ? 'disabled' : ''} title="${esc(why || (name ? '' : '请填写网站名称'))}">创建任务</button></span></div></div>`;
+      <span class="acts">${note(solid ? '到网站完成，使用网站账户的积分' : '复制提示词到网站完成，再导入成品')}<button type="button" class="btn primary" data-creatego ${why || !name || u.sending ? 'disabled' : ''} title="${esc(why || (name ? '' : '请填写网站名称'))}">创建任务</button></span></div></div>`;
     if (!create3d()) box.querySelector('[data-siteratio]').onchange = e => { u.siteRatio = e.target.value; createPreview(); };
   } else if (createBar() && drawBarModel(createBar())) {
     const local = drawBarCaps(drawBarModel(createBar())).local;
@@ -225,7 +225,7 @@ async function createGo() {
       if (r) { await createPlan(); if (!u.plan) throw new Error(u.planErr || '无法读取配方'); }
       const chars = r ? [r.character].filter(id => byId(LIB.characters || [], id)) : who ? [who.id] : [];
       await api('POST', '/api/drafts/tasks', { site: u.use === 'site:*' ? u.other.trim() : u.use.slice(5), kind: u.kind, prompt: r ? u.plan.prompt : createPrompt(), ratio: create3d() ? '' : u.siteRatio, characters: chars,
-        refs: [...(r ? u.plan.refs.map(x => x.file) : []), ...createRefs()] });
+        refs: [...(r ? u.plan.refs.map(x => x.file) : []), ...createRefs()], ...(create3d() ? { views: createRefs().length > 1 ? views3d(createRefs(), u.views) : createRefs().map(() => 'front') } : {}) });
       await createLoadTasks();
       toast('已创建任务，见下方「待处理」');
     } else {

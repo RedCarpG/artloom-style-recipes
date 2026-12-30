@@ -191,7 +191,7 @@ function useModelsHtml(d) {
   // ---- 在线画：一行一家。能用的在前，没接的收在最后一行 ----
   const groups = new Map();
   for (const m of ms.filter(m => (m._kind || 'online') === 'online')) { const t = toolOfModel(m), k = t?.name || m.tool || '其他'; if (!groups.has(k)) groups.set(k, { t, list: [] }); groups.get(k).list.push(m); }
-  for (const t of (LIB.tools || []).filter(t => t.kind === 'online')) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
+  for (const t of (LIB.tools || []).filter(t => t.kind === 'online' && !t.kinds)) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
   const service = (key, name, line, { state = '', act = '', pickHtml = '', more = '' } = {}) => { const open = mlOpen.has(key);
     return `<div class="ml-row ml-svc">${more ? mlCaret(key, open) : '<span class="ml-caret"></span>'}
       <span class="ml-name"${more ? ` data-mlrow="${esc(key)}"` : ''}><span class="ml-txt"><b>${esc(name)}</b><span class="muted small">${esc(line)}</span></span></span>${state}${act}${pickHtml || '<span class="ml-pick"></span>'}</div>${more && open ? `<div class="ml-more">${more}</div>` : ''}`; };

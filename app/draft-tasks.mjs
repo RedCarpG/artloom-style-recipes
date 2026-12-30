@@ -3,7 +3,7 @@
 // 有的平台只能在它的网站上做（如 Midjourney 不许自动操作）：先建一个任务，记下提示词、平台、谁要的；
 // 用户在网站做好、把成品导入，图和视频就带着这些信息进草稿，任务记成已完成。ArtLoom 不去操作那些网站。
 //
-//   drafts/_tasks/<id>.json   { id, createdAt, status: open | done | cancelled, kind: image | video | 3d, site: { id, name }, prompt, ratio, from, refs, characters, outputs }
+//   drafts/_tasks/<id>.json   { id, createdAt, status: open | done | cancelled, kind: image | video | 3d, site: { id, name }, prompt, ratio, from, refs, views?（3D：每张图是哪一面）, characters, openedAt?（最近一次打开网站）, taken?, outputs }
 //     一个任务一份文件：出图命令和 ArtLoom 可能同时在写，不挤在一个 JSON 里。跟草稿一样不进 git
 //   导入的成品放 drafts/<来源>/<日期>/<原文件名>，旁边 .json 记 site、task、prompt、importedAt、original、sha1
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ import { replaceFile } from './replace-file.mjs';
 import crypto from 'node:crypto';
 import { draftFile, draftsDir, ensureDrafts, isPoster, mediaType, MODEL_EXT, refItems, sidecar, sourceFolder, toRel, VIDEO_EXT, draftCharacters } from './drafts.mjs';
 import { listTools, toolByName } from './tools.mjs';
+import { VIEWS } from './model3d-providers.mjs';
 
 export const IMPORTED = '导入'; // 没有来源的导入放这个文件夹
 export const IMPORT_MAX = 2 * 1024 ** 3;
@@ -47,9 +48,9 @@ export function readTask(data, id) {
   if (!fs.existsSync(f)) throw new Error('找不到这个任务：' + id);
   return readJson(f);
 }
-export function createTask(data, { site, kind = 'image', prompt, ratio = '', from = '', refs = [], characters = null } = {}) {
+export function createTask(data, { site, kind = 'image', prompt, ratio = '', from = '', refs = [], views = null, characters = null } = {}) {
   prompt = String(prompt || '').trim();
-  if (!prompt) throw new Error('请填写提示词');
+  if (!prompt && !(kind === '3d' && refs.length)) throw new Error('请填写提示词');
   if (!site?.name) throw new Error('请选择平台');
   if (!KIND_WORD[kind]) throw new Error('类型只能是 image（图片）、video（视频）或 3d（3D 模型）');
   const chars = draftCharacters(data), list = Array.isArray(characters) ? [...new Set(characters.map(String).filter(Boolean))] : [];
@@ -60,7 +61,7 @@ export function createTask(data, { site, kind = 'image', prompt, ratio = '', fro
   const now = new Date();
   const id = `${dayOf(now).replace(/-/g, '')}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${crypto.randomBytes(3).toString('hex')}`;
   const t = { id, createdAt: now.toISOString(), status: 'open', kind, site: { id: site.id || '', name: site.name }, prompt, ratio: String(ratio || '').trim().slice(0, 20), from: String(from || ''),
-    refs: refs.map(String), ...(list.length ? { characters: list } : {}), outputs: [] };
+    refs: refs.map(String), ...(kind === '3d' && Array.isArray(views) && views.length === refs.length && refs.length && views.every(v => VIEWS[v]) ? { views } : {}), ...(list.length ? { characters: list } : {}), outputs: [] };
   writeJson(taskFile(data, id), t);
   return t;
 }
@@ -71,6 +72,19 @@ export function setTaskStatus(data, id, status) {
   if (status === 'open') delete t.closedAt; else t.closedAt = new Date().toISOString();
   writeJson(taskFile(data, id), t);
   return t;
+}
+// 打开了网站：记下时间，之后下载的文件才算可能是它的成品（downloads.mjs）
+export function markOpened(data, id) {
+  const t = readTask(data, id);
+  t.openedAt = new Date().toISOString();
+  writeJson(taskFile(data, id), t);
+  return t;
+}
+// 从「下载」文件夹导入过的：不再提示
+export function noteTaken(data, id, key) {
+  const t = readTask(data, id);
+  t.taken = [...new Set([...(t.taken || []), key])];
+  writeJson(taskFile(data, id), t);
 }
 // 全部没做完的，加最近结束的 20 个；新的在前。成品删掉了的不列
 export function listTasks(data, { closed = 20 } = {}) {

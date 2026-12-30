@@ -20,7 +20,7 @@ function modelStats(m) {
 const avgOfRuns = rs => { const s = scoredRuns(rs).map(runScore).filter(v => v != null); return s.length ? (s.reduce((a, b) => a + b, 0) / s.length).toFixed(1) : null; };
 const modelStatusTag = m => { const s = m.status || '推荐'; return `<span class="tag ${isRecommended(s) ? 'ok' : s.startsWith('即将下线') ? 'bad-tag' : ''}">${esc(s)}</span>`; };
 const runImg = ({ r, x }) => dataUrl(`${r._dir}/${x.file}`);
-// 「模型」页的 ComfyUI 位置：开没开、显卡、启动关闭都在顶栏「出图工具」里，这里只管 ComfyUI 装在哪（模型文件就在它下面的 ComfyUI\models）。
+// 「模型」页的 ComfyUI 位置：开没开、显卡、启动关闭都在顶栏「模型与服务」里，这里只管 ComfyUI 装在哪（模型文件就在它下面的 ComfyUI\models）。
 // 不去问 ComfyUI 开没开，只读本机设置（GET /api/comfy/home）；选好文件夹存进 app/settings.local.json 的 comfyHome
 // ComfyUI 文件夹下的 ComfyUI\models：按 home 里用的分隔符拼（Windows 是 \，别的系统是 /），末尾的分隔符不重复
 const comfyModelsDir = home => { const sep = /\\/.test(home) || !home.includes('/') ? '\\' : '/'; return home.replace(/[\\/]+$/, '') + sep + 'ComfyUI' + sep + 'models'; };
@@ -31,12 +31,12 @@ function comfyHomePanelHtml(h) {
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>位置和端口 <span class="muted small">${src}</span></h2>
     <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选择 ComfyUI 文件夹：便携版选择包含 ComfyUI 和 python_embeded 的一级；自行克隆或由 Stability Matrix 安装的选择包含 main.py 和 venv 的一级">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="取消指定位置，恢复自动查找">恢复自动查找</button>' : ''}</span></div>
     <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置指定</span>' : ''} <button class="btn small-btn" data-comfyport>更改端口…</button></span>` : ''}</div>
-    <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">查看状态、启动、释放显存和关闭，请使用顶栏「出图工具」。</p></div>`;
+    <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">查看状态、启动、释放显存和关闭，请使用顶栏「模型与服务」。</p></div>`;
 }
 // 端口那一项的悬停说明：为什么会换、换了什么时候生效
 const comfyPortTip = h => `ArtLoom 启动 ComfyUI 时用这个端口（--port），连的地址是 ${h.url}。`
   + `Windows 有时会把一段端口预留掉（winnat），默认的 ${h.defaultPort} 被预留时 ArtLoom 会自动换一个并记下来。`
-  + '改了以后下次启动 ComfyUI 生效；当前运行中的请先在顶栏「出图工具」里关掉。';
+  + '改了以后下次启动 ComfyUI 生效；当前运行中的请先在顶栏「模型与服务」里关掉。';
 let comfyHomeInfo = null;
 async function paintComfyPanel() {
   const el = view.querySelector('.comfy-panel');
@@ -130,7 +130,7 @@ const SETUP_CMD_TIP = '也可通过命令行设置：tools\\setup.ps1 -ChooseMod
 async function refreshModelsSection(fresh = false) {
   const [d, cr] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null),
     api('GET', '/api/credits?tool=jimeng' + (fresh ? '&fresh=1' : '')).catch(() => null)]);
-  if (cr?.tools) for (const c of cr.tools) creditsLast[c.id] = c; // 顶栏「出图工具」菜单也用这份
+  if (cr?.tools) for (const c of cr.tools) creditsLast[c.id] = c; // 顶栏「模型与服务」菜单也用这份
   drawChoicesLast = d; // 问不到（旧后台）：照样列模型，只是没有「用」
   paintModelsSection();
 }
@@ -271,7 +271,7 @@ function bindModelsSection() {
   if (re) re.onclick = () => { re.classList.add('spin'); refreshModelsSection(true); };
   const li = box.querySelector('[data-modellogin]');
   if (li) li.onclick = async () => {
-    const p = jimengMenuLogin(); // 顶栏「出图工具」菜单的登录（topbar.js）：开授权页、等确认、重查积分
+    const p = jimengMenuLogin(); // 顶栏「模型与服务」菜单的登录（topbar.js）：开授权页、等确认、重查积分
     paintModelsSection();
     await p;
     paintModelsSection();

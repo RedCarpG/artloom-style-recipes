@@ -16,18 +16,16 @@
     </span>
     <a class="brand" href="#/" aria-label="ArtLoom（回首页）">ArtLoom</a>
     <nav>
-      <a href="#/" data-nav="recipes">配方</a>
-      <a href="#/characters" data-nav="characters">角色</a>
-      <a href="#/styles" data-nav="styles">风格</a>
-      <a href="#/models" data-nav="models">模型</a>
-      <a href="#/drafts" data-nav="drafts" title="其他项目和 AI 对话中生成的图、导入的图片和视频">草稿</a>
+      <a href="#/create" data-nav="create" title="写下要做的内容，选择用什么完成">创作</a>
+      <a href="#/drafts" data-nav="drafts" title="生成和导入的图片、视频，以及收藏">作品</a>
+      <a href="#/recipes" data-nav="recipes">配方</a>
+      <a href="#/characters" data-nav="cards">角色<span class="nav-more">与风格</span></a>
     </nav>
     <span class="top-right">
       <span id="settings-hint" class="update-hint warn" hidden></span>
       <span id="update-hint" class="update-hint" hidden></span>
-      <span id="tools-strip" class="tools-strip" role="group" aria-label="出图工具"></span>
-      <button class="btn tools-btn" id="draw-tools" popovertarget="draw-tools-menu" data-nav="comfy" aria-haspopup="menu" aria-expanded="false" title="出图工具：看 ComfyUI、即梦的状态，打开出图网页">出图工具</button>
-      <a class="btn fav-link" href="#/favorites" data-nav="favorites" title="收藏的图：查看图片时点击 ♡ 或按 F 收藏" aria-label="收藏">♥<span class="fl-text">&nbsp;收藏</span></a>
+      <span id="tools-strip" class="tools-strip" role="group" aria-label="模型与服务"></span>
+      <button class="btn tools-btn" id="draw-tools" popovertarget="draw-tools-menu" data-nav="comfy" aria-haspopup="menu" aria-expanded="false" title="查看 ComfyUI、在线工具的状态，打开网页，管理模型">模型<span class="nav-more">与服务</span></button>
       <button class="btn icon-btn" id="reload-page" title="刷新页面（F5）" aria-label="刷新页面"></button>
       <button type="button" class="btn" id="ask-ai" title="问 AI：在页面右侧打开对话，AI 可识别当前页面" aria-label="问 AI" aria-expanded="false" aria-controls="chat"></button>
       <button class="btn icon-btn" id="settings" title="设置、关于" aria-label="设置"></button>
@@ -36,7 +34,7 @@
   <main id="view"><p class="muted">加载中…</p></main>
   <div id="comfy-pane"><div class="web-tabs" id="web-tabs" role="navigation" aria-label="网页"></div><div class="web-body" id="web-comfy" data-tab="comfy"></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <div id="draw-tools-menu" class="imgmenu-pop tools-menu" popover role="menu" aria-label="出图工具"></div>
+  <div id="draw-tools-menu" class="imgmenu-pop tools-menu" popover role="menu" aria-label="模型与服务"></div>
   <dialog id="modal"></dialog>
   <script src="score-rules.js"></script>
   <script src="lessons.js"></script>
@@ -71,6 +69,7 @@
   <script src="civitai.js"></script>
   <script src="draw-card.js"></script>
   <script src="chat-draw.js"></script>
+  <script src="create.js"></script>
   <script src="external-edit.js"></script>
   <script src="app.js"></script>
   <script src="chat.js"></script>

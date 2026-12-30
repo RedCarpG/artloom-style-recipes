@@ -168,7 +168,7 @@ async function regionDialog(t) {
 </div>
       ${st.prompt && m && !local() ? `<details class="small region-prompt"><summary class="muted">发给模型的提示词</summary><p>${esc(st.prompt)}</p></details>` : ''}
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1) || st.msg)}</div>` : st.msg ? `<p class="small ${st.msgErr ? 'err' : 'muted'}">${esc(st.msg)}</p>` : ''}
-      ${st.busy && !local() ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
+      ${st.busy && !local() ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">作品</a>里。</p>' : ''}
       ${st.files.length ? `<div class="label">已完成 <span class="muted small">选择一张贴回原图，仅替换所选区域</span></div>
         <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="完成的第 ${i + 1} 张" alt="">
           <figcaption>${st.pasted.has(f) ? '<span class="tag ok">已贴回</span>' : `<button type="button" class="btn primary" data-rpaste="${esc(f)}">贴回</button>`}</figcaption></figure>`).join('')}</div>` : ''}
@@ -276,7 +276,7 @@ async function regionDialog(t) {
       }
       st.busy = false; st.msg = '';
       if (alive()) paintForm();
-      else if (st.files.length && !quote) toast('局部重绘已完成，在「草稿」页；重新点「修图…」不会自动贴回，如需贴回请勿关闭窗口');
+      else if (st.files.length && !quote) toast('局部重绘已完成，在「作品」页；重新点「修图…」不会自动贴回，如需贴回请勿关闭窗口');
       if (!quote && st.files.length) tell(true, '局部重绘已完成，选择一张贴回');
     } catch (e) { fail(e); }
   }

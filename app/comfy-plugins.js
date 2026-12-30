@@ -20,7 +20,7 @@ const plugOf = dir => (plugUi.info?.plugins || []).find(p => p.dir === dir) || n
 function plugChip(p) {
   const j = plugJobOf(p.dir);
   if (j?.state === 'running') return `<span class="state-chip" data-state="busy" title="${esc(j.line || j.step || '')}">${PLUG_ACT[j.action]}中</span>`;
-  if (j?.state === 'done') return `<span class="state-chip" data-state="busy" title="custom_nodes\\${esc(p.dir)}：重启 ComfyUI 后生效（顶栏「出图工具」里关掉 ComfyUI，下次出图时自动启动）">要重启 ComfyUI</span>`;
+  if (j?.state === 'done') return `<span class="state-chip" data-state="busy" title="custom_nodes\\${esc(p.dir)}：重启 ComfyUI 后生效（顶栏「模型与服务」里关掉 ComfyUI，下次出图时自动启动）">要重启 ComfyUI</span>`;
   return p.installed ? `<span class="state-chip" data-state="on" title="在 custom_nodes\\${esc(p.dir)}">已安装</span>` : '<span class="state-chip" title="custom_nodes 里没有">未安装</span>';
 }
 // 按钮：没装给「安装」，装了给「更新」「卸载」；做不了的灰掉，悬停写为什么

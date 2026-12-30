@@ -327,7 +327,7 @@ async function sheetDialog(c, op, lookId) {
       <div class="sheet-run">${runRow(p, quoteText)}</div>
       ${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1))}</div>` : ''}
       ${st.busy || st.log.length ? `<pre class="sheet-log small">${esc(st.log.slice(-4).join('\n'))}</pre>` : ''}
-      ${st.busy ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">草稿</a>里。</p>' : ''}
+      ${st.busy ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">作品</a>里。</p>' : ''}
       ${st.files.length && op === 'outfit' ? outfitResults() : ''}
       ${st.files.length && op !== 'outfit' ? `<div class="label">已完成 <span class="muted small">满意后保存，或修改提示词重新出图</span></div>
         <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="完成的第 ${i + 1} 张" title="点开看大图" alt="">
@@ -483,7 +483,7 @@ async function sheetDialog(c, op, lookId) {
     } catch (e) { toast(e.message); st.log.push('出错：' + e.message); if (!extra.quote) notifyDone({ ok: false, text: '出图失败：' + e.message, where: `${c.name} · ${SHEET_OPS[op] || '设定图'}`, href: `#/character/${encodeURIComponent(c.id)}` }); }
     st.busy = false;
     if (modal.open && modal.querySelector('.sheet-dlg')) paint();
-    else if (st.files.length) toast('设定图已完成，在「草稿」页：拖进对应的格子就能存');
+    else if (st.files.length) toast('设定图已完成，在「作品」页：拖进对应的格子就能存');
   }
 
   modal.onclose = null;

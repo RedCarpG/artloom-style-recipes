@@ -716,7 +716,7 @@ async function jimengFollow(started, rid, vid, variant = '') {
   const r = { id: rid }, key = jm.key;
   try {
     const j = await jimengJob(started, false);
-    if (j.result.saveError) throw new Error(`图已完成，在「草稿」页，但没有写入出图记录（${j.result.saveError}）`);
+    if (j.result.saveError) throw new Error(`图已完成，在「作品」页，但没有写入出图记录（${j.result.saveError}）`);
     const runs = j.result.runs || [], added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `完成 ${j.result.files.length} 张，${added.length ? `已写入 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '均与已有出图相同，未重复记录'}`;
     toast(jm.msg);

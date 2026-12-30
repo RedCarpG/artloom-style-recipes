@@ -1,4 +1,4 @@
-// ArtLoom 前端 ·「草稿」页的导入和「待在网站完成」的任务：建任务、复制提示词并打开网站、导入成品（选文件、拖入、粘贴），按类型和平台筛选。
+// ArtLoom 前端 ·「作品」页的导入和「待在网站完成」的任务：建任务、复制提示词并打开网站、导入成品（选文件、拖入、粘贴），按类型和平台筛选。
 // 有的平台只能在它的网站上做：ArtLoom 只记提示词、收成品，不操作网站。后台见 app/draft-tasks.mjs、routes.mjs 的 /api/drafts/import、info、tasks。
 // 普通脚本（不是模块），和别的前端文件共用全局（draftUi 这些在 drafts.js）；加载顺序见 index.html。
 'use strict';
@@ -59,10 +59,13 @@ function draftTasksHtml() {
 const taskOf = id => (draftUi.data?.tasks || []).find(t => t.id === id);
 
 // 平台：在线工具、「网页」标签里加的网页，都没有就自己写名字
-async function placeField(cur, { optional = false } = {}) {
+async function placeOptions() {
   let pages = [];
   try { pages = (await api('GET', '/api/web-pages')).pages || []; } catch { /* 只列在线工具 */ }
-  const opts = [...(LIB.tools || []).filter(t => t.kind === 'online').map(t => [t.id, t.name]), ...pages.map(p => ['page:' + p.id, p.name])];
+  return [...(LIB.tools || []).filter(t => t.kind === 'online').map(t => [t.id, t.name]), ...pages.map(p => ['page:' + p.id, p.name])];
+}
+async function placeField(cur, { optional = false } = {}) {
+  const opts = await placeOptions();
   const val = cur ? (opts.find(([v, n]) => v === cur.id || n === cur.name)?.[0] ?? '*') : null;
   const last = val ?? (optional ? '' : (() => { try { return localStorage.getItem(PLACE_KEY); } catch { return ''; } })());
   const sel = opts.some(([v]) => v === last) ? last : val === '*' ? '*' : optional ? '' : opts[0]?.[0] || '*';
@@ -83,7 +86,7 @@ async function placeField(cur, { optional = false } = {}) {
 }
 async function newTask() {
   const place = await placeField(null);
-  const fd = await askForm('新建网站任务', `<p class="muted small">用于只能在网站上完成的图片或视频。ArtLoom 保存提示词，完成后将成品导入草稿。</p>
+  const fd = await askForm('新建网站任务', `<p class="muted small">用于只能在网站上完成的图片或视频。ArtLoom 保存提示词，完成后将成品导入作品。</p>
     ${place.html}
     <label>类型 <select name="kind"><option value="image">图片</option><option value="video">视频</option></select></label>
     <label>提示词 <textarea name="prompt" rows="5" required></textarea></label>
@@ -150,7 +153,7 @@ async function importDrafts(list, task = '') {
     const r = await uploadDrafts(files, task);
     if (info && (info.site || info.prompt) && r.fresh.length) try { await api('POST', '/api/drafts/info', { files: r.fresh, ...info }); } catch (e) { r.errors.push('已导入，但平台和提示词未保存：' + e.message); }
     draftUi.type = draftUi.place = ''; // 筛着别的时，刚导入的也要看得到
-    await reloadDrafts([r.fresh.length ? `已导入 ${r.fresh.length} 个文件` : '', r.dup ? `${r.dup} 个已在草稿中，未重复保存` : ''].filter(Boolean).join('；'));
+    await reloadDrafts([r.fresh.length ? `已导入 ${r.fresh.length} 个文件` : '', r.dup ? `${r.dup} 个已在作品中，未重复保存` : ''].filter(Boolean).join('；'));
     if (r.errors.length) await askConfirm(`${r.errors.length} 个问题`, r.errors.join('\n'), { ok: '知道了', cancel: '关闭' });
   } finally {
     draftImport.busy = false;

@@ -3,7 +3,13 @@
 'use strict';
 
 // ---------- 页面 ----------
+// 一项导航里有两页的（作品 / 收藏、角色 / 风格）：标题旁边的切换
+const pageTabs = (cur, tabs) => `<nav class="page-tabs" aria-label="切换">${tabs.map(([k, href, t]) => `<a class="chip ${k === cur ? 'on' : ''}" href="${href}" ${k === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+const workTabs = cur => pageTabs(cur, [['all', '#/drafts', '全部'], ['fav', '#/favorites', '收藏']]);
+// 角色、风格合成一项；收藏在「作品」里；模型在「模型与服务」里
+const NAV_OF = { characters: 'cards', styles: 'cards', favorites: 'drafts', models: 'comfy' };
 function setNav(key) {
+  key = NAV_OF[key] || key;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key));
 }
 
@@ -58,7 +64,7 @@ const writeNow = draw => '这是新建，不用先问我，直接写第一版；
   + (draw ? '然后照这个新配方的第一版写一份出图提议（.chat/draw-plan.json，只写 kind、recipe、version、why），我看过价钱再决定出不出。' : '');
 async function newRecipeDialog() {
   const cs = LIB.characters || [], ss = LIB.styles || [];
-  if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「${!cs.length ? '角色' : '风格'}」页点「新建${!cs.length ? '角色' : '风格'}」`);
+  if (!cs.length || !ss.length) return toast(`先要有${!cs.length ? '角色' : '风格'}：到顶栏「角色与风格」页点「新建${!cs.length ? '角色' : '风格'}」`);
   if (!await aiReady()) return; // chat.js
   let models = [];
   try { models = (await loadDrawModels()).models.filter(m => !m.noText2img); } catch { /* 取不到就只给「让 AI 推荐」 */ } // sheets.js
@@ -98,7 +104,7 @@ function pageList(kind) {
   const list = kind === 'characters' ? LIB.characters : LIB.styles;
   const word = kind === 'characters' ? '角色' : '风格', card = x => refCard(kind === 'characters' ? 'character' : 'style', x);
   const textOnly = list.filter(x => x._builtin && !allRefs(x).length), mine = list.filter(x => !textOnly.includes(x));
-  view.innerHTML = `<div class="head"><div><h1>${word} <button class="btn primary" id="newcard">新建${word}</button></h1></div></div>
+  view.innerHTML = `${pageTabs(kind, [['characters', '#/characters', '角色'], ['styles', '#/styles', '风格']])}<div class="head"><div><h1>${word} <button class="btn primary" id="newcard">新建${word}</button></h1></div></div>
     ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
     ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 提供，仅含文字描述；添加参考图后归入上方列表">内置风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
   document.getElementById('newcard').onclick = () => newCardDialog(kind);
@@ -172,7 +178,7 @@ function pageFavorites() {
   } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
-  view.innerHTML = `<h1>收藏</h1><p class="muted">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
+  view.innerHTML = `${workTabs('fav')}<h1>收藏</h1><p class="muted">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
     ${all.length ? `<div class="filter fav-bar"><div class="frow">
       <label class="small muted">来源 <select data-favui="from">${opt('', favUi.from, `全部（${all.length}）`)}
         ${[...sources.values()].sort((a, b) => b.n - a.n).map(s => opt(s.key, favUi.from, `${KIND[s.kind] || ''}：${s.name}（${s.n}）`)).join('')}</select></label>

@@ -333,7 +333,11 @@ let jm = null; // 即梦正在出或刚出完的那一单：{ key, phase: quotin
 const rdModels = () => (drawModelsCache || []).filter(m => !m.noText2img && m.caps?.text2img !== false);
 const rdPid = m => m?.profile || m?.id || '';
 const rdRefId = ref => resolveModelRef(ref, LIB.models || []);
-const rdStyleOf = ref => { const id = rdRefId(ref); return id ? rdModels().find(m => rdPid(m) === id)?.caps?.promptStyle || '' : ''; };
+// 一个模型的提示词写法：没启用的也要认得出（配方是给即梦写的、即梦没启用，用同一种写法的在线接口照样能出）。没有档案的是即梦新模型、在线接口，都是点名参考图的写法（和后台 recipe-call.mjs 的 styleOf 一样）
+const rdStyleOf = ref => {
+  const id = rdRefId(ref);
+  return !id ? '' : rdModels().find(m => rdPid(m) === id)?.caps?.promptStyle || byId(LIB.models || [], id)?._promptStyle || (id.includes(':') ? 'multi-ref' : '');
+};
 // 两份是不是同一份（versionRenders 每次给新对象，按主 / 模型名比）
 const rdSame = (a, b) => !!a && !!b && !!a.main === !!b.main && (a.main || a.model === b.model);
 // 这个模型用哪份提示词：{ rd: versionRenders 的一项, prompt } 或 null（没有）

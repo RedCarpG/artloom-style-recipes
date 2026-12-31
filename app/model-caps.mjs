@@ -126,7 +126,8 @@ export function modelCaps(ref, ctx = {}) {
     const x = (ctx.jimeng || []).find(j => j.jimengModel === id.slice(7));
     return x ? jimengCaps(x, ctx) : null;
   }
-  return profileCaps(profiles.find(m => m.id === id), ctx);
+  const m = profiles.find(x => x.id === id);
+  return m ? profileCaps(m, ctx) : null; // 在线接口的 <接口>:<模型> 没有档案，能力由 draw-jobs.mjs 的 apiModels 给
 }
 
 // 出图记录的 how（出图当时的模型、LoRA 和强度、改过的参数；格式见 app/public/model-ref.js 的 runHowOf）。

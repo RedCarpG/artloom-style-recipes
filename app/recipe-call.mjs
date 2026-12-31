@@ -16,9 +16,16 @@ export function listRecipes(data) {
   const dir = path.join(data, 'recipes');
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
-  return names.flatMap(id => {
-    try { return [{ ...JSON.parse(fs.readFileSync(path.join(dir, id, 'recipe.json'), 'utf8').replace(/^\uFEFF/, '')), id }]; } catch { return []; }
+  const read = (...p) => { try { return JSON.parse(fs.readFileSync(path.join(data, ...p), 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
+  const list = names.flatMap(id => { const r = read('recipes', id, 'recipe.json'); return r ? [{ ...r, id }] : []; });
+  // 没起名字的照配方页的叫法：角色 × 画风（造型），别只显示一串 id。--recipe 也认这个名字，所以重名的不用
+  const named = list.map(r => {
+    if (r.name || !r.character || !r.style) return r;
+    const c = read('characters', String(r.character), 'character.json'), st = read('styles', String(r.style), 'style.json');
+    const look = r.look && ((c?.looks || []).find(l => l.id === r.look)?.name || r.look);
+    return { ...r, name: `${c?.name || r.character} × ${st?.name || r.style}${look ? `（${look}）` : ''}` };
   });
+  return named.map((r, i) => (!list[i].name && named.some((x, j) => j !== i && x.name === r.name) ? list[i] : r));
 }
 // 写 id 或名字都行，id 对得上的优先
 export const findRecipe = (list, key) => {

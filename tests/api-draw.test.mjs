@@ -8,7 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { normSteps } from '../app/convert.mjs';
+import { createRequire } from 'node:module';
 import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'api-draw-test-'));
 const settings = path.join(tmp, 'settings.json'), quick = path.join(tmp, 'quick');
@@ -60,6 +64,21 @@ test('没填 key：模型页说没填，出图的下拉框里没有；填了就�
   const m = (await srv.api('GET', '/api/draw/models')).json.find(x => x.id === ID);
   assert.deepEqual([m.name, m.providerName, m.caps.maxRefs, m.caps.count, m.caps.defaultResolution], ['Pic 1', '假接口', 2, [1, 4], '1K']);
   assert.ok(!(await srv.api('GET', '/api/library')).text.includes(KEY));
+});
+
+test('即梦没启用时，用在线接口也能出配方和设定图（两边都是点名参考图的写法）', async t => {
+  const plan = await srv.api('GET', `/api/sheets/plan?character=Cirra&op=turnaround&look=daily&model=${encodeURIComponent(ID)}`);
+  assert.equal(plan.status, 200, plan.text);
+  assert.match(plan.json.prompt, /图1/);
+  if (!chromium) return t.diagnostic('没装 playwright，跳过页面部分');
+  const b = await chromium.launch();
+  try {
+    const p = await b.newPage();
+    await p.goto(`${srv.base}/#/recipe/${RID}`);
+    await p.locator('.rd-strip select').first().waitFor({ timeout: 20000 });
+    assert.match(await p.locator('.rd-strip').textContent(), /Pic 1[^]*报价/);
+    assert.equal(await p.getByText('没有能直接出图的提示词').count(), 0);
+  } finally { await b.close(); }
 });
 
 test('报价不发出图请求；没同意不出；同意了出两张、进草稿、能记进配方；同一份报价不能出两次', async () => {

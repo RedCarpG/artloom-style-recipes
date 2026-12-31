@@ -14,14 +14,14 @@
 // 不导入别的模块：几张表由 routes-ai.mjs 传进来（测试直接传假的）
 
 export const RECENT_MS = 10 * 60e3; // 出完多久以内还列（页面只在看到过它在出时才显示「出好了」）
-export const ORIGIN_KINDS = ['recipe', 'sheet', 'outfit', 'region', 'convert', 'chat', 'create'];
-const DIALOG_KINDS = new Set(['sheet', 'outfit', 'region']);
+export const ORIGIN_KINDS = ['recipe', 'sheet', 'outfit', 'region', 'fix', 'convert', 'chat', 'create'];
+const DIALOG_KINDS = new Set(['sheet', 'outfit', 'region', 'fix']);
 const s = (v, n = 200) => v == null || v === '' ? undefined : String(v).slice(0, n);
 // 页面传来的 origin 只留认得的字段
 export function cleanOrigin(o) {
   if (!o || typeof o !== 'object' || !ORIGIN_KINDS.includes(o.kind)) return null;
   const out = { kind: o.kind };
-  for (const k of ['recipe', 'version', 'variant', 'character']) if (s(o[k])) out[k] = s(o[k]);
+  for (const k of ['recipe', 'version', 'variant', 'character', ...(o.kind === 'fix' ? ['op'] : [])]) if (s(o[k])) out[k] = s(o[k]);
   if (o.kind === 'chat') out.ctx = /^(recipe|style|character):[^\n]{1,200}$|^home$/.test(String(o.ctx || '')) ? String(o.ctx) : 'home';
   if (s(o.label, 60)) out.label = s(o.label, 60);
   return out;
@@ -42,11 +42,11 @@ const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null && o[k] !
 function fromDraw(id, j) {
   const o = j.origin;
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
-  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx']), model: j.model || '', count: j.count || 1, ...(j.media ? { media: j.media } : {}),
+  const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx', 'op']), model: j.model || '', count: j.count || 1, ...(j.media ? { media: j.media } : {}),
     done: state === 'done' ? (j.result?.files?.length || 1) : 0, state, step: '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
   x.href = hrefOf(x);
-  // 对话框里出的（设定图、新造型、在线模型的局部重绘）：图在草稿里，对话框关了就去作品页看；没能记进配方的也是
+  // 对话框里出的（设定图、新造型、在线模型的修手修脸和局部重绘）：图在草稿里，对话框关了就去作品页看；没能记进配方的也是
   x.doneHref = DIALOG_KINDS.has(x.kind) || j.result?.saveError ? '#/drafts' : x.href;
   x.dialog = DIALOG_KINDS.has(x.kind);
   if (x.kind === 'chat') x.chat = true;

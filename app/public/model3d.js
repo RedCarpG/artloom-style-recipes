@@ -1,4 +1,4 @@
-// ArtLoom 前端 · 3D 模型：作品页的格子、可旋转的预览、「生成 3D 模型…」；创作页给每张图选是哪一面；从作品、角色里挑图。
+// ArtLoom 前端 · 3D 模型：作品页的格子、可旋转的预览；创作页给每张图选是哪一面；从作品、角色里挑图。
 // 预览用 vendor/model-viewer.min.js（约 1 MB），第一次打开预览时才加载，认 .glb、.vrm；别的格式只能下载。
 // 接口没给预览图的（导入来的）：打开预览时截一张存下（POST /api/drafts/poster），格子上以后就有图。
 // 普通脚本（不是模块），用 core.js 的 esc、api、toast、modal，drafts.js 的 draftUi；加载顺序见 index.html。
@@ -56,8 +56,6 @@ function hide3d(it) {
   box.remove();
   if (fresh) view.querySelectorAll('.draft-3d').forEach(b => { if (b.dataset.draftinfo === it.file || b.dataset.ci3d === it.file) b.querySelector('svg')?.replaceWith(Object.assign(new Image(), { src: thumbUrl(it.poster), alt: '' })); });
 }
-// 图片的「生成 3D 模型…」：带着这张图去创作页
-const to3d = file => createFrom('3d', file); // create.js
 
 // ---------- 创作页：每张图是哪一面 ----------
 // 选过的照选的，没选的按正面、左、背、右依次给一个还没用的

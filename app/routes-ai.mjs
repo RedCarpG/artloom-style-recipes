@@ -9,7 +9,7 @@ import { DEFAULT_COMFY_PORT, FALLBACK_PORTS, excludedRanges, rangeOf, urlPort, v
 import { FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, saveWorkflow, workflowId, parseWorkflowText, detectMapping, buildGraph, objectInfo, samplerChoices, checkWorkflow, problemText, isComfyHome, stripLoras } from './comfy.mjs';
 import { listModelFiles, schemeParts, parseLoraOverrides, FILE_TYPES, fileByRef, installState, hashFile, fileIdFor, fileEntryFrom, loraChoices } from './schemes.mjs';
 import { parseOverrides, editedFields, FIELD_NAMES, settingSize } from './comfy-overrides.mjs';
-import { refOf, opDetail, faceRefOf } from './operations.mjs';
+import { OPERATIONS, refOf, opDetail, faceRefOf } from './operations.mjs';
 import { retryConvertRun, cutAtRun } from './convert.mjs';
 import { quoteText } from './providers.mjs';
 import { sheetPlan, toRefSyntax, EXPRESSIONS } from './sheets.mjs';
@@ -33,6 +33,7 @@ import { RESERVE_MAX_GB, gpuLoad, reserveGB } from './gpu-load.mjs';
 import { routes } from './routes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
 import { WF_DIR, checkGpuFree, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { modelLabel } from './region.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
@@ -184,6 +185,12 @@ export const saveToRecipe = save => ({ files }) => {
   try { return { runs: addDraftRuns(String(save.recipe), { ...save, files }).map(r => r.duplicate ? { id: r.run.id, duplicate: true } : { id: r.id }) }; }
   catch (e) { console.error('出图没有记进配方：', e.message); return { saveError: e.message }; }
 };
+// 修手、修脸用哪个模型：能直接出图的在线模型（即梦、在线接口，/api/region/models 里 online 的那些）都行，不用在档案里写 operations；别的照档案
+function fixModel(opId, model) {
+  const online = drawModels().models.find(m => m.id === model && m.kind === 'online' && m.maxRefs !== 0);
+  return online && OPERATIONS[opId]?.input === 'region' ? { op: OPERATIONS[opId], prof: { name: online.name, refSyntax: online.refSyntax || '', operations: {} }, online } : opFor(opId, model);
+}
+
 Object.assign(routes, {
   'GET /api/chat': (req, p, url) => chat.thread(url.searchParams.get('ctx') || 'home', PROVIDERS.includes(url.searchParams.get('provider')) ? url.searchParams.get('provider') : 'claude'),
   // 设置里显示：每家 AI 能不能用；Codex 没登录时可以点「登录 Codex」
@@ -739,9 +746,10 @@ Object.assign(routes, {
   'POST /api/recipes/:id/runs/:run/regions': async (req, { id, run }) => {
     const b = await body(req);
     const { r, src } = findRun(id, run);
-    const { op, prof } = opFor(b.op, b.model);
+    const { op, prof, online } = fixModel(b.op, b.model);
     const all = await chat.findCrops([src]);
     const found = all[src] ?? all;
+    if (/^找不到检测模型/.test(found?.error || '')) throw new Error('本机未安装识别手和脸的模型：运行「安装作图环境.cmd」安装，或用「局部重绘」自己框选要改的地方');
     if (!Array.isArray(found)) throw new Error('找手和脸失败：' + (found?.error || '未返回原因'));
     const regions = [];
     for (const [n, c] of found.filter(c => c.kind === op.region).entries()) {
@@ -754,7 +762,7 @@ Object.assign(routes, {
       regions.push({ kind: c.kind, conf: c.conf, unsure: !!c.unsure, box: c.box, cropBox: res.box, size: res.size, file: relData(out), thumb: relData(c.file) });
     }
     const character = readCharacter(r.character);
-    const face = op.faceRef ? faceRefOf(character) : null;
+    const face = op.faceRef && !(online?.maxRefs === 1) ? faceRefOf(character) : null; // 只收一张图的在线模型：只传裁块
     const prompt = op.prompt({ ref: refOf(prof), detail: opDetail(b.op, character), hasFace: !!face });
     return { regions, prompt, refs: face ? [`characters/${r.character}/${face}`] : [], workflow: prof.operations[b.op]?.workflow || null };
   },
@@ -795,13 +803,18 @@ Object.assign(routes, {
   // 修好的图拖回来：{ op, model, cropBox, filename, dataBase64 } → 贴回原图，记成原图的后续
   'POST /api/recipes/:id/runs/:run/patch': async (req, { id, run }) => {
     const b = await body(req);
-    opFor(b.op, b.model);
+    const { online } = fixModel(b.op, b.model);
+    if (b.file) { // 在线模型直接出的，图在草稿里
+      const fixed = resolveData(String(b.file));
+      if (!fixed || !IMAGE_EXT.has(path.extname(fixed).toLowerCase()) || !fs.existsSync(fixed)) throw new Error('找不到修好的图：' + b.file);
+      return addPatchedRun(id, run, { op: b.op, model: online ? modelLabel(b.model) : b.model, cropBox: b.cropBox, fixed });
+    }
     const ext = path.extname(b.filename || '').toLowerCase();
     if (!IMAGE_EXT.has(ext)) throw new Error('只能用 png、jpg、webp 图片');
     fs.mkdirSync(PATCH_DIR, { recursive: true });
     const tmp = path.join(PATCH_DIR, `fixed-${Date.now().toString(36)}${ext}`);
     fs.writeFileSync(tmp, Buffer.from(String(b.dataBase64 || ''), 'base64'));
-    try { return await addPatchedRun(id, run, { op: b.op, model: b.model, cropBox: b.cropBox, fixed: tmp }); }
+    try { return await addPatchedRun(id, run, { op: b.op, model: online ? modelLabel(b.model) : b.model, cropBox: b.cropBox, fixed: tmp }); }
     finally { fs.rmSync(tmp, { force: true }); }
   },
   // 用 ComfyUI 跑修手、修脸：{ op, model, cropBox, crop（裁块在 data 里的路径）, prompt, refs? } → 后台任务（和出图一样在 /api/comfy/jobs 看进度）

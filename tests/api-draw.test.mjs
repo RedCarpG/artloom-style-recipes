@@ -141,6 +141,40 @@ test('第二张没成：第一张照样给；一张都没成报那家的原话�
   failAt = 0;
 });
 
+test('修手、修脸：在线接口在窗口里报价、出图，挑一张贴回，不用去网站', async t => {
+  const run = JSON.parse(fs.readFileSync(path.join(srv.data, 'recipes', RID, 'recipe.json'), 'utf8')).runs[0], at = `/api/recipes/${RID}/runs/${run.id}/patch`;
+  // 在线接口没有档案也认；图要是数据文件夹里的
+  assert.match((await srv.api('POST', at, { op: 'fix-hand', model: ID, cropBox: [0, 0, 1, 1], file: '../x.png' })).json.error, /找不到修好的图/);
+  assert.match((await srv.api('POST', at, { op: 'fix-hand', model: 'fakehub:nope', cropBox: [0, 0, 1, 1], file: 'x.png' })).json.error, /没有这个模型的档案/);
+  assert.match((await srv.api('POST', at, { op: 'pixel', model: ID, cropBox: [0, 0, 1, 1], file: 'x.png' })).json.error, /没有这个操作/);
+  if (!chromium) return t.diagnostic('没装 playwright，跳过页面部分');
+  const b = await chromium.launch(), n = calls.length;
+  try {
+    const p = await b.newPage(), crop = 'characters/Cirra/refs/cirra_shared_portrait-front.png';
+    p.setDefaultTimeout(20000);
+    // 找手和贴回要 Python 和检测模型，这里只看页面：发了什么
+    let pasted;
+    await p.route('**/regions', r => r.fulfill({ json: { regions: [{ kind: 'hand', box: [1, 2, 3, 4], cropBox: [5, 6, 7, 8], size: [1024, 768], file: crop, thumb: crop }], prompt: '只修图1里这只手', refs: [], workflow: null } }));
+    await p.route('**/patch', r => { pasted = r.request().postDataJSON(); return r.fulfill({ status: 400, json: { error: '测试到这里' } }); });
+    await p.goto(`${srv.base}/#/recipe/${RID}`);
+    await p.locator('.rd-strip select').first().waitFor();
+    await p.evaluate(([recipe, id]) => fixDialog({ target: { recipe, run: id }, src: '', title: '' }, 'fix-hand'), [RID, run.id]);
+    await p.locator('[data-opquote]:not([disabled])').click();
+    await p.locator('[data-opdraw]:not([disabled])').waitFor();
+    assert.equal(calls.length, n, '只报价，没有发出图请求');
+    await p.fill('.ops-prompt', '只修图1里这只手，五根手指');
+    assert.equal(await p.locator('[data-opdraw]').count(), 0, '改了提示词要重新报价');
+    await p.locator('[data-opquote]').click();
+    await p.locator('[data-opdraw]:not([disabled])').click();
+    await p.locator('[data-oppaste]').first().click();
+    await waitFor(() => pasted, { what: '贴回' });
+    assert.equal(calls.length, n + 1);
+    assert.equal(calls.at(-1).body.prompt, '只修图1里这只手，五根手指');
+    assert.match(pasted.file, /^drafts\//);
+    assert.deepEqual([pasted.model, pasted.op, pasted.cropBox], [ID, 'fix-hand', [5, 6, 7, 8]]);
+  } finally { await b.close(); }
+});
+
 test('删掉 key：出图的下拉框里就没有了', async () => {
   assert.equal((await srv.api('POST', '/api/providers/fakehub/key', { key: '' })).status, 200);
   assert.ok(!(await srv.api('GET', '/api/draw/models')).json.some(m => m.engine === 'api'));

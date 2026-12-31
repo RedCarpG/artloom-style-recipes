@@ -1686,3 +1686,19 @@ body.drag-files .no-runs-line { display: none; }
 .create-frame { margin-left: 6px; }
 .draw-bar .db-check { display: inline-flex; align-items: center; align-self: center; gap: 4px; min-height: 28px; }
 .draw-bar .db-check input { margin: 0; }
+/* 创作页「对比模型」（create-compare.js） */
+.cmp-list { display: grid; gap: 2px; margin: 10px 0 14px; }
+.cmp-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.cmp-pick:hover { background: var(--accent-soft); }
+.cmp-pick.off { color: var(--muted); cursor: default; background: none; }
+.cmp-row { flex-direction: column; align-items: stretch; }
+.cmp-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.cmp-head > div:first-child { flex: 1; min-width: 200px; }
+.cmp-head .acts, .cmp-foot .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cmp-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cmp-pic { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 120px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.cmp-pic > img, .cmp-pic > video { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 4px; }
+.cmp-pic > :is(.imginfo, .imgfav) { display: none; }
+.cmp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+@media (max-width: 760px) { .cmp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

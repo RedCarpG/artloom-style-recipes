@@ -173,5 +173,38 @@
       },
       "note": "新一代低面数，积分较多，需付费会员"
     }
+  ],
+  "rigs": [
+    {
+      "id": "rig",
+      "name": "Tripo 绑定骨骼",
+      "topologies": [
+        "biped",
+        "quadruped",
+        "hexapod",
+        "octopod",
+        "avian",
+        "serpentine",
+        "aquatic",
+        "others"
+      ],
+      "skeletons": [
+        "tripo",
+        "mixamo",
+        "unity",
+        "unreal",
+        "vrm",
+        "actorcore"
+      ],
+      "maxFaces": 100000,
+      "maxMB": 100,
+      "price": {
+        "amount": 20,
+        "currency": "积分",
+        "estimate": true,
+        "checked": "2026-12-31"
+      },
+      "note": "支持人形和动物，可选骨骼命名"
+    }
   ]
 }

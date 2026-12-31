@@ -120,8 +120,19 @@ node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模�
 - 有图就按图做，文字只作备注（Rodin 除外）；没图才按文字做。几张图必须是同一个物体的不同面，正面必有。图里只有一个主体、背景干净、整个物体在画面内，效果更好。
 - 不用写 `--ratio`。用在游戏里的先问用户要多少面，写 `--faces`。
 - 规矩和视频一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`；只交一次，断了再跑同一句取回。成品是 `.glb`。
-- 不做绑骨、动作、减面。
+- 不做动作、减面。要绑定骨骼的，生成时写 `--faces 30000`（Tripo 绑定骨骼最多 10 万面），见下一节。
 - 用户想用 Tripo 网站的会员积分：选 `tripo-studio:` 开头的模型（如 `tripo-studio:v3.5-20261108`），报价是官方参考积分，规矩一样。报「还没有登录」就请用户在「模型」页「Tripo 会员」一行点「登录」，不要代为登录。用户不想登录时改用 `--task "描述" --site tripo --kind 3d --ref 正面图 --views front` 建网站任务，由用户在网站做。
+
+## 绑定骨骼（`--rig`）
+
+```
+node <ArtLoom>\tools\draw.mjs --rig <模型.glb> --model tripo-studio:rig [--topology biped] [--skeleton vrm] [--from 谁要的] --json
+```
+
+- 给一个还没有骨架的 GLB 加骨架和权重，成品是新的 `.glb`，原文件不动。没有动作、表情、头发物理。
+- `--model` 看 `--list` 的【绑定骨骼】一栏。`--topology`：biped 人形（默认）、quadruped 四足、avian 鸟类等。人形可写 `--skeleton`：mixamo、unity、unreal、vrm、actorcore，按用在哪里选，拿不准先问用户。
+- 选 vrm 只是骨骼按 VRM 命名，文件仍是 GLB；要 `.vrm` 还得再转换。
+- 规矩和 3D 模型一样：先报价（退出码 10），用户同意才 `--resume <id> --approve`，只交一次。
 
 ## 直接生成视频（`--kind video`）
 

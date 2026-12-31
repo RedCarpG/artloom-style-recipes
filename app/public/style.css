@@ -284,6 +284,7 @@ dialog .viewer { width: min(96vw, 1600px); }
 .form img { max-width: 100%; max-height: 40vh; object-fit: contain; border-radius: 6px; }
 .form label { display: grid; gap: 4px; font-size: 14px; }
 .form label[hidden] { display: none; }
+.form p.err { color: var(--danger); }
 .form textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .form textarea { min-height: 80px; }
 .form .acts { display: flex; justify-content: flex-end; gap: 8px; }

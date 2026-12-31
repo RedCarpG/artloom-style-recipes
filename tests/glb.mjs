@@ -1,7 +1,8 @@
 // 测试用的小 3D 模型：现场拼一个带颜色的方块 GLB，不放模型文件进仓库
 import { gunzipSync } from 'node:zlib';
 
-export function makeGlb([r, g, b] = [0.35, 0.55, 0.85]) {
+// bones：带几根骨骼的骨架（只有说明，没有权重）；faces：说明里写成有这么多面（测面数上限，网格还是方块）
+export function makeGlb([r, g, b] = [0.35, 0.55, 0.85], { bones = 0, faces = 0 } = {}) {
   const P = [], N = [], I = [];
   for (const axis of [0, 1, 2]) for (const s of [-1, 1]) {
     const u = (axis + 1) % 3, v = (axis + 2) % 3, at = P.length / 3;
@@ -13,6 +14,8 @@ export function makeGlb([r, g, b] = [0.35, 0.55, 0.85]) {
     materials: [{ pbrMetallicRoughness: { baseColorFactor: [r, g, b, 1], metallicFactor: 0.1, roughnessFactor: 0.6 } }], buffers: [{ byteLength: bin.length }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.length }, { buffer: 0, byteOffset: pos.length, byteLength: nor.length }, { buffer: 0, byteOffset: pos.length + nor.length, byteLength: idx.length }],
     accessors: [{ bufferView: 0, componentType: 5126, count: P.length / 3, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] }, { bufferView: 1, componentType: 5126, count: N.length / 3, type: 'VEC3' }, { bufferView: 2, componentType: 5123, count: I.length, type: 'SCALAR' }] };
+  if (bones) { json.nodes.push(...Array.from({ length: bones }, () => ({}))); json.skins = [{ joints: Array.from({ length: bones }, (_, i) => i + 1) }]; }
+  if (faces) json.accessors[2].count = faces * 3;
   let text = Buffer.from(JSON.stringify(json)); text = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 0x20)]);
   const body = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]), u32 = (...n) => Buffer.from(new Uint32Array(n).buffer);
   return Buffer.concat([u32(0x46546c67, 2, 12 + 8 + text.length + 8 + body.length), u32(text.length, 0x4e4f534a), text, u32(body.length, 0x004e4942), body]);

@@ -136,5 +136,41 @@
       },
       "note": "上一代，价格较低"
     }
+  ],
+  "rigs": [
+    {
+      "id": "rig",
+      "name": "Tripo 绑定骨骼",
+      "topologies": [
+        "biped",
+        "quadruped",
+        "hexapod",
+        "octopod",
+        "avian",
+        "serpentine",
+        "aquatic",
+        "others"
+      ],
+      "skeletons": [
+        "tripo",
+        "mixamo",
+        "unity",
+        "unreal",
+        "vrm",
+        "actorcore"
+      ],
+      "models": {
+        "biped": "v3.0-20260909",
+        "other": "v2.5-20260210"
+      },
+      "maxFaces": 100000,
+      "maxMB": 150,
+      "price": {
+        "amount": 0.25,
+        "currency": "USD",
+        "checked": "2026-12-31"
+      },
+      "note": "支持人形和动物，可选骨骼命名"
+    }
   ]
 }

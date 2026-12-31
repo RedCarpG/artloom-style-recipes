@@ -242,6 +242,8 @@ function useModelsHtml(d) {
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.models3d || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['3D 模型', m.note].filter(Boolean).join(' · '))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
+      + (c.rigs || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(m.note)}</span></span></span>
+        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.note && !info.length ? `<p class="muted small">${esc(c.note)}</p>` : '')
       + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
     return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length && !c.models3d?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {

@@ -10,7 +10,7 @@ const CREATE_KEY = 'artloom.create'; // 待处理的几条
 const CREATE_USE = 'artloom.createUse'; // 上次用什么做：{ image, video, 3d }
 const CREATE_FORM = 'artloom.createForm'; // 正在填的内容和设置：刷新、重启后台、关掉窗口再打开都还在
 const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], plan: null, planErr: '', planSeq: 0, preview: false,
-  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), ready: false, barKeep: null, fitFrame: false };
+  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false };
 // 上次关页面时还没拿到任务 id 的：接不上了
 for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && !x.job) Object.assign(x, { state: 'failed', error: x.state === 'running' ? '页面在提交时关闭，请先到「作品」页查看是否已生成' : '报价未完成，请重新报价' });
 // 别的窗口改了「待处理」：跟着换，免得两个窗口互相盖掉对方的报价。自己正在盯进度的那条只收新状态，不收旧的
@@ -191,6 +191,7 @@ async function pageCreate() {
     api('GET', '/api/draw/3d-models').catch(() => []),
     placeOptions().then(o => { createUi.sites = o; }),
     createLoadTasks(),
+    Promise.race([createLoadStatus(), new Promise(r => setTimeout(r, 800))]), // 查即梦第一次要几秒：不等，到了再补上提醒
   ]);
   const old = createUi.bar, same = (bar, l) => bar && bar.models.map(m => m.id).join() === l.map(m => m.id).join();
   if (!same(old, models)) {
@@ -211,6 +212,24 @@ async function pageCreate() {
   createUi.items.forEach(createWatch);
   compareNext();
 }
+// 选着的模型在这台电脑上可能做不出来：缺文件、没装好、没登录。返回一句原因，没问题是 ''。只提醒，不拦（ComfyUI 可能开在别的电脑上）
+function createTrouble(m) {
+  if (!m || create3d() || createUi.kind === 'video') return '';
+  if (/^jimeng:/.test(m.id)) return { nocli: '未安装即梦 CLI', login: '即梦未登录' }[creditsLast.jimeng?.state] || ''; // topbar.js
+  const s = createUi.status[m.id];
+  return s?.state === 'bad' ? s.text : '';
+}
+async function createLoadStatus() {
+  const [d] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null), creditsLast.jimeng ? null : loadCredits(false, 'jimeng')]);
+  createUi.status = Object.fromEntries((d?.choices || []).filter(c => c.kind === 'local' && c.status).map(c => [c.id, c.status]));
+  createPaintWarn();
+}
+function createPaintWarn() {
+  const el = view.querySelector('[data-createwarn]'), why = !createIsSite() && createBar() ? createTrouble(drawBarModel(createBar())) : '';
+  if (!el) return;
+  el.hidden = !why;
+  el.innerHTML = why ? `<p class="warn small">此模型可能无法生成：${esc(why)}。<a href="#/models">前往「模型」页查看</a></p>` : '';
+}
 // 选着的用不了了（换成视频、停用了模型）：换回上次用的，再没有就用第一个
 function createFitUse() {
   if (!createBar()) return; // 模型还没读到：先不替用户选，读到了再说
@@ -218,7 +237,7 @@ function createFitUse() {
   const ok = v => v === 'site:*' || models.some(m => m.id === v) || createSites().some(([id]) => 'site:' + id === v);
   if (!ok(createUi.use)) {
     let last = ''; try { last = JSON.parse(localStorage.getItem(CREATE_USE) || '{}')[createUi.kind] || ''; } catch { /* 没记 */ }
-    createUi.use = ok(last) ? last : models[0]?.id || (createSites()[0] ? 'site:' + createSites()[0][0] : 'site:*');
+    createUi.use = ok(last) ? last : (models.find(m => !createTrouble(m)) || models[0])?.id || (createSites()[0] ? 'site:' + createSites()[0][0] : 'site:*');
   }
   if (!createIsSite() && createBar() && createBar().model !== createUi.use) drawBarSetModel(createBar(), createUi.use);
 }
@@ -232,6 +251,7 @@ function createPaint() {
     <section class="panel create-form">
       <textarea data-createtext rows="4" aria-label="描述" title="Ctrl + Enter：提交" placeholder="${r ? '描述这次的画面；留空则沿用配方原来的画面' : solid ? '描述物体的外形、材质和颜色；已添加图片时按图片生成，可不填' : video ? '描述视频内容：主体、动作、镜头和氛围' : '描述画面：主体、动作、场景和风格'}">${esc(u.text)}</textarea>
       ${u.swapped ? '<p class="warn small">原来使用的模型在本机未启用，已换成其他模型，请核对下方设置。</p>' : ''}
+      <div data-createwarn hidden></div>
       ${noScene ? '<p class="warn small">此配方的提示词没有单独的画面段落，无法只替换画面。上方的描述不会生效，将按配方原样生成。</p>' : ''}
       <div class="create-row">
         ${video || solid || !recipes.length ? '' : `<label class="small">配方 <select data-createrecipe><option value="">不使用</option>${recipes.map(x => opt(x.id, recipeName(x), u.recipe)).join('')}</select></label>`}
@@ -260,6 +280,7 @@ function createPaint() {
   form.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
   form.ondrop = e => { const fs = files(e.dataTransfer?.files || []); if (fs.length) { e.preventDefault(); createAddRefs(fs); } };
   createPaintGo();
+  createPaintWarn();
   createPaintItems();
   document.onpaste = e => { const fs = files(e.clipboardData?.files || []); if (fs.length && !document.querySelector('dialog[open]') && !e.target.closest?.('#chat')) { e.preventDefault(); createAddRefs(fs); } };
 }

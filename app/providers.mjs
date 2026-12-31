@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { layeredFiles, DEFAULTS } from './datadir.mjs';
+import { errorHint } from './remote-jobs.mjs';
 
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
 
@@ -279,7 +280,7 @@ export async function runProvider(p, m, job, { key, fetch = globalThis.fetch, po
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
-    if (!res.ok) throw new Error(`${p.name}未接受此请求（${res.status}）：${json ? errorText(json, res.status) : text.slice(0, 200)}`);
+    if (!res.ok) throw new Error(`${p.name}未接受此请求（${res.status}）：${json ? errorText(json, res.status) : text.slice(0, 200)}${errorHint(res.status, text)}`);
     if (!json) throw new Error(`${p.name}的回答看不懂：${text.slice(0, 200)}`);
     return json;
   };

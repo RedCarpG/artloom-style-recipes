@@ -1,5 +1,6 @@
 // 在线出图接口（app/providers.mjs）：各家的请求摆得对不对、回答读不读得出图。全用假的 fetch，不连网、不花钱
 import test from 'node:test';
+import { errorHint } from '../app/remote-jobs.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -268,4 +269,13 @@ test('数据文件夹里能加自己的接口、盖过自带的；说法不认�
   assert.equal(list.find(p => p.id === 'odd'), undefined);
   assert.equal(list.find(p => p.id === 'fal').name, 'fal（我改的）');
   assert.equal(extOf('image/webp'), '.webp');
+});
+
+test('常见的英文报错后面补一句中文：没有余额、密钥不对、太频繁；别的原样', () => {
+  assert.match(errorHint(402, ''), /余额/);
+  assert.match(errorHint(429, 'You exceeded your current quota, please check your plan and billing details'), /余额或额度/);
+  assert.match(errorHint(429, 'Too many requests'), /稍后重试/);
+  assert.match(errorHint(401, 'bad key'), /更换密钥/);
+  assert.equal(errorHint(400, 'prompt blocked'), '');
+  assert.equal(errorHint(500, 'quota service down'), '');
 });

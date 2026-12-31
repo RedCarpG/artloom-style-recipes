@@ -213,7 +213,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const plus = !canLora ? '' : !ch || ch.loading ? `<button type="button" class="db-plus" disabled title="正在读取已安装的 LoRA">＋</button>`
     : ch.error ? `<button type="button" class="db-plus" disabled title="${esc('无法读取已安装的 LoRA：' + ch.error)}">＋</button>`
     : !pick.length ? `<button type="button" class="db-plus" disabled title="${esc(ch.list.length ? '已安装的、和底模同一系的 LoRA 均已添加' : '没有已安装的、和底模同一系的 LoRA（在「模型」页登记、下载）')}">＋</button>`
-    : `<select class="db-plus" data-dbloraadd title="${esc(`添添加已安装的、和底模同一系的 LoRA，仅对本批生效${ch.checked ? '' : '（未找到本机 ComfyUI，无法确认安装情况，已登记的全部列出）'}`)}" aria-label="加 LoRA" ${dis}><option value="">＋</option>${pick.map(l => `<option value="${esc(l.id)}" title="${esc(l.file + (l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''))}">${esc(l.name)} ${esc(l.strength)}</option>`).join('')}</select>`;
+    : `<select class="db-plus" data-dbloraadd title="${esc(`添加已安装的、和底模同一系的 LoRA，仅对本批生效${ch.checked ? '' : '（未找到本机 ComfyUI，无法确认安装情况，已登记的全部列出）'}`)}" aria-label="加 LoRA" ${dis}><option value="">＋</option>${pick.map(l => `<option value="${esc(l.id)}" title="${esc(l.file + (l.trigger?.length ? `；触发词 ${l.trigger.join(', ')}` : ''))}">${esc(l.name)} ${esc(l.strength)}</option>`).join('')}</select>`;
   const loraHtml = ls.length || added.length || plus ? `<span class="db-loras"><span class="small muted">LoRA</span>${ls.map(l => loraTag(l, false)).join('')}${added.map(l => loraTag(l, true)).join('')}${plus}</span>` : '';
   const counts = c.count && c.count[1] > c.count[0] ? Array.from({ length: c.count[1] - c.count[0] + 1 }, (_, i) => c.count[0] + i) : null;
   const block = drawBarBlocked(bar, refs);

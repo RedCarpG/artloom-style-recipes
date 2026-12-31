@@ -94,7 +94,14 @@ async function lastFrame(url) {
   const on = (ok, ms = 15000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('读取视频超时')), ms); v.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); rej(new Error('浏览器无法播放此视频，不能截取画面')); }, { once: true }); });
   try {
     let wait = on('loadeddata'); v.src = url; await wait;
+    // 跳完了画面不一定换好：等浏览器说换上的是末尾那一帧；它一直不说就按现有的画
+    const shown = new Promise(res => {
+      setTimeout(res, 2500);
+      const ask = () => v.requestVideoFrameCallback?.((_, m) => { if (!v.seeking && m.mediaTime > 0 && m.mediaTime >= v.currentTime - 0.3) res(); else ask(); });
+      ask();
+    });
     wait = on('seeked'); v.currentTime = Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.001) : 1e7; await wait; // 有的 webm 不写总长：跳到很后面就是末尾
+    await shown;
     const c = Object.assign(document.createElement('canvas'), { width: v.videoWidth, height: v.videoHeight });
     c.getContext('2d').drawImage(v, 0, 0);
     return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('截取画面失败')), 'image/png'));

@@ -338,15 +338,36 @@ function bindModelSecs() {
     });
   });
 }
+// 花费记录（app/spend.mjs）：只算这台电脑的出图记录，以各服务的账单为准
+const spendAmount = (n, unit) => ({ USD: '$', CNY: '¥' })[unit] ? ({ USD: '$', CNY: '¥' })[unit] + (n < 0.1 ? Number(n.toFixed(3)) : n.toFixed(2)) : `${Number(n.toFixed(2))} ${unit}`;
+const spendSums = l => l.map(s => (s.estimated ? '约 ' : '') + spendAmount(s.amount, s.unit)).join(' + ');
+function spendTotal(m) {
+  const by = {};
+  for (const s of m.services.flatMap(x => x.sums)) { const t = by[s.unit] ||= { unit: s.unit, amount: 0, estimated: false }; t.amount += s.amount; t.estimated ||= s.estimated; }
+  return spendSums(Object.values(by)) || '金额未知';
+}
+async function loadSpend() {
+  let months; try { ({ months } = await api('GET', '/api/spend')); } catch (e) { const el = document.getElementById('spend'); if (el) el.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+  const box = document.getElementById('spend'), sum = view.querySelector('[data-mlsum=spend]');
+  if (!box) return;
+  const name = m => m.replace(/^(\d+)-0?(\d+)$/, '$1 年 $2 月');
+  const t = new Date(), cur = months.find(m => m.month === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`);
+  if (sum) sum.textContent = cur ? '本月 ' + spendTotal(cur) : months.length ? '本月暂无花费' : '';
+  box.innerHTML = !months.length ? '<p class="muted small">暂无花费。使用在线模型生成后，会在此按月统计。</p>'
+    : months.map(m => `<div class="label">${name(m.month)} · ${esc(spendTotal(m))}</div>${m.services.map(s => `<div class="set-row"><span>${esc(s.service)}</span><span>${esc(spendSums(s.sums) || '金额未知')}</span><span class="muted small">${s.count} 次${s.unknown && s.sums.length ? `，其中 ${s.unknown} 次金额未知` : ''}</span></div>`).join('')}`).join('')
+      + '<p class="muted small">根据本机的生成记录统计，不含在网站上完成的任务和失败的生成；标「约」的按报价计算。实际扣费以各服务的账单为准。</p>';
+}
 function pageModels() {
   setNav('models');
   view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1></div>
     <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">仅已启用的模型会出现在出图选项中。</p>
     <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
     ${modelSecHtml('install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索', '<div class="panel" id="model-fit"></div>')}
+    ${modelSecHtml('spend', '花费记录', '在线模型每月的花费，按服务统计', '<div class="panel" id="spend"><p class="muted small">正在读取……</p></div>')}
     ${modelSecHtml('comfy', 'ComfyUI 设置', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整', `<div class="panel comfy-panel"></div><div class="panel" id="comfy-res"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
       <p class="muted small">导入工作流：点击上方本地模型的名称，在详情页的「高级：工作流」中导入。</p>`)}</div>`;
   bindModelSecs();
+  loadSpend();
   bindModelsSection();
   refreshModelsSection();
   paintComfyPanel();

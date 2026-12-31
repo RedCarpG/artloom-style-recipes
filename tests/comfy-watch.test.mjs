@@ -1,4 +1,4 @@
-// 只用出图命令时，ComfyUI 闲着也会自动释放、关闭（tools/comfy-watch.mjs 看守进程）；出图命令的 --comfy status / free / stop。
+// 没开 ArtLoom（或它中途停了）时，ComfyUI 闲着也会自动释放、关闭（tools/comfy-watch.mjs 看守进程）；出图命令的 --comfy status / free / stop。
 // ComfyUI 是假的，关闭用 RECIPE_COMFY_STOP_DRYRUN 当作关了，不去杀进程
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { FIXTURE, ROOT, waitFor } from './helpers.mjs';
+import { FIXTURE, ROOT, startServer, waitFor } from './helpers.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'comfy-watch-test-'));
 const kids = [];
@@ -101,11 +101,10 @@ test('--comfy：看状态、释放、关闭；正在出图时不释放、不关�
   assert.deepEqual((({ code, running }) => [code, running])(await comfy('status')), [0, false]);
 });
 
-// 从出图命令走一遍：它启动 ComfyUI → 出图 → 退出，看守留下来释放、关闭。
-// 假的 Python 是 shell 脚本，Windows 上造不出 python.exe，跳过
-test('出图命令启动的 ComfyUI：命令退出后有看守接着看', { skip: process.platform === 'win32' && '要用 shell 脚本冒充 Python' }, async () => {
-  const home = path.join(tmp, 'ComfyUI'), data = path.join(tmp, 'data'), state = path.join(tmp, 'fake.jsonl');
-  fs.cpSync(FIXTURE, data, { recursive: true });
+// 装一个假的 ComfyUI（能被真的启动、能出图），返回设置文件和它记下的事。假的 Python 是 shell 脚本，Windows 上造不出 python.exe，跳过
+const NO_SH = process.platform === 'win32' && '要用 shell 脚本冒充 Python';
+async function fakeHome(name) {
+  const home = path.join(tmp, name, 'ComfyUI'), state = path.join(tmp, name + '.jsonl');
   fs.mkdirSync(path.join(home, 'comfy'), { recursive: true });
   fs.mkdirSync(path.join(home, 'venv', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(home, 'main.py'), '');
@@ -129,17 +128,36 @@ test('出图命令启动的 ComfyUI：命令退出后有看守接着看', { skip
   const py = path.join(home, 'venv', 'bin', 'python');
   fs.writeFileSync(py, `#!/bin/sh\nexec "${process.execPath}" "${path.join(home, 'fake.mjs')}" "$@"\n`, { mode: 0o755 });
   const free = await fakeComfy(); free.close(); // 借一个空端口
-  const settings = writeSettings('d.json', { comfyPort: free.port, comfyHome: home, models: ['qwen-image-2.1-turbo'], comfyIdleFreeMinutes: 0.02, comfyIdleStopMinutes: 0 });
+  const settings = writeSettings(name + '.json', { comfyPort: free.port, comfyHome: home, models: ['qwen-image-2.1-turbo'], comfyIdleFreeMinutes: 0.02, comfyIdleStopMinutes: 0 });
   const events = () => { try { return fs.readFileSync(state, 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
-  let pid;
+  return { settings, events, kill: () => { const pid = events().find(e => e.pid)?.pid; if (pid) process.kill(pid); } };
+}
+
+// 从出图命令走一遍：它启动 ComfyUI → 出图 → 退出，看守留下来释放、关闭
+test('出图命令启动的 ComfyUI：命令退出后有看守接着看', { skip: NO_SH }, async () => {
+  const f = await fakeHome('draw'), data = path.join(tmp, 'data');
+  fs.cpSync(FIXTURE, data, { recursive: true });
   try {
     const r = await run([path.join(ROOT, 'tools', 'draw.mjs'), '一只猫', '--model', 'qwen-image-2.1-turbo', '--ratio', '1:1', '--from', 't', '--json'],
-      { ...ENV, RECIPE_SETTINGS: settings, RECIPE_DATA: data, RECIPE_QUICK: path.join(tmp, 'quick'), RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100' }).done;
-    pid = events().find(e => e.pid)?.pid;
+      { ...ENV, RECIPE_SETTINGS: f.settings, RECIPE_DATA: data, RECIPE_QUICK: path.join(tmp, 'quick'), RECIPE_COMFY_POLL_MS: '100', RECIPE_COMFY_WS_MS: '100' }).done;
     assert.equal(r.code, 0, r.err + r.out);
     assert.match(JSON.parse(r.out.trim().split('\n').pop()).comfyNote, /仍在运行，空闲 0\.02 分钟后释放显存。立即关闭：--comfy stop/);
-    await waitFor(() => events().some(e => e.free), { what: '看守释放显存' });
-  } finally { if (pid) process.kill(pid); }
+    await waitFor(() => f.events().some(e => e.free), { what: '看守释放显存' });
+  } finally { f.kill(); }
+});
+
+test('ArtLoom 后台启动的 ComfyUI：后台停了有看守接着看', { skip: NO_SH }, async () => {
+  const f = await fakeHome('server');
+  try {
+    // 看守隔 3 秒才看第二次：释放一定发生在后台停掉以后
+    const srv = await startServer({ ...ENV, RECIPE_SETTINGS: f.settings, RECIPE_COMFY_WATCH_MS: '3000' });
+    let r;
+    try { r = await srv.api('POST', '/api/comfy/start'); } finally { await srv.stop(); }
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const before = f.events().filter(e => e.free).length;
+    await waitFor(() => f.events().filter(e => e.free).length > before || before, { what: '看守释放显存' });
+    assert.equal(before, 0, '后台停之前没到时间');
+  } finally { f.kill(); }
 });
 
 // Windows 上真关一次：和出图命令一样，由一个马上退出的进程起看守，看守再用 PowerShell 关掉「ComfyUI」（命令行里带 ComfyUI、main.py 的假进程）

@@ -10,7 +10,7 @@ import { nextVersionId, today } from './convert.mjs';
 import { layeredPath, DEFAULTS } from './datadir.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from './comfy-port.mjs';
-import { comfyQueueLen, freeMinutesOf, idleCheck, newIdleState, stopMinutesOf } from './comfy-idle.mjs';
+import { comfyQueueLen, freeMinutesOf, idleCheck, newIdleState, startWatch, stopMinutesOf } from './comfy-idle.mjs';
 import { gpuBusyText, launchReserve } from './gpu-load.mjs';
 import { attachGen, listModels, safeName } from './cards.mjs';
 import { nextRunId, recipePath, runFolder } from './recipes.mjs';
@@ -259,6 +259,7 @@ export async function ensureComfy(url, home, onStep) {
     child.on('exit', code => { exited = code; });
     child.unref();
     fs.closeSync(log);
+    startWatch({ url, pid: child.pid, settingsFile: SETTINGS }); // 后台停了以后，ComfyUI 还有看守按设置释放、关闭
     const t0 = Date.now();
     while (Date.now() - t0 < 180000) {
       await new Promise(res => setTimeout(res, 1500));

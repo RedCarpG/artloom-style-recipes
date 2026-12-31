@@ -17,7 +17,7 @@ const at = n => path.join(tmp, n);
 const mode = max => ({ name: 'i2i', references: { max }, flags: [{ flag: '--ratio', values: ['1:1', '16:9'] }, { flag: '--resolution', values: ['2K'], defaultValue: '2K' }, { flag: '--count', min: 1, max: 8 }] });
 fs.writeFileSync(at('models.json'), JSON.stringify({ ok: true, data: { items: [
   { type: 'image', model: 'seedream_5.5', displayName: 'Seedream 5.5', modes: [mode(10)] }, { type: 'image', model: 'seedream_4', displayName: 'Seedream 4', modes: [mode(1)] }] } }));
-fs.writeFileSync(at('settings.json'), JSON.stringify({ models: ['jimeng', 'qwen-image-2.1-turbo', 'noobai-xl-1.1'] }));
+fs.writeFileSync(at('settings.json'), JSON.stringify({ models: ['jimeng', 'qwen-image-2.1-turbo', 'noobai-xl-1.1'], comfyHome: at('没有 ComfyUI') }));
 fs.writeFileSync(at('draw.mjs'), `
 import fs from 'node:fs'; import path from 'node:path';
 const a = process.argv.slice(2), v = f => a[a.indexOf(f) + 1], log = x => fs.appendFileSync(${JSON.stringify(at('args.jsonl'))}, JSON.stringify(x) + '\\n');
@@ -43,6 +43,11 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     await p.waitForFunction(() => createUi.ready);
+    // 选了缺东西的本地模型：提醒，不拦；换回能用的就没有了
+    await p.selectOption('[data-createuse]', 'qwen-image-2.1-turbo');
+    await p.locator('[data-createwarn]:has-text("可能无法生成")').waitFor();
+    await p.selectOption('[data-createuse]', 'jimeng:seedream_5.5');
+    assert.equal(await p.locator('[data-createwarn]').isHidden(), true);
     await p.click('[data-compare]');
     assert.equal(await p.locator('.cmp-dlg').count(), 0, '没写描述不打开');
     await p.fill('[data-createtext]', '海边的灯塔');

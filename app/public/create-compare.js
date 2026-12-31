@@ -38,7 +38,7 @@ async function compareOpen() {
   const rows = models.map((m, i) => ({ m, plan: plans[i] || null, ...(plans[i]?.error ? { why: plans[i].error } : compareCheck(m, plans[i] || null)) }));
   modal.innerHTML = `<div class="dlg cmp-dlg"><div class="dlg-head"><b>对比模型</b><button type="button" class="btn" data-close>关闭</button></div>
     <p class="muted small">使用相同的描述和参考图，每个模型生成 ${u.kind === 'image' ? '1 张' : '1 个'}，最多选 ${COMPARE_MAX} 个。报价免费，确认合计后才计费。</p>
-    <div class="cmp-list">${rows.map(x => `<label class="cmp-pick ${x.why ? 'off' : ''}"><input type="checkbox" value="${esc(x.m.id)}" ${x.why ? 'disabled' : x.m.id === u.use ? 'checked' : ''}><span>${esc(modelLabel(x.m, 'long'))}</span><span class="muted small">${esc(x.why || [drawBarCaps(x.m).local ? '本地模型，免费' : '', x.note].filter(Boolean).join(' · '))}</span></label>`).join('')}</div>
+    <div class="cmp-list">${rows.map(x => `<label class="cmp-pick ${x.why ? 'off' : ''}"><input type="checkbox" value="${esc(x.m.id)}" ${x.why ? 'disabled' : x.m.id === u.use ? 'checked' : ''}><span>${esc(modelLabel(x.m, 'long'))}</span><span class="muted small">${esc(x.why || [drawBarCaps(x.m).local ? '本地模型，免费' : '', x.note, createTrouble(x.m) && `可能无法生成：${createTrouble(x.m)}`].filter(Boolean).join(' · '))}</span></label>`).join('')}</div>
     <div class="acts"><button type="button" class="btn primary" data-cmpgo></button></div></div>`;
   const go = modal.querySelector('[data-cmpgo]'), boxes = [...modal.querySelectorAll('.cmp-pick input')];
   const fit = () => {

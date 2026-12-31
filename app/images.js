@@ -436,7 +436,7 @@ function openImgMenu(img, x, y) {
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('saveas', '另存为…') + item('reveal', '在文件夹中显示')
     + (fix && fixRun(fix) ? item('external', '用外部软件打开', '保存后存为新图') : '') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
-    + item('convert', '送去转换…', '转像素这类，每次更换图')
+    + item('create', '用于创作…', '参考图、视频、3D 模型') + item('convert', '送去转换…', '转像素这类，每次更换图')
     + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
@@ -444,7 +444,7 @@ function openImgMenu(img, x, y) {
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), saveas: () => saveImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y), fix: () => fixDialog(fix), external: () => openExternal(fixRun(fix)) })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), create: () => openCreateMenu(rel, x, y), fix: () => fixDialog(fix), external: () => openExternal(fixRun(fix)) })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;

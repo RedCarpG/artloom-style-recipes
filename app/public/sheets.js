@@ -16,13 +16,22 @@ function withChildren(rs) {
 const NEAR_RATIOS = [[1, 1], [4, 3], [3, 4], [3, 2], [2, 3], [16, 9], [9, 16], [21, 9]];
 const nearRatio = (w, h) => NEAR_RATIOS.reduce((b, r) => Math.abs(Math.log(w / h) - Math.log(r[0] / r[1])) < Math.abs(Math.log(w / h) - Math.log(b[0] / b[1])) ? r : b).join(':');
 
-// 「修图」的修手、修脸两页（入口是 region.js 的 fixDialog，顶上的小标也在那边）：选目标模型 → 找手或脸、裁好 → 即梦：给裁块和提示词，修好拖回来；ComfyUI：一键跑
+// 「修图」的修手、修脸两页（入口是 region.js 的 fixDialog，顶上的小标也在那边）：选目标模型 → 找手或脸、裁好 → ComfyUI：一键跑；
+// 已启用的在线模型：报价、确认、出图、挑一张贴回；没启用的在线模型：给裁块和提示词，在它的网站修好拖回来
 function opsDialog(r, x, opId, t) {
   const run = x;
-  const st = { op: opId, model: '', data: null, pick: 0, prompt: null, busy: false };
-  const models = () => opModels(st.op);
+  // quote、resume、files、log：在线模型直接出的（报价、出好的图），换模型、换一处、改提示词就重报
+  const st = { op: opId, model: '', data: null, pick: 0, prompt: null, busy: false, quote: null, resume: null, files: [], log: [], progress: null, msg: '' };
+  let online = []; // 能直接出图、收参考图的在线模型（/api/region/models）
+  const profs = () => opModels(st.op).filter(m => !online.some(o => o.profile === m.id));
+  const models = () => [...profs().map(m => ({ ...m, id: m.name, profile: m.id, kind: modelKindOf(m), caps: null, resolutions: null })), ...online.map(m => ({ ...m, direct: true }))];
   const cur = runModel(r, run);
-  const pickModel = () => (models().find(m => isModel(m, cur)) || models().find(m => isRecommended(m.status)) || models()[0])?.name || '';
+  // 默认：这张图用的模型；它只能去网站上修、又有能直接出的在线模型时，用能直接出的
+  const pickModel = () => {
+    const ms = models(), prof = x => byId(LIB.models || [], x.profile), manual = x => x.kind === 'online' && !x.direct;
+    const m = ms.find(x => x.id === cur || (x.profile && isModel(prof(x), cur))) || ms.find(x => !x.direct && isRecommended(prof(x)?.status)) || ms[0];
+    return (m && manual(m) && ms.find(x => x.direct) || m)?.id || '';
+  };
   st.model = pickModel();
   modal.innerHTML = `<div class="dlg ops-dlg"><div class="dlg-head"><b>修图 · ${esc(run.version)} · ${esc(run.id)}</b><button class="btn" data-close>关闭</button></div>
     ${fixTabsHtml(t, st.op)}
@@ -31,8 +40,20 @@ function opsDialog(r, x, opId, t) {
   bindFixTabs(t, st.op);
   const bodyEl = modal.querySelector('.ops-body'), barEl = modal.querySelector('.ops-bar');
   // 出图条（draw-bar.js）：和自己圈那页同一个。能在本机修的有「出图」；在线模型要自己去它那边修，修好拖回来，没有主按钮
-  const bar = drawBarState(models().map(m => ({ ...m, id: m.name, profile: m.id, kind: modelKindOf(m), caps: null, resolutions: null })), { model: st.model, params: [] });
+  const bar = drawBarState(models(), { model: st.model, params: [] });
+  const direct = () => !!drawBarModel(bar)?.direct;
+  const noQuote = () => { st.quote = null; st.resume = null; };
   const paintBar = () => {
+    if (direct()) {
+      const ready = !!st.data?.regions.length && !!st.prompt?.trim() && !st.busy, why = st.data ? `未找到${what()}` : `正在找${what()}`;
+      barEl.innerHTML = drawBarHtml(bar, { busy: st.busy, ...(st.quote ? { before: `<span class="small">${quoteHtml(st.quote)}</span>` } : {}),
+        main: st.quote ? { attr: 'data-opdraw', label: st.busy ? '正在出图…' : drawPriceLabel(st.quote), disabled: !ready, why } : { attr: 'data-opquote', label: st.busy ? '正在报价…' : '报价', disabled: !ready, why } });
+      drawBarBind(barEl, bar, w => { if (w === 'model') { st.model = bar.model; st.prompt = null; fetchRegions(); } if (w !== 'view') noQuote(); paintBar(); });
+      const q = barEl.querySelector('[data-opquote]'), d = barEl.querySelector('[data-opdraw]');
+      if (q) q.onclick = () => runDirect(true);
+      if (d) d.onclick = () => runDirect(false);
+      return;
+    }
     const local = !!st.data?.workflow && !!st.data.regions.length;
     barEl.innerHTML = drawBarHtml(bar, { busy: st.busy, main: st.data && !local ? null : { attr: 'data-oprun', label: st.busy ? '正在交给 ComfyUI…' : '出图', disabled: !local || st.busy, why: local ? '交给本机 ComfyUI，修好自动贴回' : `正在找${what()}` } });
     drawBarBind(barEl, bar, w => { if (w === 'model') { st.model = bar.model; st.prompt = null; fetchRegions(); } paintBar(); });
@@ -43,20 +64,21 @@ function opsDialog(r, x, opId, t) {
   let seq = 0;
   const fetchRegions = async () => {
     const my = ++seq;
-    st.data = null; paintBar();
+    st.data = null; st.files = []; st.msg = ''; noQuote(); paintBar();
     bodyEl.innerHTML = `<p class="muted">正在找${what()}、裁图……</p>`;
     try {
       const d = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/regions`, { op: st.op, model: st.model });
       if (my !== seq || !modal.contains(bodyEl)) return;
       st.data = d; st.pick = 0; st.prompt ??= d.prompt; paintBody(); paintBar();
-    } catch (e) { if (my === seq) { st.data = { regions: [] }; bodyEl.innerHTML = `<p class="err">${esc(e.message)}</p>`; paintBar(); } }
+    } catch (e) { if (my === seq) { st.data = { regions: [] }; bodyEl.innerHTML = `<p class="err">${esc(e.message)}</p>${maskBtn}`; bindMask(); paintBar(); } }
   };
+  const maskBtn = `<div class="acts"><button class="btn primary" data-opregion title="框选或涂抹需要修改的区域，仅重绘该区域">局部重绘</button></div>`;
+  const bindMask = () => { bodyEl.querySelector('[data-opregion]').onclick = () => fixDialog(t, 'mask'); }; // region.js
   const paintBody = () => {
-    const d = st.data, prof = models().find(m => m.name === st.model);
+    const d = st.data, prof = byId(LIB.models || [], drawBarModel(bar)?.profile);
     if (!d.regions.length) {
-      bodyEl.innerHTML = `<p class="muted">这张图里未找到${what()}。太小、被挡住或者画得太怪时可能漏检。</p>
-        <div class="acts"><button class="btn primary" data-opregion title="框选或涂抹需要修改的区域，仅重绘该区域">局部重绘</button></div>`;
-      bodyEl.querySelector('[data-opregion]').onclick = () => fixDialog(t, 'mask'); // region.js
+      bodyEl.innerHTML = `<p class="muted">这张图里未找到${what()}。太小、被挡住或者画得太怪时可能漏检。</p>${maskBtn}`;
+      bindMask();
       return;
     }
     const g = d.regions[st.pick];
@@ -72,6 +94,11 @@ function opsDialog(r, x, opId, t) {
       bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
         <p class="small">ArtLoom 把${figs.length > 1 ? '这些图' : '裁块'}和下面的提示词交给本机 ComfyUI（${esc(modelLabel(prof))}），修好自动贴回原图，记在 ${esc(run.id)} 下方。ComfyUI 未运行时会先启动。</p>
         <label class="small">提示词（可以改）${promptBox}</label>`;
+    } else if (direct()) {
+      bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
+        <label class="small">提示词（可以改）${promptBox}</label>
+        <div data-opstate></div>`;
+      paintState();
     } else {
       bodyEl.innerHTML = `${picker}<div class="ops-imgs">${figHtml}</div>
         <ol class="ops-steps small">
@@ -88,13 +115,48 @@ function opsDialog(r, x, opId, t) {
       drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) sendFixed(f); });
       file.onchange = () => file.files[0] && sendFixed(file.files[0]);
     }
-    bodyEl.querySelectorAll('[data-region]').forEach(b => b.onclick = () => { st.pick = Number(b.dataset.region); paintBody(); });
+    bodyEl.querySelectorAll('[data-region]').forEach(b => b.onclick = () => { if (st.busy) return; st.pick = Number(b.dataset.region); st.files = []; st.msg = ''; noQuote(); paintBody(); paintBar(); });
     bodyEl.querySelectorAll('[data-opcopyimg]').forEach(b => b.onclick = () => copyImage(b.dataset.opcopyimg));
     bodyEl.querySelectorAll('[data-opreveal]').forEach(b => b.onclick = () => reveal(b.dataset.opreveal));
     const cp = bodyEl.querySelector('[data-opcopyprompt]');
     if (cp) cp.onclick = () => copyText(bodyEl.querySelector('.ops-prompt').value);
-    bodyEl.querySelector('.ops-prompt').oninput = e => { st.prompt = e.target.value; };
+    bodyEl.querySelector('.ops-prompt').oninput = e => { st.prompt = e.target.value; if (direct()) { noQuote(); paintBar(); } };
   };
+  // 在线模型直接出：进度、出错、出好的图（挑一张贴回）
+  function paintState() {
+    const el = bodyEl.querySelector('[data-opstate]');
+    if (!el) return;
+    const ta = bodyEl.querySelector('.ops-prompt'); if (ta) ta.disabled = st.busy;
+    el.innerHTML = `${st.busy ? `<div class="sheet-progress">${drawProgressHtml(st.progress, st.log.at(-1) || '')}</div>${st.quote ? '<p class="muted small">关闭此窗口后继续出图，完成的图在<a href="#/drafts">作品</a>里，不会自动贴回。</p>' : ''}` : st.msg ? `<p class="small err">${esc(st.msg)}</p>` : ''}
+      ${st.files.length ? `<div class="label">已完成 <span class="muted small">选择一张贴回原图，边缘自动羽化</span></div>
+        <div class="sheet-results" data-zoomset>${st.files.map((f, i) => `<figure><img src="${dataUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="完成的第 ${i + 1} 张" alt="">
+          <figcaption><button type="button" class="btn primary" data-oppaste="${esc(f)}">贴回</button></figcaption></figure>`).join('')}</div>` : ''}`;
+    el.querySelectorAll('[data-oppaste]').forEach(b => b.onclick = async () => { b.disabled = true; try { await pasteFixed({ file: b.dataset.oppaste }); } catch (e) { b.disabled = false; toast(e.message); } });
+  }
+  async function runDirect(quote) {
+    const d = st.data, g = d?.regions[st.pick], m = drawBarModel(bar), b = drawBarBody(bar);
+    if (!g || st.busy) return;
+    st.busy = true; st.msg = ''; st.log = []; st.progress = null; paintBar(); paintState();
+    const alive = () => modal.open && modal.contains(bodyEl);
+    try {
+      const j = await fixDraw(quote ? { prompt: st.prompt, model: b.model, ratio: fixRatio(m, nearRatio(...g.size)), resolution: b.resolution, count: b.count, refs: [g.file, ...d.refs], name: st.op, quote: true,
+        origin: { kind: 'fix', op: opName(st.op), recipe: r.id, version: run.version } } : resumeBody(st.resume, st.quote), j => {
+        st.log = j.log || []; st.progress = j.progress;
+        const p = alive() && bodyEl.querySelector('.sheet-progress'); if (p) p.innerHTML = drawProgressHtml(st.progress, st.log.at(-1));
+      });
+      if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; }
+      else {
+        st.files = [...j.result.files, ...st.files]; noQuote();
+        if (!alive()) toast(`${opName(st.op)}已完成，在「作品」页`);
+        notifyDone({ ok: true, text: `${opName(st.op)}已完成，选择一张贴回`, where: recipeWhere(r.id), recipe: r.id });
+      }
+    } catch (e) {
+      st.msg = e.message; if (!quote) noQuote();
+      if (!alive()) toast(e.message);
+    }
+    st.busy = false;
+    if (alive()) { paintBar(); paintState(); if (!quote) bodyEl.querySelector('.sheet-results')?.scrollIntoView({ block: 'nearest' }); }
+  }
   async function runLocal() {
     const d = st.data, g = d?.regions[st.pick];
     if (!g || st.busy) return;
@@ -107,18 +169,22 @@ function opsDialog(r, x, opId, t) {
       comfyWatch(job);
     } catch (e) { st.busy = false; paintBar(); toast(e.message); }
   }
+  // 贴回：{ file }（草稿里的）或 { filename, dataBase64 }（拖进来的）
+  async function pasteFixed(img) {
+    const child = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/patch`,
+      { op: st.op, model: st.model, cropBox: st.data.regions[st.pick].cropBox, ...img });
+    modal.close();
+    await load(); render();
+    toast(`已贴回原图，保存为 ${child.id}（${opName(st.op)} · 从 ${run.id} 改来）`);
+    const rr = byId(LIB.recipes, r.id), c = rr && byId(rr.runs, child.id);
+    if (c) { const z = runZoom(rr, c); showImage(z.src, z.caption, z.ctx); }
+  }
   const sendFixed = async f => {
     const g = st.data?.regions[st.pick];
     if (!g) return;
     bodyEl.querySelector('#opsdrop')?.classList.add('busy');
     try {
-      const child = await api('POST', `/api/recipes/${encodeURIComponent(r.id)}/runs/${encodeURIComponent(run.id)}/patch`,
-        { op: st.op, model: st.model, cropBox: g.cropBox, filename: f.name || 'fixed.png', dataBase64: await fileToBase64(f) });
-      modal.close();
-      await load(); render();
-      toast(`已贴回原图，保存为 ${child.id}（${opName(st.op)} · 从 ${run.id} 改来）`);
-      const rr = byId(LIB.recipes, r.id), c = rr && byId(rr.runs, child.id);
-      if (c) { const z = runZoom(rr, c); showImage(z.src, z.caption, z.ctx); }
+      await pasteFixed({ filename: f.name || 'fixed.png', dataBase64: await fileToBase64(f) });
     } catch (e) { bodyEl.querySelector('#opsdrop')?.classList.remove('busy'); toast(e.message); }
   };
   // 对话框开着时 Ctrl+V 粘贴修好的图
@@ -130,7 +196,13 @@ function opsDialog(r, x, opId, t) {
   document.addEventListener('paste', onPaste, true);
   modal.addEventListener('close', () => document.removeEventListener('paste', onPaste, true), { once: true });
   paintBar();
-  fetchRegions(); // 打开就找（找手、找脸要跑检测模型，大图要几秒）
+  bodyEl.innerHTML = '<p class="muted">正在读模型…</p>';
+  // 先问有哪些能直接出的在线模型（问不到就照旧），再找（找手、找脸要跑检测模型，大图要几秒）
+  api('GET', '/api/region/models').then(ms => { online = ms.filter(m => m.kind === 'online'); }, () => {}).then(() => {
+    if (!modal.contains(bodyEl)) return;
+    bar.models = models(); st.model = pickModel(); drawBarSetModel(bar, st.model);
+    fetchRegions();
+  });
 }
 
 // 角色页的「设定图」：三视图、素体、表情差分、Live2D 立绘是角色自己的设定图。

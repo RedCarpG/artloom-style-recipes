@@ -42,6 +42,27 @@ function fixDialog(t, op = null) {
   return op === 'mask' ? regionDialog(t) : opsDialog(run.r, run.x, op, t); // sheets.js
 }
 
+// 在线模型修图（局部重绘，和 sheets.js 的修手、修脸）共用：
+// 裁块的比例 → 这个模型能选的里最接近的；报价或出图（/api/draw）并等到有结果，返回那个任务（state 是 quote 或 done），没成就抛错
+function fixRatio(m, want) {
+  const rs = drawBarCaps(m).ratios || [want], lr = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
+  return rs.includes(want) ? want : rs.reduce((x, y) => Math.abs(lr(y) - lr(want)) < Math.abs(lr(x) - lr(want)) ? y : x);
+}
+async function fixDraw(body, onTick) {
+  const { job } = await api('POST', '/api/draw', body);
+  if (!body.quote) drawCardTrack('draw:' + job);
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1500));
+    const j = await api('GET', '/api/draw/jobs/' + job);
+    onTick(j);
+    if (j.state === 'running') continue;
+    if (j.state !== 'quote') creditsAfterDraw();
+    if (j.state === 'quote' && !j.result.resume) throw new Error(j.result.message || '报价失败');
+    if (j.state !== 'quote' && j.state !== 'done') throw new Error(j.error || '出图失败');
+    return j;
+  }
+}
+
 const REGION_DENOISE = 0.9; // 本地模型重画的改动幅度默认值：圈的范围里几乎整块重画
 const REGION_TOOLS = [['rect', '框', '拖一个矩形'], ['brush', '画笔', '涂出不规则的范围'], ['erase', '橡皮', '擦除多选区域']];
 async function regionDialog(t) {
@@ -253,29 +274,18 @@ async function regionDialog(t) {
         const c = await ensureCrop(), m = curModel();
         const p = await api('GET', `/api/region/prompt?${new URLSearchParams({ text: st.text, model: st.bar.model })}`);
         st.prompt = p.prompt;
-        const rs = m.ratios || [c.ratio];
-        const lr = r => { const [a, b] = r.split(':').map(Number); return Math.log(a / b); };
-        const ratio = rs.includes(c.ratio) ? c.ratio : rs.reduce((x, y) => Math.abs(lr(y) - lr(c.ratio)) < Math.abs(lr(x) - lr(c.ratio)) ? y : x);
-        const b = drawBarBody(st.bar);
+        const ratio = fixRatio(m, c.ratio), b = drawBarBody(st.bar);
         body = { prompt: p.prompt, model: b.model, ratio, resolution: b.resolution, count: b.count, refs: [c.crop, c.mark].slice(0, p.refs), name: 'inpaint', quote: true,
           origin: { kind: 'region', recipe: target.recipe || '', character: target.character || '' } };
       } else body = resumeBody(st.resume, st.quote);
-      const { job } = await api('POST', '/api/draw', body);
-      if (!quote) drawCardTrack('draw:' + job);
-      for (;;) {
-        await new Promise(r => setTimeout(r, 1500));
-        const j = await api('GET', '/api/draw/jobs/' + job);
+      const j = await fixDraw(body, j => {
         st.log = j.log || []; st.progress = j.progress;
         if (alive()) { const bar = form.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.log.at(-1)); }
-        if (j.state === 'running') continue;
-        if (j.state !== 'quote') creditsAfterDraw();
-        if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; if (!st.resume) throw new Error(j.result.message || '报价失败'); }
-        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; st.resume = null; }
-        else throw new Error(j.error || '出图失败');
-        break;
-      }
+      });
+      if (j.state === 'quote') { st.quote = j.result.quote || {}; st.resume = j.result.resume; }
+      else { st.files = [...j.result.files, ...st.files]; st.quote = null; st.resume = null; }
       st.busy = false; st.msg = '';
-      if (alive()) paintForm();
+      if (alive()) { paintForm(); if (!quote) form.querySelector('.sheet-results')?.scrollIntoView({ block: 'nearest' }); } // 图在窗口下半截，滚过去
       else if (st.files.length && !quote) toast('局部重绘已完成，在「作品」页；重新点「修图…」不会自动贴回，如需贴回请勿关闭窗口');
       if (!quote && st.files.length) tell(true, '局部重绘已完成，选择一张贴回');
     } catch (e) { fail(e); }

@@ -211,7 +211,7 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     await p.waitForSelector(cell + ' .draft-3d img');
     assert.ok(fs.existsSync(path.join(srv.data, imp.file.replace(/\.glb$/, '.poster.png'))));
     // 作品里的图「生成 3D 模型…」：带着图去创作页
-    await p.evaluate(f => to3d(f), REL);
+    await p.evaluate(f => createFrom('3d', f), REL);
     await p.waitForSelector('[data-dbtexture]');
     assert.equal(await p.getAttribute('[data-refdrop]', 'data-refdrop'), REL);
     assert.deepEqual(errors, []);

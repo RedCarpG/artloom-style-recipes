@@ -33,7 +33,6 @@ function draftFig(g, it, cid) {
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
           ${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}
           ${!video && !solid ? `<button type="button" ${keep}>收入配方…</button>` : ''}
-          ${video || solid ? '' : `<button type="button" data-to3d="${esc(it.file)}" title="带着这张图前往「创作」页">生成 3D 模型…</button>`}
           ${video || solid ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : ''}
           <button type="button" data-draftwho="${esc(JSON.stringify([it.file]))}" title="指定这张作品归属的角色">指定角色…</button>
           <button type="button" data-discard="on" data-files="${esc(JSON.stringify([it.file]))}" title="不再列出，文件保留；可在「作品」页的「已弃用」中恢复">弃用</button>
@@ -126,7 +125,7 @@ function worksCell(b) {
     : `<button type="button" class="works-img" ${info} title="${esc(tip)}" aria-label="查看${n > 1 ? `这一批 ${n} 张` : '作品'}"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(tip)}" alt=""></button>`;
   const files = esc(JSON.stringify(b.items.map(x => x.file)));
   const main = bad ? `<button type="button" class="btn" data-discard="off" data-files="${files}">恢复</button>` : n > 1 || video || solid ? `<button type="button" class="btn" ${info}>${n > 1 ? '查看' : video ? '播放' : '预览'}</button>` : `<button type="button" class="btn" data-draftkeep="${esc(it.file)}" title="复制一份写入某个配方这一版的出图记录（作品留着）">收入配方</button>`;
-  const one = n === 1 ? `<button type="button" ${info}>提示词和参数…</button>${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}${video || solid ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : `<button type="button" data-to3d="${esc(it.file)}" title="带着这张图前往「创作」页">生成 3D 模型…</button>`}` : '';
+  const one = n === 1 ? `<button type="button" ${info}>提示词和参数…</button>${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}${video || solid ? `<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button>` : ''}` : '';
   const acts = `${one}<button type="button" data-draftwho="${files}">指定角色…</button>${bad ? '' : `<button type="button" data-discard="on" data-files="${files}" title="从作品中隐藏，文件保留，可在「已弃用」中恢复">${n > 1 ? `弃用这 ${n} 张` : '弃用'}</button>`}${n === 1 ? `<button type="button" data-danger data-draftdel="${esc(it.file)}" title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>` : ''}`;
   const label = bad ? bad.reason || '未填写原因' : worksUi.proj && worksUi.proj !== OTHER_PROJ ? it.prompt || it.file.split('/').pop() : g.name;
   return `<figure class="works-cell ${n > 1 ? 'stack' : ''} ${pick ? 'pickable' : ''} ${on ? 'picked' : ''}" data-draft="${esc(it.file)}" data-files="${files}"><div class="works-pic">${media}
@@ -340,7 +339,6 @@ function bindDraftActs(root = view) {
   const on = (sel, fn) => root.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
   on('[data-draftedit]', b => editImport(b.dataset.draftedit));
   on('[data-draftinfo]', b => draftInfo(b.dataset.draftinfo));
-  on('[data-to3d]', b => to3d(b.dataset.to3d)); // model3d.js
   on('[data-draftkeep]', b => keepDraft(b.dataset.draftkeep));
   on('[data-draftchar]', b => saveDraftToChar(b.dataset.draftchar, b.dataset.cid));
   on('[data-draftwho]', b => editDraftWho(JSON.parse(b.dataset.draftwho)));

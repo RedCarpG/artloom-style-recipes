@@ -57,12 +57,7 @@ function hide3d(it) {
   if (fresh) view.querySelectorAll('.draft-3d').forEach(b => { if (b.dataset.draftinfo === it.file || b.dataset.ci3d === it.file) b.querySelector('svg')?.replaceWith(Object.assign(new Image(), { src: thumbUrl(it.poster), alt: '' })); });
 }
 // 图片的「生成 3D 模型…」：带着这张图去创作页
-function to3d(file) {
-  const u = createUi;
-  if (modal.open) modal.close();
-  Object.assign(u, { kind: '3d', use: '', refs: [file], who: '', noWhoRef: false, views: {} });
-  if (createHere()) { createFitUse(); createPaint(); } else location.hash = '#/create';
-}
+const to3d = file => createFrom('3d', file); // create.js
 
 // ---------- 创作页：每张图是哪一面 ----------
 // 选过的照选的，没选的按正面、左、背、右依次给一个还没用的

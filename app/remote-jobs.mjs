@@ -17,6 +17,13 @@ export const words = e => (typeof e === 'string' ? e : e?.message || (Array.isAr
 export const NOT_SENT = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 export const failure = (msg, x) => Object.assign(new Error(msg), x);
 export async function readBody(res) { const t = await res.text(); try { return JSON.parse(t); } catch { return { error: t.slice(0, 200) }; } }
+// 各家的报错多是英文：常见的几种（没钱、key 不对、太频繁）后面补一句中文和怎么办
+export function errorHint(status, text = '') {
+  if (status === 402 || (status >= 400 && status < 500 && /insufficient|balance|credits?\b|quota|billing|余额|欠费/i.test(text))) return '（账户余额或额度不足，请到该平台充值或查看额度）';
+  if (status === 401) return '（密钥无效，请在「模型」页更换密钥）';
+  if (status === 403) return '（没有使用权限，请检查该平台账户和密钥的权限）';
+  return status === 429 ? '（请求过于频繁，请稍后重试）' : '';
+}
 export const reason = (j, res) => (words(j?.error ?? j?.detail ?? j?.message) || `HTTP ${res.status}`).slice(0, 300);
 
 // make() 给出请求（只发一次）
@@ -26,7 +33,7 @@ export async function submitRemote(p, proto, make, { fetch = globalThis.fetch, t
   try { res = await fetch(r.url, { method: r.method, headers: r.headers, body: r.body, signal: AbortSignal.timeout(timeoutMs) }); j = await readBody(res); } catch (e) {
     throw failure(`连不上${p.name}：${e.cause?.message || e.message}`, { sent: NOT_SENT.has(e.cause?.code) ? 'no' : 'maybe' });
   }
-  if (!res.ok) throw failure(`${p.name}未接受此请求（${res.status}）：${reason(j, res)}`, { sent: res.status < 500 && res.status !== 408 ? 'no' : 'maybe' });
+  if (!res.ok) throw failure(`${p.name}未接受此请求（${res.status}）：${reason(j, res)}${errorHint(res.status, reason(j, res))}`, { sent: res.status < 500 && res.status !== 408 ? 'no' : 'maybe' });
   const no = proto.refused?.(j); // 回答是 200，里面写着没收
   if (no) throw failure(`${p.name}未接受此请求：${String(no).slice(0, 300)}`, { sent: 'no' });
   const remote = proto.remote(j, p);

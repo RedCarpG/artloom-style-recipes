@@ -13,7 +13,7 @@
 // 接口的样子照各家 2026-12 的文档写，除了测试里的假回答没有真调过。
 import { dataUrl } from './providers.mjs';
 import { checkTask, findTask, submitTask } from './tripo-studio.mjs';
-import { bearer, checkRemote, failure, join, post, readBody, reason, saveRemote, submitRemote, words } from './remote-jobs.mjs';
+import { bearer, checkRemote, errorHint, failure, join, post, readBody, reason, saveRemote, submitRemote, words } from './remote-jobs.mjs';
 
 export const VIEWS = { front: '正面', left: '左侧', back: '背面', right: '右侧' };
 const ORDER = Object.keys(VIEWS);
@@ -30,7 +30,7 @@ export const MODEL3D_PROTOCOLS = {
         const form = new FormData(), mime = r.mime || 'image/png';
         form.append('file', new Blob([r.data], { type: mime }), 'image.' + mime.split('/')[1].replace('jpeg', 'jpg'));
         const res = await fetch(join(p.baseUrl, '/files'), { method: 'POST', headers: bearer(key), body: form, signal: AbortSignal.timeout(120e3) }), j = await readBody(res);
-        if (!res.ok || !j.data?.file_token) throw new Error(`${p.name}未接受图片（${res.status}）：${reason(j, res)}`);
+        if (!res.ok || !j.data?.file_token) throw new Error(`${p.name}未接受图片（${res.status}）：${reason(j, res)}${errorHint(res.status, reason(j, res))}`);
         refs.push(j.data.file_token);
       }
       return { ...job, refs };

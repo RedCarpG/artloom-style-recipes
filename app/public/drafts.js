@@ -221,7 +221,7 @@ function paintDrafts() {
     ${sel ? '' : draftTasksHtml()}
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入作品：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入作品</button></div>` : ''}
-    ${any ? worksBarHtml() + '<div data-works></div>' : '<div class="empty">暂无作品。在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；也可以导入图片、视频和 3D 模型。</div>'}</div>`;
+    ${any ? worksBarHtml() + '<div data-works></div>' : '<div class="empty">暂无作品。可以在<a href="#/create">「创作」</a>页生成，也可以在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；还可以导入已有的图片、视频和 3D 模型。</div>'}</div>`;
   if (any) { paintWorks(); bindWorks(); }
   bindDrafts();
   scrollTo(0, y); // 重画时别跳
@@ -404,7 +404,7 @@ function draftInfo(file) {
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
-    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" class="btn primary" data-dl3d>下载</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
+    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">重新编辑</button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" class="btn primary" data-dl3d>下载</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
   modal.querySelector('[data-toggle]').onclick = () => {
     const next = !bad && batch.length > 1 ? batch[batch.indexOf(it) + 1] || batch[batch.indexOf(it) - 1] : null; // 一批里挑：弃用后接着看下一张
     if (!next) modal.close();
@@ -417,6 +417,8 @@ function draftInfo(file) {
   if (solid) infoLeave = () => hide3d(it);
   else if (video) infoLeave = () => modal.querySelector('video')?.remove(); // 关掉就停，不在后台接着响
   modal.addEventListener('close', () => { infoLeave?.(); infoLeave = null; }, { once: true });
+  modal.querySelector('[data-redo]')?.addEventListener('click', () => createReuse(it)); // create.js
+  modal.querySelector('[data-lastframe]')?.addEventListener('click', e => createFromLastFrame(it.file, e.currentTarget));
   if (bad) { /* 弃用的先恢复，才能收入配方、下载 */ }
   else if (solid) {
     modal.querySelector('[data-dl3d]').onclick = () => Object.assign(document.createElement('a'), { href: dataUrl(it.file), download: it.file.split('/').pop() }).click();

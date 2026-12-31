@@ -165,3 +165,48 @@ test('页面：刷新后填的内容、设置还在；两个窗口的待处理�
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
 });
+
+// 一秒的小视频：前半红、后半蓝
+const WEBM = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMXEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggLv7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAxV0GNTGF2ZjYwLjE2LjEwMUSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYjIkLV9zOCwrJyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAX14QDgibCBQLqBJJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDFzc9ZjwItjxYjIkLV9zOCwrGfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVBSueBAKPCgQAAgJADAJ0BKkAAJAAARwiFhYiFhIgCAgJ1qgP4A/oCBzt54s8zHl4A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5aBAGQA0QEAARAQABgAGFgv9AAIjAAAo5aBAMgA0QEAARAQABgAGFgv9AAIjAAAo5aBASwA0QEAARAQABgAGFgv9AAIjAAAo5aBAZAA0QEAARAQABgAGFgv9AAIjAAAo8GBAfSAUAMAnQEqQAAkAABHCIWFiIWEiAICAnWqA/gCBwjVZ5mPN9IA/v9NEv/8WFfxYV/FhX/xYV/8/M7txfzmAKOWgQJYANEBAAEQEAAYABhYL/QACIwAAKOWgQK8ANEBAAEQEAAYABhYL/QACIwAAKOWgQMgANEBAAEQEAAYABhYL/QACIwAAKOWgQOEANEBAAEQEAAYABhYL/QACIwAABxTu2uju4+zgQC3iveBAfGCAZ/wgQO7kLOCAfS3iveBAfGCAZ/wgac=';
+test('页面：作品「重新编辑」把提示词、参考图、设置填回创作页；视频「从最后一帧续作」截的是最后一帧', { skip }, async () => {
+  const dir = path.join(srv.data, 'drafts', 'ArtLoom', 'redo'), put = (n, buf, meta) => { fs.writeFileSync(path.join(dir, n), buf); fs.writeFileSync(path.join(dir, n.replace(/\.\w+$/, '.json')), JSON.stringify({ createdAt: new Date().toISOString(), from: 'ArtLoom', ...meta })); };
+  fs.mkdirSync(dir, { recursive: true });
+  const ref = path.join(srv.data, 'characters', 'Cirra', 'refs', 'cirra_shared_portrait-front.png');
+  put('a.png', fs.readFileSync(PNG), { prompt: '窗边看书', model: 'jimeng', jimengModel: 'seedream_5.5', ratio: '1:1', resolution: '1.5K', count: 3, refs: [ref, '/别处/x.png'] });
+  put('b.png', fs.readFileSync(PNG), { prompt: '雨夜街道', model: 'gone:model', ratio: '16:9', refs: [] });
+  put('c.png', fs.readFileSync(PNG), { prompt: '像素画', model: 'local', convert: 'x@v1', refs: [] });
+  put('v.webm', Buffer.from(WEBM, 'base64'), { prompt: '推近', kind: 'video', model: 'vid:x', ratio: '16:9', duration: 4, frames: [ref], refs: [ref] });
+  const b = await chromium.launch();
+  try {
+    const p = await b.newPage(), errors = [];
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => errors.push(e.message));
+    const open = async n => { await p.evaluate(() => { location.hash = '#/drafts'; }); await p.waitForFunction(f => typeof draftItemOf === 'function' && location.hash === '#/drafts' && draftItemOf(f)?.it, 'drafts/ArtLoom/redo/' + n); await p.evaluate(f => draftInfo(f), 'drafts/ArtLoom/redo/' + n); };
+    await p.goto(srv.base);
+    await p.waitForFunction(() => createUi.ready);
+    await p.fill('[data-createtext]', '原来写的');
+    await open('a.png');
+    await p.click('[data-redo]');
+    await p.waitForFunction(() => location.hash === '#/create' && document.querySelector('[data-createtext]')?.value === '窗边看书' && !createUi.barKeep);
+    assert.deepEqual(await p.evaluate(() => [createUi.use, createUi.refs, createUi.who, createUi.bar.ratio, createUi.bar.resolution, Number(createUi.bar.count), createUi.swapped]),
+      ['jimeng:seedream_5.5', ['characters/Cirra/refs/cirra_shared_portrait-front.png'], '', '1:1', '1.5K', 3, false]);
+    assert.match(await p.locator('#toast').textContent(), /1 张参考图不在/);
+    await p.click('.toast-act');
+    await p.waitForFunction(() => document.querySelector('[data-createtext]')?.value === '原来写的');
+    // 当时的模型没启用：换成能用的并说明；转换配方出的没有这个按钮
+    await open('b.png');
+    await p.click('[data-redo]');
+    await p.locator('text=原来使用的模型在本机未启用').waitFor();
+    assert.equal(await p.evaluate(() => createUi.use), 'jimeng:seedream_5.5');
+    await open('c.png');
+    assert.equal(await p.locator('[data-redo]').count(), 0);
+    // 最后一帧是蓝的
+    await open('v.webm');
+    await p.click('[data-lastframe]');
+    await p.waitForFunction(() => location.hash === '#/create' && createUi.kind === 'video' && createUi.refs.length === 1);
+    const px = await p.evaluate(async () => { const im = new Image(); im.src = dataUrl(createUi.refs[0]); await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return [im.naturalWidth, ...g.getImageData(9, 9, 1, 1).data]; });
+    assert.equal(px[0], 64);
+    assert.ok(px[3] > 180 && px[1] < 60, String(px));
+    assert.deepEqual(errors, []);
+  } finally { await b.close(); }
+});

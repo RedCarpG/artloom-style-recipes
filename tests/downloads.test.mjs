@@ -90,6 +90,7 @@ test('页面：3D 的网站任务（带图、哪一面）、下载图片、打�
     // 普通导入：只有一个对得上的任务，先替用户选上
     const t = await task({ prompt: '小船' });
     await p.reload();
+    await p.click('.works-tasks > summary'); // 任务平时收成一行
     await p.waitForSelector(`[data-task="${t.id}"]`);
     const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-draftimport]')]);
     await fc.setFiles([{ name: 'boat.glb', mimeType: '', buffer: makeGlb([0.2, 0.7, 0.4]) }]);

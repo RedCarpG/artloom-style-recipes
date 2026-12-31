@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { ROOT, FIXTURE, RECIPE, startServer, pageJs } from './helpers.mjs';
-import { sourceFolder, migrateQuick, ensureDrafts, listDrafts, quickLeft, draftCharacters, findCharacter, UNGROUPED } from '../app/drafts.mjs';
+import { sourceFolder, migrateQuick, ensureDrafts, listDrafts, quickLeft, draftCharacters, findCharacter, setDiscarded, projectName, knownSource, UNGROUPED } from '../app/drafts.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -321,7 +321,7 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     // 草稿页多选：只看没指定角色的，全选，一次指定
     await p.goto(srv.base + '/#/drafts');
     await p.click('[data-draftsel=on]');
-    await p.check('[data-draftnowho]');
+    await p.selectOption('[data-workswho]', '-');
     assert.equal(await p.locator('figure[data-draft]').count(), 1);
     assert.ok(await p.isDisabled('[data-draftwhoall]'));
     await p.click('figure[data-draft] img');
@@ -329,8 +329,9 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     await p.click('[data-draftwhoall]');
     await p.check('dialog[open] [name=who]');
     await p.click('dialog[open] button[value=ok]');
-    await p.waitForSelector('text=作品都指定过角色了');
+    await p.waitForSelector('text=没有符合筛选条件的作品');
     await p.click('[data-draftsel=off]');
+    await p.click('.works-bar [data-worksclear]');
     assert.equal(await p.locator('figure[data-draft]').count(), 2);
     assert.deepEqual(errors, []);
   } finally { await b.close(); await srv.stop(); }
@@ -344,4 +345,101 @@ test('页面：顶栏有「作品」，drafts.js 加进了 index.html，演示�
   assert.match(js, /'\/api\/drafts': \{ groups: \[\]/, 'DEMO_STUBS 里有草稿');
   assert.match(js, /kind === 'drafts'\) pageDrafts\(\)/);
   assert.ok(!/\/quick\//.test(js.replace(/\?quick=1/g, '')), '页面不再从 /quick/ 读图');
+});
+
+test('弃用：记原因、谁标的，文件不动；有一张找不到就都不改；恢复后没有这一项', () => {
+  const data = copyData('discard-data'), a = putDraft(data, 'game', '2026-12-01', 'a'), c = putDraft(data, 'game', '2026-12-01', 'c');
+  const item = rel => listDrafts(data).groups.flatMap(g => g.items).find(i => i.file === rel);
+  assert.equal(item(a).discarded, null);
+  assert.throws(() => setDiscarded(data, [a, 'drafts/game/2026-12-01/none.png'], { reason: 'x' }), /找不到/);
+  assert.equal(item(a).discarded, null, '都没改');
+  assert.throws(() => setDiscarded(data, ['drafts/../characters/x.png']), /找不到/);
+  setDiscarded(data, [a, c], { reason: ' 多一根手指 ', by: 'game' });
+  assert.deepEqual([item(a).discarded.reason, item(a).discarded.by, item(a).prompt], ['多一根手指', 'game', '提示词 a']);
+  assert.ok(fs.existsSync(path.join(data, a)));
+  setDiscarded(data, [a], { on: false });
+  assert.equal(item(a).discarded, null);
+  assert.ok(item(c).discarded);
+});
+
+test('「其他」：不足 5 件又没起名、没合并的来源，和没写来源的；全是这样就不收', () => {
+  const data = copyData('minor-data'), minor = () => Object.fromEntries(listDrafts(data).groups.map(g => [g.id, !!g.minor]));
+  putDraft(data, 'small', '2026-12-01', 's');
+  assert.deepEqual(minor(), { small: false }, '只有零散的：照常列');
+  for (let i = 0; i < 5; i++) putDraft(data, 'big', '2026-12-01', 'b' + i);
+  for (let i = 0; i < 6; i++) putDraft(data, UNGROUPED, '2026-12-01', 'u' + i);
+  putDraft(data, 'named', '2026-12-01', 'n');
+  fs.writeFileSync(path.join(data, 'drafts', 'sources.json'), JSON.stringify({ sources: { named: { name: '有名字的' } } }));
+  assert.deepEqual(minor(), { small: true, big: false, [UNGROUPED]: true, named: false });
+  assert.equal(knownSource(data, '有名字的'), 'named', '显示名认得出');
+  assert.equal(knownSource(data, 'big'), 'big');
+  assert.equal(knownSource(data, '新的'), '新的');
+});
+
+test('没写 --from：git 仓库里（子文件夹、worktree）用仓库名，不在仓库里用当前目录名', { skip: spawnSync('git', ['--version']).status !== 0 && '没装 git' }, () => {
+  const repo = path.join(tmp, 'my-repo'), sub = path.join(repo, 'a', 'b'), wt = path.join(tmp, 'wt-task'), plain = path.join(tmp, 'plain');
+  for (const d of [sub, plain]) fs.mkdirSync(d, { recursive: true });
+  const git = (...a) => assert.equal(spawnSync('git', a, { cwd: repo }).status, 0, a.join(' '));
+  git('init', '-q'); git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'x'); git('worktree', 'add', '-q', wt);
+  assert.deepEqual([repo, sub, wt, plain].map(projectName), ['my-repo', 'my-repo', 'my-repo', 'plain']);
+});
+
+test('出图命令：--projects 列项目，--discard 要写原因、记谁标的，--restore 恢复', () => {
+  const data = copyData('cmd-discard'), a = putDraft(data, 'game', '2026-12-01', 'a');
+  const run = (...args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), ...args, '--json'], { encoding: 'utf8', cwd: ROOT, env: { ...process.env, RECIPE_DATA: data, RECIPE_QUICK: path.join(tmp, 'cd-quick') } }); return { status: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop()) }; };
+  assert.deepEqual(run('--projects').out.projects.map(p => [p.from, p.count]), [['game', 1]]);
+  const none = run('--discard', path.join(data, a));
+  assert.equal(none.status, 1); assert.match(none.out.error, /--reason/);
+  assert.equal(run('--discard', path.join(data, a), '--reason', '缺一只手', '--from', 'game').status, 0);
+  const d = () => listDrafts(data).groups[0].items[0].discarded;
+  assert.deepEqual([d().reason, d().by], ['缺一只手', 'game']);
+  assert.equal(run('--restore', a).status, 0, 'drafts/… 的写法也行');
+  assert.equal(d(), null);
+  assert.equal(run('--discard', PNG, '--reason', 'x').status, 1, '不是作品里的不动');
+});
+
+test('页面：同一批合成一格、弃用和恢复、按项目先看封面、搜索', { skip: chromium ? false : '没装 playwright，跳过页面测试' }, async () => {
+  const srv = await startServer();
+  const b = await chromium.launch();
+  try {
+    for (let i = 0; i < 5; i++) putDraft(srv.data, 'game', '2026-12-02', 'g' + i, { prompt: i < 3 ? '同一段' : '单独 ' + i, createdAt: `2026-12-02T10:0${i}:00.000Z` });
+    putDraft(srv.data, 'tiny', '2026-12-01', 't1');
+    const p = await b.newPage(), errors = [], cells = () => p.locator('figure[data-draft]').count();
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(srv.base + '/#/drafts');
+    await p.waitForSelector('figure[data-draft]');
+    assert.equal(await cells(), 4, '三张同一段提示词的合成一格');
+    assert.equal(await p.textContent('.works-n'), '3 张');
+    // 详情里翻一批、弃用一张
+    await p.click('.works-cell.stack .works-img');
+    await p.waitForSelector('dialog[open] .info-strip');
+    assert.equal(await p.locator('.info-strip button').count(), 3);
+    await p.click('dialog[open] [data-toggle]');
+    await p.waitForFunction(() => document.querySelectorAll('dialog[open] .info-strip button').length === 2);
+    assert.match(await p.textContent('dialog[open]'), /另有 1 张已弃用/);
+    await p.click('dialog[open] [data-close]');
+    assert.equal(await p.textContent('.works-n'), '2 张');
+    await p.click('[data-worksbad]');
+    assert.equal(await cells(), 1);
+    await p.hover('figure[data-draft]');
+    await p.click('[data-discard=off]');
+    await p.waitForFunction(() => document.querySelector('.works-n')?.textContent === '3 张');
+    assert.equal(await p.locator('[data-worksbad]').count(), 0, '没有弃用的就不显示这一项');
+    // 按项目
+    await p.click('[data-worksview=proj]');
+    assert.deepEqual(await p.$$eval('.proj-card b', l => l.map(e => e.textContent)), ['game', '其他']);
+    await p.click('[data-projopen="*other"]');
+    assert.equal(await cells(), 1);
+    await p.click('[data-projback]');
+    await p.click('[data-projopen=game]');
+    assert.equal(await cells(), 3);
+    // 搜索不丢焦点，刷新后记得看的是哪种
+    await p.fill('[data-worksq]', '单独');
+    assert.equal(await cells(), 2);
+    assert.ok(await p.evaluate(() => document.activeElement.matches('[data-worksq]')));
+    await p.reload();
+    await p.waitForSelector('.proj-card');
+    assert.deepEqual(errors, []);
+  } finally { await b.close(); await srv.stop(); }
 });

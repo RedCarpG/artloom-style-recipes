@@ -16,6 +16,7 @@ import path from 'node:path';
 import { replaceFile } from './replace-file.mjs';
 
 export const UNGROUPED = '未分组';
+export const MINOR_BELOW = 5; // 不到这么多件的新来源先归「其他」
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const isImage = n => IMAGE_EXT.has(path.extname(n).toLowerCase());
 // 视频只有导入来的（draft-tasks.mjs）：作品页能看、能删、能指定角色，不能收进配方、存进角色（那边都只认图片）
@@ -164,6 +165,42 @@ export function setDraftCharacters(data, rels, ids) {
   return { count: files.length, characters: list };
 }
 
+// 弃用（明显画错、不会用的）：在 .json 里记原因和谁标的，作品页默认不列；文件不动，on: false 恢复。有一张不对就都不改
+export function setDiscarded(data, rels, { on = true, reason = '', by = '' } = {}) {
+  const files = [...new Set(rels)].map(rel => { const f = draftFile(data, rel, { video: true }); if (!f || !fs.existsSync(f)) throw new Error('找不到这张草稿：' + rel); return f; });
+  if (!files.length) throw new Error('没有要改的草稿');
+  const metas = files.map(f => { const j = sidecar(f); return [j, fs.existsSync(j) ? readJson(j) : { createdAt: fs.statSync(f).mtime.toISOString() }]; });
+  for (const [j, meta] of metas) {
+    if (on) meta.discarded = { reason: String(reason || '').trim().slice(0, 200), by: String(by || '').trim().slice(0, 60), at: new Date().toISOString() };
+    else delete meta.discarded;
+    fs.writeFileSync(j + '.tmp', JSON.stringify(meta, null, 2));
+    replaceFile(j + '.tmp', j);
+  }
+  return { count: files.length };
+}
+
+// ---- 谁要的图（来源）----
+// 没写 --from 时用什么名字：在 git 仓库里就用仓库名（子文件夹、worktree 都算同一个项目），不在就用当前目录名
+export function projectName(cwd) {
+  for (let d = path.resolve(cwd); ; d = path.dirname(d)) {
+    const g = path.join(d, '.git');
+    try {
+      if (fs.statSync(g).isDirectory()) return path.basename(d);
+      const to = fs.readFileSync(g, 'utf8').match(/^gitdir:\s*(.+?)\s*$/m)?.[1]; // worktree：<主仓库>/.git/worktrees/<名字>；子模块不是这样，用它自己的文件夹名
+      const main = to && path.resolve(d, to).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/)?.[1];
+      return path.basename(main || d);
+    } catch { /* 往上一层找 */ }
+    if (path.dirname(d) === d) return path.basename(path.resolve(cwd));
+  }
+}
+// --from 写的是页面上的显示名（「棋枰」）：用它的文件夹，不另建一个；对不上就照写的
+export function knownSource(data, from) {
+  const { sources } = readSources(data), folder = sourceFolder(from);
+  if (fs.existsSync(path.join(draftsDir(data), folder))) return from;
+  const key = String(from).trim().toLowerCase();
+  return Object.keys(sources).find(k => sources[k]?.name?.trim().toLowerCase() === key) || from;
+}
+
 // 参考图给页面看的：在数据文件夹里的给相对路径（能显示小图），别处的给完整路径
 export const refItems = (data, refs) => (Array.isArray(refs) ? refs : []).map(r => {
   const rel = refRel(data, String(r)), name = String(r).split(/[\\/]+/).at(-1);
@@ -192,7 +229,8 @@ function draftItem(data, folder, f, chars) {
   const refs = refItems(data, meta.refs);
   return { file: toRel(data, f), folder, at, type: mediaType(f), ...(isModel(f) ? model3dInfo(data, f, meta) : {}), site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
     from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
-    recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [] };
+    recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [],
+    discarded: meta.discarded ? { reason: String(meta.discarded.reason || ''), by: String(meta.discarded.by || ''), at: meta.discarded.at || null } : null };
 }
 // 所有草稿，按组（合并后的来源）分好：组按最近一张的时间倒序，组里也按时间倒序
 export function listDrafts(data) {
@@ -224,6 +262,9 @@ export function listDrafts(data) {
     g.folders.sort((a, b) => (a === g.id ? -1 : b === g.id ? 1 : a.localeCompare(b)));
     return { ...g, count: g.items.length, latest: g.items[0]?.at || null };
   });
+  // 「其他」：没写来源的，和件数少、没起名也没合并过的，不各占一个项目（minor）；全都是这样就照常列，不然页面上只剩一个「其他」
+  const minor = g => g.id === UNGROUPED || (g.count < MINOR_BELOW && !sources[g.id]?.name && g.folders.length === 1);
+  if (list.some(g => !minor(g))) for (const g of list) if (minor(g)) g.minor = true;
   list.sort((a, b) => String(b.latest || '').localeCompare(String(a.latest || '')));
   return { groups: list, sources };
 }

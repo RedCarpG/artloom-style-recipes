@@ -45,8 +45,9 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - 这台电脑的 ComfyUI 位置写在 `app/settings.local.json` 的 `comfyHome`（`setup.ps1 -ComfyHome`），优先于模型档案的 `comfy.home`；都没写就到各盘根目录、用户文件夹找 `ComfyUI`、`ComfyUI_windows_portable`（`app/comfy.mjs` 的 `detectComfyHome`）。默认档案里不写本机路径（测试会查）。
 
 ## 出图命令
-- `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），不经过 ArtLoom 后台，图存数据文件夹的草稿 `drafts/<来源>/<日期>/`（`app/drafts.mjs`；来源 = `--from`，没写用调用方当前目录名）。草稿不进 git（`drafts/.gitignore`，没有就自动写），只有来源的显示名、合并 `drafts/sources.json` 进；「作品」页（`drafts.js`）按来源看，收进配方、设定图存进角色才复制进会进 git 的地方。`tmp/quick/` 只放出图命令干活用的东西（即梦报价单、参考图缓存、转换配方的中间图），旧版本存在那里的图用 `--migrate-quick` 或作品页的「移入草稿」搬。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
+- `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），不经过 ArtLoom 后台，图存数据文件夹的草稿 `drafts/<来源>/<日期>/`（`app/drafts.mjs`；来源 = `--from`，没写用调用方所在 git 仓库名，不在仓库里用当前目录名）。草稿不进 git（`drafts/.gitignore`，没有就自动写），只有来源的显示名、合并 `drafts/sources.json` 进；「作品」页（`drafts.js`）看「最近」或「按项目」，收进配方、设定图存进角色才复制进会进 git 的地方。`tmp/quick/` 只放出图命令干活用的东西（即梦报价单、参考图缓存、转换配方的中间图），旧版本存在那里的图用 `--migrate-quick` 或作品页的「移入草稿」搬。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
 - `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。
+- 弃用（`setDiscarded`，草稿 `.json` 的 `discarded`：原因、谁标的、时间）只让作品页、角色页、选图不再列，文件不动，**没有自动删除，别加**。作品页的「其他」= `listDrafts` 标了 `minor` 的来源（不足 5 件、没起名没合并，或没写来源）。刚出好的图由 `app/image-check.mjs` 查损坏、全黑、全白、全透明，只抓这几种，拿不准的留下。
 - 按配方出图是 `--recipe`（`app/recipe-call.mjs` 的 `planRecipe` 把配方的某一版翻成普通出图要的几项，只读配方；`--recipes` 列出、`--show` 只看、`--scene` 只换写画面的段落、`--no-title` 去掉标题段落）。草稿 `.json` 和出图记录的 `recipe` 记着配方和版本。花钱的规矩和普通出图是同一条路，别在这里另开口子。
 - 画的是哪个角色记在草稿 `.json` 的 `characters`（出图命令的 `--character`、页面的「指定角色…」写；没有这一项就按参考图用了谁的认，空数组 = 谁都不是，`app/drafts.mjs` 的 `charactersOf`；作品页「多选」能一次改一批）。角色页的「草稿」照它列，不自动存进角色。
 - 「创作」页（`public/create.js`，首页）只是入口：出图走 `POST /api/draw`（选了配方传 `recipe: { id, version, scene }`，后台转成 `--recipe`），网站平台走任务，不另开口子；在线模型一律先报价。直接生成视频见下一条。界面上叫「作品」的就是草稿文件夹 `drafts/`。

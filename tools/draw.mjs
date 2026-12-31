@@ -7,6 +7,9 @@
 //   node tools/draw.mjs --list        能用哪些模型
 //   node tools/draw.mjs --credits     即梦账户还剩多少积分
 //   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
+//   node tools/draw.mjs --projects    作品里已有哪些项目：要用 --from 时先看这里，属于已有项目的就写它的名字，不另起一个
+//   node tools/draw.mjs --discard <文件> [--discard <文件>] --reason "原因"   把明显画错的作品标为弃用：「作品」页默认不列，文件不删
+//   node tools/draw.mjs --restore <文件>   取消弃用
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs "提示词" --kind video --model <接口>:<模型> --ratio 16:9 [选项]   直接生成视频（见下面「视频」）
 //   node tools/draw.mjs ["文字描述"] --kind 3d --model <接口>:<模型> [--ref 图] [选项]   生成 3D 模型（见下面「3D 模型」）
@@ -34,7 +37,8 @@
 //                         ComfyUI 给出尺寸和大概要多久
 //   --out <文件夹>        另外复制一份到这里（草稿里总会留一份；报价时写了，--resume 接着出时不用再写）
 //   --name <名字>         文件名开头（默认按时间起）
-//   --from <名字>         谁要的图（别的项目、工具名）：草稿按它分文件夹（drafts/<来源>/），也记进出图记录；不写就用当前目录名
+//   --from <名字>         谁要的图（别的项目、工具名）：草稿按它分文件夹（drafts/<来源>/），也记进出图记录；页面上改过的显示名也认。
+//                         不写就用所在 git 仓库的名字，不在仓库里用当前目录名
 //   --character <角色>    画的是 ArtLoom 里的哪个角色（id、名字、别名都行；画了几个就写几次）：这张草稿会列在那个角色的页面上，
 //                         用户在那里挑了「存进」才进角色。没有这个角色会报错并列出有哪些；不写就看 --ref 用了谁的参考图
 //   --json                最后一行输出 JSON 结果，给程序读
@@ -100,8 +104,9 @@ import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort 
 import { gpuBusyText, launchReserve } from '../app/gpu-load.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES, apiAiModel, onlineAiModel } from '../app/convert.mjs';
+import { imageProblem } from '../app/image-check.mjs';
 import { findLookPy, LOOK_MISSING, CUT_BG_TOL } from '../app/pixel.mjs';
-import { draftsDir, draftsLog, ensureDrafts, sourceFolder, MODEL_EXT, VIDEO_EXT, posterName, migrateQuick, quickLeft, draftCharacters, findCharacter } from '../app/drafts.mjs';
+import { draftsDir, draftsLog, ensureDrafts, sourceFolder, MODEL_EXT, VIDEO_EXT, posterName, migrateQuick, quickLeft, draftCharacters, findCharacter, listDrafts, setDiscarded, projectName, knownSource } from '../app/drafts.mjs';
 import { listModelFiles, withBase, schemeStack, schemeParts, parseLoraOverrides } from '../app/schemes.mjs';
 import { resolveModelRef, cleanHow } from '../app/model-caps.mjs';
 import { listRecipes, findRecipe, planRecipe, recipeSummary } from '../app/recipe-call.mjs';
@@ -124,10 +129,10 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'discard', 'restore', 'reason']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -139,7 +144,7 @@ function parseArgs(argv) {
     const v = argv[++i];
     // 忘了写值、后面直接是下一个选项（--name --quote）：不把选项当成值吃掉
     if (v === undefined || (v.startsWith('--') && (FLAGS.has(v.slice(2)) || VALUES.has(v.slice(2))))) fail(`${a} 后面要跟一个值`);
-    if (k === 'ref') o.ref.push(v); else if (k === 'lora' || k === 'character' || k === 'import') (o[k] ||= []).push(v); else o[k] = v;
+    if (k === 'ref') o.ref.push(v); else if (k === 'lora' || ['character', 'import', 'discard', 'restore'].includes(k)) (o[k] ||= []).push(v); else o[k] = v;
   }
   return o;
 }
@@ -873,6 +878,29 @@ if (o['migrate-quick']) {
   else log(`搬进了草稿 ${r.moved} 张：${Object.entries(r.groups).map(([k, v]) => `${k} ${v} 张`).join('，') || '无'}${r.log ? `；出图记录 ${r.log} 条并进了 drafts/log.jsonl` : ''}\n草稿在：${draftsDir(DATA)}`);
   process.exit(0);
 }
+if (o.from && DATA) o.from = knownSource(DATA, o.from); // 页面上的显示名也认
+if (o.projects) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  const list = listDrafts(DATA).groups.map(g => ({ name: g.name, from: g.id, folders: g.folders, count: g.count, latest: g.latest, minor: !!g.minor }));
+  if (asJson) { console.log(JSON.stringify({ ok: true, projects: list })); process.exit(0); }
+  log(list.length ? '已有的项目（属于其中一个时，--from 写它的名字）：' : '还没有作品');
+  for (const g of list) log(`  ${g.name}  ${g.count} 件${g.folders.length > 1 || g.folders[0] !== g.name ? `  来源：${g.folders.join('、')}` : ''}${g.minor ? '  （页面上归在「其他」）' : ''}`);
+  process.exit(0);
+}
+if (o.reason != null && !o.discard) fail('--reason 要和 --discard 一起用');
+if (o.discard || o.restore) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  if (o.discard && o.restore) fail('--discard、--restore 一次只能写一样');
+  if (o.discard && !o.reason?.trim()) fail('要用 --reason 写明为什么弃用，如 --reason "左手多一根手指"');
+  const extra = Object.keys(o).find(k => !['json', 'discard', 'restore', 'reason', 'from', 'ref'].includes(k) || (k === 'ref' && o.ref.length));
+  if (extra) fail(`--${extra} 不能和 --${o.discard ? 'discard' : 'restore'} 一起用`);
+  // 路径：出图命令给的完整路径，或 drafts/<来源>/… 都行
+  const files = (o.discard || o.restore).map(f => (path.isAbsolute(f) || !/^drafts[\\/]/.test(f) ? path.relative(DATA, path.resolve(f)) : f).split(path.sep).join('/'));
+  try { setDiscarded(DATA, files, { on: !!o.discard, reason: o.reason, by: o.from || callerName() }); } catch (e) { fail(e.message + '（要写作品里的那份，出图结果 JSON 的 kept）'); }
+  if (asJson) console.log(JSON.stringify({ ok: true, [o.discard ? 'discarded' : 'restored']: files }));
+  else log(o.discard ? `已弃用 ${files.length} 件（文件保留，可在「作品」页的「已弃用」中恢复）` : `已恢复 ${files.length} 件`);
+  process.exit(0);
+}
 if (o.history) {
   let lines = [];
   // 一行坏了（写到一半断电）只跳过那一行，不把整份记录当成没有
@@ -923,9 +951,13 @@ function checkOut(o) {
 }
 checkOut(o);
 
-// 谁要的图：--from 写明；没写就看从哪个目录调的（在 ArtLoom 里调就是「ArtLoom」）
+// 谁要的图：--from 写明；没写就看从哪个项目调的（在 ArtLoom 里调就是「ArtLoom」）
+function callerName() {
+  const cwd = process.cwd(), rel = path.relative(ROOT, cwd);
+  return rel.startsWith('..') || path.isAbsolute(rel) ? projectName(cwd) : 'ArtLoom';
+}
 const cwd = process.cwd();
-const from = o.from || (path.relative(ROOT, cwd).startsWith('..') || path.isAbsolute(path.relative(ROOT, cwd)) ? path.basename(cwd) : 'ArtLoom');
+const from = o.from || callerName();
 const { day, time } = stamp();
 const job = {};
 // 出的图放草稿 drafts/<来源>/<日期>/（转换配方的结果记进配方，不放草稿）
@@ -934,6 +966,11 @@ if (!o.convert && !DATA) {
   try { DATA = resolveDataDir({ create: true }); LOG = draftsLog(DATA); } catch (e) { fail('出好的图要存进数据文件夹的草稿，可是' + e.message); }
 }
 const draftOut = () => { ensureDrafts(DATA); return path.join(draftsDir(DATA), sourceFolder(from), day); };
+// 新的来源名字：不拦，提醒一句，免得同一个项目越分越多
+if (!o.convert && !o.tasks && !o.resume && DATA && !fs.existsSync(path.join(draftsDir(DATA), sourceFolder(from)))) {
+  const names = listDrafts(DATA).groups.filter(g => !g.minor).map(g => g.name);
+  if (names.length) log(`「${from}」是新的项目名。已有：${names.join('、')}。属于其中一个时，请用 --from 写它的名字。`);
+}
 // 画的是哪个角色：写错了先说，不等花了积分才发现归不到人
 let characters = null;
 if (o.character) {
@@ -1060,6 +1097,14 @@ try {
   if (!o.quote) fs.mkdirSync(job.out, { recursive: true });
   files = await ENGINES[pendEngine || job.engine](o, job, prof);
 } catch (e) { fail(e.message); }
+// 文件损坏、全黑、空白的不留；全都是这样就算出错（只留出图记录）
+if (!job.convert && !REMOTE[pendEngine || job.engine]) {
+  const bad = files.map(f => [f, imageProblem(f.file)]).filter(([, why]) => why);
+  for (const [f] of bad) fs.rmSync(f.file, { force: true });
+  const text = bad.map(([f, why]) => `${path.basename(f.file)}：${why}`).join('；');
+  if (bad.length && bad.length === files.length) fail(`出的图不能用，没有存进作品（${text}）`);
+  if (bad.length) { log(`有 ${bad.length} 张不能用，没有存进作品（${text}）`); files = files.filter(f => !bad.some(([b]) => b === f)); job.dropped = bad.map(([, why]) => why); }
+}
 if (job.convert) await finishConvert(o, job, files[0]?.file); // 转换配方：AI 那一步出好了，接着跑本机步骤、记进配方
 if (characters) job.characters = characters; // 接着出报过价的单时才写 --character：照这次写的
 fs.mkdirSync(job.out, { recursive: true }); // --resume 时 job.out 换成了报价那天的文件夹
@@ -1093,7 +1138,7 @@ if (o.out) {
   delivered = kept.map(f => copyNew(f, dir));
 }
 const credits = job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : 0;
-record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, cost: job.api?.cost, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
+record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, dropped: job.dropped, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, cost: job.api?.cost, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
 if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.recipe ? { recipe: job.recipe.id, version: job.recipe.version } : {}), ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
 else {
   log(`${REMOTE[pendEngine] ? '已生成' : '出好了'}（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);

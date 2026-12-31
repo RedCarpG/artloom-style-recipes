@@ -1211,7 +1211,7 @@ button.ml-caret:hover, button.ml-caret:focus-visible { color: var(--accent); }
 .ml-sum { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
 .ml-sec-body { margin-top: 6px; }
 .ml-sec-body[hidden] { display: none; }
-@media (max-width: 640px) { .ml-row { flex-wrap: wrap; } .ml-num { width: auto; margin-left: 52px; text-align: left; } .ml-row .ml-pick { margin-left: auto; } .ml-row .ml-name { flex-basis: 100%; } }
+@media (max-width: 640px) { .ml-row { flex-wrap: wrap; } .ml-num { width: auto; margin-left: 52px; text-align: left; } .ml-row .ml-pick { margin-left: auto; } .ml-row .ml-name { flex-basis: 100%; } .ml-row .ml-caret + .ml-name { flex-basis: calc(100% - 40px); } }
 /* 方案页收起来的块：工作流、档案原文 */
 details.fold-panel > summary { min-height: 28px; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 28px; }
 details.fold-panel[open] > summary { margin-bottom: 8px; }

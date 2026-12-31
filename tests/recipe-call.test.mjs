@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, FIXTURE, RECIPE } from './helpers.mjs';
-import { planRecipe, defaultVersion, withScene, withoutTitle, NO_TEXT, swapRatio, cliModel, recipeSummary } from '../app/recipe-call.mjs';
+import { listRecipes, findRecipe, planRecipe, defaultVersion, withScene, withoutTitle, NO_TEXT, swapRatio, cliModel, recipeSummary } from '../app/recipe-call.mjs';
 import { listDrafts } from '../app/drafts.mjs';
 
 const PX = 'noobai-xl-1.1-pixel-lora';
@@ -87,6 +87,22 @@ test('配方用不了的几种情况都说清楚', () => {
   assert.match(recipeSummary(recipe({}, { versions: [] }), ctx).error, /还没有版本/, '列表里坏的一个不影响别的');
 });
 
+test('没起名字的配方照配方页叫：角色 × 画风（造型）；重名的还用 id', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'recipe-names-'));
+  const put = (p, j) => { fs.mkdirSync(path.join(dir, path.dirname(p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), JSON.stringify(j)); };
+  try {
+    put('characters/x/character.json', { name: '小雪', looks: [{ id: 'w', name: '冬装' }] });
+    put('styles/s/style.json', { name: '厚涂' });
+    put('recipes/a/recipe.json', { character: 'x', style: 's', look: 'w' });
+    put('recipes/b/recipe.json', { character: 'x', style: 's' });
+    put('recipes/c/recipe.json', { character: 'x', style: 's' });
+    put('recipes/d/recipe.json', { name: '自己起的', character: 'x', style: 's' });
+    const l = listRecipes(dir);
+    assert.deepEqual(l.map(r => r.name), ['小雪 × 厚涂（冬装）', undefined, undefined, '自己起的']);
+    assert.equal(findRecipe(l, '小雪 × 厚涂（冬装）').id, 'a');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ---- 整条命令 ----
 function setup(extraSettings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-recipe-')), data = path.join(dir, 'data');
@@ -163,7 +179,10 @@ test('出图命令 --recipe：写错的都停在花钱之前', async () => {
     assert.match((await t.run('--recipe', RECIPE, '--no-title', '--show')).stdout, /画面中不要出现任何文字[\s\S]*去掉的段落：\n画面左上角/);
     assert.match((await t.run('一只猫', '--no-title', '--model', 'jimeng', '--ratio', '1:1')).stderr, /--no-title 要和 --recipe/);
     fs.writeFileSync(t.env.RECIPE_SETTINGS, JSON.stringify({ models: [] }));
-    assert.match((await t.run('--recipe', RECIPE)).stderr, /未启用「jimeng」/, '没启用的模型照样不能用');
+    assert.match((await t.run('--recipe', RECIPE)).stderr, /未启用「jimeng」[^]*所需组件）\s*$/, '没启用的模型照样不能用');
+    fs.writeFileSync(t.env.RECIPE_SETTINGS, JSON.stringify({ models: ['openrouter'], providerKeys: { openrouter: 'k-test' } }));
+    assert.match((await t.run('--recipe', RECIPE)).stderr, /未启用「jimeng」[^]*也能用已启用的模型出：--model openrouter:/, '启用了别的能用的，写出来');
+    assert.match((await t.run('--recipes')).stdout, /jimeng\/seedream_5\.5（本机未启用）/);
     assert.ok(!fs.existsSync(t.env.FAKE_JIMENG_STATE));
   } finally { t.done(); }
 });

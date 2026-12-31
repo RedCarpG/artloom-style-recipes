@@ -1,6 +1,6 @@
 // 配方：出图按文件夹整理、读整个库（library）、存一张出图、评分（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
-import { cleanHow, runGroupHow, versionHowOf, howKey } from './model-caps.mjs';
+import { cleanHow, promptStyleOf, runGroupHow, versionHowOf, howKey } from './model-caps.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { listModelFiles, FILE_TYPES } from './schemes.mjs';
@@ -154,7 +154,8 @@ export function library() {
     recipes: withRunChecks(listKind('recipes', 'recipe.json')),
     // 出图方案带上组成（_parts：底模、LoRA、label「NoobAI-XL 1.1 + 像素 LoRA 0.75」，在线模型是 null）
     // 和文生图时挂的 LoRA（_loras：[{ file, strength }]，平均分按模型 + LoRA 分组时认「照方案出的」那组，model-ref.js 的 howGroups）
-    models: (files => listModels().map(m => ({ ...m, _parts: partsView(m, files), _loras: defaultLoras(m, files) })))(listModelFiles(DATA)),
+    // 和提示词写法（_promptStyle：没启用的模型不在出图模型列表里，配方页要认得它的提示词能不能给别的模型用）
+    models: ((files, tools) => listModels().map(m => ({ ...m, _parts: partsView(m, files), _loras: defaultLoras(m, files), _promptStyle: m._error ? '' : promptStyleOf(m, tools) })))(listModelFiles(DATA), listTools(DATA)),
     // 模型文件（底模、LoRA、VAE……，app/schemes.mjs）和文件类型的叫法
     modelFiles: listModelFiles(DATA),
     fileTypes: FILE_TYPES,

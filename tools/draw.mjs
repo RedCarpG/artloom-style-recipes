@@ -43,9 +43,9 @@
 //   --resolution 2K               1.5K / 2K / 3K（默认 2K）
 //   --max-credits 6               用户同意花的积分上限。不写就只报价（同 --quote），超了也停下、不扣分
 //   --resume <submitId>           报过价（或超了上限）停下的那一单：带上 --max-credits 接着出，不会重复建
+//                                 已经提交过、因断网没取到图的单子：只取回图，不再提交、不再扣积分
 // 在线接口：
 //   --resolution 2K               这个模型有的档位（不写用它的第一档）；--count 一批最多 4 张
-//                                 已经提交过、因断网没取到图的单子：只取回图，不再提交、不再扣积分
 //   --resume <id> --approve       报过价的那一单，用户同意了：接着出。没有「直接出」的写法，一定先报价（不发请求、不花钱）。
 //                                 一份报价只能出一次；实际花多少以那一家的账单为准
 // 视频（--kind video；在线接口，自己填 key、按量收费，--list 里标「视频」的模型；一次一段）：
@@ -901,7 +901,7 @@ if (o.recipes) {
   log(normal.length ? '能调用的配方（--recipe <id>）：' : '还没有配方');
   for (const x of normal) {
     log(`  ${x.id}\n      ${[x.name, x.purpose, x.status].filter(Boolean).join(' · ')}`);
-    log('      ' + (x.error ? '现在用不了：' + x.error : `默认用 ${x.version}（共 ${x.versions.length} 版） · ${x.model}${x.jimengModel ? '/' + x.jimengModel : ''} · ${x.ratio} · 参考图 ${x.refs} 张 · ${x.scene ? '能用 --scene 换画面' : '换画面要自己写整份提示词'}`));
+    log('      ' + (x.error ? '现在用不了：' + x.error : `默认用 ${x.version}（共 ${x.versions.length} 版） · ${x.model}${x.jimengModel ? '/' + x.jimengModel : ''}${isChosen(x.model) ? '' : '（本机未启用）'} · ${x.ratio} · 参考图 ${x.refs} 张 · ${x.scene ? '能用 --scene 换画面' : '换画面要自己写整份提示词'}`));
   }
   if (conv.length) log('转换配方（--convert <id> --input <图>）：\n' + conv.map(x => `  ${x.id}  ${x.name}`).join('\n'));
   process.exit(0);
@@ -1041,7 +1041,15 @@ if (o.resume) {
   job.engine = pick.engine;
   if (o.lora && pick.engine !== 'comfyui') fail('--lora 只能给本机 ComfyUI 的出图方案用（改方案里 LoRA 的强度）');
   try { parseLoraOverrides(o.lora); } catch (e) { fail(e.message); } // 写错了先说，不等 ComfyUI 启动
-  if (!isChosen(o.model)) { listModels(); fail(`本机未启用「${o.model}」：如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels（会同时安装所需组件）`); }
+  // 配方默认的模型没启用：这份提示词还能给哪些已启用的模型用，直接写出来
+  const otherModels = () => {
+    if (!o.recipe) return '';
+    const r = findRecipe(listRecipes(DATA), o.recipe), ctx = recipeCtx();
+    const ids = catalog().filter(m => m.engine && isChosen(m.id) && (m.kind === 'local' || m.engine !== 'api' || providerKey(apiModel(m.id).provider, { settings }))).map(m => m.id)
+      .filter(id => { try { return planRecipe(r, { version: o.version, model: id, ratio: o.ratio, scene: o.scene, noTitle: !!o['no-title'] }, ctx).refs.length === o.plan.refs.length && !(o.ref.length > (apiModel(id)?.model.maxRefs ?? Infinity)); } catch { return false; } });
+    return ids.length ? `。这个配方也能用已启用的模型出：${ids.slice(0, 4).map(id => `--model ${id}`).join('、')}（效果没有验证过，先问用户用哪个）` : '';
+  };
+  if (!isChosen(o.model)) { listModels(); fail(`本机未启用「${o.model}」：如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels（会同时安装所需组件）${otherModels()}`); }
   for (const f of o.ref) if (!fs.existsSync(f)) fail('找不到参考图：' + f);
   if (o['last-frame'] && !o['first-frame']) fail('--last-frame 要和 --first-frame 一起用');
   const frames = [o['first-frame'], o['last-frame']].filter(Boolean).map(f => path.resolve(f));

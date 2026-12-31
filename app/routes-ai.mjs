@@ -32,7 +32,8 @@ import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInsta
 import { RESERVE_MAX_GB, gpuLoad, reserveGB } from './gpu-load.mjs';
 import { routes } from './routes.mjs';
 import { resolveModelRef } from './model-caps.mjs';
-import { WF_DIR, checkGpuFree, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyQueueLen, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, stopComfy, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { WF_DIR, checkGpuFree, allWorkflows, cancelComfyJob, defaultLoras, comfyBusy, setComfyBusy, comfyConfig, comfyHomeFor, comfyUrlFor, comfyIdle, comfyIdleCheck, comfyIdleMinutes, comfyJobView, comfyJobs, comfyPlan, comfyRecord, comfyStartStep, comfyStarting, comfyStep, comfyStopMinutes, comfyTrack, ensureComfy, hashCache, loadWorkflow, localDay, mustWorkflow, normModel, preflight, runComfyJob, saveComfyBatch, saveSchemeAs, saveWorkflowMeta, scanModelFiles, scannedItem, setComposition, setModelWorkflow, stackFor, workflowDetail, workflowSlots, workflowUsers } from './comfy-jobs.mjs';
+import { comfyQueueLen, freeComfy, stopComfy } from './comfy-idle.mjs';
 import { modelLabel } from './region.mjs';
 import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runPy } from './ops.mjs';
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
@@ -263,8 +264,7 @@ Object.assign(routes, {
     const c = comfyConfig();
     if (comfyBusy || await comfyQueueLen(c.url)) throw new Error('正在出图，等出完再释放');
     if (!(await comfyStatus(c.url))) return { freed: false };
-    const r = await fetch(c.url + '/free', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
-    if (!r.ok) throw new Error('ComfyUI 释放失败：' + r.status);
+    await freeComfy(c.url);
     return { freed: true };
   },
   'POST /api/comfy/stop': async () => {

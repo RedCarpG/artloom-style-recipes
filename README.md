@@ -108,6 +108,7 @@ node tools/draw.mjs --history        出图记录（别的项目要的图也在�
 node tools/draw.mjs --projects       作品里已有哪些项目（写 --from 之前先看）
 node tools/draw.mjs --discard <文件> --reason "左手多一根手指"   把明显画错的标为弃用（文件保留，--restore 恢复）
 node tools/draw.mjs --migrate-quick  把以前 tmp/quick 里的图搬进草稿
+node tools/draw.mjs --comfy stop     关闭本机 ComfyUI（free 只释放显存，status 看状态）；不管它，空闲 60 分钟后也会自动关闭
 node tools/draw.mjs --task "提示词" --site midjourney --kind video   只能在网站上做的：建一个任务，在「作品」页完成
 node tools/draw.mjs "镜头缓慢推近" --kind video --model <接口>:<模型> --ratio 16:9 --first-frame 图.png   直接生成视频（只报价，不扣费）
 node tools/draw.mjs --kind 3d --model <接口>:<模型> --ref 正面.png [--ref 背面.png --views front,back]   生成 3D 模型（只报价，不扣费）

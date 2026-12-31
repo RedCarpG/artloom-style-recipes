@@ -1,7 +1,7 @@
 // 本机 ComfyUI：出图任务、工作流、模型文件扫描、启动关闭、空闲释放（从 server.mjs 拆出来的）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { DEFAULT_URL as COMFY_URL, FIELDS as WF_FIELDS, comfyStatus, comfyUpload, comfyRun, readWorkflow, listWorkflows, saveWorkflow, workflowId, mappingCandidates, buildGraph, objectInfo, samplerChoices, checkWorkflow, comfyLayout, problemText, detectComfyHome, findWorkflow } from './comfy.mjs';
 import { listModelFiles, schemeStack, fileByRef, parseLoraOverrides, scanModels } from './schemes.mjs';
 import { comfyDefaults, genSettings, seedFor, promptChangeText, runMismatch } from './comfy-overrides.mjs';
@@ -10,6 +10,7 @@ import { nextVersionId, today } from './convert.mjs';
 import { layeredPath, DEFAULTS } from './datadir.mjs';
 import { APP_DIR, DATA, SETTINGS, inside, readJson, readSettings, writeJsonAtomic } from './paths.mjs';
 import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from './comfy-port.mjs';
+import { comfyQueueLen, freeMinutesOf, idleCheck, newIdleState, stopMinutesOf } from './comfy-idle.mjs';
 import { gpuBusyText, launchReserve } from './gpu-load.mjs';
 import { attachGen, listModels, safeName } from './cards.mjs';
 import { nextRunId, recipePath, runFolder } from './recipes.mjs';
@@ -91,57 +92,17 @@ export async function preflight(url, wf, stack) {
 // 本机 ComfyUI 装在哪：这台电脑的本机设置（app/settings.local.json 的 comfyHome，tools/setup.ps1 -ComfyHome 写的）优先，
 // 没有就用模型档案里第一个写了 comfy.home 的（档案跟着数据进 git，换了电脑装的位置可能不一样），
 // 都没写就到常见位置找（comfy.mjs 的 detectComfyHome：各盘根目录、用户文件夹下的 ComfyUI 便携版）
-// ComfyUI 闲着自动释放：开着不出图，模型一直留在内存和显卡里（Qwen-Image 闲着要占十几 GB 内存、两 GB 显存）。
-// 每分钟看一眼：队列里有活，或者最近一单是没多久前出完的，就不动；闲够 settings.local.json 的 comfyIdleFreeMinutes
-// （默认 10，写 0 不自动）就让它卸掉模型，和「释放显存」按钮一样，不关程序，下次出图重新读，第一张慢一些。
-// ArtLoom、出图命令、ComfyUI 自己网页上出的图都算（看的是 ComfyUI 的队列和历史）
-// 第二档：闲够 comfyIdleStopMinutes（默认 60，写 0 不自动关）就整个关掉（释放了模型，进程闲着还占约 4 GB 内存）。
-// 关之前再看一次队列和 comfyBusy。关了以后配方页、设定图、修手修脸、出图命令要用时都会自己再启动。
-const COMFY_IDLE_DEFAULT = 10, COMFY_STOP_DEFAULT = 60;
-export const comfyIdle = { upSince: 0, busyAt: 0, freedAt: 0, stoppedAt: 0 };
-const minutesSetting = (k, d) => { const v = Number(readSettings()[k] ?? d); return Number.isFinite(v) && v > 0 ? v : 0; };
-export const comfyIdleMinutes = () => minutesSetting('comfyIdleFreeMinutes', COMFY_IDLE_DEFAULT);
-export const comfyStopMinutes = () => minutesSetting('comfyIdleStopMinutes', COMFY_STOP_DEFAULT);
-// 返回 { freed, stopped, idleSince }：freed / stopped 这一次做了才是 true / false，没做是 null
+// ComfyUI 闲着自动释放、自动关闭（规则在 comfy-idle.mjs）：后台每分钟看一次。
+// 关了以后配方页、设定图、修手修脸、出图命令要用时都会自己再启动。
+export const comfyIdle = newIdleState();
+export const comfyIdleMinutes = () => freeMinutesOf(readSettings());
+export const comfyStopMinutes = () => stopMinutesOf(readSettings());
 export async function comfyIdleCheck(now = Date.now()) {
-  const min = comfyIdleMinutes(), stopMin = comfyStopMinutes();
-  const none = { freed: null, stopped: null, idleSince: null };
-  if ((!min && !stopMin) || comfyStarting) return none;
-  const { url } = comfyConfig();
-  const get = async q => (await fetch(url + q, { signal: AbortSignal.timeout(3000) })).json();
-  let q, h;
-  const queueBusy = q => !!(q.queue_running?.length || q.queue_pending?.length);
-  try { q = await get('/queue'); h = await get('/history?max_items=1'); } catch { comfyIdle.upSince = 0; return none; } // 没开
-  comfyIdle.upSince ||= now;
-  if (comfyBusy || queueBusy(q)) { comfyIdle.busyAt = now; comfyIdle.idleSince = 0; return none; }
-  const lastJob = Math.max(0, ...Object.values(h || {}).flatMap(x => x?.status?.messages || []).map(m => Number(m?.[1]?.timestamp) || 0));
-  const since = Math.max(comfyIdle.busyAt, lastJob || comfyIdle.upSince);
-  const idle = now - since, res = { ...none, idleSince: since };
-  comfyIdle.idleSince = since;
-  // 闲够了关的时间：直接关（不用先释放）；关之前再确认一次队列空、ArtLoom 这边没在出
-  if (stopMin && idle >= stopMin * 60e3 && comfyIdle.stoppedAt < since) {
-    try { if (comfyBusy || comfyStarting || queueBusy(await get('/queue'))) { comfyIdle.busyAt = now; return none; } } catch { return none; }
-    comfyIdle.stoppedAt = now;
-    try {
-      res.stopped = !!(await stopComfy(url)).stopped;
-      if (res.stopped) { console.log(`ComfyUI 闲了 ${Math.round(idle / 60e3)} 分钟，已自动关掉`); comfyIdle.upSince = 0; }
-    } catch (e) { console.log('ComfyUI 自动关闭失败：' + e.message); res.stopped = false; }
-    return res;
-  }
-  if (!min || idle < min * 60e3 || comfyIdle.freedAt >= since) return res;
-  comfyIdle.freedAt = now;
-  try {
-    const r = await fetch(url + '/free', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(5000) });
-    if (r.ok) console.log(`ComfyUI 闲了 ${Math.round(idle / 60e3)} 分钟，已自动释放显存和内存`);
-    res.freed = r.ok;
-  } catch { res.freed = false; }
-  return res;
+  const settings = readSettings();
+  if ((!freeMinutesOf(settings) && !stopMinutesOf(settings)) || comfyStarting) return { freed: null, stopped: null, idleSince: null };
+  return idleCheck({ url: comfyConfig().url, settings, state: comfyIdle, busy: () => !!(comfyBusy || comfyStarting), now });
 }
 
-// ComfyUI 队列里有几单（在出的 + 排队的）；问不到是 null。出图命令、ComfyUI 自己网页上出的图也在这里
-export async function comfyQueueLen(url) {
-  try { const q = await (await fetch(url + '/queue', { signal: AbortSignal.timeout(2000) })).json(); return (q.queue_running?.length || 0) + (q.queue_pending?.length || 0); } catch { return null; }
-}
 // 出图前看一眼显卡：正被别的程序占着就报错（gpuBusy），页面问过「继续出图」再带 gpuOk 重发（core.js 的 api）。
 // ComfyUI 自己在出图时不看（占着显卡的就是它，新的一单照常排队或报「上一批仍在运行」）；设置里关了（comfyGpuCheck: false）也不看
 export async function checkGpuFree(b, url) {
@@ -286,7 +247,7 @@ export async function ensureComfy(url, home, onStep) {
     try {
       url = await prepareComfyPort(url, { settingsFile: SETTINGS, onSwitch: (a, b) => { const t = `端口 ${a} 被 Windows 预留了，ComfyUI 改用 ${b}（已保存到本机设置）`; console.log(t); onStep?.(t); } });
     } catch (e) {
-      if (!/占着/.test(e.message)) throw e;
+      if (!/占用/.test(e.message)) throw e;
       for (const t0 = Date.now(); Date.now() - t0 < 15000;) { await new Promise(r => setTimeout(r, 1500)); if (await comfyStatus(url)) return url; }
       throw e;
     }
@@ -312,20 +273,6 @@ export async function ensureComfy(url, home, onStep) {
   })().finally(() => { comfyStarting = null; });
   return (await comfyStarting) || url;
 }
-// 关掉 ComfyUI：只关监听这个端口、而且命令行里确实是 ComfyUI main.py 的那个进程（连带它的子进程）
-// 测试里设 RECIPE_COMFY_STOP_DRYRUN=1：不去杀进程，当作关掉了
-export function stopComfy(url) {
-  if (process.env.RECIPE_COMFY_STOP_DRYRUN) return Promise.resolve({ stopped: true, dryRun: true });
-  const port = Number(new URL(url).port || 80);
-  const ps = `$c = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $c) { 'none'; exit }; $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"; if ($p.CommandLine -notmatch 'ComfyUI' -or $p.CommandLine -notmatch 'main\.py') { 'other'; exit }; Stop-Process -Id $c.OwningProcess -Force; 'stopped'`;
-  return new Promise((resolve, reject) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000 }, (err, out) => {
-    if (err) return reject(new Error('关不掉 ComfyUI：' + err.message));
-    const r = String(out).trim().split(/\s+/).pop();
-    if (r === 'other') return reject(new Error(`端口 ${port} 上运行的不是 ComfyUI，未关闭`));
-    resolve({ stopped: r === 'stopped' });
-  }));
-}
-
 // 出图记录和这一版对不上的参数 → run._off（只给页面看，不写回文件）
 export function withRunChecks(recipes) {
   for (const r of recipes) {

@@ -14,6 +14,7 @@
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs "提示词" --kind video --model <接口>:<模型> --ratio 16:9 [选项]   直接生成视频（见下面「视频」）
 //   node tools/draw.mjs ["文字描述"] --kind 3d --model <接口>:<模型> [--ref 图] [选项]   生成 3D 模型（见下面「3D 模型」）
+//   node tools/draw.mjs --rig <模型.glb> --model <接口>:rig [--topology biped] [--skeleton vrm]   给 3D 模型绑定骨骼（见下面「绑定骨骼」）
 //   node tools/draw.mjs --convert <转换配方 id> --input <图> [选项]   按转换配方的做法转一张图（见下面「转换配方」）
 //   node tools/draw.mjs --recipes     有哪些配方能调用
 //   node tools/draw.mjs --recipe <配方> [--scene "画面内容"] [选项]   按配方里调好的画风、角色出图（见下面「按配方出图」）
@@ -64,6 +65,10 @@
 //   --views front,back            这几张图各是哪一面：front 正面、left 左侧、back 背面、right 右侧；不写就按这个顺序
 //   --texture standard            none 无贴图、standard 标准、detailed 高清、extreme 8K（看模型有哪几档）；--faces 10000 指定面数（不写由模型定）
 //   报价、同意、只交一次、断了取回，都和视频一样
+// 绑定骨骼（--rig <模型.glb>；--list 里标「绑定骨骼」的，如 tripo-studio:rig；存成新的 .glb，原文件不动）：
+//   --topology biped              体型：biped 两足（默认）、quadruped 四足、hexapod、octopod、avian 鸟类、serpentine 蛇形、aquatic 水生、others
+//   --skeleton vrm                骨骼命名（只有两足能选）：tripo（默认）、mixamo、unity、unreal、vrm、actorcore
+//   Tripo 最多 10 万面；只绑骨骼，没有动作、表情、头发物理。报价、同意、只交一次、断了取回，和 3D 模型一样
 // ComfyUI：
 //   没开会自动在后台启动，出完还开着（接着出不用再等启动）；闲 10 分钟释放显存、60 分钟关闭，不用开 ArtLoom。
 //   时间在「模型」页「资源占用」改；要马上关用 --comfy stop
@@ -119,6 +124,8 @@ import { createTask, importPath, KIND_WORD, listTasks, resolveSite, sniffMedia, 
 import { findVideo, videoModels, videoProblem, defaultDuration, quoteVideo, submitVideo, checkVideo, saveVideo } from '../app/video-providers.mjs';
 import { loginToken } from '../app/mcp.mjs';
 import { find3d, models3d, problem3d, defaultTexture, quote3d, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
+import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
+import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -136,7 +143,7 @@ const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; 
 const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'comfy', 'discard', 'restore', 'reason']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'rig', 'topology', 'skeleton', 'comfy', 'discard', 'restore', 'reason']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -235,7 +242,7 @@ const apiModel = id => findModel(providers, id);
 // 出图命令能出的：本地模型按有 ComfyUI 工作流的模型档案；在线模型按工具（接了引擎的，现在是即梦，具体模型用 --jimeng-model 选）。
 // 再接一个在线工具 = 在 app/defaults/tools（或数据文件夹的 tools/）给它写 draw，在下面 ENGINES 里加一个出图函数。
 // 没接的在线工具（如 Midjourney）列出来，但不能选
-const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof), api: (o, job) => drawApi(o, job), video: (o, job) => drawRemote(o, job), '3d': (o, job) => drawRemote(o, job) };
+const ENGINES = { jimeng: (o, job) => drawJimeng(o, job), comfyui: (o, job, prof) => drawComfy(o, job, prof), api: (o, job) => drawApi(o, job), video: (o, job) => drawRemote(o, job), '3d': (o, job) => drawRemote(o, job), rig: (o, job) => drawRemote(o, job) };
 function catalog() {
   const online = listTools(DATA).filter(t => t.kind === 'online');
   return [
@@ -257,6 +264,8 @@ function listModels() {
   if (videos.length) log('  【视频】加 --kind video，先报价：\n' + videos.join('\n'));
   const solids = providers.filter(p => isChosen(p.id)).flatMap(p => models3d(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，${p.mcp ? '扣会员积分' : '按量收费'}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
   if (solids.length) log('  【3D 模型】加 --kind 3d，先报价：\n' + solids.join('\n'));
+  const rigs = providers.filter(p => isChosen(p.id)).flatMap(p => rigsOf(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
+  if (rigs.length) log('  【绑定骨骼】--rig <模型.glb>，先报价：\n' + rigs.join('\n'));
   const off = usable.filter(m => !isChosen(m.id));
   if (off.length) log('未启用的（如需使用，请先在 ArtLoom「模型」页启用，或运行 tools\\setup.ps1 -ChooseModels）：' + off.map(m => m.id).join('、'));
   const manual = all.filter(m => !m.engine);
@@ -602,7 +611,7 @@ async function drawApi(o, job) {
 }
 // ---------- 视频（app/video-providers.mjs）、3D 模型（app/model3d-providers.mjs）----------
 // 报价和在线出图一样（不发请求，单子写进 pending/vid-xxx.json）。同意后分两步，每一步都先存盘：
-// 1. 交单（花钱的就这一下）：先用「独占新建」写 vid-xxx.sent（3D 是 m3d-xxx），再发请求。这个文件在，就不会再交第二次——两个进程同时来、交到一半断电都一样；
+// 1. 交单（花钱的就这一下）：先用「独占新建」写 vid-xxx.sent（3D 是 m3d-xxx，绑骨是 rig-xxx），再发请求。这个文件在，就不会再交第二次——两个进程同时来、交到一半断电都一样；
 //    只有那家明确没收（拒绝、根本没连上）才删掉
 // 2. 拿到单号写进单子（submitted），之后只问状态、下载，断了重跑同一句 --resume 接着来，不再计费
 // .sent 里是正在处理的进程号，处理时一直更新文件时间：只看进程号不够，关机重启后同一个号可能是别的程序
@@ -610,6 +619,7 @@ const heldBy = f => { try { const pid = Number(fs.readFileSync(f, 'utf8')); if (
 const REMOTE = {
   video: { quote: quoteVideoJob, find: findVideo, submit: submitVideo, check: checkVideo, save: saveVideo, what: '视频', one: '这段视频', sniff: f => { const x = sniffMedia(f); return VIDEO_EXT.has(x) ? x : ''; } },
   '3d': { quote: quote3dJob, find: find3d, submit: submitModel, check: checkModel, save: saveModel, finder: finder3d, what: ' 3D 模型', one: '这个 3D 模型', sniff: f => sniffModel(f) },
+  rig: { quote: quoteRigJob, find: findRig, submit: submitRig, check: checkRig, save: saveModel, finder: finderRig, what: '绑定好的模型', one: '这个模型的骨骼', sniff: f => sniffModel(f) },
 };
 async function drawRemote(o, job) {
   const R = REMOTE[pendEngine || job.engine];
@@ -638,6 +648,7 @@ async function drawRemote(o, job) {
   if (!pend.submitted) {
     const lost = [...frames, ...job.refs].filter(f => !fs.existsSync(f));
     if (lost.length) fail('找不到图片：' + lost.join('、'));
+    if (job.rig && !fs.existsSync(job.rig.source)) fail('找不到 3D 模型：' + job.rig.source);
     const input = { ...job, frames: apiRefs(frames), refs: apiRefs(job.refs) };
     const find = R.finder?.(p, m, input, o.resume), unsure = find ? `提交${p.name}时中断，也没有查到这一单。为避免重复扣除积分，不会自动重新提交：请先在${p.name}账户查看积分有没有减少，没有再重新报价` : `提交${p.name}时中断，不确定是否已提交。为避免重复计费，不会自动重新提交：请先到${p.name}的网站查看有没有这一单，没有再重新报价`;
     let again = false; // 上次交到一半断了，而这家能查有没有收到
@@ -711,7 +722,8 @@ async function drawRemote(o, job) {
     const ext = sniffMedia(part);
     if (['.png', '.jpg', '.webp'].includes(ext)) fs.renameSync(part, posterName(file, ext));
   } catch { /* 没有就算了 */ } finally { fs.rmSync(part, { force: true }); }
-  job.api = { provider: p.id, name: p.name, model: m.id, ...(got.cost ? { cost: got.cost } : {}) };
+  job.api = { provider: p.id, name: p.name, model: m.id, ...(got.asset ? { asset: got.asset } : {}), ...(got.cost ? { cost: got.cost } : {}) };
+  if (job.rig) { const n = glbInfo(file)?.bones ?? 0; job.rig.bones = n; log(n ? `骨架：${n} 根骨骼` : '成品中没有检测到骨架，请打开模型检查'); }
   if (got.cost) log(`实际花了 ${quoteText({ known: true, total: got.cost.amount, currency: got.cost.currency })}`);
   job.refs = [...frames, ...job.refs]; // 「作品」页、认角色都看 refs；哪几张是首尾帧记在 frames
   process.once('exit', drop); // 草稿、出图记录都写好了再删单子
@@ -749,6 +761,27 @@ async function quote3dJob(o, job) {
   savePending({ submitId: id, engine: '3d', quote, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) });
   const src = job.refs.length ? (views.length ? views.map(v => VIEWS[v]).join('、') + '图' : `图片 ${job.refs.length} 张`) : '文字描述';
   const msg = `报价：${p.name} · ${m.name} · 3D 模型 · ${src} · ${TEXTURES[job.texture]}${faces ? ` · ${faces} 面` : ''}，${quoteText(quote)}。${quote.note}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
+  const extra = { needsApproval: true, quote, resume: id };
+  if (o.quote) done('quote', msg, extra);
+  fail(msg, 10, extra);
+}
+// 体型默认两足；角色照原模型那件作品的。在同一家生成的记着编号（api.asset），不用再上传
+async function quoteRigJob(o, job) {
+  if (o.approve) fail('要先报价：去掉 --approve 运行一次，用户同意后照续跑命令生成');
+  const { provider: p, model: m } = findRig(providers, job.model), key = providerKey(p, { settings });
+  if (!key) fail(keyMissing(p));
+  const src = job.rig.source, topology = o.topology || 'biped', skeleton = o.skeleton || (topology === 'biped' ? m.skeletons?.[0] : ''), info = glbInfo(src);
+  const rig = { source: src, topology, ...(skeleton ? { skeleton } : {}) }, bad = problemRig(p, m, rig, info, fs.statSync(src).size);
+  if (bad) fail(bad);
+  let made = null;
+  try { made = readJson(src.replace(/\.[^.]+$/, '.json')); } catch { /* 外面来的文件，没有记录 */ }
+  if (made?.api?.provider === p.id && made.api.asset) rig.asset = String(made.api.asset);
+  if (!characters && Array.isArray(made?.characters)) job.characters = current.characters = made.characters;
+  Object.assign(job, { kind: '3d', rig, ...(made?.texture ? { texture: made.texture } : {}), faces: info.faces });
+  Object.assign(current, { kind: '3d', rig, count: 1 });
+  const quote = { engine: 'api', provider: p.id, providerName: p.name, model: job.model, ...quoteRig(p, m) }, id = 'rig-' + crypto.randomUUID().slice(0, 12);
+  savePending({ submitId: id, engine: 'rig', quote, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) });
+  const msg = `报价：${m.name}（${p.name}） · ${path.basename(src)} · ${TOPOLOGIES[topology]}${skeleton ? ` · ${SKELETONS[skeleton]} 骨骼` : ''}，${quoteText(quote)}。${quote.note}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
   const extra = { needsApproval: true, quote, resume: id };
   if (o.quote) done('quote', msg, extra);
   fail(msg, 10, extra);
@@ -1018,6 +1051,8 @@ if (o.character) {
 if (o.task || o.tasks || o.import) await siteWork();
 else for (const k of ['site', 'for']) if (o[k] != null) fail(`--${k} 要和 --task、--tasks 或 --import 一起用`);
 if (!['image', 'video', '3d', undefined].includes(o.kind)) fail('--kind 只能是 image（图片）、video（视频）或 3d（3D 模型）');
+if (o.rig) { const k = Object.keys(o).find(k => !['rig', 'model', 'topology', 'skeleton', 'name', 'from', 'out', 'character', 'quote', 'json', 'approve'].includes(k) && !(k === 'ref' && !o.ref.length)); if (k) fail(k === 'prompt' ? '绑定骨骼不用写提示词' : `--${k} 不能和 --rig 一起用`); }
+else for (const k of ['topology', 'skeleton']) if (o[k] != null) fail(`--${k} 要和 --rig <模型.glb> 一起用`);
 const wantVideo = o.kind === 'video', want3d = o.kind === '3d';
 if (want3d) { const k = ['ratio', 'resolution', 'recipe', 'convert', 'img2img', 'lora', 'negative', 'denoise', 'ref-weight', 'ref-start', 'max-credits', 'jimeng-model'].find(x => o[x] != null); if (k) fail(`--${k} 不能用在 3D 模型上`); if (countOf(o) > 1) fail('3D 模型一次只能生成一个'); }
 else for (const k of ['views', 'texture', 'faces']) if (o[k] != null) fail(`--${k} 要和 --kind 3d 一起用`);
@@ -1087,8 +1122,8 @@ function useRecipe() {
   }
   process.exit(0);
 }
-const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : /^vid-/.test(o.resume) ? 'video' : /^m3d-/.test(o.resume) ? '3d' : 'jimeng'; })() : '';
-if (o.approve && !['api', 'video', '3d'].includes(pendEngine)) fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
+const pendEngine = o.resume ? (() => { if (!/^[\w.-]+$/.test(o.resume)) fail('单号写得不对：' + o.resume); return /^api-/.test(o.resume) ? 'api' : /^vid-/.test(o.resume) ? 'video' : /^m3d-/.test(o.resume) ? '3d' : /^rig-/.test(o.resume) ? 'rig' : 'jimeng'; })() : '';
+if (o.approve && !['api', 'video', '3d', 'rig'].includes(pendEngine)) fail(o.resume ? '即梦的单子用 --max-credits 写同意的积分' : '--approve 要和 --resume <报价单号> 一起用：先报价');
 if (o.resume) {
   // 接着出报过价的单：模型、比例、提示词都按报价时的（转换配方的单子，job.convert 也在报价单里）
   current = { id: o.resume, from, cwd };
@@ -1097,6 +1132,16 @@ if (o.resume) {
   const local = await setupConvert(o, job, { from, cwd, day, time });
   if (local) await finishConvert(o, job, null); // 只有本机步骤，或者沿用了以前的 AI 结果：不用出图模型
   prof = job.prof || null; delete job.prof;
+} else if (o.rig) {
+  const all = providers.flatMap(p => rigsOf(p).map(m => `${p.id}:${m.id}`));
+  if (!o.model) fail(`要用 --model 指定用哪家绑定骨骼：${all.join('、')}`);
+  if (!findRig(providers, o.model)) fail(`「${o.model}」不能绑定骨骼。能用的：${all.join('、')}`);
+  if (!isChosen(o.model)) fail(`本机未启用「${o.model}」：如需使用，请先在 ArtLoom「模型」页启用`);
+  const source = path.resolve(o.rig);
+  if (!fs.existsSync(source) || !fs.statSync(source).isFile()) fail('找不到 3D 模型：' + o.rig);
+  Object.assign(job, { engine: 'rig', prompt: '', model: o.model, refs: [], ratio: '', from, rig: { source }, out: draftOut(), base: (o.name || 'rigged').replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + day.replace(/-/g, '') + '-' + time });
+  current = { id: job.base, from, cwd, model: job.model, prompt: '', count: 1, refs: [] };
+  if (characters) job.characters = current.characters = characters;
 } else {
   if (!o.prompt && !(want3d && o.ref.length)) fail('要写提示词：node tools/draw.mjs "提示词" --model <模型> --ratio <比例>（--help 看用法）');
   if (!o.model) { listModels(); fail('要用 --model 指定模型（没有默认值）：在线模型花积分或订阅，本地模型不花钱。先问用户用哪个'); }

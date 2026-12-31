@@ -431,7 +431,7 @@ async function createWatch(it) {
     const j = await pollDrawJob(job, x => { if (x.resumable) it.fetchable = true; it.progress = x.progress; it.step = x.log?.at(-1) || ''; createPaintItem(it); });
     if (j.result?.resume) Object.assign(it, { state: 'quote', quote: j.result.quote || {}, resume: j.result.resume });
     else if (j.state === 'quote') throw new Error(j.result?.message || '报价失败');
-    else { it.state = 'done'; it.files = j.result?.files || []; if (createUi.items.includes(it)) toast(`${it.solid ? '3D 模型已生成' : it.video ? '视频已生成' : `已生成 ${it.files.length} 张`}，保存在「作品」页`); if (it.solid) createLoadTasks(); }
+    else { it.state = 'done'; it.files = j.result?.files || []; if (createUi.items.includes(it)) toast(`${it.rig ? '骨骼已绑定' : it.solid ? '3D 模型已生成' : it.video ? '视频已生成' : `已生成 ${it.files.length} 张`}，保存在「作品」页`); if (it.solid) createLoadTasks(); }
   } catch (e) {
     createUi.watching.delete(job);
     if (e instanceof TypeError) return; // 连不上后台：任务可能还在做，下次打开这一页接着看
@@ -483,7 +483,7 @@ function createItemHtml(it) {
     done: [chip(it.video || it.solid ? '已完成' : `已完成 · ${it.files?.length || 0} 张`, 'on'), '<a href="#/drafts">在作品中查看</a>' + edit + close],
     failed: [chip('失败', 'bad'), (it.fetchable ? b('fetch', '重新取回', '已提交，取回成品不再计费') : b('retry', it.online ? '重新报价' : '重试')) + edit + close],
   }[it.state] || ['', close];
-  return `<div class="task-main"><div><b>${esc(it.model)}</b> <span class="muted small">${[it.recipe && it.recipe !== it.text ? it.recipe : '', it.ratio, it.solid ? `3D 模型 · ${TEX_3D[it.texture] || ''}` : it.video ? `视频 ${it.duration} 秒` : `${it.count || 1} 张`, draftTime(it.at)].filter(Boolean).map(esc).join(' · ')}</span> ${st}</div>
+  return `<div class="task-main"><div><b>${esc(it.model)}</b> <span class="muted small">${[it.recipe && it.recipe !== it.text ? it.recipe : '', it.ratio, it.rig ? '3D 模型' : it.solid ? `3D 模型 · ${TEX_3D[it.texture] || ''}` : it.video ? `视频 ${it.duration} 秒` : `${it.count || 1} 张`, draftTime(it.at)].filter(Boolean).map(esc).join(' · ')}</span> ${st}</div>
       <div class="task-prompt small" title="${esc(it.text)}">${esc(it.text)}</div>
       ${it.state === 'running' ? `<div>${drawProgressHtml(it.progress, it.step)}</div>` : ''}${it.state === 'failed' ? `<div class="err small">${esc(it.error)}</div>` : ''}
       ${it.state === 'done' && it.files?.length ? `<div class="task-refs create-done">${it.files.map(f => it.solid ? tile3d({ file: f, poster: draftItemOf(f).it?.poster }, `data-ci3d="${esc(f)}"`) : it.video ? `<video src="${dataUrl(f)}" controls preload="metadata" playsinline></video>` : `<span class="create-pic"><img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${esc(it.text.slice(0, 60))}" alt=""></span>`).join('')}</div>` : ''}</div>

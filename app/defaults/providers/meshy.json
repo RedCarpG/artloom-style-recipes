@@ -58,5 +58,24 @@
       },
       "note": "使用 Meshy 订阅的积分"
     }
+  ],
+  "rigs": [
+    {
+      "id": "rig",
+      "name": "Meshy 绑定骨骼",
+      "topologies": [
+        "biped"
+      ],
+      "maxFaces": 300000,
+      "maxMB": 70,
+      "textured": true,
+      "price": {
+        "amount": 5,
+        "perCredit": 0.02,
+        "currency": "USD",
+        "checked": "2026-12-31"
+      },
+      "note": "仅支持带贴图的人形，正脸需朝向前方"
+    }
   ]
 }

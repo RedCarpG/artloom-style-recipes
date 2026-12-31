@@ -211,7 +211,8 @@ function model3dInfo(data, f, meta) {
   const poster = postersOf(f)[0];
   let size = null;
   try { size = fs.statSync(f).size; } catch { /* 刚删掉 */ }
-  return { poster: poster ? toRel(data, poster) : '', size, texture: meta.texture || '', faces: meta.faces || null };
+  const g = meta.rig, src = g?.source ? refItems(data, [g.source])[0] : null;
+  return { poster: poster ? toRel(data, poster) : '', size, texture: meta.texture || '', faces: meta.faces || null, ...(g ? { rig: { topology: g.topology || '', skeleton: g.skeleton || '', bones: g.bones ?? null, from: src } } : {}) };
 }
 // 页面打开预览时截的一张（PNG），存成预览图；已经有了不换
 export function savePoster(data, rel, png) {
@@ -223,7 +224,7 @@ export function savePoster(data, rel, png) {
 }
 // 「重新编辑」要填回创作页的设置（清晰度、张数、时长这些）；转换配方、修手这类出的不是照提示词从头做的，不给
 const REDO = ['resolution', 'count', 'duration', 'audio', 'texture', 'faces', 'views'];
-const redoInfo = meta => meta.convert || (meta.refs || []).some(r => /[\\/]\.chat[\\/]patches[\\/]/.test(r)) ? null : { ...Object.fromEntries(REDO.filter(k => meta[k] != null).map(k => [k, meta[k]])), frames: Array.isArray(meta.frames) ? meta.frames.length : 0 };
+const redoInfo = meta => meta.convert || meta.rig || (meta.refs || []).some(r => /[\\/]\.chat[\\/]patches[\\/]/.test(r)) ? null : { ...Object.fromEntries(REDO.filter(k => meta[k] != null).map(k => [k, meta[k]])), frames: Array.isArray(meta.frames) ? meta.frames.length : 0 };
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
 function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};

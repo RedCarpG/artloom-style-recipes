@@ -24,9 +24,10 @@ import { addDraftRuns, recipePath } from './recipes.mjs';
 import { openWindow } from './app-window.mjs';
 import { loginState, logout, startLogin } from './mcp.mjs';
 import { listProviders } from './providers.mjs';
-import { capsContext, drawJobs, drawModels, draw3dModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
+import { capsContext, drawJobs, drawModels, draw3dModels, drawRigModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
+import { glbInfo } from './glb-info.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
@@ -82,6 +83,14 @@ function start3dQuote(b) {
     ...(b.texture ? ['--texture', String(b.texture)] : []), ...(b.faces ? ['--faces', String(b.faces)] : []), ...refs.flatMap(f => ['--ref', f]),
     ...(refs.length && Array.isArray(b.views) && b.views.length ? ['--views', b.views.map(String).join(',')] : []),
     ...(who && fs.existsSync(path.join(DATA, 'characters', who, 'character.json')) ? ['--character', who] : [])], { origin, model: m.name, count: 1, engine: 'api', media: '3d' });
+}
+// 绑定骨骼（kind: 'rig'）：{ file: 作品里的 GLB, model, topology, skeleton?, origin }。同样只报价；收不收由出图命令查（rig3d-providers.mjs 的 problemRig）
+const rigFile = rel => { const f = draftFile(DATA, String(rel || ''), { video: true }); if (!f || !/\.glb$/i.test(f) || !fs.existsSync(f)) throw new Error('找不到这个 GLB 模型：' + rel); return f; };
+function startRigQuote(b) {
+  const m = drawRigModels().find(x => x.id === b.model), f = rigFile(b.file);
+  if (!m) throw new Error('本机没有启用这个绑定骨骼的服务：' + b.model);
+  if (!b.quote) throw new Error('绑定骨骼要先报价，同意了再开始');
+  return startDrawJob(['--rig', f, '--model', m.id, '--quote', ...(b.topology ? ['--topology', String(b.topology)] : []), ...(b.skeleton ? ['--skeleton', String(b.skeleton)] : [])], { origin: cleanOrigin(b.origin), model: m.name, count: 1, engine: 'api', media: 'rig' });
 }
 function comfyHomeView() {
   const c = comfyConfig(), s = readSettings(), port = Number(s.comfyPort);
@@ -348,6 +357,8 @@ Object.assign(routes, {
   'GET /api/draw/models': () => drawModels().models,
   'GET /api/draw/video-models': () => drawVideoModels(),
   'GET /api/draw/3d-models': () => draw3dModels(),
+  // 能绑定骨骼的服务，和这个模型的面数、骨骼数：?file=drafts/…/x.glb
+  'GET /api/draw/rig-models': (req, p, url) => ({ models: drawRigModels(), info: glbInfo(rigFile(url.searchParams.get('file'))) }),
   // 出图条的「＋ LoRA」：?model=<档案 id> → { arch, checked: 看过本机装了没有, loras: [{ id, name, file, strength, trigger, installed }] }
   // 只列装好的、和这个方案底模同一系的（schemes.mjs 的 loraChoices）；不能挂 LoRA 的模型给空的
   'GET /api/draw/loras': async (req, p, url) => {
@@ -400,9 +411,10 @@ Object.assign(routes, {
     let args;
     if (!b.resume && b.kind === 'video') return startVideoQuote(b);
     if (!b.resume && b.kind === '3d') return start3dQuote(b);
+    if (!b.resume && b.kind === 'rig') return startRigQuote(b);
     const m = b.resume ? null : drawModels().models.find(x => x.id === b.model);
     if (!b.resume && !m) throw new Error('本机没有这个出图模型：' + b.model);
-    if (b.resume && /^(api|vid|m3d)-/.test(b.resume)) {
+    if (b.resume && /^(api|vid|m3d|rig)-/.test(b.resume)) {
       if (b.approve !== true) throw new Error('先看报价，同意了再出');
       args = ['--resume', String(b.resume), '--approve'];
     } else if (b.resume) {

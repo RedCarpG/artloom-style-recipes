@@ -1,8 +1,8 @@
 // 本机 ComfyUI 闲着时自动释放显存、自动关闭，还有手动释放、关闭。ArtLoom 后台（comfy-jobs.mjs）、
 // 看守进程（tools/comfy-watch.mjs）、出图命令的 --comfy 共用。不依赖 paths.mjs（那里一导入就去找数据文件夹）。
 //
-// 谁来看：ArtLoom 开着时它的后台每分钟看一次；只用出图命令时没有后台，所以出图命令启动 ComfyUI 时
-// 另起一个看守进程，ComfyUI 退出它就退出。两边同时在看也没关系：都按 ComfyUI 自己的队列和历史算闲了多久，
+// 谁来看：ArtLoom 开着时它的后台每分钟看一次（用户自己打开的 ComfyUI 也算）；后台没开、或中途停了就没人看，
+// 所以后台和出图命令启动 ComfyUI 时都另起一个看守进程，ComfyUI 退出它就退出。两边同时在看也没关系：都按 ComfyUI 自己的队列和历史算闲了多久，
 // 释放两次、关一个已经关掉的都没有副作用。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -82,7 +82,7 @@ export async function idleCheck({ url, settings, state, busy = () => false, now 
   return res;
 }
 
-// 出图命令启动了 ComfyUI（进程号 pid）：另起看守进程，出图命令退出后它接着看。日志 app/comfy-watch.log。起不来不影响出图
+// 后台或出图命令启动了 ComfyUI（进程号 pid）：另起看守进程，启动它的程序退出后接着看。日志 app/comfy-watch.log。起不来不影响出图
 export function startWatch({ url, pid, settingsFile }) {
   if (!pid) return;
   let log;

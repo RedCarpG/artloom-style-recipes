@@ -1,4 +1,4 @@
-// 看守进程：出图命令启动 ComfyUI 时一起起（comfy-idle.mjs 的 startWatch），闲够设定的时间就释放显存、关掉 ComfyUI。
+// 看守进程：ArtLoom 后台、出图命令启动 ComfyUI 时一起起（comfy-idle.mjs 的 startWatch），闲够设定的时间就释放显存、关掉 ComfyUI。
 //   node tools/comfy-watch.mjs <ComfyUI 地址> <ComfyUI 进程号> <本机设置文件>
 // 只看这一个 ComfyUI：它退出了（自动关的、用户关的、死机的）看守就退出。设置每次重新读，改了马上算数。
 // 测试用 RECIPE_COMFY_WATCH_MS 把每分钟看一次调快。

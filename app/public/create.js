@@ -36,13 +36,14 @@ const CREATE_BAR = ['ratio', 'resolution', 'count', 'duration', 'audio', 'textur
 const pickKeys = (o, keys) => Object.fromEntries(keys.filter(k => o?.[k] !== undefined).map(k => [k, o[k]]));
 const createForm = () => structuredClone({ ...pickKeys(createUi, CREATE_KEEP), bar: createIsSite() ? null : pickKeys(createBar(), CREATE_BAR) });
 function createSetForm(f) {
-  Object.assign(createUi, { recipe: '', who: '', noWhoRef: false, refs: [], use: '', views: {} }, structuredClone(pickKeys(f, CREATE_KEEP)), { plan: null, planErr: '', barKeep: f.bar || null });
+  Object.assign(createUi, { recipe: '', who: '', noWhoRef: false, refs: [], use: '', views: {} }, structuredClone(pickKeys(f, CREATE_KEEP)), { plan: null, planErr: '', swapped: false, barKeep: f.bar || null });
 }
 // 比例、张数这些要等模型读到了才套得上；模型换了（停用了）就不套
 function createKeepBar(use) {
   const keep = createUi.barKeep, bar = createBar();
   if (!bar) return;
   createUi.barKeep = null;
+  createUi.swapped = !!keep && !!use && createUi.use !== use;
   if (keep && !createIsSite() && createUi.use === use) { Object.assign(bar, structuredClone(pickKeys(keep, CREATE_BAR))); drawBarFit(bar); }
 }
 function createSaveForm() {
@@ -71,6 +72,49 @@ async function createShowForm(f) {
   await Promise.all([createRecipe() ? createPlan() : null, createDropGone()]);
   if (createHere()) createPaint();
 }
+// 作品的「重新编辑」：把这一件的提示词、参考图、设置填进创作页。提示词是当时完整发出去的那一份，所以不再选角色、配方，免得加两遍
+const canRedo = it => !!it.redo && !!(it.prompt || (it.type === '3d' && it.refs.some(r => r.rel)));
+async function createReuse(it) {
+  const kind = it.type === 'video' || it.type === '3d' ? it.type : 'image', refs = it.refs.map(r => r.rel).filter(Boolean), lost = it.refs.length - refs.length;
+  const r = it.redo, use = it.site ? it.site.id ? 'site:' + it.site.id : 'site:*' : it.jimengModel ? 'jimeng:' + it.jimengModel : it.model;
+  const views = Array.isArray(r.views) ? Object.fromEntries(it.refs.map((x, i) => [x.rel, r.views[i]]).filter(([f, v]) => f && v)) : {};
+  const form = { kind, text: it.prompt, refs, use, ...(it.site && !it.site.id ? { other: it.site.name } : {}), ...(it.site && it.ratio ? { siteRatio: it.ratio } : {}), imgUse: kind === 'video' && !r.frames && refs.length ? 'refs' : 'frames', views,
+    bar: { ...pickKeys(r, ['resolution', 'count', 'duration', 'audio', 'texture', 'faces']), ...(it.ratio ? { ratio: it.ratio } : {}) } };
+  const old = createForm(), wrote = old.text.trim() && old.text !== form.text;
+  for (const d of [viewerLayer, modal]) if (d.open) d.close();
+  createSetForm(form);
+  if (createHere()) await createShowForm(form); else { location.hash = '#/create'; }
+  scrollTo({ top: 0 });
+  const msg = '已填入这一件的提示词和设置' + (lost ? `；${lost} 张参考图不在 ArtLoom 的数据文件夹中，未带入` : '');
+  if (wrote) toastAct(msg, '撤销', () => createShowForm(old)); else toast(msg);
+}
+// 视频的「从最后一帧续作」：在页面里截最后一帧，存成参考图，作为新视频的首帧
+async function lastFrame(url) {
+  const v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', playsInline: true });
+  const on = (ok, ms = 15000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('读取视频超时')), ms); v.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); rej(new Error('浏览器无法播放此视频，不能截取画面')); }, { once: true }); });
+  try {
+    let wait = on('loadeddata'); v.src = url; await wait;
+    // 跳完了画面不一定换好：等浏览器说换上的是末尾那一帧；它一直不说就按现有的画
+    const shown = new Promise(res => {
+      setTimeout(res, 2500);
+      const ask = () => v.requestVideoFrameCallback?.((_, m) => { if (!v.seeking && m.mediaTime > 0 && m.mediaTime >= v.currentTime - 0.3) res(); else ask(); });
+      ask();
+    });
+    wait = on('seeked'); v.currentTime = Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.001) : 1e7; await wait; // 有的 webm 不写总长：跳到很后面就是末尾
+    await shown;
+    const c = Object.assign(document.createElement('canvas'), { width: v.videoWidth, height: v.videoHeight });
+    c.getContext('2d').drawImage(v, 0, 0);
+    return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('截取画面失败')), 'image/png'));
+  } finally { v.removeAttribute('src'); v.load(); }
+}
+async function createFromLastFrame(file, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const { file: rel } = await api('POST', '/api/draw/inspo', { filename: 'last-frame.png', dataBase64: await fileToBase64(await lastFrame(dataUrl(file))) });
+    createFrom('video', rel);
+  } catch (e) { toast(e.message); }
+  if (btn) btn.disabled = false;
+}
 // 图片菜单的「用于创作…」：带着这张图来创作页。图片：接在现有参考图后面；视频：作为首帧；3D：按这张图生成
 function openCreateMenu(rel, x, y) {
   imgMenu.innerHTML = '<div class="tools-menu-head">用于创作</div>' + [['image', '作为参考图'], ['video', '生成视频'], ['3d', '生成 3D 模型']].map(([k, t]) => `<button type="button" role="menuitem" data-to="${k}">${t}</button>`).join('');
@@ -81,7 +125,7 @@ function createFrom(kind, file) {
   const u = createUi, more = kind === 'image' && u.kind === 'image';
   for (const d of [viewerLayer, modal]) if (d.open) d.close();
   if (u.kind !== kind) u.use = '';
-  Object.assign(u, { kind, refs: [...(more ? u.refs.filter(f => f !== file) : []), file], fitFrame: kind === 'video' }, more ? {} : { who: '', noWhoRef: false, views: {}, imgUse: 'frames' });
+  Object.assign(u, { kind, refs: [...(more ? u.refs.filter(f => f !== file) : []), file], fitFrame: kind === 'video', swapped: false }, more ? {} : { who: '', noWhoRef: false, views: {}, imgUse: 'frames' });
   if (createHere()) { createFitUse(); createPaint(); createRefsAdded(); scrollTo({ top: 0 }); } else location.hash = '#/create';
 }
 
@@ -186,6 +230,7 @@ function createPaint() {
   view.innerHTML = `<div class="create-page"><div class="panel-head"><h1>创作</h1><span class="frow">${kind('image', '图片')}${kind('video', '视频')}${kind('3d', '3D 模型')}</span></div>
     <section class="panel create-form">
       <textarea data-createtext rows="4" aria-label="描述" title="Ctrl + Enter：提交" placeholder="${r ? '描述这次的画面；留空则沿用配方原来的画面' : solid ? '描述物体的外形、材质和颜色；已添加图片时按图片生成，可不填' : video ? '描述视频内容：主体、动作、镜头和氛围' : '描述画面：主体、动作、场景和风格'}">${esc(u.text)}</textarea>
+      ${u.swapped ? '<p class="warn small">原来使用的模型在本机未启用，已换成其他模型，请核对下方设置。</p>' : ''}
       ${noScene ? '<p class="warn small">此配方的提示词没有单独的画面段落，无法只替换画面。上方的描述不会生效，将按配方原样生成。</p>' : ''}
       <div class="create-row">
         ${video || solid || !recipes.length ? '' : `<label class="small">配方 <select data-createrecipe><option value="">不使用</option>${recipes.map(x => opt(x.id, recipeName(x), u.recipe)).join('')}</select></label>`}
@@ -200,7 +245,7 @@ function createPaint() {
     </section>
     <section data-createitems></section></div>`;
   const on = (sel, ev, fn) => { const el = view.querySelector(sel); if (el) el[ev] = fn; };
-  view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; createFitUse(); createPaint(); });
+  view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; createFitUse(); createPaint(); });
   on('[data-createtext]', 'oninput', e => { u.text = e.target.value; createPaintGo(); createPreviewSoon(); });
   on('[data-createtext]', 'onkeydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); view.querySelector('[data-creatego]:not(:disabled)')?.click(); } });
   on('[data-createrecipe]', 'onchange', async e => { u.recipe = e.target.value; u.plan = null; if (createBar()) { createBar().loras = {}; createBar().added = []; } await createPlan({ first: true }); if (createHere()) createPaint(); });
@@ -217,7 +262,7 @@ function createPaint() {
 }
 async function createUse(v) {
   const u = createUi;
-  u.use = v;
+  u.use = v; u.swapped = false;
   try { localStorage.setItem(CREATE_USE, JSON.stringify({ ...JSON.parse(localStorage.getItem(CREATE_USE) || '{}'), [u.kind]: v })); } catch { /* 不记 */ }
   if (!createIsSite()) drawBarSetModel(createBar(), v);
   if (createRecipe()) await createPlan();

@@ -31,7 +31,7 @@ function dcTarget(x) {
   if (dcActive(x) || x.state === 'failed') return dcShownAt(x) || x.href;
   return x.doneHref || x.href;
 }
-const MEDIA_WORD = { video: '视频', '3d': ' 3D 模型' };
+const MEDIA_WORD = { video: '视频', '3d': ' 3D 模型', rig: '绑定骨骼' };
 const dcActive = x => x.state === 'running' || x.state === 'wait';
 // 要显示的：在出的（不在发起页）；出好了、没出成的（这次见过它在出、没点掉、不在发起页）
 function dcVisible(jobs = dc.jobs) {
@@ -60,7 +60,7 @@ function dcTitle(x) {
 }
 // 状态小标：[文字, data-state, 悬停]
 function dcChip(x) {
-  if (x.state === 'done') return ['已完成', 'on', MEDIA_WORD[x.media] ? `${MEDIA_WORD[x.media]}已生成，点击查看` : `完成 ${x.done || x.count} 张，点击查看`];
+  if (x.state === 'done') return ['已完成', 'on', MEDIA_WORD[x.media] ? x.media === 'rig' ? '骨骼已绑定，点击查看' : `${MEDIA_WORD[x.media]}已生成，点击查看` : `完成 ${x.done || x.count} 张，点击查看`];
   if (x.state === 'failed') return [x.media ? '生成失败' : '出图失败', 'bad', x.error || '生成失败'];
   if (x.state === 'wait') return ['等确认', 'busy', '已报价，确认后开始出图'];
   if (x.kind === 'batch') return [`${x.done}/${x.count}`, 'busy', `批量重转：转好 ${x.done} 张，共 ${x.count} 张`];
@@ -72,7 +72,7 @@ function dcChip(x) {
 const dcTip = x => [dcTitle(x), x.model, x.state === 'failed' ? x.error : ''].filter(Boolean).join('\n');
 function dcRowHtml(x) {
   const [chip, st, tip] = dcChip(x), fin = !dcActive(x);
-  const go = fin && x.state === 'done' ? `查看${MEDIA_WORD[x.media] || '图片'}` : '返回查看';
+  const go = fin && x.state === 'done' ? `查看${x.media === 'rig' ? ' 3D 模型' : MEDIA_WORD[x.media] || '图片'}` : '返回查看';
   return `<div class="dc-row" data-dcid="${esc(x.id)}">
     <button type="button" class="dc-go" data-dcgo="${esc(x.id)}" title="${esc(dcTip(x) + '\n' + go)}"><span class="dc-title">${esc(dcTitle(x))}</span><span class="state-chip" data-state="${st}" title="${esc(tip)}">${esc(chip)}</span></button>
     ${x.state === 'failed' ? `<span class="dc-err small" title="${esc(x.error || '')}">${esc(x.error || '')}</span>` : ''}

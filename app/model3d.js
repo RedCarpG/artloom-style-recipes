@@ -1,4 +1,4 @@
-// ArtLoom 前端 · 3D 模型：作品页的格子、可旋转的预览；创作页给每张图选是哪一面；从作品、角色里挑图。
+// ArtLoom 前端 · 3D 模型：作品页的格子、可旋转的预览、绑定骨骼；创作页给每张图选是哪一面；从作品、角色里挑图。
 // 预览用 vendor/model-viewer.min.js（约 1 MB），第一次打开预览时才加载，认 .glb、.vrm；别的格式只能下载。
 // 接口没给预览图的（导入来的）：打开预览时截一张存下（POST /api/drafts/poster），格子上以后就有图。
 // 普通脚本（不是模块），用 core.js 的 esc、api、toast、modal，drafts.js 的 draftUi；加载顺序见 index.html。
@@ -13,7 +13,7 @@ const sizeText = n => n == null ? '' : n < 1 << 20 ? `${Math.max(1, Math.round(n
 const CUBE_SVG = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8.2 4.7v9.6L12 21.5l-8.2-4.7V7.2z"/><path d="M3.8 7.2L12 12l8.2-4.8M12 12v9.5"/></svg>';
 
 // 作品页、创作页的格子：预览图（没有就画个方块），点了打开预览
-const tile3d = (it, attr) => `<button type="button" class="draft-video draft-3d" ${attr} title="打开 3D 预览" aria-label="打开 3D 预览">${it.poster ? `<img src="${thumbUrl(it.poster)}" ${LAZY} alt="">` : CUBE_SVG}<span class="tag-3d">${esc(it.file.split('.').pop().toUpperCase())}</span></button>`;
+const tile3d = (it, attr) => `<button type="button" class="draft-video draft-3d" ${attr} title="打开 3D 预览" aria-label="打开 3D 预览">${it.poster ? `<img src="${thumbUrl(it.poster)}" ${LAZY} alt="">` : CUBE_SVG}<span class="tag-3d">${esc(it.file.split('.').pop().toUpperCase())}${it.rig ? ' · 有骨骼' : ''}</span></button>`;
 
 let viewer3d = null;
 function loadViewer3d() {
@@ -55,6 +55,45 @@ function hide3d(it) {
   const fresh = box.dataset.poster === 'new';
   box.remove();
   if (fresh) view.querySelectorAll('.draft-3d').forEach(b => { if (b.dataset.draftinfo === it.file || b.dataset.ci3d === it.file) b.querySelector('svg')?.replaceWith(Object.assign(new Image(), { src: thumbUrl(it.poster), alt: '' })); });
+}
+
+// ---------- 绑定骨骼 ----------
+const TOPO_3D = { biped: '两足（人形）', quadruped: '四足', hexapod: '六足', octopod: '八足', avian: '鸟类', serpentine: '蛇形', aquatic: '水生', others: '其他' };
+const SKEL_3D = { tripo: 'Tripo 默认', mixamo: 'Mixamo', unity: 'Unity', unreal: 'Unreal', vrm: 'VRM', actorcore: 'ActorCore' };
+const rigText = r => [TOPO_3D[r.topology] || r.topology, SKEL_3D[r.skeleton], r.bones ? `${r.bones} 根骨骼` : r.bones === 0 ? '未检测到骨架' : ''].filter(Boolean).join(' · ');
+// 选服务、体型、骨骼命名，点「报价」后到创作页的「待处理」确认（和生成 3D 模型同一套，确认才计费）
+async function rigStart(it) {
+  let d;
+  try { d = await api('GET', '/api/draw/rig-models?file=' + encodeURIComponent(it.file)); } catch (e) { return toast(e.message); }
+  if (!d.info) return toast('无法读取这个 GLB 文件');
+  if (d.info.bones) return toast(`这个模型已有骨架（${d.info.bones} 根骨骼），不用再绑定`);
+  if (!d.models.length) return toast('尚未启用可绑定骨骼的服务，请在「模型」页登录 Tripo 会员，或填写 Tripo、Meshy 的密钥');
+  const faces = n => n >= 10000 ? `${Math.round(n / 1000) / 10} 万面` : `${n} 面`, fits = m => d.info.faces <= m.maxFaces && (!m.textured || d.info.textured);
+  // 默认：在哪家生成的就用哪家，再是能选骨骼命名的
+  const first = [...d.models].sort((a, b) => fits(b) - fits(a) || (it.model || '').startsWith(b.provider + ':') - (it.model || '').startsWith(a.provider + ':') || b.skeletons.length - a.skeletons.length)[0];
+  const fd = await askForm('绑定骨骼', `<label>使用 <select name="model">${d.models.map(m => `<option value="${esc(m.id)}" ${m === first ? 'selected' : ''}>${esc(m.providerName)}${m.price ? `（${esc(priceWord(m.price))}）` : ''}</option>`).join('')}</select></label>
+    <label>体型 <select name="topology"></select></label>
+    <label data-skel>骨骼命名 <select name="skeleton"></select></label>
+    <p class="small" data-rignote></p>`, form => {
+    const paint = () => {
+      const m = d.models.find(x => x.id === form.model.value), opts = (sel, list) => { const v = sel.value; sel.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); if (list.some(x => x.id === v)) sel.value = v; };
+      opts(form.topology, m.topologies); opts(form.skeleton, m.skeletons);
+      const named = m.skeletons.length && form.topology.value === 'biped', note = form.querySelector('[data-rignote]'), ok = fits(m);
+      form.querySelector('[data-skel]').hidden = form.skeleton.disabled = !named;
+      note.className = 'small ' + (ok ? 'muted' : 'err');
+      note.textContent = m.textured && !d.info.textured ? '此服务只支持带贴图的模型。' : ok ? `模型 ${faces(d.info.faces)}。只生成骨架和权重，不含动作和表情；原模型保留。` : `模型有 ${faces(d.info.faces)}，此服务最多 ${faces(m.maxFaces)}。请重新生成并把面数设为 3 万面左右，或减面后导入。`;
+      form.querySelector('.primary').disabled = !ok;
+    };
+    form.model.onchange = form.topology.onchange = paint; paint();
+  }, '报价');
+  if (!fd) return;
+  const m = d.models.find(x => x.id === fd.get('model')), skeleton = fd.get('skeleton') || '';
+  const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), text: `为「${it.file.split('/').pop()}」绑定骨骼：${rigText({ topology: fd.get('topology'), skeleton })}`, model: `${m.name}（${m.providerName}）`, online: true, api: true, solid: true, rig: true, count: 1,
+    req: { kind: 'rig', file: it.file, model: m.id, topology: fd.get('topology'), ...(skeleton ? { skeleton } : {}), origin: { kind: 'create' }, quote: true } };
+  createUi.items.unshift(x);
+  if (modal.open) modal.close();
+  location.hash = '#/create';
+  createSend(x);
 }
 
 // ---------- 创作页：每张图是哪一面 ----------

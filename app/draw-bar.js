@@ -41,7 +41,7 @@ function priceText(q) {
   const sign = { USD: '$', CNY: '¥' }[q.currency], n = Number(q.total.toFixed(q.total < 0.1 ? 3 : 2));
   return `约 ${sign ? sign + n : `${n} ${q.currency}`}`;
 }
-const drawPriceLabel = q => q?.kind === '3d' ? `生成 3D 模型（${priceText(q)}）` : q?.kind === 'video' ? `生成视频（${priceText(q)}）` : q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
+const drawPriceLabel = q => q?.kind === 'rig' ? `绑定骨骼（${priceText(q)}）` : q?.kind === '3d' ? `生成 3D 模型（${priceText(q)}）` : q?.kind === 'video' ? `生成视频（${priceText(q)}）` : q?.engine === 'api' ? `出图（${priceText(q)}）` : `出图（最多 ${priceText(q)}）`;
 // 点了「出图」= 同意这份报价：即梦带同意的积分上限，在线接口带 approve
 const resumeBody = (resume, q) => q?.engine === 'api' ? { resume, approve: true } : { resume, maxCredits: q?.credits };
 // 看过报价又改了设置：停手一会儿自动重新报价（不花钱），不用再点一次「报价」；出图还是要点。
@@ -226,7 +226,7 @@ function drawBarHtml(bar, { refs = null, main = null, before = '', after = '', n
   const lenHtml = !c.durations ? '' : `<label class="small">时长 <select data-dbduration ${dis}>${c.durations.map(v => `<option value="${v}" ${v === bar.duration ? 'selected' : ''}>${v} 秒</option>`).join('')}</select></label>`
     + (c.audio === 'optional' ? `<label class="small db-check"><input type="checkbox" data-dbaudio ${bar.audio !== false ? 'checked' : ''} ${dis}> 生成声音</label>` : `<span class="small muted">${c.audio ? '自带声音' : '无声音'}</span>`);
   const solidHtml = !c.textures ? '' : `<label class="small">贴图 <select data-dbtexture ${dis}>${c.textures.map(t => `<option value="${t.id}" ${t.id === bar.texture ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
-    + (c.faces ? `<label class="small" title="面数越少，文件越小、越适合实时渲染；自动则由模型决定">面数 <select data-dbfaces ${dis}><option value="0">自动</option>${FACES_3D.filter(n => n >= c.faces.min && n <= c.faces.max).map(n => `<option value="${n}" ${n === bar.faces ? 'selected' : ''}>${facesText(n)}</option>`).join('')}</select></label>` : '');
+    + (c.faces ? `<label class="small" title="面数越少，文件越小、越适合实时渲染；自动则由模型决定。之后要绑定骨骼的，请选 3 万面左右：Tripo 绑定骨骼最多支持 10 万面">面数 <select data-dbfaces ${dis}><option value="0">自动</option>${FACES_3D.filter(n => n >= c.faces.min && n <= c.faces.max).map(n => `<option value="${n}" ${n === bar.faces ? 'selected' : ''}>${facesText(n)}</option>`).join('')}</select></label><span class="muted small">绑定骨骼需 10 万面以内</span>` : '');
   if (compact) return `<div class="draw-bar compact" data-drawbar>
     <div class="db-row"><label class="small">模型 <select data-dbmodel ${dis}>${groups}</select></label>${ratioHtml}${resHtml}
       ${bar.opts.need.count && counts ? sel('data-dbcount', '张数', counts, bar.count) : m ? `<span class="small muted">${bar.count} 张</span>` : ''}${note}${diffHtml}

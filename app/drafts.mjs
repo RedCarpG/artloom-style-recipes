@@ -201,10 +201,10 @@ export function knownSource(data, from) {
   return Object.keys(sources).find(k => sources[k]?.name?.trim().toLowerCase() === key) || from;
 }
 
-// 参考图给页面看的：在数据文件夹里的给相对路径（能显示小图），别处的给完整路径
+// 参考图给页面看的：在数据文件夹里的给相对路径（能显示小图），别处的、已经不在了的给完整路径
 export const refItems = (data, refs) => (Array.isArray(refs) ? refs : []).map(r => {
   const rel = refRel(data, String(r)), name = String(r).split(/[\\/]+/).at(-1);
-  return rel ? { rel, name } : { name, path: String(r) };
+  return rel && fs.existsSync(path.join(data, rel)) ? { rel, name } : { name, path: String(r), ...(rel ? { gone: true } : {}) };
 });
 // 3D 模型多给几项：预览图、文件大小、贴图、面数
 function model3dInfo(data, f, meta) {
@@ -223,7 +223,7 @@ export function savePoster(data, rel, png) {
 }
 // 「重新编辑」要填回创作页的设置（清晰度、张数、时长这些）；转换配方、修手这类出的不是照提示词从头做的，不给
 const REDO = ['resolution', 'count', 'duration', 'audio', 'texture', 'faces', 'views'];
-const redoInfo = meta => meta.convert ? null : { ...Object.fromEntries(REDO.filter(k => meta[k] != null).map(k => [k, meta[k]])), frames: Array.isArray(meta.frames) ? meta.frames.length : 0 };
+const redoInfo = meta => meta.convert || (meta.refs || []).some(r => /[\\/]\.chat[\\/]patches[\\/]/.test(r)) ? null : { ...Object.fromEntries(REDO.filter(k => meta[k] != null).map(k => [k, meta[k]])), frames: Array.isArray(meta.frames) ? meta.frames.length : 0 };
 // 一张草稿给页面看的：时间、提示词、模型、参考图（在数据文件夹里的给相对路径，页面能显示小图）
 function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};
@@ -231,7 +231,7 @@ function draftItem(data, folder, f, chars) {
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
   const refs = refItems(data, meta.refs);
   return { file: toRel(data, f), folder, at, type: mediaType(f), ...(isModel(f) ? model3dInfo(data, f, meta) : {}), site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
-    redo: redoInfo(meta), from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
+    redo: redoInfo(meta), cost: meta.api?.cost?.amount != null ? { amount: Number(meta.api.cost.amount), currency: String(meta.api.cost.currency || 'USD') } : null,  from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
     recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [],
     discarded: meta.discarded ? { reason: String(meta.discarded.reason || ''), by: String(meta.discarded.by || ''), at: meta.discarded.at || null } : null };
 }

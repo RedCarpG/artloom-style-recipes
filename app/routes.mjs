@@ -18,6 +18,8 @@ import { addDraftRuns, addRecipeRun, cleanDraw, clampScore, drawAfterBest, drawF
 import { copyToWallpapers, wallpaperInfo, wallpaperSource, wallpaperTool } from './wallpaper.mjs';
 import { body, moveToBin, rememberUndo, undoLog } from './http.mjs';
 import { QUICK_DIR } from './draw-jobs.mjs';
+import { readLog } from './model-fit.mjs';
+import { spendByMonth } from './spend.mjs';
 import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, savePoster, setDiscarded, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { appBrowser, siteWins } from './app-window.mjs';
@@ -96,6 +98,8 @@ export const routes = {
   'GET /api/jimeng/auth': (req, p, url) => jimengAuth(url.searchParams.has('fresh')),
   // 在线工具还剩多少积分：?tool=jimeng 只问一个，?fresh=1 等这次查完（不然先给上次的）
   'GET /api/credits': async (req, p, url) => ({ tools: await credits(url.searchParams.get('tool'), url.searchParams.has('fresh')) }),
+  // 花费记录：本机出图记录按月、按服务加起来
+  'GET /api/spend': () => ({ months: spendByMonth(readLog(DATA)) }),
   // 登录即梦：在默认浏览器打开授权页，后台等用户确认；页面接着轮询 GET /api/jimeng/auth
   'POST /api/jimeng/login': () => startJimengLogin(),
 

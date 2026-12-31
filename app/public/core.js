@@ -33,7 +33,7 @@ const DEMO_STUBS = {
   '/api/site-windows': { open: [] },
   '/api/web-pages': { pages: [] }, // 「网页」标签的列表是每台电脑自己加的
   '/api/drafts': { groups: [], sources: {}, tasks: [], oldQuick: 0 }, // 草稿是每台电脑自己的，演示版没有
-  '/api/credits': { tools: [] },
+  '/api/credits': { tools: [] }, '/api/spend': { months: [] },
   '/api/ai/status': {},
   // 设置的「出图模型」：演示版没有这台电脑的设置，给一份示例（勾选会报「演示版不能用」）
   '/api/draw/choices': { chosen: null, kinds: { local: { name: '本地模型', hint: '使用本机显卡出图，免费' }, online: { name: '在线模型', hint: '在网站或接口上出图，花积分或订阅' } },

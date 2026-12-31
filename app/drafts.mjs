@@ -231,7 +231,7 @@ function draftItem(data, folder, f, chars) {
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
   const refs = refItems(data, meta.refs);
   return { file: toRel(data, f), folder, at, type: mediaType(f), ...(isModel(f) ? model3dInfo(data, f, meta) : {}), site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
-    redo: redoInfo(meta), from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
+    redo: redoInfo(meta), cost: meta.api?.cost?.amount != null ? { amount: Number(meta.api.cost.amount), currency: String(meta.api.cost.currency || 'USD') } : null,  from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
     recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [],
     discarded: meta.discarded ? { reason: String(meta.discarded.reason || ''), by: String(meta.discarded.by || ''), at: meta.discarded.at || null } : null };
 }

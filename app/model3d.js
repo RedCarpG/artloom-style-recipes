@@ -79,7 +79,7 @@ function why3d(files, views, caps, text) {
 // 返回选中的图（相对数据文件夹的路径），取消返回 []
 async function pickLibImages(cid = '') {
   try { draftUi.data = await api('GET', '/api/drafts'); } catch { /* 只列角色 */ }
-  const works = (draftUi.data?.groups || []).flatMap(g => g.items).filter(it => it.type === 'image').sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 120).map(it => ({ file: it.file, text: it.prompt || it.file.split('/').pop() }));
+  const works = (draftUi.data?.groups || []).flatMap(g => g.items).filter(it => it.type === 'image' && !it.discarded).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 120).map(it => ({ file: it.file, text: it.prompt || it.file.split('/').pop() }));
   const from = [['', '作品', works], ...(LIB.characters || []).map(c => [c.id, c.name, allRefs(c).filter(r => !r.file.startsWith('/')).map(r => ({ file: `${c._dir}/${r.file}`, text: [r.look && lookName(c, r.look), r.view, r.note].filter(Boolean).join(' · ') || r.file }))])].filter(x => x[2].length);
   if (!from.length) { toast('作品和角色中暂无图片'); return []; }
   const cur = from.some(x => x[0] === cid) ? cid : from[0][0], picked = new Set();

@@ -19,14 +19,14 @@ function compareWith(id, plan, fn) {
 }
 // 这个模型能不能做这一份：{ why 不能的原因, note 会有什么不同 }
 function compareCheck(m, plan) {
-  const want = createBar().ratio;
+  const { ratio: want, duration } = createBar();
   return compareWith(m.id, plan, bar => {
     const c = drawBarCaps(m), refs = createRefs(), n = refs.length + (plan?.refs?.length || 0), frames = createUi.kind === 'video' && createImgUse() === 'frames';
-    if (create3d()) return { why: why3d(refs, refs.length > 1 && c.views !== 'any' ? views3d(refs, createUi.views) : null, c, createPrompt()) };
+    if (create3d()) return { why: why3d(refs, views3d(refs, createUi.views), c, createPrompt()) };
     if (frames && refs.length > c.frames) return { why: `最多 ${c.frames} 张首尾帧` };
     if (!frames && c.maxRefs != null && n > c.maxRefs) return { why: c.maxRefs ? `最多 ${c.maxRefs} 张参考图` : '不支持参考图' };
     if (createUi.kind === 'video' && refs.length && !createImgUse()) return { why: '不支持图片' };
-    return { note: [bar.ratio !== want ? `比例改为 ${bar.ratio}` : '', bar.count > 1 ? `至少生成 ${bar.count} 张` : ''].filter(Boolean).join(' · ') };
+    return { note: [bar.ratio !== want ? `比例改为 ${bar.ratio}` : '', createUi.kind === 'video' && bar.duration !== duration ? `时长改为 ${bar.duration} 秒` : '', bar.count > 1 ? `至少生成 ${bar.count} 张` : ''].filter(Boolean).join(' · ') };
   });
 }
 async function compareOpen() {
@@ -38,7 +38,7 @@ async function compareOpen() {
   const rows = models.map((m, i) => ({ m, plan: plans[i] || null, ...(plans[i]?.error ? { why: plans[i].error } : compareCheck(m, plans[i] || null)) }));
   modal.innerHTML = `<div class="dlg cmp-dlg"><div class="dlg-head"><b>对比模型</b><button type="button" class="btn" data-close>关闭</button></div>
     <p class="muted small">使用相同的描述和参考图，每个模型生成 ${u.kind === 'image' ? '1 张' : '1 个'}，最多选 ${COMPARE_MAX} 个。报价免费，确认合计后才计费。</p>
-    <div class="cmp-list">${rows.map(x => `<label class="cmp-pick ${x.why ? 'off' : ''}"><input type="checkbox" value="${esc(x.m.id)}" ${x.why ? 'disabled' : x.m.id === u.use ? 'checked' : ''}><span>${esc(modelLabel(x.m, 'long'))}</span><span class="muted small">${esc(x.why || [drawBarCaps(x.m).local ? '本地模型，免费' : '', x.note].filter(Boolean).join(' · '))}</span></label>`).join('')}</div>
+    <div class="cmp-list">${rows.map(x => `<label class="cmp-pick ${x.why ? 'off' : ''}"><input type="checkbox" value="${esc(x.m.id)}" ${x.why ? 'disabled' : x.m.id === u.use ? 'checked' : ''}><span>${esc(modelLabel(x.m, 'long'))}</span><span class="muted small">${esc(x.why || [drawBarCaps(x.m).local ? '本地模型，免费' : '', x.note, createTrouble(x.m) && `可能无法生成：${createTrouble(x.m)}`].filter(Boolean).join(' · '))}</span></label>`).join('')}</div>
     <div class="acts"><button type="button" class="btn primary" data-cmpgo></button></div></div>`;
   const go = modal.querySelector('[data-cmpgo]'), boxes = [...modal.querySelectorAll('.cmp-pick input')];
   const fit = () => {
@@ -98,7 +98,7 @@ function compareCell(it) {
   }[it.state] || ['', x];
   const pic = it.state !== 'done' ? '' : it.files.map(f => it.solid ? tile3d({ file: f, poster: draftItemOf(f).it?.poster }, `data-cmp3d="${esc(f)}"`) : it.video ? `<video src="${dataUrl(f)}" controls preload="metadata" playsinline></video>` : `<img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${esc(it.model)}" alt="${esc(it.model)}">`).join('');
   return `<div class="cmp-cell" data-cmpitem="${it.id}">${['running', 'done', 'failed'].includes(it.state) ? `<div class="cmp-pic">${pic || (it.state === 'running' ? drawProgressHtml(it.progress, it.step) : it.state === 'failed' ? `<span class="err small">${esc(it.error)}</span>` : '')}</div>` : ''}
-    <b class="small">${esc(it.model)}</b><div class="cmp-foot"><span class="small">${st}${it.ratio ? ` <span class="muted">${esc(it.ratio)}</span>` : ''}</span><span class="acts">${act}</span></div></div>`;
+    <b class="small">${esc(it.model)}</b><div class="cmp-foot"><span class="small">${st}${it.ratio ? ` <span class="muted">${esc(it.ratio)}${it.video ? ` · ${it.duration} 秒` : ''}</span>` : ''}</span><span class="acts">${act}</span></div></div>`;
 }
 function compareHtml(g) {
   const its = compareOf(g), wait = its.filter(x => x.state === 'quote' || (x.state === 'held' && !x.go)), busy = its.some(x => x.state === 'quoting');

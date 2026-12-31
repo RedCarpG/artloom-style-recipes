@@ -17,7 +17,7 @@ const at = n => path.join(tmp, n);
 const mode = max => ({ name: 'i2i', references: { max }, flags: [{ flag: '--ratio', values: ['1:1', '16:9'] }, { flag: '--resolution', values: ['2K'], defaultValue: '2K' }, { flag: '--count', min: 1, max: 8 }] });
 fs.writeFileSync(at('models.json'), JSON.stringify({ ok: true, data: { items: [
   { type: 'image', model: 'seedream_5.5', displayName: 'Seedream 5.5', modes: [mode(10)] }, { type: 'image', model: 'seedream_4', displayName: 'Seedream 4', modes: [mode(1)] }] } }));
-fs.writeFileSync(at('settings.json'), JSON.stringify({ models: ['jimeng', 'qwen-image-2.1-turbo', 'noobai-xl-1.1'] }));
+fs.writeFileSync(at('settings.json'), JSON.stringify({ models: ['jimeng', 'qwen-image-2.1-turbo', 'noobai-xl-1.1'], comfyHome: at('没有 ComfyUI') }));
 fs.writeFileSync(at('draw.mjs'), `
 import fs from 'node:fs'; import path from 'node:path';
 const a = process.argv.slice(2), v = f => a[a.indexOf(f) + 1], log = x => fs.appendFileSync(${JSON.stringify(at('args.jsonl'))}, JSON.stringify(x) + '\\n');
@@ -43,6 +43,11 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     await p.waitForFunction(() => createUi.ready);
+    // 选了缺东西的本地模型：提醒，不拦；换回能用的就没有了
+    await p.selectOption('[data-createuse]', 'qwen-image-2.1-turbo');
+    await p.locator('[data-createwarn]:has-text("可能无法生成")').waitFor();
+    await p.selectOption('[data-createuse]', 'jimeng:seedream_5.5');
+    assert.equal(await p.locator('[data-createwarn]').isHidden(), true);
     await p.click('[data-compare]');
     assert.equal(await p.locator('.cmp-dlg').count(), 0, '没写描述不打开');
     await p.fill('[data-createtext]', '海边的灯塔');
@@ -78,6 +83,17 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     await p.waitForFunction(id => createUi.use === id, locals[1]);
     await p.click('[data-cmpclose]');
     await p.waitForFunction(() => !createUi.items.length);
+    // 3D 只给一张图、不同时长的视频：检查不出错，设置跟着模型走
+    const other = await p.evaluate(() => {
+      const u = createUi, m3 = id => ({ id, name: id, engine: 'api', caps: { kind: 'online', maxRefs: 4, views: 'named', text: true, textures: [{ id: 'standard' }], defaultTexture: 'standard' } });
+      const v = (id, durations, frames) => ({ id, name: id, engine: 'api', caps: { kind: 'online', maxRefs: 2, frames, durations, ratios: ['16:9'], resolutions: ['720p'] } });
+      const pic = 'characters/Cirra/refs/cirra_shared_portrait-front.png';
+      Object.assign(u, { kind: '3d', recipe: '', refs: [pic], use: 'a:1', mbar: drawBarState([m3('a:1'), m3('a:2')]) });
+      const solid = compareCheck(u.mbar.models[1], null).why || '';
+      Object.assign(u, { kind: 'video', use: 'v:1', refs: [pic, pic + '2'], imgUse: 'frames', vbar: drawBarState([v('v:1', [4, 8], 2), v('v:2', [5, 10], 1)], { ratio: '16:9' }) });
+      return { solid, frames: compareCheck(u.vbar.models[1], null).why, note: (u.refs = [pic], compareCheck(u.vbar.models[1], null).note), dur: compareWith('v:2', null, () => createItem().req.duration), kept: [u.use, u.vbar.model] };
+    });
+    assert.deepEqual(other, { solid: '', frames: '最多 1 张首尾帧', note: '时长改为 5 秒', dur: 5, kept: ['v:1', 'v:1'] });
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
 });

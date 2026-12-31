@@ -1,4 +1,4 @@
-// ArtLoom 前端 ·「作品」页的导入和「待在网站完成」的任务：建任务、复制提示词并打开网站、导入成品（选文件、拖入、粘贴），按类型和平台筛选。
+// ArtLoom 前端 ·「作品」页的导入和「待在网站完成」的任务：建任务、复制提示词并打开网站、导入成品（选文件、拖入、粘贴）。
 // 有的平台只能在它的网站上做：ArtLoom 只记提示词、收成品，不操作网站。后台见 app/draft-tasks.mjs、routes.mjs 的 /api/drafts/import、info、tasks。
 // 普通脚本（不是模块），和别的前端文件共用全局（draftUi 这些在 drafts.js）；加载顺序见 index.html。
 'use strict';
@@ -22,21 +22,6 @@ function draftPlace(it) {
   return it.model ? '本机' : '未注明';
 }
 
-// ---------- 筛选 ----------
-// 有两种以上才有「类型」，有两个以上平台才有「平台」
-function draftFilterHtml() {
-  const all = (draftUi.data?.groups || []).flatMap(g => g.items), places = [...new Set(all.map(draftPlace))].sort((a, b) => a.localeCompare(b));
-  const kinds = ['image', 'video', '3d'].map(k => [k, all.filter(it => it.type === k).length]).filter(([, n]) => n);
-  // 选着的那种已经没有了（刚删掉最后一个）：回到全部
-  if (draftUi.type && !all.some(it => it.type === draftUi.type)) draftUi.type = '';
-  if (draftUi.place && !places.includes(draftUi.place)) draftUi.place = '';
-  const chip = (v, t, n) => `<button type="button" class="chip ${draftUi.type === v ? 'on' : ''}" data-drafttype="${v}" aria-pressed="${draftUi.type === v}">${t} <span class="n">${n}</span></button>`;
-  const type = kinds.length > 1 ? chip('', '全部', all.length) + kinds.map(([k, n]) => chip(k, kindWord(k), n)).join('') : '';
-  const place = places.length > 1 ? `<label class="small muted">平台 <select data-draftplace><option value="">全部</option>${places.map(p => `<option ${draftUi.place === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '';
-  return type || place ? `<div class="frow draft-filter">${type}${place}</div>` : '';
-}
-const draftMatch = it => (!draftUi.type || it.type === draftUi.type) && (!draftUi.place || draftPlace(it) === draftUi.place);
-
 // ---------- 任务 ----------
 const refWord = (t, i) => t.views ? VIEWS_3D[t.views[i]] : `参考图${i + 1}`;
 // 「下载」文件夹里可能是成品的新文件（app/downloads.mjs）：打开过网站的任务才有
@@ -50,6 +35,7 @@ async function watchDownloads() {
     const html = foundHtml(el.dataset.taskfound);
     if (el._html === html) return;
     el.innerHTML = el._html = html;
+    if (html && el.closest('.works-tasks')) el.closest('.works-tasks').open = true;
     el.querySelectorAll('[data-foundimport]').forEach(b => b.onclick = () => importFound(b.dataset.foundimport, b.dataset.name));
   });
   clearTimeout(foundTimer);
@@ -60,7 +46,7 @@ async function importFound(task, name) {
   draftImport.busy = true;
   try {
     const r = await api('POST', '/api/drafts/downloads', { task, name });
-    draftUi.found = {}; draftUi.type = draftUi.place = '';
+    draftUi.found = {}; worksReset();
     await reloadDrafts(r.duplicate ? '已在作品中，未重复保存' : '已导入，保存在「作品」页');
   } catch (e) { toast(e.message); } finally { draftImport.busy = false; }
 }
@@ -92,8 +78,9 @@ function taskRow(t) {
 function draftTasksHtml() {
   const all = draftUi.data?.tasks || [], open = all.filter(t => t.status === 'open'), closed = all.filter(t => t.status !== 'open');
   if (!all.length) return '';
-  return `<section class="draft-tasks">${open.length ? `<h2>待在网站完成 <span class="muted small">${open.length}</span></h2>${open.map(taskRow).join('')}` : ''}
-    ${closed.length ? `<details class="draft-done"><summary class="small">最近结束的任务（${closed.length}）</summary>${closed.map(taskRow).join('')}</details>` : ''}</section>`;
+  // 收成一行，不占作品的位置；下载文件夹里有成品时自动展开（watchDownloads）
+  return `<details class="works-tasks" ${worksUi.tasks ? 'open' : ''}><summary>网站任务：<b>${open.length ? `${open.length} 个待完成` : '没有待完成的'}</b></summary><section class="draft-tasks">${open.map(taskRow).join('')}
+    ${closed.length ? `<details class="draft-done"><summary class="small">最近结束的任务（${closed.length}）</summary>${closed.map(taskRow).join('')}</details>` : ''}</section></details>`;
 }
 const taskOf = id => (draftUi.data?.tasks || []).find(t => t.id === id);
 
@@ -134,6 +121,7 @@ async function newTask() {
   if (!fd) return;
   try {
     await api('POST', '/api/drafts/tasks', { site: place.value(fd), kind: fd.get('kind'), prompt: fd.get('prompt'), ratio: fd.get('ratio'), characters: fd.get('who') ? [fd.get('who')] : [] });
+    worksUi.tasks = true;
     await reloadDrafts('已新建任务');
   } catch (e) { toast(e.message); }
 }
@@ -201,7 +189,7 @@ async function importDrafts(list, task = '') {
     }
     const r = await uploadDrafts(files, task);
     if (info && (info.site || info.prompt) && r.fresh.length) try { await api('POST', '/api/drafts/info', { files: r.fresh, ...info }); } catch (e) { r.errors.push('已导入，但平台和提示词未保存：' + e.message); }
-    draftUi.type = draftUi.place = ''; // 筛着别的时，刚导入的也要看得到
+    worksReset(); // 筛着别的时，刚导入的也要看得到
     await reloadDrafts([r.fresh.length ? `已导入 ${r.fresh.length} 个文件` : '', r.dup ? `${r.dup} 个已在作品中，未重复保存` : ''].filter(Boolean).join('；'));
     if (r.errors.length) await askConfirm(`${r.errors.length} 个问题`, r.errors.join('\n'), { ok: '知道了', cancel: '关闭' });
   } finally {
@@ -230,9 +218,8 @@ function bindDraftImport() {
   on('[data-taskcopy]', b => copyText(taskOf(b.dataset.taskcopy).prompt));
   on('[data-taskimport]', b => pickImport(fs => importDrafts(fs, b.dataset.taskimport)));
   on('[data-taskset]', b => setTask(b.dataset.taskset, b.dataset.status));
-  on('[data-drafttype]', b => { draftUi.type = b.dataset.drafttype; draftUi.picked.clear(); paintDrafts(); });
-  const place = view.querySelector('[data-draftplace]');
-  if (place) place.onchange = () => { draftUi.place = place.selectedIndex ? place.value : ''; draftUi.picked.clear(); paintDrafts(); };
+  const box = view.querySelector('.works-tasks');
+  if (box) box.ontoggle = () => { worksUi.tasks = box.open; };
   const drop = (el, task) => {
     let depth = 0;
     const files = e => e.dataTransfer?.types.includes('Files');
@@ -243,6 +230,7 @@ function bindDraftImport() {
   };
   const page = view.querySelector('.draft-page');
   if (page) drop(page, '');
+  if (page && box) page.addEventListener('dragenter', () => { if (box.querySelector('.draft-tasks > .task-row')) box.open = true; }); // 拖着文件进来：展开，才拖得到任务上
   view.querySelectorAll('.task-row').forEach(r => drop(r, r.dataset.task));
   document.onpaste = e => {
     if (document.querySelector('dialog[open]') || e.target.closest?.('input,textarea,[contenteditable]')) return;

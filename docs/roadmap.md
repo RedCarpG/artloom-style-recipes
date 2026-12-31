@@ -56,7 +56,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 直接生成视频 | 文生视频、首尾帧、参考图；时长、分辨率、声音可选；先报价、确认才提交，中途断了只取回不重复计费。不绑一家：OpenRouter、火山方舟、谷歌、fal 各一份档案。只用假接口测过，没有真生成过；谷歌的后台执行支不支持视频，文档没写明 | `video-providers.mjs`、`tools/draw.mjs` 的 `drawRemote` |
 | 生成 3D 模型 | 图片（1～4 张，注明哪一面）或文字生成带贴图的 GLB；贴图、面数可选；报价、只提交一次、断了取回和视频共用一套（`remote-jobs.mjs`）。不绑一家：Tripo、Meshy、fal（Tripo、混元 3D、Rodin）各一份档案。「Tripo 会员」通过 Tripo 官方的 Studio MCP 扣网站会员积分：在「模型」页登录，报价是官方参考值；真实登录、真实参数没试过（交单前会先核对参数，对不上就停）。「作品」页可旋转预览、下载、导入（GLB、VRM、FBX、OBJ、STL）。只用假接口测过，没有真生成过。不含绑骨、动作、减面 | `model3d-providers.mjs`、`tripo-studio.mjs`、`mcp.mjs`、`tools/draw.mjs` 的 `drawRemote`、`public/model3d.js` |
 | 网站任务接成品 | 打开网站后，「下载」文件夹里新出现的同类文件列在任务下，点一下导入；普通导入时自动对上唯一的同类任务；3D 任务带图片和哪一面，Tripo、Meshy 列为可选网站（`kinds: ["3d"]`，不占顶栏）。用户 Windows 电脑的真实下载没试过 | `downloads.mjs`、`draft-tasks.mjs`、`public/draft-tasks.js` |
-| 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「作品」页按来源看、收进配方；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`public/drafts.js` |
+| 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「作品」页看「最近」或「按项目」、收进配方，画错的标「弃用」（只隐藏、可恢复，不自动删）；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`image-check.mjs`、`public/drafts.js` |
 | 导入图片和视频、网站任务 | 「作品」页能导入（选文件、拖入、粘贴）任何平台的图片和视频，视频直接播放，按类型、平台筛选。只能在网站上做的平台：先建「待在网站完成」的任务，复制提示词、打开网站，导入成品后带着任务的信息进草稿；出图命令 `--task`、`--tasks`、`--import` 做同样的事。不操作那些网站。视频只能看、删、指定角色，不进配方和角色的参考图。这是「所有作图、做视频都经过 ArtLoom」的第一阶段，下一阶段是创作页和新导航 | `draft-tasks.mjs`、`public/draft-tasks.js` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |

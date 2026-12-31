@@ -160,18 +160,22 @@ const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '仅支�
 // 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
 const mlOpen = new Set();
 const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '查看模型'}">${open ? '▾' : '▸'}</button>`;
-// 要登录的在线服务（Tripo 会员）：登录页在新窗口打开，这里隔两秒问一次好了没有
-let svcWait = '', svcTry = 0;
+// 要登录的在线服务（Tripo 会员）：登录页在新窗口打开，这里隔两秒问一次好了没有。
+// 页面开不了窗口（嵌在别的软件里、弹窗被拦）就让后台开；等的时候行下面一直放着登录链接（svcUrl），都没开成也能自己打开
+let svcWait = '', svcUrl = '', svcTry = 0;
 async function svcLogin(id) {
   const c = drawChoicesLast?.choices.find(x => x.id === id), w = window.open('about:blank', '_blank'); // 先开窗口再问地址，不然会被当成弹窗拦掉
   if (w) w.opener = null;
   const mine = ++svcTry; // 又点了一次：以新的为准
   let left = false;
-  svcWait = id; paintModelsSection();
+  svcWait = id; svcUrl = ''; paintModelsSection();
   try {
-    const { url } = await api('POST', `/api/providers/${encodeURIComponent(id)}/login`);
+    const { url, opened } = await api('POST', `/api/providers/${encodeURIComponent(id)}/login`, { open: !w });
     if (!/^https?:/.test(url)) throw new Error('登录地址不正确');
-    if (w && !w.closed) { left = true; w.location.replace(url); } else throw new Error('浏览器拦截了登录窗口，请允许弹出窗口后重试');
+    if (w && !w.closed) { left = true; w.location.replace(url); }
+    if (mine !== svcTry) return;
+    svcUrl = url; paintModelsSection();
+    if (!left) toast(opened ? '已在浏览器窗口中打开登录页' : '登录窗口未能打开，请使用下方的登录链接');
     for (const end = Date.now() + 10 * 60e3; Date.now() < end && mine === svcTry;) {
       await new Promise(r => setTimeout(r, 2000));
       const s = await api('GET', `/api/providers/${encodeURIComponent(id)}/login`).catch(() => null);
@@ -181,7 +185,7 @@ async function svcLogin(id) {
     }
   } catch (e) { if (w && !left) w.close(); if (mine === svcTry) toast(e.message); }
   if (mine !== svcTry) return;
-  svcWait = ''; paintModelsSection();
+  svcWait = svcUrl = ''; paintModelsSection();
 }
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
@@ -244,6 +248,9 @@ function useModelsHtml(d) {
       state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。${c.login ? '积分余额请在官网查看' : '账户需有余额才能出图，余额请在官网查看'}">${c.login ? '已登录' : '密钥已填写'}</span>` : '',
       act: c.login ? `<button type="button" class="btn small-btn" ${on ? 'data-svclogout' : 'data-svclogin'}="${esc(c.id)}" >${on ? '退出登录' : svcWait === c.id ? '重新打开登录页' : '登录'}</button>` : c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
       pickHtml: on ? pick(c) : '', more })
+      + (!on && svcWait === c.id && svcUrl ? `<div class="ml-keyform"><span class="muted small">请在打开的登录页中授权，完成后此处自动更新。没有看到登录页时，可复制链接到 Edge 或 Chrome 中打开（10 分钟内有效）。</span>
+          <input type="text" readonly data-svcurl value="${esc(svcUrl)}" aria-label="${esc(c.name)}的登录链接">
+          <button type="button" class="btn" data-svccopy>复制链接</button><a href="${esc(svcUrl)}" target="_blank" rel="noopener">打开登录页 ↗</a></div>` : '')
       + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
           <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的密钥" placeholder="${on ? '粘贴新密钥；留空保存即删除' : '粘贴密钥'}">
           <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
@@ -275,6 +282,8 @@ function bindModelsSection() {
     paintModelsSection();
   });
   box.querySelectorAll('[data-svclogin]').forEach(b => b.onclick = () => svcLogin(b.dataset.svclogin));
+  const copy = box.querySelector('[data-svccopy]'), link = box.querySelector('[data-svcurl]');
+  if (copy) copy.onclick = () => { link.select(); copyText(link.value); }; // 先选中：不让用剪贴板时可以直接按 Ctrl+C
   box.querySelectorAll('[data-svclogout]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { drawChoicesLast = await api('POST', `/api/providers/${encodeURIComponent(b.dataset.svclogout)}/logout`); drawModelsCache = null; toast('已退出登录'); } catch (e) { toast(e.message); }

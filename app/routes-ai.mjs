@@ -21,6 +21,7 @@ import { listRecipes, findRecipe, planRecipe, canScene } from './recipe-call.mjs
 import { addCardRef, listKind, listModels, listStyles, relData, resolveData, safeName } from './cards.mjs';
 import { body, imageDims } from './http.mjs';
 import { addDraftRuns, recipePath } from './recipes.mjs';
+import { openWindow } from './app-window.mjs';
 import { loginState, logout, startLogin } from './mcp.mjs';
 import { listProviders } from './providers.mjs';
 import { capsContext, drawJobs, drawModels, draw3dModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
@@ -366,7 +367,12 @@ Object.assign(routes, {
   // 在线接口的 key：{ key }（空 = 删掉）。只存本机设置，回答里不带 key
   'POST /api/providers/:id/key': async (req, { id }) => saveProviderKey(id, (await body(req)).key),
   // 要登录的在线服务（app/mcp.mjs）：开始登录 → { url }，页面在浏览器里打开；登录完跳回 /oauth/callback（server.mjs）；页面隔一会儿问一次好了没有
-  'POST /api/providers/:id/login': async (req, { id }) => ({ url: await startLogin(loginProvider(id), { file: SETTINGS, redirect: `http://127.0.0.1:${req.socket.localPort}/oauth/callback` }) }),
+  // { open: true }：页面自己开不了窗口（嵌在别的软件里、弹窗被拦），由后台用 Edge / Chrome 开；opened 是开没开成
+  'POST /api/providers/:id/login': async (req, { id }) => {
+    const { open } = await body(req);
+    const url = await startLogin(loginProvider(id), { file: SETTINGS, redirect: `http://127.0.0.1:${req.socket.localPort}/oauth/callback` });
+    return { url, opened: open === true && await openWindow('login:' + id, url) };
+  },
   'GET /api/providers/:id/login': (req, { id }) => loginState(loginProvider(id), SETTINGS),
   'POST /api/providers/:id/logout': async (req, { id }) => { await logout(loginProvider(id), { file: SETTINGS }); return drawChoices(); },
   // 即梦的模型列表还在后台问（pending）、上次问失败的原因（jimengError）

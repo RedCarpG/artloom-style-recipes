@@ -78,7 +78,7 @@ before(async () => {
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   at = `http://127.0.0.1:${fake.address().port}`;
   fs.writeFileSync(settings, JSON.stringify({ models: ['jimeng'], custom: 1 }));
-  srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_QUICK: quick, NODE_USE_ENV_PROXY: '', RECIPE_API_POLL_MS: '30', RECIPE_DRAW_RETRY_MS: '100', RECIPE_JIMENG_MODELS: '[]' });
+  srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_QUICK: quick, RECIPE_OPEN_DRYRUN: '1', NODE_USE_ENV_PROXY: '', RECIPE_API_POLL_MS: '30', RECIPE_DRAW_RETRY_MS: '100', RECIPE_JIMENG_MODELS: '[]' });
   fs.mkdirSync(path.join(srv.data, 'providers'), { recursive: true });
   const textures = { none: { texture: false }, standard: { texture: true, pbr: true, texture_quality: 'standard' } };
   fs.writeFileSync(path.join(srv.data, 'providers', 'fakestudio.json'), JSON.stringify({ name: '假会员', baseUrl: at + '/mcp', mcp: at + '/mcp', oauth: at, scopes: 'asset:read', modelProtocol: 'tripo-mcp', note: '测试用',
@@ -218,5 +218,37 @@ test('页面：点「登录」打开 Tripo 的页面，回来后显示已登录�
     await p.waitForSelector('[data-svclogout=fakestudio]', { state: 'detached' });
     assert.ok(!saved().access);
     assert.deepEqual(errors, []);
+  } finally { await b.close(); }
+});
+
+test('页面开不了窗口：后台来开；也开不了就给登录链接，照样能登录', { skip: chromium ? false : '没装 playwright，跳过页面测试' }, async () => {
+  const b = await chromium.launch();
+  try {
+    for (const opened of [true, false]) {
+      const p = await b.newPage({ viewport: { width: 1100, height: 900 } }), errors = [];
+      p.on('pageerror', e => errors.push(e.message));
+      await p.addInitScript(() => { window.open = () => null; });
+      let asked, answer;
+      await p.route('**/api/providers/fakestudio/login', async r => {
+        if (r.request().method() !== 'POST') return r.continue();
+        asked = r.request().postDataJSON();
+        const res = await r.fetch(); answer = await res.json();
+        await r.fulfill({ json: { ...answer, opened } });
+      });
+      await p.goto(srv.base + '/#/models');
+      await p.click('.ml-name[data-mlrow=off]');
+      await p.click('[data-svclogin=fakestudio]');
+      const url = await p.inputValue('[data-svcurl]');
+      assert.deepEqual([asked, answer.opened, answer.url], [{ open: true }, true, url]);
+      await p.getByText(opened ? '已在浏览器窗口中打开登录页' : '登录窗口未能打开').waitFor();
+      if (process.env.SHOT_LINK) await p.screenshot({ path: process.env.SHOT_LINK, fullPage: true });
+      assert.equal((await fetch(url)).status, 200); // 在别的浏览器里授权
+      await p.waitForSelector('[data-svclogout=fakestudio]');
+      assert.equal(await p.locator('[data-svcurl]').count(), 0);
+      await p.click('[data-svclogout=fakestudio]');
+      await p.waitForSelector('[data-svclogout=fakestudio]', { state: 'detached' });
+      assert.deepEqual(errors, []);
+      await p.close();
+    }
   } finally { await b.close(); }
 });

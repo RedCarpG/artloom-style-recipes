@@ -26,3 +26,11 @@ export function appBrowser() {
   })();
 }
 
+// 用 Edge / Chrome 开一个窗口（id 记着是谁的）。没有可用的浏览器返回 false，页面自己想办法；不等窗口开好
+export async function openWindow(id, url) {
+  const exe = process.env.RECIPE_OPEN_DRYRUN ? 'dry' : await appBrowser(); // 测试用：不真开窗口，用假窗口
+  if (!exe) return false;
+  siteWins.open(id, exe, url).then(r => { if (r?.error) console.error('开窗口出错：', r.error); });
+  return true;
+}
+

@@ -22,7 +22,7 @@ import { readLog } from './model-fit.mjs';
 import { spendByMonth } from './spend.mjs';
 import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, savePoster, setDiscarded, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
-import { appBrowser, siteWins } from './app-window.mjs';
+import { openWindow, siteWins } from './app-window.mjs';
 import { listPages, webPageRoutes } from './web-pages.mjs';
 import { loraFiles, loraFor, splitPlan, splitRecipe } from './lora-split.mjs';
 
@@ -582,11 +582,8 @@ export const routes = {
       const r = await siteWins.refresh(t.id);
       if (r.alive) return { ok: true, site: t.site, refreshed: !!r.refreshed, focused: !!r.focused };
     }
-    const dry = !!process.env.RECIPE_OPEN_DRYRUN; // 测试用：不真开窗口，用假窗口
-    const exe = dry ? 'dry' : await appBrowser();
-    if (!exe) return { ok: false, site: t.site };
-    siteWins.open(t.id, exe, t.site).then(r => { if (r?.error) console.error('开窗口出错：', r.error); });
-    return { ok: true, site: t.site, opened: true, ...(dry ? { dry: true } : {}) };
+    if (!await openWindow(t.id, t.site)) return { ok: false, site: t.site };
+    return { ok: true, site: t.site, opened: true, ...(process.env.RECIPE_OPEN_DRYRUN ? { dry: true } : {}) };
   },
   // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「模型与服务」菜单打开时问，开着的那行显示「刷新」
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),

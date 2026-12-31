@@ -175,6 +175,8 @@ test('页面：作品「重新编辑」把提示词、参考图、设置填回�
   put('a.png', fs.readFileSync(PNG), { prompt: '窗边看书', model: 'jimeng', jimengModel: 'seedream_5.5', ratio: '1:1', resolution: '1.5K', count: 3, refs: [ref, '/别处/x.png'] });
   put('b.png', fs.readFileSync(PNG), { prompt: '雨夜街道', model: 'gone:model', ratio: '16:9', refs: [] });
   put('c.png', fs.readFileSync(PNG), { prompt: '像素画', model: 'local', convert: 'x@v1', refs: [] });
+  // 修手的：裁块用完就删，不能照着重来，参考图也不当成还在
+  put('d.png', fs.readFileSync(PNG), { prompt: '只修这只手', model: 'x', refs: [path.join(srv.data, '.chat', 'patches', 'gone.png')] });
   put('v.webm', Buffer.from(WEBM, 'base64'), { prompt: '推近', kind: 'video', model: 'vid:x', ratio: '16:9', duration: 4, frames: [ref], refs: [ref] });
   const b = await chromium.launch();
   try {
@@ -200,6 +202,9 @@ test('页面：作品「重新编辑」把提示词、参考图、设置填回�
     assert.equal(await p.evaluate(() => createUi.use), 'jimeng:seedream_5.5');
     await open('c.png');
     assert.equal(await p.locator('[data-redo]').count(), 0);
+    await open('d.png');
+    assert.deepEqual([await p.locator('[data-redo]').count(), await p.locator('.draft-info .refs img').count()], [0, 0]);
+    assert.match(await p.locator('.draft-info').innerText(), /gone\.png（文件已不在）/);
     // 最后一帧是蓝的
     await open('v.webm');
     await p.click('[data-lastframe]');

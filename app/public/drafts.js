@@ -391,7 +391,7 @@ function draftInfo(file) {
   const dropped = bad || !it.prompt || !list.length ? [] : g.items.filter(x => x.discarded && x.prompt === it.prompt && x.type === it.type && dayKey(x.at) === dayKey(it.at));
   // 数据文件夹里的参考图显示小图；别处的（调用方项目里的）只写名字，完整路径在悬停里
   const refs = it.refs.map((r, i) => r.rel ? `<figure><img src="${thumbUrl(r.rel)}" data-zoom="${dataUrl(r.rel)}" alt=""><figcaption>图${i + 1} · ${esc(r.name)}</figcaption></figure>` : '').join('');
-  const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}</span>`).filter(Boolean).join('、');
+  const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}${r.gone ? '（文件已不在）' : ''}</span>`).filter(Boolean).join('、');
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b>${flat.length > 1 ? `<button type="button" class="btn info-step" data-step="-1" title="上一件（←）" aria-label="上一件" ${at > 0 ? '' : 'disabled'}>‹</button><button type="button" class="btn" data-step="1" title="下一件（→）" aria-label="下一件" ${at < flat.length - 1 ? '' : 'disabled'}>›</button>` : ''}<button type="button" class="btn" data-close>关闭</button></div>
     ${solid ? view3dHtml(it) : video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">`}

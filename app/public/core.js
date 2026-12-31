@@ -238,8 +238,10 @@ function allRefs(x) {
 const myScoreText = x => x.score != null ? `${x.score} 分` : x.pick in PICK_SCORE ? PICK_WORD[x.pick] : '未挑选';
 
 async function copyText(text) {
-  await navigator.clipboard.writeText(text);
-  toast('已复制');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('已复制');
+  } catch { toast('复制失败，请手动选择文字复制'); }
 }
 
 // 剪贴板只收 png，所以先画到 canvas 转一次

@@ -85,7 +85,7 @@ async function createReuse(it) {
   createSetForm(form);
   if (createHere()) await createShowForm(form); else { location.hash = '#/create'; }
   scrollTo({ top: 0 });
-  const msg = '已填入这一件的提示词和设置' + (lost ? `；${lost} 张参考图不在 ArtLoom 的数据文件夹中，未带入` : '');
+  const msg = '已填入这一件的提示词和设置' + (lost ? `；${lost} 张参考图不在 ArtLoom 的数据文件夹中或已删除，未带入` : '');
   if (wrote) toastAct(msg, '撤销', () => createShowForm(old)); else toast(msg);
 }
 // 视频的「从最后一帧续作」：在页面里截最后一帧，存成参考图，作为新视频的首帧

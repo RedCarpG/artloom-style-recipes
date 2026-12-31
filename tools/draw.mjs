@@ -10,6 +10,7 @@
 //   node tools/draw.mjs --projects    作品里已有哪些项目：要用 --from 时先看这里，属于已有项目的就写它的名字，不另起一个
 //   node tools/draw.mjs --discard <文件> [--discard <文件>] --reason "原因"   把明显画错的作品标为弃用：「作品」页默认不列，文件不删
 //   node tools/draw.mjs --restore <文件>   取消弃用
+//   node tools/draw.mjs --comfy status|free|stop   本机 ComfyUI：看开着没有、闲了多久；释放显存（不关程序）；关闭。正在出图时不释放、不关
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs "提示词" --kind video --model <接口>:<模型> --ratio 16:9 [选项]   直接生成视频（见下面「视频」）
 //   node tools/draw.mjs ["文字描述"] --kind 3d --model <接口>:<模型> [--ref 图] [选项]   生成 3D 模型（见下面「3D 模型」）
@@ -64,6 +65,8 @@
 //   --texture standard            none 无贴图、standard 标准、detailed 高清、extreme 8K（看模型有哪几档）；--faces 10000 指定面数（不写由模型定）
 //   报价、同意、只交一次、断了取回，都和视频一样
 // ComfyUI：
+//   没开会自动在后台启动，出完还开着（接着出不用再等启动）；闲 10 分钟释放显存、60 分钟关闭，不用开 ArtLoom。
+//   时间在「模型」页「资源占用」改；要马上关用 --comfy stop
 //   --seed 123                    固定 seed（默认随机）
 //   --negative "..."              负向提示词
 //   --img2img --denoise 0.5       图生图：用模型档案的 img2img 工作流，第一张 --ref 是要改的原图，--denoise 是改多少（0.05～1）
@@ -100,8 +103,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolveDataDir, layeredFiles, DEFAULTS } from '../app/datadir.mjs';
 import { listTools, MODEL_KINDS } from '../app/tools.mjs';
-import { comfyUrl, comfyLaunchArgs, explainComfyExit, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
+import { comfyUrl, comfyLaunchArgs, explainComfyExit, isLoopbackUrl, prepareComfyPort, urlPort } from '../app/comfy-port.mjs';
 import { gpuBusyText, launchReserve } from '../app/gpu-load.mjs';
+import { comfyLastJob, comfyQueueLen, freeComfy, freeMinutesOf, startWatch, stopComfy, stopMinutesOf } from '../app/comfy-idle.mjs';
 import { findWorkflow, buildGraph, comfyStatus, comfyUpload, comfyRun, objectInfo, samplerChoices, DEFAULT_URL, detectComfyHome, comfyLayout } from '../app/comfy.mjs';
 import { readConvert, normSteps, aiStepOf, aiOverride, effectiveAi, aiRefs, reusableRun, addSourceTo, writeJsonAtomic, withRecipeLock, imageSize, nearRatio, runLocalSteps, saveConvertRun, STEP_TYPES, apiAiModel, onlineAiModel } from '../app/convert.mjs';
 import { imageProblem } from '../app/image-check.mjs';
@@ -132,7 +136,7 @@ const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; 
 const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'discard', 'restore', 'reason']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'comfy', 'discard', 'restore', 'reason']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -759,6 +763,13 @@ function sizeFor(ratio, mp = 1) {
   const px = mp * 1024 * 1024, w = Math.sqrt(px * a / b), h = px / w, r16 = x => Math.max(256, Math.round(x / 16) * 16);
   return { width: r16(w), height: r16(h) };
 }
+// 出完提醒一句 ComfyUI 还开着、什么时候自动关。不是这次启动的，不知道有没有人看着（用户自己开的就没有），不说死
+let comfyStarted = false;
+function comfyLeftNote() {
+  const free = freeMinutesOf(settings), stop = stopMinutesOf(settings);
+  const auto = [free && `空闲 ${free} 分钟后释放显存`, stop && `空闲 ${stop} 分钟后关闭`].filter(Boolean).join('，');
+  return `ComfyUI 仍在运行${auto ? `，${comfyStarted ? '' : '由 ArtLoom 或出图命令启动的会在'}${auto}` : '，本机设置为不自动释放和关闭'}。立即关闭：--comfy stop`;
+}
 // 和 ArtLoom（comfy-jobs.mjs 的 ensureComfy）一样：先查端口，被 Windows 预留就换一个、记进本机设置的 comfyPort。返回实际连的地址
 async function startComfy(url, home) {
   if (await comfyStatus(url)) return url;
@@ -776,6 +787,8 @@ async function startComfy(url, home) {
   child.on('exit', code => { exited = code; });
   child.unref();
   fs.closeSync(logFd);
+  startWatch({ url, pid: child.pid, settingsFile: SETTINGS }); // 没开 ArtLoom 时也按设置自动释放、关闭
+  comfyStarted = true;
   for (const t0 = Date.now(); Date.now() - t0 < 180000;) {
     await new Promise(r => setTimeout(r, 2000));
     if (await comfyStatus(url)) return url;
@@ -867,6 +880,29 @@ if (o.credits) {
   log(`即梦剩余 ${b.available} 积分${b.vip ? `（会员 ${b.vipLevel || ''}，到 ${String(b.vipExpiresAt || '').slice(0, 10)}）` : ''}`);
   for (const d of b.details) log(`  ${d.available} 积分，${String(d.expiresAt).slice(0, 10)} 过期`);
   process.exit(0);
+}
+if (o.comfy) {
+  const act = o.comfy, extra = Object.keys(o).find(k => !['json', 'comfy', 'ref'].includes(k) || (k === 'ref' && o.ref.length));
+  if (!['status', 'free', 'stop'].includes(act)) fail('--comfy 后面写 status（查看状态）、free（释放显存）或 stop（关闭）');
+  if (extra) fail(`--${extra} 不能和 --comfy 一起用`);
+  const ms = comfyModels(), url = comfyUrl({ settings, profileUrl: ms.find(m => m.comfy?.home)?.comfy.url || ms.find(m => m.comfy?.url)?.comfy.url, defaultUrl: DEFAULT_URL });
+  const st = await comfyStatus(url), out = { running: !!st, url };
+  const say = (msg, more = {}) => { if (asJson) console.log(JSON.stringify({ ok: true, message: msg, ...out, ...more })); else log(msg); process.exit(0); };
+  if (!st) say('ComfyUI 未运行');
+  const queue = await comfyQueueLen(url);
+  if (act === 'status') {
+    const last = queue ? 0 : await comfyLastJob(url), idle = last ? Math.max(0, Math.round((Date.now() - last) / 60e3)) : null;
+    say(`ComfyUI 正在运行（${url}）：${queue ? `正在出图，队列中 ${queue} 项` : queue === null ? '暂时没有响应' : idle != null ? `空闲 ${idle} 分钟` : '启动后未出过图'}`, { queue, idleMinutes: idle, freeMinutes: freeMinutesOf(settings), stopMinutes: stopMinutesOf(settings) });
+  }
+  if (queue !== 0) fail(queue ? `正在出图（队列中 ${queue} 项），完成后再${act === 'free' ? '释放' : '关闭'}` : 'ComfyUI 没有响应，无法确认是否正在出图，未操作');
+  try {
+    if (act === 'free') { await freeComfy(url); say('已释放显存和内存，ComfyUI 仍在运行', { freed: true }); }
+    if (!isLoopbackUrl(url)) fail(`ComfyUI 在另一台电脑上（${url}），请在那台电脑上关闭`);
+    const { stopped } = await stopComfy(url);
+    if (!stopped) fail('未找到要关闭的 ComfyUI 进程');
+  } catch (e) { fail(e.message); }
+  out.running = false;
+  say('已关闭 ComfyUI', { stopped: true });
 }
 if (o['migrate-quick']) {
   if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
@@ -1147,11 +1183,12 @@ if (o.out) {
 }
 const credits = job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : 0;
 record('done', { kept, delivered: o.out ? delivered : undefined, seconds: meta.seconds, dropped: job.dropped, creditCeiling: job.jimeng ? credits : undefined, jimeng: job.jimeng, cost: job.api?.cost, comfy: job.comfy && { workflow: job.comfy.workflow, checkpoint: job.comfy.checkpoint, loras: job.comfy.loras } });
-if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.recipe ? { recipe: job.recipe.id, version: job.recipe.version } : {}), ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}) }));
+if (asJson) console.log(JSON.stringify({ ok: true, files: delivered, kept, model: job.model, ...(job.recipe ? { recipe: job.recipe.id, version: job.recipe.version } : {}), ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.api ? { api: job.api } : {}), ...(job.comfy ? { comfyNote: comfyLeftNote() } : {}) }));
 else {
   log(`${REMOTE[pendEngine] ? '已生成' : '出好了'}（${meta.seconds} 秒）：`); for (const f of delivered) log('  ' + f);
   log(o.out ? '草稿里也留了一份：' + path.dirname(kept[0]) : '在 ArtLoom 的「作品」页能看到，满意的收进配方');
   if (job.jimeng?.webUrl) log('即梦画布：' + job.jimeng.webUrl);
+  if (job.comfy) log(comfyLeftNote());
 }
 
 // ---------- 转换配方（--convert）----------
@@ -1285,7 +1322,7 @@ async function finishConvert(o, job, aiFile) {
   const msg = run.failed ? `AI 那一步出好了，但「${STEP_TYPES[steps[run.failed.step]?.type]?.name || '本机步骤'}」失败：${run.failed.error}。记成 ${cv.id} 的 ${run.id}，修好后在 ArtLoom 里点「重试」（只重跑本机步骤，不再花钱）`
     : `转好了，记成 ${cv.id} 的 ${run.id}（${cv.version}）：${delivered[0]}`;
   record(run.failed ? 'failed' : 'done', { kept: [file], delivered: o.out ? delivered : undefined, run: run.id, error: run.failed?.error, creditCeiling: job.jimeng ? (o['max-credits'] != null ? Number(o['max-credits']) : null) : undefined, jimeng: job.jimeng, cost: job.api?.cost });
-  if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}) }));
-  else log(msg);
+  if (asJson) console.log(JSON.stringify({ ok: true, run, files: delivered, kept: [], recipe: cv.id, message: msg, ...(job.jimeng ? { jimeng: job.jimeng } : {}), ...(job.comfy ? { comfyNote: comfyLeftNote() } : {}) }));
+  else { log(msg); if (job.comfy) log(comfyLeftNote()); }
   process.exit(0);
 }

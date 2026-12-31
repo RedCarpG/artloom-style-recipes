@@ -83,6 +83,17 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     await p.waitForFunction(id => createUi.use === id, locals[1]);
     await p.click('[data-cmpclose]');
     await p.waitForFunction(() => !createUi.items.length);
+    // 3D 只给一张图、不同时长的视频：检查不出错，设置跟着模型走
+    const other = await p.evaluate(() => {
+      const u = createUi, m3 = id => ({ id, name: id, engine: 'api', caps: { kind: 'online', maxRefs: 4, views: 'named', text: true, textures: [{ id: 'standard' }], defaultTexture: 'standard' } });
+      const v = (id, durations, frames) => ({ id, name: id, engine: 'api', caps: { kind: 'online', maxRefs: 2, frames, durations, ratios: ['16:9'], resolutions: ['720p'] } });
+      const pic = 'characters/Cirra/refs/cirra_shared_portrait-front.png';
+      Object.assign(u, { kind: '3d', recipe: '', refs: [pic], use: 'a:1', mbar: drawBarState([m3('a:1'), m3('a:2')]) });
+      const solid = compareCheck(u.mbar.models[1], null).why || '';
+      Object.assign(u, { kind: 'video', use: 'v:1', refs: [pic, pic + '2'], imgUse: 'frames', vbar: drawBarState([v('v:1', [4, 8], 2), v('v:2', [5, 10], 1)], { ratio: '16:9' }) });
+      return { solid, frames: compareCheck(u.vbar.models[1], null).why, note: (u.refs = [pic], compareCheck(u.vbar.models[1], null).note), dur: compareWith('v:2', null, () => createItem().req.duration), kept: [u.use, u.vbar.model] };
+    });
+    assert.deepEqual(other, { solid: '', frames: '最多 1 张首尾帧', note: '时长改为 5 秒', dur: 5, kept: ['v:1', 'v:1'] });
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
 });

@@ -873,7 +873,7 @@ const createRecent = () => worksBatches(worksAll().filter(x => !x.it.discarded))
 function createRecentHtml() {
   const l = createRecent();
   const cell = b => {
-    const it = b.items.at(-1), pic = it.type === 'image' ? it.file : it.poster, tip = [b.g.name, draftTime(it.at), it.prompt].filter(Boolean).join(' · ');
+    const it = b.items.at(-1), pic = it.type === 'image' ? it.file : it.poster, tip = [it.type === '3d' && modelName(it), b.g.name, draftTime(it.at), it.prompt].filter(Boolean).join(' · ');
     return `<button type="button" class="recent-cell" data-recent="${esc(it.file)}" title="${esc(tip)}" aria-label="查看作品：${esc(tip.slice(0, 80))}">${pic ? `<img src="${thumbUrl(pic)}" ${LAZY} alt="">` : it.type === 'video' ? `<video src="${dataUrl(it.file)}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''}${it.type === 'image' ? '' : `<span class="works-n">${esc(kindWord(it.type))}</span>`}</button>`;
   };
   const pic = b => { const it = b.items.at(-1), f = it.type === 'image' ? it.file : it.poster; return f ? `<img src="${thumbUrl(f)}" alt="">` : `<i>${cineIcon(it.type)}</i>`; };

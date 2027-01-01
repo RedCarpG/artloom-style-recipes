@@ -116,6 +116,7 @@ function loadCard({ hash = '#/', modalOpen = false } = {}) {
     modal: { open: modalOpen },
     drawShown: new Map(), // core.js 的：页面上显示着进度的任务 → 哪一页
     location: { hash },
+    pageOffView: false, // core.js 的：嵌在别的软件里、切到别的页
     document: { hidden: false }, // 没有 body：不自己起来，测试里直接调函数
     rendered: 0,
     setTimeout: (f, ms) => { timers.push(ms); return timers.length; },
@@ -247,4 +248,15 @@ test('页面：轮询——别处有在出的 2 秒；只有发起页上的在�
   const n = c.timers.length;
   c.dcNext();
   assert.equal(c.timers.length, n, '页面藏起来：不问');
+  // 嵌在别的软件里、切到别的页：有在出的照常问；没有、或只是等用户确认的不问
+  c.ctx.document.hidden = false; c.ctx.pageOffView = true; c.ctx.location.hash = '#/styles';
+  c.dcNext();
+  assert.equal(c.timers.length, n + 1);
+  assert.equal(c.timers.at(-1), c.DC_FAST);
+  c.dcTake([recipeJob({ state: 'wait' })]); c.dcNext();
+  c.dcTake([recipeJob({ state: 'done' })]); c.dcPaint(); c.dcNext();
+  assert.equal(c.timers.length, n + 1);
+  assert.equal(c.dc.doneAt.size, 0, '切走时不开始数 8 秒');
+  c.ctx.pageOffView = false; c.dcPaint();
+  assert.equal(c.dc.doneAt.size, 1, '回来才数，「已完成」看得到');
 });

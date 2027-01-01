@@ -29,8 +29,8 @@ const foundHtml = id => (draftUi.found?.[id] || []).map(f => `<div class="frow s
 let foundTimer = 0;
 async function watchDownloads() {
   clearTimeout(foundTimer);
-  if (DEMO || !view.querySelector('[data-taskfound]')) return;
-  if (!document.hidden && !draftImport.busy) try { draftUi.found = (await api('GET', '/api/drafts/downloads')).found; } catch { /* 下次再看 */ }
+  if (DEMO || pageUnseen() || !view.querySelector('[data-taskfound]')) return;
+  if (!draftImport.busy) try { draftUi.found = (await api('GET', '/api/drafts/downloads')).found; } catch { /* 下次再看 */ }
   view.querySelectorAll('[data-taskfound]').forEach(el => {
     const html = foundHtml(el.dataset.taskfound);
     if (el._html === html) return;
@@ -41,6 +41,7 @@ async function watchDownloads() {
   clearTimeout(foundTimer);
   foundTimer = setTimeout(watchDownloads, 4000);
 }
+onPageSight(seen => { if (seen) watchDownloads(); });
 async function importFound(task, name) {
   if (draftImport.busy) return toast('正在导入，请稍候');
   draftImport.busy = true;

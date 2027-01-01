@@ -71,7 +71,7 @@ function paintComfyTab(c) {
     ${st === 'starting' ? '<p class="muted small">约需 1～2 分钟，启动后此处显示 ComfyUI 页面。</p>' : ''}</div>`;
   const old = pane.querySelector('.comfy-tab-off');
   if (old) old.outerHTML = html; else pane.insertAdjacentHTML('afterbegin', html);
-  if (st === 'starting' || !c) comfyTabTimer = setTimeout(() => { if (comfyTabOn()) checkComfyTab(); }, 4000);
+  if (st === 'starting' || !c) comfyTabTimer = setTimeout(() => { if (comfyTabOn() && !pageUnseen()) checkComfyTab(); }, 4000); // 看不见时停下，回来由顶栏那次查询接上
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-comfytab="start"]');

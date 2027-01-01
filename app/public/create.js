@@ -317,8 +317,8 @@ function createShowGo(i) {
   createPaintStage();
   if (createUi.kind === 'image') for (const d of [1, l.length - 1]) new Image().src = l[(createUi.show + d) % l.length].src; // 前后两张先读好
 }
-// 现在该不该自己换：页面在后台、正在写描述、开着窗口或选项、正在生成时都停住
-const createShowHold = () => createUi.still || document.hidden || !!view.querySelector('.stage.developing, .create-page.tray, [data-createpop]:not([hidden]), .stage-in:focus-within, [data-createrecent]:hover') || !!document.querySelector('dialog[open]');
+// 现在该不该自己换：页面看不见、正在写描述、开着窗口或选项、正在生成时都停住
+const createShowHold = () => createUi.still || pageUnseen() || !!view.querySelector('.stage.developing, .create-page.tray, [data-createpop]:not([hidden]), .stage-in:focus-within, [data-createrecent]:hover') || !!document.querySelector('dialog[open]');
 function createPaintShow() {
   const box = view.querySelector('[data-createshow]'), u = createUi, all = createShow(), l = u.shown ? [] : all, auto = u.kind === 'image', key = l.map(x => x.src).join() + u.still; // 视频放完一遍才换；3D 不自己换，免得反复读大文件
   clearTimeout(createShowTimer);

@@ -89,7 +89,7 @@ addEventListener('dragend', dragFilesOff, true);
 // ---------- 重启后台、有更新时提示 ----------
 // 后台（app/server.mjs 这些）改了要重启才生效。以前要双击 重启 ArtLoom.cmd，现在页面里就能点：
 // 后台另开 tools/start.ps1 -Restart 关掉自己、起新的，页面等新后台连上了自动刷新。
-// 有没有更新：GET /api/version 比后台启动时和现在磁盘上的代码，每分钟、切回窗口时问一次
+// 有没有更新：GET /api/version 比后台启动时和现在磁盘上的代码，每分钟、回到页面时问一次，页面看不见时不问
 let pageCode = null; // 页面打开时页面代码（app/public）的版本，之后变了就提示刷新
 const verInfo = { restart: false, reload: false };
 function restartSection() {
@@ -148,12 +148,12 @@ async function restartApp() {
   document.getElementById('restart-retry').onclick = () => location.reload();
 }
 checkVersion();
-setInterval(checkVersion, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+setInterval(() => { if (!pageUnseen()) checkVersion(); }, 60e3);
+onPageSight(seen => { if (seen) checkVersion(); });
 
 // ---------- 顶栏「模型与服务」：本机 ComfyUI 的状态和开关、在线出图网页、去「模型」页 ----------
 // 按钮上的小圆点是本机 ComfyUI：灰的没开，绿的开着，黄的闪是正在出图或正在启动；这台电脑没选本地模型（/api/comfy/status 的 local 是 false）就不显示圆点和 ComfyUI 那组。
-// 页面看得见时每 45 秒问一次（在出图、在启动时 15 秒），切到后台不问，切回来马上问一次。
+// 页面看得见时每 45 秒问一次（在出图、在启动时 15 秒），看不见时（core.js 的 pageUnseen）不问，回来马上问一次。
 // 菜单用 popovertarget 打开：Esc、点别处会关，关了焦点回到按钮；方向键、Tab 能走到每一项
 const toolsBtn = document.getElementById('draw-tools');
 const toolsMenu = document.getElementById('draw-tools-menu');
@@ -175,13 +175,13 @@ function paintComfyDot(c) {
 }
 async function pollComfyDot() {
   clearTimeout(comfyDotTimer);
-  if (document.hidden) return;
+  if (pageUnseen()) return;
   let c = null;
   try { c = await api('GET', '/api/comfy/status'); } catch { /* 问不到就不显示 */ }
   paintComfyDot(c);
   comfyDotTimer = setTimeout(pollComfyDot, c && (c.starting || c.busy || c.queue) ? 15e3 : 45e3);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(comfyDotTimer); else pollComfyDot(); });
+onPageSight(seen => { if (seen) pollComfyDot(); else clearTimeout(comfyDotTimer); });
 
 // 菜单只列这台电脑能用的出图工具，每个一行：▸ 名字、状态或余额（有问题时一个小黄点），右边最常用的按钮。
 // 点这一行展开，看详情和更多操作（ComfyUI 闲了多久、释放显存、关闭；即梦快过期的积分、重新查），再点收起。默认收起，展开了哪些记在 localStorage。

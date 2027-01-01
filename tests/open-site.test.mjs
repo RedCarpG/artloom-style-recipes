@@ -45,7 +45,7 @@ test('顶栏只有一个「出图工具」：ComfyUI 圆点和在线网页合在
   assert.doesNotMatch(html, /id="sites"/, '旧的「生图网页」按钮删了');
   assert.doesNotMatch(js, /siteMenu|comfyDot\b|comfyMenu|getElementById\('sites'\)/, '旧的两套菜单删了');
   assert.match(js, /href="#\/models" role="menuitem"/, '菜单最下面去「模型」页');
-  assert.match(js, /document\.hidden\) return;/, '页面在后台不问 ComfyUI');
+  assert.match(js, /async function pollComfyDot\(\) \{\s+clearTimeout\(comfyDotTimer\);\s+if \(pageUnseen\(\)\) return;/, '页面看不见时不问 ComfyUI');
   // 窗口够宽时横着摊开：ComfyUI 去「ComfyUI」页，行尾 ▾ 打开同一个菜单
   assert.match(html, /id="tools-strip"/);
   assert.match(js, /class="tool-chip more" popovertarget="draw-tools-menu"/);

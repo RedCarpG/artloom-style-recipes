@@ -7,7 +7,8 @@
 // - 其他工具发起的（kind: 'tool'，tool-jobs.js）：在创作页列着，那一页不显示小卡；点了去创作页看进度，做好了直接打开成品。
 // - 只在这次打开页面后见过它在出的才报「出好了」（刷新页面不会冒出一堆旧的）。
 // - 轮询：有别处的任务在出每 2 秒一次；只有发起页上的在出 6 秒一次（看它出完没，出完了别到别的页面再报）；
-//   没有在出的每 10 秒问一次（其他工具随时可能开始），切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停。
+//   没有在出的每 10 秒问一次（其他工具随时可能开始），切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停；
+//   嵌在别的软件里、切到别的页时（core.js 的 pageOffView），有在出的照常问，没有就停，回来马上问一次。
 // 普通脚本（不是模块），用 core.js 的 api、esc、LIB、modal、ui、drawShown，recipe-draw.js 的 drawProgressCalc（运行时才调，不受加载顺序限制）。
 'use strict';
 
@@ -98,9 +99,9 @@ function dcHtml(list) {
 function dcPaint() {
   if (!dc.el) return;
   const list = dcVisible();
-  // 出好了的显示满 8 秒自己消失
+  // 出好了的显示满 8 秒自己消失；嵌着切走时不算，回来再数
   const now = Date.now();
-  for (const x of list) if (x.state === 'done' && !dc.doneAt.has(x.id)) dc.doneAt.set(x.id, now);
+  if (!pageOffView) for (const x of list) if (x.state === 'done' && !dc.doneAt.has(x.id)) dc.doneAt.set(x.id, now);
   if (!list.length) dc.open = false;
   dc.el.hidden = !list.length;
   dc.el.innerHTML = dcHtml(list);
@@ -140,6 +141,7 @@ function dcNext() {
   clearTimeout(dc.timer); dc.timer = null;
   if (document.hidden) return;
   const act = dcAsk();
+  if (pageOffView && !act.some(x => x.state !== 'wait')) return; // 等确认的自己不会变
   const doneShown = dcVisible().filter(x => x.state === 'done');
   const wait = act.some(x => x.kind === 'tool' || !dcHere(x)) ? DC_FAST : act.length ? DC_SLOW : doneShown.length ? 1000 : typeof DEMO !== 'undefined' && DEMO ? 0 : DC_IDLE;
   if (wait) dc.timer = setTimeout(dcTick, wait);
@@ -178,7 +180,7 @@ function dcInit() {
   // 切页面、关对话框、回到窗口：问一次（新开始的出图、出完了的都在这时看到）
   window.addEventListener('hashchange', () => { dcPaint(); dcPoll(); });
   if (typeof modal !== 'undefined' && modal) modal.addEventListener('close', () => setTimeout(dcPoll, 0));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(dc.timer); dc.timer = null; } else dcPoll(); });
+  onPageSight(seen => { if (seen) dcPoll(); else dcNext(); });
   window.addEventListener('focus', () => { if (!dc.timer) dcPoll(); });
   dcPoll();
 }

@@ -13,7 +13,7 @@ function pageCivitai() {
   setNav('models');
   view.innerHTML = `<a class="back-link" href="#/models" title="返回模型页（Alt+←）">← 所有模型</a>
     <h1>Civitai</h1><p class="muted" title="用 Civitai 的公开接口搜，下载的文件放进 ComfyUI 的 models 文件夹（工作流放进 ComfyUI 的工作流文件夹）。部分文件需登录后下载，请填写 API Key。">搜索模型、LoRA、工作流，并安装到 ComfyUI。</p>
-    <form class="panel cv-form" id="cv-form">
+    <form class="cv-form" id="cv-form">
       <input type="search" name="q" value="${esc(cv.q)}" placeholder="关键词，或贴 Civitai 模型页网址" aria-label="搜索关键词">
       <select name="type" aria-label="类型"><option value="">全部类型</option>${['Checkpoint', 'LORA', 'Workflows', 'TextualInversion', 'Controlnet', 'VAE', 'Upscaler'].map(t => `<option value="${t}" ${cv.type === t ? 'selected' : ''}>${esc(cvTypeName(t))}</option>`).join('')}</select>
       <select name="base" aria-label="底模架构"><option value="">所有架构</option>${CV_BASES.map(b => `<option ${cv.base === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>
@@ -85,8 +85,8 @@ function cvCard(m, i) {
 function paintCvResults() {
   const el = document.getElementById('cv-results');
   if (!el) return;
-  el.innerHTML = `${cv.err ? `<p class="warn">${esc(cv.err)} <button class="btn small-btn" id="cv-retry">重试</button></p>` : ''}
-    ${cv.items.length ? `<div class="grid cv-grid">${cv.items.map(cvCard).join('')}</div>` : cv.searched && !cv.loading && !cv.err ? '<div class="empty">未找到结果。请更换关键词，或放宽类型、架构。</div>' : ''}
+  el.innerHTML = `${cv.err ? emptyHtml('globe', '搜索失败', esc(cv.err), '<button class="btn primary" id="cv-retry">重试</button>') : ''}
+    ${cv.items.length ? `<div class="grid cv-grid">${cv.items.map(cvCard).join('')}</div>` : cv.searched && !cv.loading && !cv.err ? emptyHtml('find', '未找到结果', '请更换关键词，或放宽类型、架构。') : ''}
     ${cv.loading ? '<p class="muted">正在搜…</p>' : cv.next ? '<p><button class="btn" id="cv-more">加载更多</button></p>' : ''}`;
   el.querySelectorAll('[data-cvopen]').forEach(b => b.onclick = () => openCvModel(cv.items[+b.dataset.cvopen]));
   document.getElementById('cv-more')?.addEventListener('click', () => cvSearch(true));

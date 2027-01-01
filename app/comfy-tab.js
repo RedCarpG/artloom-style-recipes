@@ -65,10 +65,9 @@ function paintComfyTab(c) {
   const st = !c ? null : c.starting ? 'starting' : 'off';
   const tip = !c ? '' : c.home ? `位于 ${c.home}，网页在 ${c.url}` : '未找到 ComfyUI：请在「模型」页安装，或指定其位置';
   const act = st === 'off' && c.home ? '<button class="btn primary" type="button" data-comfytab="start" title="约需 1～2 分钟；出图时也会自动启动">启动</button>'
-    : st === 'off' ? '<a class="btn" href="#/models">前往模型页</a>' : '';
-  const html = `<div class="panel comfy-tab-off"><div class="panel-head"><h2>本机 ComfyUI ${st ? `<span class="state-chip" data-state="${st === 'off' && !c.home ? 'bad' : st}" title="${esc(tip)}">${comfyStateName(c)}</span>` : '<span class="muted small">查询中…</span>'}</h2>
-    <span class="set-acts">${act}</span></div>
-    ${st === 'starting' ? '<p class="muted small">约需 1～2 分钟，启动后此处显示 ComfyUI 页面。</p>' : ''}</div>`;
+    : st === 'off' ? '<a class="btn primary" href="#/models">前往模型页</a>' : '';
+  const html = `<div class="comfy-tab-off" title="${esc(tip)}">${emptyHtml(st === 'starting' || !c ? 'redo' : 'chip', !c ? '正在查询 ComfyUI' : st === 'starting' ? 'ComfyUI 启动中' : c.home ? 'ComfyUI 未运行' : '未找到 ComfyUI',
+    st === 'starting' ? '约需 1～2 分钟，启动后此处显示 ComfyUI 页面。' : st === 'off' && !c.home ? '在模型页安装，或指定它的位置。' : '', act)}</div>`;
   const old = pane.querySelector('.comfy-tab-off');
   if (old) old.outerHTML = html; else pane.insertAdjacentHTML('afterbegin', html);
   if (st === 'starting' || !c) comfyTabTimer = setTimeout(() => { if (comfyTabOn() && !pageUnseen()) checkComfyTab(); }, 4000); // 看不见时停下，回来由顶栏那次查询接上

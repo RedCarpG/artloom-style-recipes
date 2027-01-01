@@ -67,7 +67,7 @@ function render() {
   if (same) for (const [d, k] of detailsKeys()) keptOpen.set(k, d.open);
   else keptOpen = new Map();
   // 地址里的百分号编码解不开（比如 #/recipe/%E0%A4%A）：显示一句话，不让页面卡在上一页
-  try { renderPage(); } catch (e) { if (!(e instanceof URIError)) throw e; view.innerHTML = `${backLink('#/', '首页')}<p>找不到这个页面：地址写坏了。</p>`; }
+  try { renderPage(); } catch (e) { if (!(e instanceof URIError)) throw e; view.innerHTML = emptyHtml('globe', '找不到这个页面', '地址不正确。', '<a class="btn primary" href="#/">回首页</a>'); }
   keptFor = location.hash;
   for (const [d, k] of detailsKeys()) if (keptOpen.has(k)) d.open = keptOpen.get(k);
   if (same) {

@@ -53,12 +53,11 @@ const FIND_PLACES = [
   ['重启后台', '设置', '更新 重新启动', () => restartApp()],
   ['关于 ArtLoom', '设置', '版本', () => settingsDialog('about')],
 ];
-// 「模型」页里还没登录、没填密钥的那一行：展开并滚过去。创作页的「前往「模型」页登录」也用它
+// 「模型」页里还没登录、没填密钥的那张卡：滚过去。创作页的「前往「模型」页登录」也用它
 // 给了 id 就滚到那一家，焦点放在它的登录、填密钥按钮上
 function findServices(id = '') {
-  mlOpen.add('off');
-  const key = CSS.escape(id), at = id ? `[data-svclogin="${key}"], [data-svclogout="${key}"], [data-apikey="${key}"]` : 'button[data-mlrow="off"]';
-  findGo('#/models', () => findWait('[data-mlrow]', () => { const off = view.querySelector('button[data-mlrow="off"]'); if (off?.getAttribute('aria-expanded') === 'false') off.click(); findWait(at, x => { x.scrollIntoView({ block: id ? 'center' : 'start' }); x.focus({ preventScroll: true }); }, view); }, view));
+  const key = CSS.escape(id), at = id ? `[data-svclogin="${key}"], [data-svclogout="${key}"], [data-apikey="${key}"]` : '.smalls [data-svclogin], .smalls [data-apikey], [data-mlrow]';
+  findGo('#/models', () => findWait('[data-mlsec="use"]', () => { openModelSec('use'); findWait(at, x => { x.scrollIntoView({ block: 'center' }); x.focus({ preventScroll: true }); }, view); }, view));
 }
 
 // 全部能找的：{ key, kind, name, sub, more（也在这里面找，不显示）, img, go }

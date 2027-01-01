@@ -203,15 +203,32 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
     const r = stage.getBoundingClientRect();
     if (Math.abs(s - fit) < 0.01) zoomTo(Math.max(1, fit * 2), e.clientX - r.left, e.clientY - r.top); else fitNow();
   });
+  // 一根手指、鼠标：拖动平移；整张显示时手指横着划是换上一张、下一张。两根手指：放大缩小
+  const fingers = new Map();
+  const spot = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  let swipe = null;
   stage.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    const x0 = e.clientX - tx, y0 = e.clientY - ty;
+    if (e.button !== 0 || fingers.size > 1) return;
     stage.setPointerCapture(e.pointerId); stage.classList.add('dragging');
-    const move = ev => { tx = ev.clientX - x0; ty = ev.clientY - y0; apply(); };
-    const up = () => { stage.classList.remove('dragging'); stage.removeEventListener('pointermove', move); };
-    stage.addEventListener('pointermove', move);
-    stage.addEventListener('pointerup', up, { once: true }); stage.addEventListener('pointercancel', up, { once: true });
+    fingers.set(e.pointerId, spot(e));
+    swipe = e.pointerType === 'touch' && fingers.size === 1 && s <= fit * 1.01 ? spot(e) : null;
   });
+  stage.addEventListener('pointermove', e => {
+    const was = fingers.get(e.pointerId); if (!was) return;
+    const now = spot(e), other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    fingers.set(e.pointerId, now);
+    tx += (now[0] - was[0]) / (other ? 2 : 1); ty += (now[1] - was[1]) / (other ? 2 : 1);
+    if (!other) return apply();
+    const d = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
+    zoomTo(s * d(now) / d(was), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+  });
+  for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, e => {
+    if (!fingers.delete(e.pointerId)) return;
+    if (!fingers.size) stage.classList.remove('dragging');
+    const from = swipe, [x, y] = spot(e); swipe = null;
+    if (t === 'pointerup' && from && Math.abs(x - from[0]) > 50 && Math.abs(x - from[0]) > Math.abs(y - from[1]) * 1.5) go(x > from[0] ? -1 : 1);
+  });
+
   dlg.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
   dlg.querySelector('[data-zoomfit]').onclick = fitNow;
   dlg.querySelector('[data-zoom1]').onclick = () => zoomTo(1);

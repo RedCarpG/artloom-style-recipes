@@ -167,6 +167,15 @@ test('页面：刷新后填的内容、设置还在；两个窗口的待处理�
     await p.waitForFunction(() => /画面：在雪地散步/.test(document.querySelector('[data-createprompt]').textContent));
     // 图片菜单「用于创作…」
     const to = async k => { await tray(p); const im = row(p, '甲').locator('.create-done img').first(); await im.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await im.click({ button: 'right' }); await p.click('[data-menu=create]'); await p.click(`.imgmenu-pop [data-to="${k}"]`); };
+    // 菜单开着时别处滚动、页面在后台重画，菜单不关；图被滚走才关
+    await tray(p);
+    await row(p, '甲').locator('.create-done img').first().click({ button: 'right' });
+    const menuAfter = js => p.evaluate(async f => { eval(f); await new Promise(r => setTimeout(r, 200)); return imgMenu.matches(':popover-open'); }, js);
+    assert.equal(await menuAfter("document.querySelector('.pane-body').scrollTop = 0; document.querySelector('.pane-body').scrollTop = 30"), true, '设置面板滚动');
+    assert.equal(await menuAfter("const t = document.querySelector('#create-tray'); t.style.maxHeight = '120px'; t.scrollTop = t.scrollTop ? 0 : 40"), false, '图所在的列表滚动');
+    await row(p, '甲').locator('.create-done img').first().click({ button: 'right' });
+    assert.equal(await menuAfter('createPaint()'), true, '后台重画');
+    await p.keyboard.press('Escape');
     await to('video');
     await p.waitForFunction(() => createUi.kind === 'video' && createUi.refs.length === 1 && document.querySelector('.create-ref img'));
     await to('3d');

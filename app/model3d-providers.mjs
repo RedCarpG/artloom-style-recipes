@@ -2,7 +2,7 @@
 // 不绑一家：每家的「说法」（modelProtocol）在 MODEL3D_PROTOCOLS 里，说法一样的只加档案。出图命令（tools/draw.mjs 的 --kind 3d）和后台都用这里。
 //
 // 档案：{ modelProtocol, models3d: [模型] }
-// 模型：{ id, name?, text: true（能只给文字）, promptLimit?, maxRefs（图片最多几张，1 = 只收正面）,
+// 模型：{ id, name?, family?: "hd" | "smart_mesh"（Tripo 网站上的 HD Model、Smart Mesh；同一家两种都有时创作页能切换）, text: true（能只给文字）, promptLimit?, maxRefs（图片最多几张，1 = 只收正面）,
 //         views: "named"（每张图注明是哪一面，可以跳过）| "ordered"（按正面、左、背、右的顺序，中间不能跳）| "any"（同一物体的几张图，不分面）,
 //         textures: { none | standard | detailed | extreme: {这一档要并进请求的参数} }（第一个写了 standard 的是默认）, faces?: { min, max }（能不能指定面数）,
 //         price?: { unit: "model", byTexture, text?（只给文字时）, multi?（多张图时）, currency, checked, perCredit?（写了 = 上面的数是积分，一个积分约多少钱）, approx?, estimate?（true = 官方只给参考值，currency 写「积分」、不折算成钱） },
@@ -16,6 +16,9 @@ import { checkTask, findTask, submitTask } from './tripo-studio.mjs';
 import { bearer, checkRemote, errorHint, failure, join, post, readBody, reason, saveRemote, submitRemote, words } from './remote-jobs.mjs';
 
 export const VIEWS = { front: '正面', left: '左侧', back: '背面', right: '右侧' };
+// Tripo 官方的叫法：H 系列（H3.5、H3.1）是 HD Model，P 系列（P1、P2）是 Smart Mesh。界面照用英文名，和网站对得上
+export const FAMILIES = { hd: 'HD Model', smart_mesh: 'Smart Mesh' };
+export const familyOf = m => FAMILIES[m.family] || '';
 const ORDER = Object.keys(VIEWS);
 export const TEXTURES = { none: '无贴图', standard: '标准贴图', detailed: '高清贴图', extreme: '8K 贴图' };
 const sorted = job => job.refs.map((r, i) => ({ r, v: job.views[i] })).sort((a, b) => ORDER.indexOf(a.v) - ORDER.indexOf(b.v));
@@ -100,7 +103,7 @@ export const defaultTexture = m => (m.textures.standard ? 'standard' : texturesO
 // 生成的模型公不公开：档案写了 privacy（要有官方依据）就照它，没写就请用户看那家的说明
 export const privacyOf = p => p.privacy?.text ? { text: p.privacy.text, why: `依据 ${p.name}官方说明（${p.privacy.checked} 查）：${p.privacy.source}`, known: true } : { text: '是否公开以该服务的说明为准', why: `ArtLoom 未核对${p.name}是否公开生成的模型，请查看其网站的说明`, known: false };
 export const item3d = (p, m) => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, engine: 'api', kind: 'online', media: '3d', provider: p.id, providerName: p.name, note: m.note || '',
-  caps: { id: `${p.id}:${m.id}`, name: m.name || m.id, kind: 'online', engine: 'api', maxRefs: m.maxRefs || 0, views: m.views || 'any', privacy: privacyOf(p), text: !!m.text, promptWithImages: !!m.input?.promptWithImages, textures: texturesOf(m).map(id => ({ id, name: TEXTURES[id] })), defaultTexture: defaultTexture(m),
+  caps: { id: `${p.id}:${m.id}`, name: m.name || m.id, kind: 'online', engine: 'api', maxRefs: m.maxRefs || 0, views: m.views || 'any', family: familyOf(m) ? m.family : '', privacy: privacyOf(p), text: !!m.text, promptWithImages: !!m.input?.promptWithImages, textures: texturesOf(m).map(id => ({ id, name: TEXTURES[id] })), defaultTexture: defaultTexture(m),
     faces: m.faces || null, ratios: null, resolutions: null, count: null, params: [], loras: false } });
 // 图没写是哪一面的：按正面、左、背、右的顺序。写错了返回 null
 export function viewsFor(n, given) {

@@ -64,7 +64,7 @@ test('作品页：详情宽屏左图右字、翻页时窗口不变大小；缩�
 test('配方页：没出图的版本列别的版本最好的图，点版本号切过去；有图的版本拖放区收成按钮，拖文件时展开', { skip }, async () => {
   const p = await open('#/recipe/' + encodeURIComponent(RECIPE));
   await p.locator('.other-best figure').first().waitFor();
-  const h = () => p.locator('#drop').evaluate(e => e.offsetHeight);
+  const h = () => p.evaluate(() => document.querySelector('#drop').offsetHeight); // 打开时会接连画两遍：找元素和量高度要在同一下，不然量到换下来的那份，是 0
   assert.ok(await h() > 50, '没有图：整块拖放区');
   const ver = await p.locator('.other-best [data-version]').first().getAttribute('data-version');
   await p.locator('.other-best [data-version]').first().click();

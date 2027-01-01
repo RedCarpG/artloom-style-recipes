@@ -41,7 +41,8 @@ before(async () => {
   srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_QUICK: quick, NODE_USE_ENV_PROXY: '', RECIPE_API_POLL_MS: '30', RECIPE_DRAW_RETRY_MS: '100' });
   fs.mkdirSync(path.join(srv.data, 'providers'), { recursive: true });
   fs.writeFileSync(path.join(srv.data, 'providers', 'fake3d.json'), JSON.stringify({ name: '假 3D', baseUrl: `http://127.0.0.1:${fake.address().port}/v3`, keyEnv: 'FAKE3D_KEY', modelProtocol: 'tripo-v3', note: '测试用',
-    models3d: [{ id: 'm1', name: 'M1', text: true, maxRefs: 4, views: 'named', textures: { none: { texture: false }, standard: { texture: true } }, faces: { min: 1000, max: 50000 }, price: { unit: 'model', byTexture: { none: 0.3, standard: 0.4 }, currency: 'USD', checked: '2026-12-30' } }] }));
+    models3d: [{ id: 'm1', name: 'M1', text: true, maxRefs: 4, views: 'named', textures: { none: { texture: false }, standard: { texture: true } }, faces: { min: 1000, max: 50000 }, price: { unit: 'model', byTexture: { none: 0.3, standard: 0.4 }, currency: 'USD', checked: '2026-12-30' } },
+      ...[['h1', 'hd', 'detailed'], ['h2', 'hd', 'detailed'], ['s1', 'smart_mesh', 'standard']].map(([id, family, top]) => ({ id, name: id.toUpperCase(), family, text: true, maxRefs: 4, views: 'named', textures: { standard: { texture: true }, [top]: { texture: true } }, faces: { min: 1000, max: family === 'hd' ? 2000000 : 20000 } }))] }));
 });
 after(async () => { await srv?.stop(); fake?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 const start = async b => { const r = await srv.api('POST', '/api/draw', b); assert.equal(r.status, 200, r.text); return r.json.job; };
@@ -160,6 +161,32 @@ test('导入：认 glb、vrm、fbx、obj、stl；网站任务能是 3D；预览�
   assert.equal(list().length, 1, '名字碰巧像预览图的图片照样列');
 });
 
+test('页面：同一家有 HD Model 和 Smart Mesh 时能切换，记得上次选的版本，贴图和面数跟着收到范围里；没有的不显示', { skip }, async () => {
+  const b = await chromium.launch();
+  try {
+    const p = await b.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' }), errors = [];
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(srv.base);
+    await p.click('[data-createkind="3d"]');
+    const pick = async (sec, v) => { await p.click(`[data-createsum] [data-pane=${sec}]`); await p.click(`[data-createpop] [data-opt="${v}"]`); };
+    const now = () => p.evaluate(() => [createUi.use, createBar().texture, createBar().faces]);
+    await p.waitForSelector('[data-createsum] [data-pane=tex]');
+    assert.equal(await p.locator('[data-pane=mesh]').count(), 0, 'M1 没写是哪种，不显示');
+    await pick('use', 'fake3d:h2');
+    assert.match(await p.textContent('[data-createsum] [data-pane=mesh]'), /HD Model/);
+    await p.evaluate(() => { Object.assign(createBar(), { texture: 'detailed', faces: 1000000 }); createPaintGo(); });
+    await pick('mesh', 'smart_mesh');
+    assert.deepEqual(await now(), ['fake3d:s1', 'standard', 0]);
+    assert.match(await p.textContent('[data-createsum] [data-pane=mesh]'), /Smart Mesh/);
+    await pick('mesh', 'hd');
+    assert.equal((await now())[0], 'fake3d:h2', '回到上次选的 H2，不是排第一的 H1');
+    await p.fill('[data-createtext]', '一把椅子');
+    await pick('mesh', 'smart_mesh');
+    assert.equal(await p.evaluate(() => createItem().req.model), 'fake3d:s1');
+    assert.deepEqual(errors, []);
+  } finally { await b.close(); }
+});
 test('页面：选图、哪一面、报价、确认、预览；导入的打开预览后有缩略图；作品能送去生成', { skip }, async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {

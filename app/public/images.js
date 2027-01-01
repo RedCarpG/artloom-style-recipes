@@ -436,6 +436,7 @@ function actItems(extras) {
 // 不是图片的卡片（造型行）点「⋯」：只有这张卡自己的操作
 function openActsMenu(card, x, y) {
   const extras = actsOf(card), { main, danger } = actItems(extras);
+  imgMenuFor = card;
   imgMenu.innerHTML = main + (main && danger ? '<hr>' : '') + danger;
   imgMenu.onclick = e => { const b = e.target.closest('[data-menu]'); if (!b) return; closeImgMenu(); extras[Number(b.dataset.menu.slice(5))].click(); };
   placeImgMenu(x, y);
@@ -445,6 +446,7 @@ function openImgMenu(img, x, y) {
   const src = img.dataset.zoom || img.getAttribute('src'); // 格子里显示的是小图，菜单里的操作都对原图
   const rel = relOf(src);
   if (!rel) return false;
+  imgMenuFor = img;
   wallInfoQuiet().catch(() => {}); // 先在后台读，点菜单项时多半已经读好
   const item = (act, text, hint = '') => `<button type="button" role="menuitem" data-menu="${act}">${text}${hint ? `<span class="muted small">${hint}</span>` : ''}</button>`;
   const extras = actsOf(img.closest('figure, .run, .upload')), { main, danger } = actItems(extras);
@@ -486,10 +488,13 @@ document.addEventListener('contextmenu', e => {
 });
 document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu, [data-cardmenu]')) closeImgMenu(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && imgMenu.matches(':popover-open')) { e.preventDefault(); closeImgMenu(); } }, true);
-// 滚动就关。打开前滚的那一下，通知可能晚几毫秒才到：整页还在打开时的位置就不算
-let imgMenuAt = '';
-imgMenu.addEventListener('beforetoggle', e => { if (e.newState === 'open') imgMenuAt = `${scrollX},${scrollY}`; });
-addEventListener('scroll', e => { if (e.target !== document || `${scrollX},${scrollY}` !== imgMenuAt) closeImgMenu(); }, true);
+// 点开菜单的那张图（卡片）被滚走了才关：看它外面每一层滚到哪，不看它在屏幕上的位置（待处理滑出来的动画也会让它动）。
+// 别处滚动（设置面板重画后恢复位置）、打开前滚的那一下通知晚到，都不算；
+// 页面在后台重画、图换成了新的一份：只看整页滚没滚
+let imgMenuFor = null, imgMenuAt = '', imgMenuPage = '';
+const imgMenuSpot = () => { let s = ''; if (imgMenuFor?.isConnected) for (let e = imgMenuFor; e; e = e.parentElement) s += `${e.scrollLeft},${e.scrollTop};`; return s; };
+imgMenu.addEventListener('beforetoggle', e => { if (e.newState === 'open') { imgMenuAt = imgMenuSpot(); imgMenuPage = `${scrollX},${scrollY}`; } });
+addEventListener('scroll', () => { const at = imgMenuSpot(); if (at ? at !== imgMenuAt : `${scrollX},${scrollY}` !== imgMenuPage) closeImgMenu(); }, true);
 addEventListener('blur', closeImgMenu);
 
 // ---------- 图片角标：尺寸、文件大小、大概几 K ----------

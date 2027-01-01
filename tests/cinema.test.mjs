@@ -167,20 +167,26 @@ test('作品页按配方看：配方自己的出图也列出来；收入过的�
   await p.close();
 });
 
-test('创作页 3D：模型直接在主画面上，拖着能转、不会误换；点左右换一个；换走就拿掉', { skip }, async () => {
+test('创作页 3D：模型直接在主画面上，拖着能转，点画面不换，只有箭头换；前后的先读好；换走就拿掉', { skip }, async () => {
   const dir = path.join(srv.data, 'drafts', 'ArtLoom', 'solid'); fs.mkdirSync(dir, { recursive: true });
   for (const [i, n] of ['m1', 'm2'].entries()) { fs.writeFileSync(path.join(dir, n + '.glb'), makeGlb(i ? [0.9, 0.4, 0.3] : undefined)); fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ createdAt: `2026-12-1${i}T10:00:00.000Z`, kind: '3d', prompt: n, model: 'x', from: 'ArtLoom' })); }
   const p = await b.newPage({ viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' }); p.setDefaultTimeout(60000); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); // CI 靠 CPU 画，窗口小一点、不自转
   await p.goto(srv.base + '/#/create'); await p.waitForFunction(() => createUi.ready);
   await p.click('[data-createkind="3d"]');
-  const on = n => p.waitForFunction(n => { const l = document.querySelectorAll('.stage-3d'); return l.length === 1 && l[0].src.includes(n) && document.querySelector('.stage-pic.loaded'); }, n);
+  const on = n => p.waitForFunction(n => { const l = document.querySelectorAll('.stage-3d:not(.parked)'); return l.length === 1 && l[0].src.includes(n) && !document.querySelector('.stage-wait'); }, n);
   await on('m2.glb');
-  const orbit = () => p.evaluate(() => document.querySelector('.stage-3d').getCameraOrbit().theta), from = await orbit();
+  const orbit = () => p.evaluate(() => document.querySelector('.stage-3d:not(.parked)').getCameraOrbit().theta), from = await orbit();
   await p.mouse.move(600, 260); await p.mouse.down(); await p.mouse.move(700, 260, { steps: 5 }); await p.mouse.up();
-  await p.waitForFunction(t => Math.abs(document.querySelector('.stage-3d').getCameraOrbit().theta - t) > 0.05, from);
+  await p.waitForFunction(t => Math.abs(document.querySelector('.stage-3d:not(.parked)').getCameraOrbit().theta - t) > 0.05, from);
   assert.equal(await p.evaluate(() => createUi.show), 0, '拖动不算点');
-  await p.mouse.click(700, 260);
+  await p.mouse.click(700, 200); await p.mouse.click(40, 200);
+  assert.equal(await p.evaluate(() => createUi.show), 0, '点画面不换，只有箭头换');
+  assert.equal(await p.locator('.stage-poster').count(), 0, '不放预览图');
+  await p.waitForFunction(() => document.querySelector('.stage-3d.parked')?._ok); // 下一个已经读好
+  const same = await p.evaluateHandle(() => document.querySelector('.stage-3d.parked'));
+  await p.click('[data-stagenav="1"]');
   await on('m1.glb');
+  assert.ok(await same.evaluate(v => v === document.querySelector('.stage-3d:not(.parked)')), '直接用读好的那个，不重新读');
   assert.equal(await p.locator('dialog[open]').count(), 0);
   await p.click('[data-createkind=image]');
   await p.waitForFunction(() => !document.querySelector('.stage-3d'));

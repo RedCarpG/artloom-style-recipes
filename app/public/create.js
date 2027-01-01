@@ -315,7 +315,9 @@ function createPaintShow() {
   clearTimeout(createShowTimer);
   if (!box) return;
   if (u.show >= all.length) u.show = 0;
-  box.closest('.stage').classList.toggle('can-nav', all.length > (u.shown ? 0 : 1));
+  const nav = all.length > (u.shown ? 0 : 1), solid = create3d() || !!u.shown?.solid;
+  box.closest('.stage').classList.toggle('can-nav', nav);
+  box.closest('.stage').classList.toggle('by-arrow', solid); // 3D 要拖着转，只有箭头和圆点能换
   box.hidden = l.length < 2;
   if (box.hidden) { box.innerHTML = ''; box._key = ''; return; }
   if (box._key !== key) {
@@ -329,40 +331,74 @@ function createPaintShow() {
   const tick = () => { if (!createHere() || !box.isConnected) return; if (createShowHold()) createShowTimer = setTimeout(tick, 2000); else createShowGo(u.show + 1); };
   if (!u.still && auto) createShowTimer = setTimeout(tick, CREATE_SHOW_MS);
 }
-// 点主画面的左半边、右半边（或两边的箭头）：换上一张、下一张。看着刚做好的那张时，先回到轮播
+// 点主画面的左半边、右半边（或两边的箭头）：换上一张、下一张；3D 只认箭头。看着刚做好的那张时，先回到轮播
 function createShowStep(d) {
   const u = createUi;
   if (!createShow().length) return;
   if (u.shown) { u.shown = null; createShowGo(u.show); createPaintLive(); } else createShowGo(u.show + d);
 }
-// 3D 模型直接在主画面上转：能拖着转、滚轮缩放。一次只留一个，正在生成时不自己转，把显卡让出来
+// 3D 模型直接在主画面上转：能拖着转、滚轮缩放。同一层里留三个：正在看的、前一个、后一个（.parked，挪到画面外，不画）。
+// 换的时候旧的留到新的能看了再换下，中间只显示进度圈，不放预览图（预览图可能是白底的）
 async function createStage3d(el, pic, done) {
-  const note = t => { el.insertAdjacentHTML('beforeend', `<p class="stage-note muted">${esc(t)}</p>`); done(); };
-  try { await loadViewer3d(); } catch (e) { return note(e.message); } // model3d.js
-  if (!el.isConnected) return;
-  const v = make3d(pic.it || { file: pic.file, poster: true });
-  v.classList.add('stage-3d'); v.setAttribute('disable-pan', '');
-  v.addEventListener('load', () => { el.classList.add('loaded'); done(); }, { once: true });
-  v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') { v.remove(); note('无法显示此模型，可在「作品」页下载'); } });
-  el.append(v);
+  const file = pic.file, mine = () => el.isConnected && el._want === file;
+  el._want = file;
+  const wait = (on, f = 0) => {
+    let w = el.querySelector('.stage-wait');
+    if (!on) return w?.remove();
+    if (!w) { el.insertAdjacentHTML('beforeend', '<div class="stage-wait" role="img" aria-label="正在加载 3D 模型"><svg class="stage-ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><circle cx="32" cy="32" r="28" pathLength="100"/></svg></div>'); w = el.lastElementChild; }
+    w.querySelector('circle + circle').setAttribute('stroke-dasharray', `${Math.max(4, Math.round(f * 100))} 100`);
+  };
+  const note = t => { wait(false); el.querySelectorAll('.stage-3d').forEach(v => v.classList.add('parked')); el.insertAdjacentHTML('beforeend', `<p class="stage-note muted">${esc(t)}</p>`); };
+  const get = x => {
+    let v = [...el.querySelectorAll('.stage-3d')].find(v => v._file === x.file);
+    if (v) return v;
+    v = make3d(x.it || { file: x.file, poster: true }, () => {}, true); // model3d.js
+    v._file = x.file; v.classList.add('stage-3d', 'parked'); v.setAttribute('disable-pan', ''); v.setAttribute('loading', 'eager'); v.removeAttribute('auto-rotate');
+    v._ready = new Promise(ok => {
+      v.addEventListener('load', () => { v._ok = true; ok(true); }, { once: true });
+      v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') ok(false); });
+    });
+    v.addEventListener('progress', e => { v._done = e.detail.totalProgress; if (el._want === x.file && !v._ok) wait(true, v._done); });
+    el.append(v);
+    return v;
+  };
+  el.querySelector('.stage-note')?.remove();
+  done();
+  wait(true);
+  try { await loadViewer3d(); } catch (e) { if (mine()) note(e.message); return; }
+  if (!mine()) return;
+  const v = get(pic);
+  if (!v._ok) wait(true, v._done);
+  const ok = await v._ready;
+  if (!mine()) return;
+  if (!ok) { v.remove(); return note('无法显示此模型，可在「作品」页下载'); }
+  wait(false);
+  el.querySelectorAll('.stage-3d').forEach(x => x.classList.toggle('parked', x !== v));
+  el.classList.add('loaded');
   createSpin();
+  if (pic.it && !pic.it.poster) requestAnimationFrame(() => requestAnimationFrame(() => { if (mine()) snap3d(v, pic.it); })); // 露出来以后才截得到
+  // 前后两个先读好，一个一个来；正在生成时不读，把显卡让出来
+  const l = createUi.shown ? [] : createShow().filter(x => x.solid), at = l.findIndex(x => x.file === file), near = at < 0 ? [] : [...new Set([l[(at + 1) % l.length], l[(at + l.length - 1) % l.length]])].filter(x => x.file !== file);
+  el.querySelectorAll('.stage-3d').forEach(x => { if (x !== v && !near.some(n => n.file === x._file)) x.remove(); });
+  for (const x of near) { if (!mine() || createBusy3d()) return; await get(x)._ready; }
 }
-const createSpin = () => { const v = view.querySelector('.stage-3d'); if (v) v.toggleAttribute('auto-rotate', !matchMedia('(prefers-reduced-motion: reduce)').matches && !createUi.items.some(x => x.state === 'running') && !toolUi.jobs.some(toolBusy)); };
+const createBusy3d = () => createUi.items.some(x => x.state === 'running') || toolUi.jobs.some(toolBusy);
+const createSpin = () => { const on = !matchMedia('(prefers-reduced-motion: reduce)').matches && !createBusy3d(); view.querySelectorAll('.stage-3d').forEach(v => v.toggleAttribute('auto-rotate', on && !v.classList.contains('parked'))); };
 function createPaintStage() {
   createPaintShow();
   const box = view.querySelector('[data-createstage]'), pic = createStagePic();
   if (!box) return;
-  const root = box.closest('.create-page'), key = pic.src + (pic.video ? 'v' : ''), glow = pic.solid ? (pic.it || draftItemOf(pic.file).it)?.poster : '';
+  const root = box.closest('.create-page'), key = pic.src + (pic.video ? 'v' : ''), glow = pic.solid ? (pic.it || draftItemOf(pic.file).it)?.poster : '', same = pic.solid && box.querySelector('.stage-pic.solids:last-child');
   if (box._key === key) return;
   box._key = key;
-  const old = [...box.children], el = document.createElement('div');
-  el.className = `stage-pic ${pic.fresh ? 'fresh' : ''}`;
-  el.innerHTML = !pic.src ? '' : pic.solid ? (glow ? `<img class="stage-poster" src="${dataUrl(glow)}" alt="">` : '') : pic.video ? `<video src="${esc(pic.src)}" autoplay muted playsinline></video>` : `<img class="stage-blur" src="${esc(thumbOf(pic.src))}" alt=""><img class="stage-main" src="${esc(pic.src)}" alt="">`;
-  box.append(el);
+  const old = [...box.children].filter(x => x !== same), el = same || document.createElement('div');
+  if (!same) el.className = `stage-pic ${pic.fresh ? 'fresh' : ''} ${pic.solid ? 'solids' : ''}`;
+  if (!same) el.innerHTML = !pic.src || pic.solid ? '' : pic.video ? `<video src="${esc(pic.src)}" autoplay muted playsinline></video>` : `<img class="stage-blur" src="${esc(thumbOf(pic.src))}" alt=""><img class="stage-main" src="${esc(pic.src)}" alt="">`;
+  if (!same) box.append(el); // 3D 换 3D 用同一层：挪动位置会重新读模型
   const done = () => { el.classList.add('in'); setTimeout(() => old.forEach(x => x.remove()), 700); };
   const im = el.querySelector('.stage-main');
   // 竖图放进横台面：整张放下，两边用虚化的同一张图
-  if (im) im.decode().then(() => { const k = im.naturalWidth / im.naturalHeight, w = box.clientWidth / box.clientHeight; if (k < w * 0.62 || pic.fresh) im.classList.add('whole'); done(); }, done); else if (pic.solid) { if (glow) done(); createStage3d(el, pic, done); } else done();
+  if (im) im.decode().then(() => { const k = im.naturalWidth / im.naturalHeight, w = box.clientWidth / box.clientHeight; if (k < w * 0.62 || pic.fresh) im.classList.add('whole'); done(); }, done); else if (pic.solid) createStage3d(el, pic, done); else done();
   const vid = el.querySelector('video');
   if (vid) vid.onended = () => { if (createShow().length > 1 && !createUi.shown && !createShowHold()) createShowGo(createUi.show + 1); else vid.play().catch(() => {}); };
   cineTone(pic.video ? '' : pic.solid ? (glow ? thumbUrl(glow) : '') : thumbOf(pic.src)).then(c => { if (box._key === key) { if (c) root.style.setProperty('--tone', c); else root.style.removeProperty('--tone'); } });
@@ -548,14 +584,15 @@ function createPaint() {
   view.querySelectorAll('[data-paneclose]').forEach(b => b.onclick = () => { createPane('', false); view.querySelector('.sum-all')?.focus({ preventScroll: true }); });
   const stage = view.querySelector('.stage'), side = e => { const q = stage.getBoundingClientRect(); return e.clientX < q.left + q.width / 2 ? -1 : 1; };
   let down = null; // 拖着转 3D 松手时也会来一下 click：手指、鼠标挪过的不算点
-  cineSwipe(stage, createShowStep);
+  const arrows = () => stage.classList.contains('by-arrow');
+  cineSwipe(stage, d => { if (!arrows()) createShowStep(d); });
   stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, shut: u.tray || u.recent || !!view.querySelector('[data-createpop]')?.dataset.sec }; }, true); // 收起弹出的选项、待处理的那一下不换图
   stage.addEventListener('click', e => {
     if (!e.target.matches('.stage, .stage-top, .stage-pic, .stage-pics, .stage-pic > *')) return;
-    if (!down || down.shut || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+    if (arrows() || !down || down.shut || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
     createShowStep(side(e));
   });
-  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') stage.dataset.side = e.target.closest('.stage-foot, .stage-kinds, .stage-recent') ? '' : side(e); });
+  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') stage.dataset.side = arrows() || e.target.closest('.stage-foot, .stage-kinds, .stage-recent') ? '' : side(e); });
   stage.addEventListener('pointerleave', () => { stage.dataset.side = ''; });
   view.querySelectorAll('[data-stagenav]').forEach(b => b.onclick = () => createShowStep(+b.dataset.stagenav));
   createDirectOn();

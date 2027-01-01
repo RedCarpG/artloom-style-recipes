@@ -36,6 +36,32 @@
 - 结束了的任务会留一阵（页面发起的 10 分钟，其他工具的 24 小时），第一次读到时已经结束很久的不用提醒。
 - 替用户提醒过了，可以 `POST /api/jobs/<id>/seen`，ArtLoom 不会因此改动任何文件。
 
+## 做完时收通知
+
+不想隔一会儿读一次的软件可以登记，任务结束时 ArtLoom 主动告诉它；出图命令自己也会发，ArtLoom 没开时一样收得到。
+
+**登记**：在 `~/.artloom/listeners/`（Windows 是 `%USERPROFILE%\.artloom\listeners\`）放一份 `<名字>.json`，不听了自己删：
+
+```json
+{ "schema": 1, "name": "某软件", "url": "http://127.0.0.1:53124/", "token": "随机口令", "pid": 12345 }
+```
+
+- `url` 只认 `http://127.0.0.1:端口/…`，不跟跳转。`token` 用英文字母、数字和符号，不含空格。`pid` 可以不写；写了而进程已经不在，就跳过。
+- 读不懂的跳过，ArtLoom 不改也不删登记文件。
+
+**内容**：`POST` 到 `url`，请求头 `Authorization: Bearer <口令>`、`Content-Type: application/json`：
+
+```json
+{ "schema": 1, "event": "job.finished", "job": { "id": "tool:…", "state": "done", "title": "…", "link": "#/…", "files": ["…"], "startedAt": 0, "endedAt": 0 } }
+```
+
+- `job` 里是上面表里的 `id`、`state`、`title`、`link`、`media`、`count`、`done`、`files`、`error`、`startedAt`、`endedAt`，加上 `kind`、`from`；没有值的不带。编号和两种读法里的一样。不带提示词；`error` 只有第一行，最多 200 字。
+- 只发 `done` 和 `failed`，一个任务一次；批量转换整批一次。报价、等确认、用户自己停下的不发。
+- 失败后续跑的那一单是新任务，编号不同。
+- 回 2xx 就行。几个软件一起发，最多等 1 秒，不重试；发不到不影响生成。命令中途被强行关掉就不会发。
+- 以后有别的事会用新的 `event`，不认识的请忽略。
+- 收到后要不要提醒，照上面「怎么提醒」等 5 秒看 `seen`；那时读不到就照常提醒。
+
 ## 改动约定
 
 只加字段时 `schema` 不变；上面表里的字段改名、改意思或删掉，`schema` 加一。

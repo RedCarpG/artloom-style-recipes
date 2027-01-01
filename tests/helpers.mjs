@@ -1,11 +1,14 @@
 // 测试用的小工具：把 tests/fixtures/data 拷到临时目录，在随机端口起一个 ArtLoom，跑完关掉、删掉。
 // 只用 Node 自带的东西，不装包。
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// 测试里做完的任务别通知这台电脑上真登记过的软件（app/job-announce.mjs）；要测的自己换成临时文件夹
+process.env.RECIPE_LISTENERS = path.join(os.tmpdir(), 'artloom-no-listeners');
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FIXTURE = path.join(ROOT, 'tests', 'fixtures', 'data');
 // 用户真实的数据文件夹（项目的 data/ 和 app/settings.local.json 的 dataDir，都算；只找不建）：测试前后比一下，证明没碰
@@ -108,3 +111,16 @@ export async function startServer(env = {}) {
 // 创作页：设置面板平时收着，要直接改面板里的下拉框就先开着；「待处理」收在左上角的按钮里，点开才看得到
 export const paneOpen = p => p.addInitScript(() => { try { localStorage['artloom.panel.make'] ??= '1'; } catch { /* 空白页 */ } });
 export const tray = async p => { await p.waitForSelector('[data-traybtn]'); if (!await p.evaluate(() => createUi.tray)) await p.click('[data-traybtn]'); };
+
+// 假的接收端：登记在一个临时文件夹里，收生成完成的通知（app/job-announce.mjs）。env 传给 startServer 或出图命令
+export async function fakeListener(tmp, { token = 'tok-123', hang = false } = {}) {
+  const got = [], dir = fs.mkdtempSync(path.join(tmp, 'listeners-'));
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', c => b += c).on('end', () => { got.push({ method: req.method, headers: req.headers, body: b, ...JSON.parse(b) }); if (!hang) res.end(); });
+  });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${srv.address().port}/`;
+  const put = (name, o = {}) => fs.writeFileSync(path.join(dir, name + '.json'), typeof o === 'string' ? o : JSON.stringify({ schema: 1, name, url, token, pid: process.pid, ...o }));
+  put('假软件');
+  return { got, dir, url, put, env: { RECIPE_LISTENERS: dir }, close: () => { srv.closeAllConnections(); srv.close(); } };
+}

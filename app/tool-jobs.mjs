@@ -48,6 +48,7 @@ export function startToolJob(data, info, { beat = BEAT_MS } = {}) {
   timer.unref();
   const stop = () => { over = true; clearInterval(timer); clearTimeout(later); };
   return {
+    id: 'tool:' + id, // 和 listToolJobs 里的一样
     set(o) { if (!over) { Object.assign(job, o); write(); } },
     // 采样时一秒来好几次：一秒最多写一次
     progress(p) {

@@ -697,6 +697,10 @@ dialog .cmp-list .cmp-pick:has(:checked) { background: var(--accent-soft); box-s
 .tools-menu, .imgmenu-pop { border: 0; border-radius: 14px; background: #1e232e; box-shadow: 0 10px 40px var(--bg), 0 0 0 1px #343b4a; }
 .tools-menu .btn { border-color: transparent; border-radius: 999px; background: #2b3241; } .tools-menu .btn:hover:not(:disabled) { background: #39425a; }
 .tools-menu { padding: 8px; width: 330px; max-width: calc(100vw - 20px); box-sizing: border-box; }
+.tool-logo { flex: none; width: 20px; height: 20px; object-fit: contain; } i.tool-logo { display: grid; place-items: center; border-radius: 5px; background: #343b4a; font: 600 12px/1 system-ui, sans-serif; }
+.mdl.small .mdl-link:has(+ .ml-pick) { padding-right: 68px; }
+.mdl-add { flex-direction: row; align-items: center; justify-content: center; gap: 8px; min-height: 112px; border: 0; color: var(--muted); font: inherit; cursor: pointer; } .mdl-add:hover { color: var(--ink); background: var(--raised); } .mdl-add:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#ml-more { scroll-margin-top: 80px; outline: none; } #model-sources { margin-top: 36px; scroll-margin-top: 80px; }
 #chat { background: #10131a; border-left-color: transparent; box-shadow: -1px 0 var(--raised); }
 .chat-input { border-top: 0; } .chat-input textarea { border-radius: 16px; }
 .set-group h3 { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 500; }

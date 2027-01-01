@@ -1,5 +1,6 @@
 {
   "name": "Meshy",
+  "tool": "meshy",
   "goodFor": "图片或文字生成 3D 模型",
   "baseUrl": "https://api.meshy.ai/openapi/v2",
   "keyEnv": "MESHY_API_KEY",

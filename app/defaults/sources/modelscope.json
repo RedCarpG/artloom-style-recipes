@@ -1,0 +1,1 @@
+{ "name": "魔搭 ModelScope", "order": 4, "site": "https://modelscope.cn/models", "hosts": ["modelscope.cn"], "goodFor": "国内下载官方模型较快", "has": ["底模", "LoRA"] }

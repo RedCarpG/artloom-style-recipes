@@ -1,0 +1,1 @@
+{ "name": "Civitai", "order": 1, "site": "https://civitai.com", "hosts": ["civitai.com", "civitai.green"], "goodFor": "画风 LoRA、动漫和写实底模最多", "has": ["底模", "LoRA", "工作流"], "search": "#/civitai" }

@@ -1,6 +1,6 @@
 {
   "name": "Tripo",
-  "goodFor": "在其网站生成 3D 模型后导入",
+  "goodFor": "生成 3D 模型",
   "kind": "online",
   "kinds": ["3d"],
   "aliases": ["Tripo", "Tripo Studio", "Tripo3D"],

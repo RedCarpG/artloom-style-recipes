@@ -50,6 +50,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 按配方出图 | 别的项目写配方和画面内容（`--recipe`、`--scene`），就按调好的画风和角色出图，不用重写提示词、重挑参考图；`--no-title` 去掉配方里的标题字。本机 Qwen 真出过一张，角色保得住、厚涂笔触偏弱；即梦、`--no-title` 的真实效果待试 | `recipe-call.mjs`、`tools/draw.mjs` |
 | 一版配方的模型、LoRA、参数 | 一版 = 画什么，模型 + LoRA 是每张图记下的出法；配方、转换配方、设定图、修图共用一个出图条；平均分按出法分组；挑出第一张「最好」就记成这一版的默认。设计和每步的实际做法见 `docs/design/version-model.md` | `model-caps.mjs`、`public/model-ref.js`、`public/draw-bar.js` |
 | 对话出图、挑图 | 「问 AI」能提出图卡片，人点了才出；新建配方后直接给出这张卡片，AI 要用户点头时有「同意」按钮（只管改文件）；撤销只撤 AI 那一句改的，期间用户新建的卡片、记的出图和打的分都保留（`undo-merge.mjs`）；一批图挑最好 / 一般 / 不要，代替逐张打分。设计见 `docs/design/chat-first.md`（① ② ③ 做完，④ 模型下载不做，和上面「装模型」那块重复） | `chat-draw.mjs`、`public/chat-draw.js`、`public/pick-grid.js` |
+| 对着图说、看改了什么 | 「问 AI」里能选页面上的图附在话里，AI 知道是哪次出图、哪一版；改完逐字标出改动前后的差别。分工（用户 2027-01-01 定）：页面里只做「看着图改」，不做闲聊、长期记忆、语音；别的软件要出图、问进度走出图命令。真 AI 看图改的效果待试 | `chat-diff.mjs`、`public/chat.js` |
 | 挑完直接写下一版 | 配方页出图条下面是「这一批」：最新一次出的（或拖入的）几张，挑过之后写一句要改什么，点「让 AI 写下一版」就发出去，写好切到新的一版，在线模型自动报好价（点「出图」才花）；要求可以不填 | `public/recipe.js` 的 `batchPanel`、`askNextRound` |
 | 选出图模型 | 「模型」页：能用哪些、各适合做什么（档案的 `goodFor`），勾这台电脑用哪些（本地模型 / 在线模型），旁边写能不能用、缺什么；马上生效。命令行 `setup.ps1 -ChooseModels` 写同一项 | `draw-choices.mjs`、`public/models.js` |
 | 「出图中」小卡 | 出图时去了别的页面，左下角一张小卡：在出什么、进度，点了跳回发起的地方；出好了点了去看图，几个任务合成「出图中 2」点开看。在显示进度的那一页不显示。在线模型出的配方图由后台记进出图记录，刷新、关掉页面不会漏，重新打开接着显示进度；断网会自动再取，后台中途关了、下次启动接上，都不重复提交（`draw-jobs.mjs` 的 `recoverDrawJobs`） | `running-jobs.mjs`（`GET /api/jobs`）、`public/draw-card.js` |
@@ -69,6 +70,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 网站任务接成品 | 打开网站后，「下载」文件夹里新出现的同类文件列在任务下，点一下导入；普通导入时自动对上唯一的同类任务；3D 任务带图片和哪一面，Tripo、Meshy 列为可选网站（`kinds: ["3d"]`，不占顶栏）。用户 Windows 电脑的真实下载没试过 | `downloads.mjs`、`draft-tasks.mjs`、`public/draft-tasks.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「作品」页看「最近」或「按项目」、收进配方，画错的标「弃用」（只隐藏、可恢复，不自动删）；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`image-check.mjs`、`public/drafts.js` |
 | 导入图片和视频、网站任务 | 「作品」页能导入（选文件、拖入、粘贴）任何平台的图片和视频，视频直接播放，按类型、平台筛选。只能在网站上做的平台：先建「待在网站完成」的任务，复制提示词、打开网站，导入成品后带着任务的信息进草稿；出图命令 `--task`、`--tasks`、`--import` 做同样的事。不操作那些网站。视频只能看、删、指定角色，不进配方和角色的参考图。这是「所有作图、做视频都经过 ArtLoom」的第一阶段，下一阶段是创作页和新导航 | `draft-tasks.mjs`、`public/draft-tasks.js` |
+| 「模型与服务」菜单 | 只列在用的服务和网站；没用过的在「模型」页，下载模型的网站（Civitai、哩布哩布、Hugging Face……）在「添加本地模型」的「模型来源」，只放链接 | `services.mjs`、`app/defaults/sources` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 在本机出图（一键安装） | 「模型」页最上面：没有能用的本地模型时出现，选一个模型、一个按钮装好 ComfyUI 便携版和模型文件；断点续传、核对 SHA-256、连不上时可改用镜像；ComfyUI 的常见英文报错改成原因和做法。只给 Windows + NVIDIA；GitHub Actions 的 Windows 上真装过一次（没有显卡，没出图）。装好后在真显卡上出图、官方桌面版、镜像待本机试。桌面版共用的模型文件夹（`ComfyUI-Shared`）还不会自动去找 | `local-setup.mjs`、`comfy-portable.mjs`、`fetch-file.mjs`、`comfy-errors.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |

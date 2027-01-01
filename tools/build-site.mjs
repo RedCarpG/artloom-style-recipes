@@ -18,7 +18,7 @@ import { placeholderPng } from './placeholder-png.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMG = /\.(png|jpe?g|webp|gif)$/i;
 // 演示版里只读的接口：除了 /api/library，再存这些（工作流的详情按列表一个个存）
-const SNAPSHOT = ['/api/workflows', '/api/model-fit']; // 「适合这台电脑」按下面手填的 8 GB 显存、32 GB 内存算
+const SNAPSHOT = ['/api/workflows', '/api/model-fit', '/api/services']; // 「适合这台电脑」按下面手填的 8 GB 显存、32 GB 内存算
 
 // 比例（「16:9」「4:3」）→ 占位图尺寸，长边 1024
 function sizeFor(ratio, fallback) {

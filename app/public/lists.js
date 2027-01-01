@@ -10,8 +10,12 @@ const workTabs = cur => pageTabs(cur, [['all', '#/drafts', '全部'], ['fav', '#
 const NAV_OF = { characters: 'cards', styles: 'cards', favorites: 'drafts', models: 'comfy' };
 function setNav(key) {
   document.documentElement.classList.toggle('cine', key === 'create' || key === 'drafts'); // 这两页的大图和面板铺满窗口（cinema.css）；深色全站都是
+  const at = key;
   key = NAV_OF[key] || key;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key));
+  // 顶栏摊开时：「模型」页亮「模型与服务」，ComfyUI 那块只在它自己的页面亮
+  document.querySelector('.tool-chip[data-nav=comfy]')?.classList.toggle('on', at === 'comfy');
+  document.querySelector('.tool-chip.more')?.classList.toggle('on', at === 'models');
 }
 
 function recipeCard(r) {

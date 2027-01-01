@@ -89,7 +89,9 @@ const taskOf = id => (draftUi.data?.tasks || []).find(t => t.id === id);
 async function placeOptions() {
   let pages = [];
   try { pages = (await api('GET', '/api/web-pages')).pages || []; } catch { /* 只列在线工具 */ }
-  return [...(LIB.tools || []).filter(t => t.kind === 'online').map(t => [t.id, t.name, t.kinds || ['image', 'video']]), ...pages.map(p => ['page:' + p.id, p.name])];
+  // 在用的排前面；下载模型的网站（Civitai 这类）排最后
+  return [...(LIB.tools || []).filter(t => t.kind === 'online').map(t => [siteOn(t) ? 0 : 2, [t.id, t.name, t.kinds || ['image', 'video']]]), ...pages.map(p => [pageOn(p) ? 1 : 3, ['page:' + p.id, p.name]])]
+    .sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 async function placeField(cur, { optional = false } = {}) {
   const opts = await placeOptions();

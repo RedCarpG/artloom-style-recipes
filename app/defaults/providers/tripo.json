@@ -1,5 +1,6 @@
 {
   "name": "Tripo 接口",
+  "tool": "tripo",
   "goodFor": "图片或文字生成 3D 模型",
   "baseUrl": "https://openapi.tripo3d.ai/v3",
   "keyEnv": "TRIPO_API_KEY",

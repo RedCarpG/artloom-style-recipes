@@ -62,6 +62,7 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
       <button class="btn" data-zoomfit title="适应窗口">适应窗口</button><button class="btn" data-zoom1 title="按原尺寸显示，一个像素对一个像素">原尺寸</button></span>
       <button type="button" class="btn viewer-help" aria-label="快捷操作" title="${esc(VIEWER_TIP + (run ? RUN_TIP : ''))}">?</button></span>
     <span class="viewer-right">${run ? '' : favBtn}
+    ${relOf(src) && canAskImage() ? '<button class="btn" data-askimage title="附上这张图，打开「问 AI」">问 AI</button>' : ''}
     ${origOf(rr, run) ? `<button class="btn" data-orig title="和${esc(origOf(rr, run).what)}前后对比（按 C 也能切换）">看原图</button>` : ''}
     <button class="btn close-x" data-close title="关闭（Esc）">✕ 关闭</button></span></div>
     <div class="viewer-body"><div class="zoom-stage">${!swap && thumbOf(src) !== src ? `<img class="ph" src="${thumbOf(src)}" alt="" aria-hidden="true">` : ''}<img class="big" src="${src}" alt="" draggable="false"${run ? ` data-regionrecipe="${esc(rr.id)}" data-regionrun="${esc(run.id)}"` : ''}>
@@ -231,6 +232,8 @@ function showImage(src, caption = '', ctx = null, nav = null, swap = null) {
 
   dlg.querySelectorAll('[data-zoomstep]').forEach(b => b.onclick = () => zoomTo(s * (b.dataset.zoomstep > 0 ? 1.5 : 1 / 1.5)));
   dlg.querySelector('[data-zoomfit]').onclick = fitNow;
+  const ask = dlg.querySelector('[data-askimage]');
+  if (ask) ask.onclick = () => askAboutImage(relOf(src));
   dlg.querySelector('[data-zoom1]').onclick = () => zoomTo(1);
   dlg.querySelector('.viewer-help').onclick = e => toast(e.currentTarget.title.replace(/\n/g, ' · ')); // 触屏没有悬停，点一下也能看
   // 收藏：标题栏的 ♥/♡，按 F 也能切换；收藏了的图外面一圈粉色框，和格子里一样
@@ -455,7 +458,7 @@ function openImgMenu(img, x, y) {
     + item('fav', FAV.has(rel) ? '取消收藏' : '收藏') + item('copyimg', '复制图片') + item('saveas', '另存为…') + item('reveal', '在文件夹中显示')
     + (fix && fixRun(fix) ? item('external', '用外部软件打开', '保存后存为新图') : '') + '<hr>'
     + item('set', '设为桌面背景') + item('copywall', '放进壁纸文件夹', '加入幻灯片轮播') + '<hr>'
-    + item('create', '用于创作…', '参考图、视频、3D 模型') + item('convert', '送去转换…', '转像素这类，每次更换图')
+    + (canAskImage() ? item('ask', '问 AI', '附上这张图') : '') + item('create', '用于创作…', '参考图、视频、3D 模型') + item('convert', '送去转换…', '转像素这类，每次更换图')
     + (danger ? '<hr>' + danger : '');
   imgMenu.onclick = e => {
     const b = e.target.closest('[data-menu]'); if (!b) return;
@@ -463,7 +466,7 @@ function openImgMenu(img, x, y) {
     const act = b.dataset.menu;
     if (act.startsWith('extra')) return extras[Number(act.slice(5))].click(); // 藏起来的原按钮，事件早就绑好了
     ({ fav: () => setFav(rel, !FAV.has(rel)), set: () => setWallpaper(rel), copywall: () => copyToWallpapers(rel), copyimg: () => copyImage(src), saveas: () => saveImage(src), reveal: () => reveal(rel),
-      convert: () => openConvertMenu(rel, x, y), create: () => openCreateMenu(rel, x, y), fix: () => fixDialog(fix), external: () => openExternal(fixRun(fix)) })[act](); // 转换配方（convert.js）
+      convert: () => openConvertMenu(rel, x, y), create: () => openCreateMenu(rel, x, y), fix: () => fixDialog(fix), external: () => openExternal(fixRun(fix)), ask: () => askAboutImage(rel) })[act](); // 转换配方（convert.js）
   };
   placeImgMenu(x, y);
   return true;

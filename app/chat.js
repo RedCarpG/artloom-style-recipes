@@ -3,7 +3,7 @@
 'use strict';
 
 // sends：发过几句。读对话记录要等后台（后台查 Claude 登录时会卡一两秒），等回来时已经发出新的一句，就不能拿旧记录盖掉
-const chatUi = { open: false, ctx: null, messages: [], busy: false, ready: true, abort: null, sends: 0 };
+const chatUi = { open: false, ctx: null, messages: [], busy: false, ready: true, abort: null, sends: 0, picks: [], picking: false, draft: '' };
 // 长回复收起、展开：用户点过的记在这里（「页面#第几条」→ true 展开 / false 收起），重画面板时照用
 const chatFold = new Map();
 const foldKey = i => `${chatUi.ctx}#${i}`;
@@ -283,6 +283,7 @@ function markChatOpen(open) {
 
 function setChatOpen(open) {
   chatUi.open = open;
+  if (!open) setPicking(false);
   markChatOpen(open);
   try { localStorage.setItem('chatOpen', open ? '1' : ''); } catch { /* 存不了就算了 */ }
   if (open) refreshChat(); else panel.addEventListener('transitionend', clearClosed); // 滑出去之后再清空，收起时内容还在
@@ -315,7 +316,7 @@ async function prefillChat(text) {
   await refreshChat();
   const ta = document.getElementById('chat-text');
   if (!ta || ta.disabled) return toast('AI 正在回复，请稍后再发送');
-  ta.value = text; ta.focus(); ta.setSelectionRange(text.length, text.length);
+  ta.value = chatUi.draft = text; ta.focus(); ta.setSelectionRange(text.length, text.length);
 }
 
 async function refreshChat() {
@@ -332,14 +333,108 @@ async function refreshChat() {
   drawChat();
 }
 
+// ---- 选图再说：页面上的图附在自己打的话里。三种加法：输入框左边「选图」后点图、图片菜单和大图里的「问 AI」、直接拖进面板 ----
+const CHAT_PICKS = 8;
+// 出图写成「r3 · v2」，别的写文件名
+function pickName(rel) {
+  const m = /^recipes\/([^/]+)\/(.+)$/.exec(rel), x = m && byId(LIB?.recipes || [], m[1])?.runs?.find(r => r.file === m[2]);
+  return x ? `${x.version} · ${x.id}` : rel.split('/').pop();
+}
+function togglePick(rel) {
+  const i = chatUi.picks.indexOf(rel);
+  if (i >= 0) chatUi.picks.splice(i, 1);
+  else if (chatUi.picks.length >= CHAT_PICKS) return toast(`一次最多附 ${CHAT_PICKS} 张图`);
+  else chatUi.picks.push(rel);
+  drawPicks();
+}
+// 已选的图画在输入框上面；页面上选中的描边用一条样式，页面重画也还在
+const pickMarks = document.head.appendChild(document.createElement('style'));
+function drawPicks() {
+  pickMarks.textContent = chatUi.picking && chatUi.picks.length
+    ? `${chatUi.picks.map(r => `main img[data-zoom=${JSON.stringify(dataUrl(r))}]`).join(',')} { outline: 3px solid var(--accent); outline-offset: -3px; }` : '';
+  const box = document.getElementById('chat-picks');
+  if (!box) return;
+  box.innerHTML = (chatUi.picking ? `<span class="muted small">点页面上的图，再点取消</span><button type="button" class="btn small-btn" data-pickdone>完成</button>` : '')
+    + chatUi.picks.map(r => `<span class="chat-pic"><img src="${thumbUrl(r)}" alt="${esc(pickName(r))}" title="${esc(pickName(r))}"><button type="button" data-unpick="${esc(r)}" aria-label="移除 ${esc(pickName(r))}" title="移除">✕</button></span>`).join('');
+  box.querySelectorAll('[data-unpick]').forEach(b => b.onclick = () => togglePick(b.dataset.unpick));
+  const done = box.querySelector('[data-pickdone]');
+  if (done) done.onclick = () => { setPicking(false); document.getElementById('chat-text')?.focus(); };
+  const btn = document.getElementById('chat-pick');
+  btn.classList.toggle('on', chatUi.picking);
+  btn.setAttribute('aria-pressed', String(chatUi.picking));
+}
+function setPicking(on) {
+  if (on === chatUi.picking) return;
+  chatUi.picking = on;
+  document.body.classList.toggle('chat-picking', on);
+  drawPicks();
+}
+// 图片菜单、大图里的「问 AI」：附上这张，打开面板等用户说
+async function askAboutImage(rel) {
+  if (viewerLayer.open) viewerLayer.close();
+  if (modal.open) modal.close();
+  if (!chatUi.picks.includes(rel)) togglePick(rel);
+  if (!chatUi.open) { chatUi.open = true; markChatOpen(true); await refreshChat(); }
+  const ta = document.getElementById('chat-text');
+  if (ta && !ta.disabled) ta.focus();
+}
+// 别的窗口（生成设定图……）开着时不给：关掉它会丢正在填的
+const canAskImage = () => !modal.open || !!modal.querySelector(':scope > .viewer, :scope > .draft-info');
+addEventListener('click', e => {
+  if (!chatUi.picking || panel.contains(e.target) || e.target.closest?.('dialog')) return;
+  const img = e.target.closest?.('[data-zoom]') || e.target.closest?.('.works-img, .run-img, .works-pic')?.querySelector('[data-zoom]');
+  const rel = img && !e.target.closest('.imgmenu, .imgfav') && relOf(img.dataset.zoom);
+  if (!rel) return; // 点的不是图：照常（可以换到别的页接着选）
+  e.preventDefault(); e.stopPropagation();
+  togglePick(rel);
+}, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && chatUi.picking && !document.querySelector('dialog[open]')) { e.preventDefault(); setPicking(false); } }, true);
+// 拖进来：只认页面上自己的图
+const dragRel = e => { try { return relOf(new URL(e.dataTransfer.getData('text/uri-list').split('\n')[0]).pathname); } catch { return ''; } };
+panel.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/uri-list')) { e.preventDefault(); panel.classList.add('dropping'); } });
+panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('dropping'); });
+panel.addEventListener('drop', e => {
+  panel.classList.remove('dropping');
+  if (!e.dataTransfer.types.includes('text/uri-list')) return;
+  e.preventDefault(); e.stopPropagation();
+  const rel = dragRel(e);
+  if (rel && !chatUi.picks.includes(rel)) togglePick(rel);
+});
+
+// ---- 改了什么：后台给每一处改动前后的字（chat-diff.mjs），这里逐字标出来 ----
+const DIFF_KEEP = 24; // 没变的长段只留改动前后这么多字
+const shorten = (s, first, last) => {
+  const c = [...s];
+  if (c.length <= DIFF_KEEP * 2 + 8) return s;
+  return (first ? '' : c.slice(0, DIFF_KEEP).join('')) + ' … ' + (last ? '' : c.slice(-DIFF_KEEP).join(''));
+};
+const diffRowHtml = r => {
+  // 「60 → 70」这种短的不逐字比
+  if (r.a && r.b && r.a.length + r.b.length <= 24) return `<div class="chg-row"><div class="chg-what"><b>${esc(r.what)}</b><span><del class="d-del">${esc(r.a)}</del> → <ins class="d-ins">${esc(r.b)}</ins></span></div></div>`;
+  const segs = textDiff(r.a, r.b), n = diffCount(segs);
+  return `<div class="chg-row"><div class="chg-what"><b>${esc(r.what)}</b>${n.ins ? `<span class="chg-n ins">+${n.ins}</span>` : ''}${n.del ? `<span class="chg-n del">−${n.del}</span>` : ''}</div>
+    <div class="chg-text">${diffHtml(segs.map((g, i) => 'eq' in g ? { eq: shorten(g.eq, i === 0, i === segs.length - 1) } : g), 'both')}</div></div>`;
+};
+function diffsHtml(m, i) {
+  const ds = (m.diffs || []).filter(d => d.rows.length);
+  if (!ds.length) return '';
+  const n = ds.reduce((s, d) => s + d.rows.length + (d.more || 0), 0), key = foldKey('d' + i);
+  const open = chatFold.has(key) ? chatFold.get(key) : m === chatUi.messages.at(-1);
+  return `<details class="chg" data-chg="${i}"${open ? ' open' : ''}><summary>看改了什么（${n} 处）</summary>${ds.map(d => {
+    const rid = /^recipes\/([^/]+)\//.exec(d.file)?.[1], v = d.version;
+    return (v ? `<div class="chg-head">${esc(v.id)}${v.base ? `，在 ${esc(v.base)} 基础上改` : ''}${v.base && rid ? ` <a href="${diffHash(rid, v.base, v.id)}">并排对比</a>` : ''}</div>` : ds.length > 1 && d.name ? `<div class="chg-head">${esc(d.name)}</div>` : '')
+      + d.rows.map(diffRowHtml).join('') + (d.more ? `<div class="muted small">还有 ${d.more} 处</div>` : '');
+  }).join('')}</details>`;
+}
+
 // 正在说的时候标记可能已经出来了，不显示；说完后台会去掉
 const askText = t => t.replace(/\s*【等同意】\s*$/, '');
 function messageHtml(m, i) {
   if (m.role === 'user' && m.auto) return `<div class="msg user auto"><div>${fmt(m.show)}</div>`
     + `<details class="sent-full"><summary>发给 AI 的完整内容</summary>${fmt(m.text)}</details></div>`;
-  if (m.role === 'user') return `<div class="msg user">${fmt(m.text)}</div>`;
+  if (m.role === 'user') return `<div class="msg user">${m.images?.length ? `<div class="msg-pics">${m.images.map(r => `<img src="${thumbUrl(r)}" data-zoom="${dataUrl(r)}" data-caption="${esc(pickName(r))}" title="${esc(pickName(r))}" alt="${esc(pickName(r))}">`).join('')}</div>` : ''}${fmt(m.text)}</div>`;
   const tools = m.tools?.length ? `<details class="steps"><summary>做了 ${m.tools.length} 步</summary>${m.tools.map(t => `<div>${esc(t)}</div>`).join('')}</details>` : '';
-  const changed = m.changed?.length ? `<div class="changed">${m.undone ? '已撤销这些改动：' : '改了：'}${m.changed.map(f => `<code>${esc(f)}</code>`).join(' ')}
+  const changed = m.changed?.length ? `${m.undone ? '' : diffsHtml(m, i)}<div class="changed">${m.undone ? '已撤销这些改动：' : '改了：'}${m.changed.map(f => { const n = m.diffs?.find(d => d.file === f)?.name; return n ? `<span title="${esc(f)}">${esc(n)}</span>` : `<code>${esc(f)}</code>`; }).join(' ')}
       ${m.undone ? '' : `<button class="btn" data-undo="${esc(m.turn)}" title="把这几个文件恢复成这句话之前的样子">撤销</button>`}</div>` : '';
   const err = m.error ? `<div class="err">${esc(m.error)}</div>` : '';
   // AI 在等用户点头（后台 chat.mjs 认「【等同意】」）：最后一条给「同意」，不用打字。只管改文件；出图花费一律在出图卡片上点
@@ -416,7 +511,9 @@ function drawChat() {
       ${chatUi.messages.map((m, i) => messageHtml(m, i)).join('')}
     </div>
     ${empty ? `<div class="sugs" title="点一下填进输入框，改好再发">${ctxSuggestions(ctx).map(s => `<button type="button" class="btn" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
+    <div class="chat-picks" id="chat-picks"></div>
     <form class="chat-input" id="chat-form">
+      <button type="button" class="btn icon-btn" id="chat-pick" aria-pressed="false" aria-label="选图" title="选图：点页面上的图，附在这句话里"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m4 18 5.500-5 4 3.500 3-2.500L21 18"/></svg></button>
       <textarea id="chat-text" rows="3" placeholder="输入要求，Enter 发送，Shift+Enter 换行" ${chatUi.busy ? 'disabled' : ''}></textarea>
       ${chatUi.busy ? '<button type="button" class="btn danger" id="chat-stop">停止</button>' : '<button class="btn primary">发送</button>'}
     </form>`;
@@ -424,8 +521,12 @@ function drawChat() {
   cdBind(panel);
   const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight;
   const ta = document.getElementById('chat-text');
-  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(ta.value); } };
-  document.getElementById('chat-form').onsubmit = e => { e.preventDefault(); sendChat(ta.value); };
+  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(); } };
+  if (!chatUi.busy) ta.value = chatUi.draft; // 换页、重画面板时，没发的字留着
+  ta.oninput = () => { chatUi.draft = ta.value; };
+  document.getElementById('chat-pick').onclick = () => setPicking(!chatUi.picking);
+  drawPicks();
+  document.getElementById('chat-form').onsubmit = e => { e.preventDefault(); sendTyped(); };
   document.getElementById('chat-close').onclick = () => setChatOpen(false);
   document.getElementById('chat-max').onclick = toggleChatMax;
   applyChatWidth();
@@ -443,9 +544,11 @@ function drawChat() {
   panel.querySelectorAll('[data-sug]').forEach(x => x.onclick = () => {
     if (ta.disabled) return;
     ta.value = ta.value.trim() ? `${ta.value.trimEnd()}\n${x.dataset.sug}` : x.dataset.sug;
+    chatUi.draft = ta.value;
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
   });
+  panel.querySelectorAll('[data-chg]').forEach(x => x.ontoggle = () => chatFold.set(foldKey('d' + x.dataset.chg), x.open));
   panel.querySelectorAll('[data-agree]').forEach(x => x.onclick = () => sendChat('同意，按上面说的做。'));
   panel.querySelectorAll('[data-undo]').forEach(x => x.onclick = async () => {
     if (!confirm('把这句话改过的文件恢复成之前的样子？')) return;
@@ -459,6 +562,15 @@ function drawChat() {
   if (!chatUi.busy) ta.focus();
 }
 
+// 输入框里自己打的话：带上选的图；发出去就清空
+function sendTyped() {
+  const text = document.getElementById('chat-text').value, images = chatUi.picks;
+  if (!text.trim() || chatUi.busy) return;
+  chatUi.draft = ''; chatUi.picks = [];
+  setPicking(false);
+  sendChat(text, { images });
+}
+
 // fresh：开新对话；images：一起发过去的图（data 里的相对路径）；crops：打分时再从原图裁出手和脸放大附上；model：不给就用对话框里选的
 // show：页面按钮自动发的话，气泡里只显示这句短的（完整的折起来），整段照样发给 AI
 async function sendChat(text, { fresh = false, images = [], model = chatModel(), show = '', crops = false, blind = false } = {}) {
@@ -468,7 +580,7 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
   // 发的时候这个配方有哪些版本：等回答时切回窗口会先读到新的一版，到最后再记就看不出是新的了
   const rid = ctx.startsWith('recipe:') ? ctx.slice(7) : '', had = new Set((byId(LIB?.recipes || [], rid)?.versions || []).map(v => v.id));
   chatUi.sends++;
-  chatUi.messages.push({ role: 'user', text, ...(show ? { auto: true, show } : {}) });
+  chatUi.messages.push({ role: 'user', text, ...(show ? { auto: true, show } : images.length ? { images } : {}) });
   const reply = { role: 'assistant', text: '', tools: [], changed: [] };
   chatUi.messages.push(reply);
   chatUi.busy = true;
@@ -489,7 +601,7 @@ async function sendChat(text, { fresh = false, images = [], model = chatModel(),
         const ev = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
         if (ev.type === 'text') { reply.text += ev.text; const el = textEl(); if (el) { el.innerHTML = fmt(askText(reply.text)); const b = document.getElementById('chat-body'); b.scrollTop = b.scrollHeight; } }
         else if (ev.type === 'tool') { reply.tools.push(ev.text); const el = textEl(); if (el && !reply.text) el.innerHTML = `<span class="muted">${esc(ev.text)}…</span>`; }
-        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.ask) { reply.ask = true; reply.text = askText(reply.text); } if (ev.plans) reply.plans = ev.plans; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
+        else if (ev.type === 'done') { reply.changed = ev.changed || []; reply.turn = ev.turn; if (ev.ask) { reply.ask = true; reply.text = askText(reply.text); } if (ev.plans) reply.plans = ev.plans; if (ev.diffs) reply.diffs = ev.diffs; if (ev.usage) reply.usage = ev.usage; if (ev.totals) chatUi.totals = ev.totals; if (ev.error) reply.error = ev.error; }
         else if (ev.type === 'error') reply.error = ev.message;
       }
     }

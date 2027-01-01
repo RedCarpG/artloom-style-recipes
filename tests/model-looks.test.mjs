@@ -10,7 +10,7 @@ import { makeGlb, makeVrm } from './glb.mjs';
 
 const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-looks.js'), 'utf8') + '\nObject.assign(globalThis, { findQuickLooks, lookSort });', ctx);
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'clay3d.js'), 'utf8') + '\nObject.assign(globalThis, { Clay3d, clayPaint });', ctx);
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'clay3d.js'), 'utf8') + '\nObject.assign(globalThis, { Clay3d, clayPaint, clayEye, clayNormals });', ctx);
 // 名字 → 一个网格；[名字, 材质…] → 一种材质是一个网格，几种材质照 three.js 拆成一组没有原名的
 const mesh = (name, mat = '') => ({ name: name || 'x_1', isMesh: true, userData: name ? { name } : {}, material: { name: mat }, children: [], visible: true });
 const scene = (...l) => ({ name: 'scene', userData: {}, children: l.map(x => { const [n, ...m] = [x].flat(); return m.length < 2 ? mesh(n, m[0]) : { name: n, userData: { name: n }, children: m.map(k => mesh('', k)) }; }) });
@@ -32,7 +32,7 @@ test('拆不开的、整个就是头发的、名字里碰巧有这几个字母�
 });
 
 test('素模：妆容、描边不画，眼睛、睫毛、头发留着；透明贴图照样裁；关掉换回原来的材质', () => {
-  for (const n of ['makeup_blush', 'makeup_eyeliner.001', '妆_腮红', 'top_line', 'N00_Outline (Instance)', 'FaceBlush']) assert.equal(ctx.clayPaint(n), true, n);
+  for (const n of ['makeup_blush', 'makeup_eyeliner.001', '妆_腮红', 'top_line', 'N00_Outline (Instance)', 'FaceBlush', 'face_eyes_rim']) assert.equal(ctx.clayPaint(n), true, n);
   for (const n of ['body', 'face', 'hair_shadow', '睫毛_素颜L', 'N00_000_00_EyeIris_00_EYE (Instance)', 'N00_000_00_FaceEyeline_00_FACE', 'waistline', 'Checker', '']) assert.equal(ctx.clayPaint(n), false, n);
   const mat = (name, o) => ({ uuid: name, name, visible: true, opacity: 1, alphaTest: 0, side: 0, ...o });
   const face = mesh('face'), blush = mesh('makeup_blush'), root = { name: 'scene', userData: {}, children: [face, blush] }, was = face.material = [mat('skin'), mat('line', { isOutline: true }), mat('lash', { transparent: true })], own = blush.material = mat('skin');
@@ -42,6 +42,19 @@ test('素模：妆容、描边不画，眼睛、睫毛、头发留着；透明�
   assert.deepEqual([...face.material].map(m => [m.visible, m.uniforms.cut.value]), [[true, 0], [false, 0], [true, .5]]); assert.equal(blush.material.visible, false);
   clay.show(false);
   assert.equal(face.material, was); assert.equal(blush.material, own); assert.equal(gone.length, 4); assert.equal(clay.on, false);
+});
+
+test('素模：没有法线的现算，缓的接缝抹顺、直角的棱留着；眼睛认得出', () => {
+  class Attr { constructor(l) { this.l = l; this.count = l.length / 3; } getX(i) { return this.l[i * 3]; } getY(i) { return this.l[i * 3 + 1]; } getZ(i) { return this.l[i * 3 + 2]; } setXYZ(i, ...v) { v.forEach((x, k) => { this.l[i * 3 + k] = x; }); } }
+  // 两个三角形各用各的点，共用一条边（x = 0）；第二个往下折 drop
+  const fold = (x, z) => { const p = new Attr([0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0, 0, x, 0, z, 0, 1, 0]), one = [0, 0, 1], d = Math.hypot(x, z), two = [-z / d, 0, x / d];
+    const box = { min: { x: -1, y: 0, z: Math.min(0, z) }, max: { x: Math.max(0, x), y: 1, z: 0 } };
+    const g = { index: null, attributes: { position: p }, boundingBox: box, computeVertexNormals() { this.attributes.normal = new Attr([one, one, one, two, two, two].flat()); } };
+    const n = ctx.clayNormals(g); return [0, 3].map(i => [n.getX(i), n.getY(i), n.getZ(i)].map(v => +v.toFixed(3) + 0)); };
+  const [a, b] = fold(1, -.3); assert.deepEqual(a, b); assert.ok(a[0] > .1 && a[2] > .9);
+  assert.deepEqual(fold(0, -1), [[0, 0, 1], [1, 0, 0]]);
+  for (const n of ['eyeball', 'N00_000_00_EyeIris_00_EYE (Instance)', '眼白L']) assert.equal(ctx.clayEye(n), true, n);
+  for (const n of ['face_eyes', 'FaceEyelash', 'lash', '眼皮影L', '']) assert.equal(ctx.clayEye(n), false, n);
 });
 
 let chromium = null;

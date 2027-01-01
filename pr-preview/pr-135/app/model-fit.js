@@ -83,7 +83,7 @@ function paintModelFit() {
   if (!el) return;
   const r = fit.r;
   const head = `<div class="panel-head"><h2 class="ml-head" title="按精选清单（app/defaults/model-catalog.json）和本机的显卡、内存推荐">适合本机的模型 ${r ? fitHwHtml(r) : ''}</h2>
-    <span class="set-acts"><a class="btn small-btn" href="#/civitai" title="在 Civitai（最大的模型分享网站）搜索底模、LoRA、工作流，并下载安装到 ComfyUI">在 Civitai 搜索更多</a><button class="btn small-btn" data-fithw title="显卡、显存无法读取，或想查看其他显卡的结果">${r?.manual ? '修改硬件…' : '手动填写硬件…'}</button>
+    <span class="set-acts"><button class="btn small-btn" data-fitsources title="下载底模、LoRA、工作流的网站">更多模型来源 ↓</button><button class="btn small-btn" data-fithw title="显卡、显存无法读取，或想查看其他显卡的结果">${r?.manual ? '修改硬件…' : '手动填写硬件…'}</button>
       <button class="icon-link${fit.busy ? ' spin' : ''}" data-fitre title="重新读取硬件并扫描本机文件" aria-label="重新读取硬件">↻</button></span></div>`;
   if (!r) { el.innerHTML = head + (fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
   const uses = Object.entries(r.uses);
@@ -100,8 +100,18 @@ function paintModelFit() {
     ${rest ? `<p class="small fit-more"><button data-fitall>${fit.showAll ? '收起' : '显示'}${rest}</button></p>` : ''}`;
   bindFit(el);
 }
+// 「模型来源」：下载模型的网站（Civitai、哩布哩布……，app/defaults/sources）。Civitai 能在 ArtLoom 里搜索和安装，别家去网站下载
+function paintModelSources() {
+  const el = document.getElementById('model-sources'), list = svcInfo?.sources || [];
+  if (!el) return;
+  el.innerHTML = !list.length ? '' : `<h2 class="ml-head">${cineIcon('find', 22)}模型来源<span>下载后放进 ComfyUI 的 models 文件夹</span></h2>
+    <div class="mdl-grid smalls">${list.map(s => { const b = brandOf(s.name); return `<article class="mdl small" style="--h:${mlHue(s.name)}"${s.note ? ` title="${esc(s.note)}"` : ''}><div class="mdl-link">
+      <span class="mdl-pic${b ? ' has-brand' : ''}">${brandImg(b, 'mdl-logo') || mlMark(s.name)}</span><span class="mdl-name"><b>${esc(s.name)}</b><span>${esc(s.goodFor || '')}</span></span></div>
+      <div class="mdl-foot"><span class="mdl-price">${esc(s.has.join(' · '))}</span><span class="mdl-acts">${/^#\//.test(s.search || '') ? `<a class="btn primary" href="${esc(s.search)}" title="在 ArtLoom 中搜索，并直接安装到 ComfyUI">搜索</a>` : ''}<a class="btn" href="${esc(s.site)}" target="_blank" rel="noopener">打开网站 ↗</a></span></div></article>`; }).join('')}</div>`;
+}
 function bindFit(el) {
   el.querySelector('[data-fitre]')?.addEventListener('click', () => loadModelFit(true));
+  el.querySelector('[data-fitsources]')?.addEventListener('click', () => document.getElementById('model-sources')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   el.querySelector('[data-fithw]')?.addEventListener('click', askHardware);
   el.querySelectorAll('[data-fituse]').forEach(b => b.onclick = () => { fit.use = b.dataset.fituse; try { localStorage.setItem('fitUse', fit.use); } catch { /* 存不了就算了 */ } paintModelFit(); });
   el.querySelector('[data-fitall]')?.addEventListener('click', () => { fit.showAll = !fit.showAll; paintModelFit(); });

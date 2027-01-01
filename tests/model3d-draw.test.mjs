@@ -201,7 +201,8 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     await p.click('[data-dl3d]');
     assert.match((await dl).suggestedFilename(), /\.glb$/);
     await p.click('dialog[open] [data-close]');
-    await p.waitForSelector('model-viewer', { state: 'detached' }); // 关掉就停
+    await p.waitForSelector('dialog model-viewer', { state: 'detached' }); // 关掉就停
+    await p.waitForSelector('.stage-3d'); // 主画面上那个还在
     // 导入的没有预览图：打开一次就有了
     const other = makeGlb([0.8, 0.4, 0.3]);
     const imp = await (await fetch(`${srv.base}/api/drafts/import?name=${encodeURIComponent('box one.glb')}`, { method: 'POST', headers: { Origin: srv.base }, body: other })).json();

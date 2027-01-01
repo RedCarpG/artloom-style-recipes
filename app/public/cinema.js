@@ -12,7 +12,7 @@ const CINE_PATHS = {
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c5 5 5 12 0 17c-5-5-5-12 0-17"/>',
   tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   filter: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', right: '<path d="m10 6 6 6-6 6"/>', left: '<path d="m14 6-6 6 6 6"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', coin: '<circle cx="12" cy="12" r="8.5"/><path d="m12 8 4 4-4 4-4-4z"/>', out: '<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', coin: '<circle cx="12" cy="12" r="8.5"/><path d="m12 8 4 4-4 4-4-4z"/>', out: '<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>',
   heart: '<path d="M12 20S4 15 4 9.300A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.300C20 15 12 20 12 20z"/>', redo: '<path d="M19 12a7 7 0 1 1-2.2-5M19 3v4.500h-4.5"/>', hide: '<path d="M4 4l16 16M10 6.200A9 9 0 0 1 21 12a14 14 0 0 1-2.5 3.200M6 7.500A14 14 0 0 0 3 12c2.5 4.5 7 7 12 5.3"/>',
   check: '<path d="m5 12.500 4.5 4.5L19 7.500"/>', star: '<path d="m12 4 2.5 5.200 5.700.700-4.200 3.900 1.100 5.600L12 16.600l-5.100 2.800L8 13.800 3.800 9.900l5.700-.700z"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', chat: '<path d="M4 5h16v11H10l-4 4v-4H4z"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.500h4"/>',
   play: '<path d="M8 5.500v13l10.500-6.500z"/>', pause: '<path d="M9 6v12M15 6v12"/>',

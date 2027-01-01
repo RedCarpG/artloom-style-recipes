@@ -28,6 +28,7 @@ const open = async hash => { const p = await b.newPage({ viewport: { width: 1440
 
 test('首页列最近作品：一批一格，新的在前，点开是详情', { skip }, async () => {
   const p = await open('#/create');
+  await p.locator('[data-recentbtn]').click();
   await p.locator('[data-recent]').first().waitFor();
   assert.deepEqual(await p.locator('[data-recent]').evaluateAll(l => l.map(e => e.dataset.recent.split('/').pop())), ['b.png', 'aa.png']);
   await p.locator('[data-recent]').first().click();

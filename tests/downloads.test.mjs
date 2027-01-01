@@ -56,6 +56,7 @@ test('页面：3D 的网站任务（带图、哪一面）、下载图片、打�
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     await p.click('[data-createkind="3d"]');
+    await p.click('.sum-all'); // 窄屏：设置收在底部面板里
     const sites = await p.$$eval('[data-createuse] option', l => l.map(o => o.value));
     assert.ok(sites.includes('site:tripo') && !sites.includes('site:midjourney'), '只列能做 3D 的网站');
     await p.selectOption('[data-createuse]', 'site:tripo');
@@ -67,6 +68,7 @@ test('页面：3D 的网站任务（带图、哪一面）、下载图片、打�
       await p.waitForFunction(n => document.querySelectorAll('[data-refdrop]').length === n, i + 1);
     }
     await p.locator('[data-view3]').nth(1).selectOption('back');
+    await p.click('#create-pane [data-paneclose]');
     await p.click('[data-creatego]');
     const row = p.locator('.task-row[data-task]', { hasText: 'Tripo' });
     await row.waitFor();

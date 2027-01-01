@@ -169,7 +169,8 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     await p.click('[data-createkind="3d"]');
-    await p.waitForSelector('[data-dbtexture]');
+    await p.click('.sum-all'); // 窄屏：设置收在底部面板里
+    await p.waitForSelector('[data-dbtexture]', { state: 'attached' });
     assert.ok(await p.isDisabled('[data-creatego]'));
     await p.click('[data-reflib]');
     await p.selectOption('select[name=from]', 'Cirra');
@@ -185,6 +186,7 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     await p.locator('[data-view3]').nth(1).selectOption('front');
     assert.ok(await p.isDisabled('[data-creatego]'), '两张都写正面不能报价');
     await p.locator('[data-view3]').nth(1).selectOption('back');
+    await p.click('#create-pane [data-paneclose]');
     await p.click('[data-creatego]');
     await p.waitForSelector('[data-ci=approve]');
     assert.match(await p.textContent('[data-ci=approve]'), /生成 3D 模型（约 \$0\.4）/);
@@ -212,7 +214,7 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     assert.ok(fs.existsSync(path.join(srv.data, imp.file.replace(/\.glb$/, '.poster.png'))));
     // 作品里的图「生成 3D 模型…」：带着图去创作页
     await p.evaluate(f => createFrom('3d', f), REL);
-    await p.waitForSelector('[data-dbtexture]');
+    await p.waitForSelector('[data-dbtexture]', { state: 'attached' });
     assert.equal(await p.getAttribute('[data-refdrop]', 'data-refdrop'), REL);
     assert.deepEqual(errors, []);
   } finally { await b.close(); }

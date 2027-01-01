@@ -171,7 +171,7 @@ function worksBarHtml() {
       <button type="button" class="cine-btn" data-pane aria-controls="works-pane" title="筛选和搜索" aria-label="筛选和搜索">${cineIcon('filter')}${tags.length ? `<b class="badge">${tags.length}</b>` : ''}</button></span></div>
     <div class="works-row works-tags" ${worksFiltered() ? '' : 'hidden'}>${tags.map(tag).join('')}<button type="button" class="works-tag clear" data-worksclear>清除筛选</button></div>
     ${draftUi.select ? `<div class="works-row works-sel"><span class="small" data-draftcount></span><button type="button" class="btn" data-draftall>全选</button>
-      <span class="fav-acts">${u.bad ? '<button type="button" class="btn primary" data-worksdrop="off">恢复</button>' : '<button type="button" class="btn" data-worksdrop="on" title="从作品中隐藏，文件保留，可在「已弃用」中恢复">弃用</button><button type="button" class="btn" data-draftwhoall>指定角色…</button><button type="button" class="btn" data-worksfav>收藏</button><button type="button" class="btn" data-workskeep title="复制进某个配方的出图记录，作品保留">收入配方…</button><button type="button" class="btn primary" data-workscmp title="选 2～4 张图片，并排显示，几张同步放大">对比</button>'}<button type="button" class="btn" data-draftsel="off">完成</button></span></div>` : ''}</div>`;
+      <span class="fav-acts">${u.bad ? '<button type="button" class="btn primary" data-worksdrop="off">恢复</button>' : '<button type="button" class="btn" data-worksdrop="on" title="从作品中隐藏，文件保留，可在「已弃用」中恢复">弃用</button><button type="button" class="btn" data-draftwhoall>指定角色…</button><button type="button" class="btn" data-worksfav>收藏</button><button type="button" class="btn" data-workskeep title="复制进某个配方的出图记录，作品保留">收入配方…</button><button type="button" class="btn primary" data-workscmp>对比</button>'}<button type="button" class="btn" data-draftsel="off">完成</button></span></div>` : ''}</div>`;
 }
 // 打字搜索时：标签行、件数跟着走
 function worksCounts(n) {
@@ -276,13 +276,22 @@ function worksGo(o = {}) {
 }
 const worksClear = () => { draftUi.type = draftUi.place = ''; worksGo({ who: '', recipe: '', time: '', fav: false, q: '' }); };
 const pickedPics = () => [...draftUi.picked].filter(f => draftItemOf(f).it?.type === 'image'); // 选中的里只有图片能收藏、对比、收入配方
+const pickedSolids = () => [...draftUi.picked].filter(f => draftItemOf(f).it?.type === '3d');
+// 现在选的能不能对比：2～4 张图片，或正好 2 个 3D 模型。不能的写原因
+function pickedCmpWhy() {
+  const pics = pickedPics().length, solids = pickedSolids();
+  if (pics && solids.length) return '图片和 3D 模型不能一起对比，请只选一种';
+  if (solids.length > 2) return '3D 模型一次只能对比 2 个';
+  if (solids.length) return solids.length < 2 ? '请再选 1 个 3D 模型' : solids.every(canView3d) ? '' : '只能对比 GLB、VRM 格式的 3D 模型';
+  return pics < 2 ? '请选择 2～4 张图片，或 2 个 3D 模型' : pics > SBS_MAX ? `一次最多对比 ${SBS_MAX} 张图片` : '';
+}
 const draftCount = () => {
   const n = draftUi.picked.size, all = worksUi.list.flatMap(b => b.items);
   view.querySelector('[data-draftcount]').textContent = `已选 ${draftNum([...draftUi.picked].map(f => draftItemOf(f).it).filter(Boolean))}`;
   view.querySelectorAll('[data-draftwhoall],[data-worksdrop]').forEach(b => { b.disabled = !n; });
   const pics = pickedPics().length;
   view.querySelectorAll('[data-worksfav],[data-workskeep]').forEach(b => { b.disabled = !pics; });
-  view.querySelectorAll('[data-workscmp]').forEach(b => { b.disabled = pics < 2 || pics > SBS_MAX; });
+  view.querySelectorAll('[data-workscmp]').forEach(b => { const why = pickedCmpWhy(); b.disabled = !!why; b.title = why || '并排显示，同步放大、转动'; });
   view.querySelector('[data-draftall]').textContent = all.length && all.every(it => draftUi.picked.has(it.file)) ? '全不选' : '全选';
 };
 function paintDrafts() {
@@ -433,7 +442,7 @@ function bindDrafts() {
   if (draftsHere()) bindDraftActs();
   on('[data-draftsel]', b => { draftUi.select = b.dataset.draftsel === 'on'; draftUi.picked.clear(); paintDrafts(); });
   on('[data-draftwhoall]', () => editDraftWho([...draftUi.picked]));
-  on('[data-workscmp]', () => sbsWorks(pickedPics())); // side-by-side.js
+  on('[data-workscmp]', () => pickedSolids().length ? sbs3d(pickedSolids().map(f => draftItemOf(f).it).sort((a, b) => c3Sort([a, b])[0] === a ? -1 : 1).map(x => x.file)) : sbsWorks(pickedPics())); // compare3d.js、side-by-side.js
   on('[data-workskeep]', () => keepDraft(pickedPics()));
   on('[data-worksfav]', async () => {
     let n = 0; for (const f of pickedPics()) if (await setFav(f, true, true)) n++;
@@ -507,6 +516,7 @@ function draftInfo(file) {
   if (!it) return;
   infoLeave?.(); infoLeave = null;
   const video = it.type === 'video', solid = it.type === '3d';
+  const prev = solid && canView3d(it.file) ? c3Prev(g.items, it) : null; // compare3d.js
   const here = draftsHere(); // 在角色页打开的：主按钮是「存进…」
   const list = location.hash === '#/drafts' ? worksScope() : [], batch = list.find(b => b.items.includes(it))?.items || [it], flat = list.flatMap(b => b.items), at = flat.indexOf(it), bad = it.discarded, pics = batch.filter(x => x.type === 'image');
   // 这一批里弃用的（不在眼前的列表里）
@@ -532,7 +542,7 @@ function draftInfo(file) {
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
     </div>
-    <div class="acts"><button type="button" class="btn danger" data-del title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>${bad || video || solid ? '' : `<button type="button" class="btn" data-infofav></button>`}<button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复（X）'}">${cineIcon(bad ? 'redo' : 'hide', 18)}<span>${bad ? '恢复' : '弃用'}</span></button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">' + cineIcon('redo', 18) + '<span>重新编辑</span></button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `${open3dBtn(it.openId)}<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div></div></div>`;
+    <div class="acts"><button type="button" class="btn danger" data-del title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>${bad || video || solid ? '' : `<button type="button" class="btn" data-infofav></button>`}<button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复（X）'}">${cineIcon(bad ? 'redo' : 'hide', 18)}<span>${bad ? '恢复' : '弃用'}</span></button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">' + cineIcon('redo', 18) + '<span>重新编辑</span></button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `${prev ? `<button type="button" class="btn" data-prevcmp title="和「${esc(c3Stem(prev.file))}」并排对比">和上一版对比</button>` : ''}${open3dBtn(it.openId)}<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div></div></div>`;
   modal.querySelector('[data-toggle]').onclick = () => {
     const next = bad ? null : batch[batch.indexOf(it) + 1] || batch[batch.indexOf(it) - 1] || flat[at + 1] || flat[at - 1]; // 弃用后接着看：先这一批里的，再下一件
     if (!next) modal.close();
@@ -562,6 +572,7 @@ function draftInfo(file) {
   modal.querySelector('[data-lastframe]')?.addEventListener('click', e => createFromLastFrame(it.file, e.currentTarget));
   if (bad) { /* 弃用的先恢复，才能收入配方、下载 */ }
   else if (solid) {
+    modal.querySelector('[data-prevcmp]')?.addEventListener('click', () => { infoLeave?.(); infoLeave = null; sbs3d([it.file, prev.file]); }); // compare3d.js
     modal.querySelector('[data-rig]')?.addEventListener('click', () => rigStart(it)); // model3d.js
     modal.querySelector('[data-modelchar]').onclick = () => saveModelToChar(file, here);
     modal.querySelector('[data-dl3d]').onclick = () => Object.assign(document.createElement('a'), { href: dataUrl(it.file), download: it.file.split('/').pop() }).click();

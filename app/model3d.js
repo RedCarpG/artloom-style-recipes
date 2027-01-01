@@ -23,8 +23,17 @@ const facesText = n => n >= 10000 ? `${n / 10000} 万面` : `${n} 面`;
 const sizeText = n => n == null ? '' : n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`;
 const CUBE_SVG = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8.2 4.7v9.6L12 21.5l-8.2-4.7V7.2z"/><path d="M3.8 7.2L12 12l8.2-4.8M12 12v9.5"/></svg>';
 
-// 作品页、创作页的格子：预览图（没有就画个方块），点了打开预览
-const tile3d = (it, attr) => `<button type="button" class="draft-video draft-3d" ${attr} title="打开 3D 预览" aria-label="打开 3D 预览">${it.poster ? `<img src="${thumbUrl(it.poster)}" ${LAZY} alt="">` : CUBE_SVG}<span class="tag-3d">${esc(it.file.split('.').pop().toUpperCase())}${it.rig ? ' · 有骨骼' : ''}</span></button>`;
+// 3D 模型叫什么：文件名去掉出图命令加的时间。没起名的（文件名只有默认的 model、rigged、quick）用提示词，绑骨的用原模型的名字
+const stem3d = f => f.split('/').pop().replace(/\.[^.]+$/, '').replace(/_\d{8}-\d{6}(-\d+)?$/, '');
+function modelName(it) {
+  const s = stem3d(it.file), unnamed = /^(model|rigged|quick)$/;
+  if (!unnamed.test(s)) return s;
+  const src = it.rig?.from ? stem3d(it.rig.from.name) : '';
+  return (it.prompt || '').trim().replace(/\s+/g, ' ').slice(0, 40) || (src && !unnamed.test(src) ? `${src} · 绑骨` : '未命名模型');
+}
+
+// 作品页、创作页的格子：预览图（没有就画个方块），点了打开预览。给了 tip（作品页，格子下面不写字）就把名字写在图上
+const tile3d = (it, attr, tip = '') => `<button type="button" class="draft-video draft-3d" ${attr} title="${esc(tip || '打开 3D 预览')}" aria-label="打开 3D 预览${tip ? `：${esc(modelName(it))}` : ''}">${it.poster ? `<img src="${thumbUrl(it.poster)}" ${LAZY} alt="">` : CUBE_SVG}<span class="tag-3d">${esc(it.file.split('.').pop().toUpperCase())}${it.rig ? ' · 有骨骼' : ''}</span>${tip ? `<span class="name-3d">${esc(modelName(it))}</span>` : ''}</button>`;
 
 const isVrm = f => /\.vrm$/i.test(f), viewer3d = {};
 function loadViewer3d(file) {

@@ -102,9 +102,14 @@ async function sbs3d(files) {
     for (const [k, v] of Object.entries({ stacked: ok && ui.mode !== 'side', coloring: ok && colors, lining: ok && ui.mode === 'diff' && !ui.heat, guiding: ok && ui.guides })) box.classList.toggle(k, v);
     names();
   };
-  const paintFoot = s => {
-    const name = c3Stem(s.it.file), bad = s.foot.querySelector('[data-c3bad]'), b = s.foot.querySelector('.c3-name');
+  // 两边同名（同一个名字出了几次）就带上时间
+  const paintName = s => {
+    const n = modelName(s.it), name = n === modelName(other(s).it) ? `${n} · ${draftTime(s.it.at)}` : n, b = s.foot.querySelector('.c3-name');
     b.querySelector('span').textContent = name; b.title = `${s.it.file}\n点击更换为同一项目的其他模型`; b.setAttribute('aria-label', `${name}，更换模型`);
+  };
+  const paintFoot = s => {
+    const bad = s.foot.querySelector('[data-c3bad]');
+    sides.forEach(paintName);
     bad.textContent = s.it.discarded ? '恢复' : '弃用'; bad.title = s.it.discarded ? '恢复到作品中' : '从作品中隐藏，文件保留，可在「已弃用」中恢复';
     s.foot.classList.toggle('off', !!s.it.discarded); s.foot.querySelector('[data-c3save]').disabled = !!s.it.discarded;
   };
@@ -178,7 +183,7 @@ async function sbs3d(files) {
   const toggle = (btn, fill) => { const pop = btn.nextElementSibling, was = !pop.hidden; shut(); if (was) return; fill?.(pop); pop.hidden = false; btn.setAttribute('aria-expanded', true); };
   const fillVersions = (pop, s) => {
     const list = c3Sort(s.g.items.filter(x => x === s.it || x.type === '3d' && canView3d(x.file) && !x.discarded));
-    pop.innerHTML = list.map(x => `<button type="button" data-c3to="${esc(x.file)}" aria-pressed="${x === s.it}" ${x === other(s).it ? 'disabled title="正在另一边显示"' : `title="${esc(x.file)}"`}>${x.poster ? `<img src="${thumbUrl(x.poster)}" ${LAZY} alt="">` : `<i>${cineIcon('3d')}</i>`}<span>${esc(c3Stem(x.file))}<small class="muted">${esc(draftTime(x.at))}</small></span></button>`).join('');
+    pop.innerHTML = list.map(x => `<button type="button" data-c3to="${esc(x.file)}" aria-pressed="${x === s.it}" ${x === other(s).it ? 'disabled title="正在另一边显示"' : `title="${esc(x.file)}"`}>${x.poster ? `<img src="${thumbUrl(x.poster)}" ${LAZY} alt="">` : `<i>${cineIcon('3d')}</i>`}<span>${esc(modelName(x))}<small class="muted">${esc(draftTime(x.at))}</small></span></button>`).join('');
     pop.querySelectorAll('[data-c3to]').forEach(b => b.onclick = () => { const to = list.find(x => x.file === b.dataset.c3to); shut(); s.foot.querySelector('.c3-name').focus(); if (to !== s.it || !s.scene) put(s, to); });
     requestAnimationFrame(() => pop.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }));
   };

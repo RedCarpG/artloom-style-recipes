@@ -95,7 +95,7 @@ const verInfo = { restart: false, reload: false };
 function restartSection() {
   const hint = verInfo.restart ? '<span class="state-chip" data-state="busy" title="代码有更新，重启后生效">有更新</span>'
     : verInfo.reload ? '<span class="state-chip" title="页面有更新，刷新即可，无需重启">页面有更新</span>' : '';
-  return `<section class="set-group"><div class="set-row"><h3>重启后台</h3>${hint}
+  return `<section class="set-group"><div class="set-row"><h3>${cineIcon('redo')}重启后台</h3>${hint}
     <button type="button" class="btn" id="restart-app" title="改了代码、拉了更新后点击此处，无需双击 重启 ArtLoom.cmd。重启约需几秒，完成后页面自动刷新">重启</button></div></section>`;
 }
 async function checkVersion() {

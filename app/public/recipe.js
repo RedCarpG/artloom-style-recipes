@@ -69,10 +69,13 @@ function pageRecipe(id) {
   const avgTip = [`${vid} 我的平均分：${vst.avg ?? '未评分'}`, mineTip(vst.primary || vst), `AI 平均分：${vst.aiAvg ?? '未评分'}`, vst.primary ? `只算 ${vst.primary.label} 出的图` : '', vst.fixed ? `不算修过的 ${vst.fixed} 张` : ''].filter(Boolean).join('\n');
   const vtip = x => [x.summary, x.basedOn ? `在 ${x.basedOn} 基础上改` : '', best && best.version === x.id ? `★ 出过最高分（${best.score} 分）` : ''].filter(Boolean).join('\n');
 
-  view.innerHTML = `${backLink('#/recipes', '所有配方')}
+  // 顶上的大图：这一版最好的一张，没出过图就用配方封面；版本按钮上是各版最好的一张
+  const topRun = id => (r.runs || []).filter(x => x.version === id).reduce((a, x) => !a || (runScore(x) ?? -1) >= (runScore(a) ?? -1) ? x : a, null);
+  const shot = x => x ? dataUrl(`${r._dir}/${x.file}`) : '';
+  view.innerHTML = `${heroHtml(shot(topRun(vid)) || recipeCover(r))}${backLink('#/recipes', '所有配方')}
     <div class="rhead">
       <h1 title="${esc(recipeInfo(r))}">${esc(recipeName(r))}</h1>
-      <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}" title="${esc(vtip(x))}">${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>
+      <div class="versions">${versions.map(x => `<button data-version="${esc(x.id)}" class="${x.id === vid ? 'on' : ''}" title="${esc(vtip(x))}"${topRun(x.id) ? ` style="--shot:url('${thumbOf(shot(topRun(x.id)))}')"` : ''}>${esc(x.id)}${best && best.version === x.id ? ' ★' : ''}</button>`).join('')}</div>
       <span class="rhead-acts"><button type="button" class="btn" data-drawer="ver" title="${esc([v.summary, '画面要求、本版改动、和上一版对比'].filter(Boolean).join('\n'))}">版本详情</button>${recipeMenu(r, v, vid)}</span>
     </div>
 
@@ -126,6 +129,7 @@ function pageRecipe(id) {
       </div>`, samePage);
   bindRecipe(r, vid);
   bindRecipeDrawer();
+  bindHero(); // cinema.js
   drainRuns(r, best, gen);
 }
 

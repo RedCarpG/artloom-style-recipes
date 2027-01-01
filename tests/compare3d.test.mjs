@@ -73,6 +73,17 @@ test('辅助线、上色的单位：毫米、厘米；不像米的不写', () =>
   assert.deepEqual(plain(ctx.c3HeatLimit(1.6)), { metres: true, limit: .005 }); near(ctx.c3HeatLimit(160).limit, .5);
 });
 
+test('模型名字：去掉出图命令加的时间；没起名的用提示词，绑骨的用原模型的名字', () => {
+  const c = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model3d.js'), 'utf8') + '\nglobalThis.modelName = modelName;', c);
+  const n = (file, o) => c.modelName({ file: 'drafts/p/2026-12-01/' + file, prompt: '', ...o });
+  assert.equal(n('Mika-002-新脸.glb'), 'Mika-002-新脸'); assert.equal(n('trial-1.vrm', { prompt: '木屋' }), 'trial-1');
+  assert.equal(n('mika_base_20261201-195845.glb'), 'mika_base'); assert.equal(n('mika_base_20261201-195845-2.glb'), 'mika_base');
+  assert.equal(n('model_20261201-195845.glb', { prompt: ' 木屋\n带烟囱 ' }), '木屋 带烟囱');
+  assert.equal(n('rigged_20261201-195845.glb', { rig: { from: { name: 'mika_base_20261201-195845.glb' } } }), 'mika_base · 绑骨');
+  assert.equal(n('model_20261201-195845.glb'), '未命名模型'); assert.equal(n('rigged_20261201-195845.glb', { rig: { from: { name: 'model_20261201-195845.glb' } } }), '未命名模型');
+});
+
 // ---------- 窗口 ----------
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -117,6 +128,8 @@ test('多选：两个 3D 能对比，混着图片、只选一个、三个不能�
 test('和上一版对比：上色量到 3 毫米，去掉部件不算、露出来接着算；叠放、画线、辅助线；不动不画，切走不画', { skip }, async () => {
   const p = await open();
   await cell(p, 'Mika-002-脸.glb').locator('[data-draftinfo]').first().click();
+  assert.match(await p.locator('.draft-info .dlg-head b').textContent(), /^Mika-002-脸项目甲 · /, '标题先写模型的名字');
+  assert.equal(await cell(p, 'Mika-002-脸.glb').locator('.name-3d').innerText(), 'Mika-002-脸');
   await p.click('[data-prevcmp]'); await calm(p);
   assert.deepEqual(await names(p), ['Mika-002-脸', 'Mika-001-起稿']);
   await p.click('[data-c3parts]');

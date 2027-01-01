@@ -320,7 +320,7 @@ function createPaintGo() {
     if (!create3d()) box.querySelector('[data-siteratio]').onchange = e => { u.siteRatio = e.target.value; createPreview(); };
   } else if (createBar() && drawBarModel(createBar())) {
     const local = drawBarCaps(drawBarModel(createBar())).local;
-    box.innerHTML = drawBarHtml(createBar(), { refs: use === 'frames' ? null : base.length + own.length, hide: ['model'], before: note(local ? '使用本机显卡，免费' : '报价免费，确认后才计费'),
+    box.innerHTML = drawBarHtml(createBar(), { refs: use === 'frames' ? null : base.length + own.length, hide: ['model'], before: note(local ? '使用本机显卡，免费' : '报价免费，确认后才计费') + (solid && caps.privacy ? `<span class="small muted" data-privacy title="${esc(caps.privacy.why)}">${esc(caps.privacy.text)}</span>` : ''),
       main: { attr: 'data-creatego', label: local ? '生成' : '获取报价', disabled: !!why || u.sending, why } });
     drawBarBind(box, createBar(), () => createPaintGo());
   } else box.innerHTML = '<p class="muted small">正在读取可用的模型…</p>';
@@ -478,7 +478,7 @@ function createItemHtml(it) {
     quoting: [chip('报价中', 'busy'), b('drop', '取消')],
     login: [chip('需要登录即梦', 'bad'), b('login', '登录即梦') + b('drop', '取消')],
     loggingin: [chip('等待登录', 'busy'), b('drop', '取消')],
-    quote: [chip('待确认报价', 'busy', '尚未计费'), b('approve', esc(drawPriceLabel(it.quote)), '确认后开始计费') + b('drop', '取消', '尚未计费，取消不产生费用')],
+    quote: [chip('待确认报价', 'busy', '尚未计费') + (it.quote?.privacy ? ` <span class="small muted" title="${esc(it.quote.privacy.why)}">${esc(it.quote.privacy.text)}</span>` : ''), b('approve', esc(drawPriceLabel(it.quote)), '确认后开始计费') + b('drop', '取消', '尚未计费，取消不产生费用')],
     running: [chip('生成中', 'busy'), it.online ? '' : b('drop', '停止')],
     done: [chip(it.video || it.solid ? '已完成' : `已完成 · ${it.files?.length || 0} 张`, 'on'), '<a href="#/drafts">在作品中查看</a>' + edit + close],
     failed: [chip('失败', 'bad'), (it.fetchable ? b('fetch', '重新取回', '已提交，取回成品不再计费') : b('retry', it.online ? '重新报价' : '重试')) + edit + close],

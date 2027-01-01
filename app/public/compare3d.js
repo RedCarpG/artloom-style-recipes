@@ -19,6 +19,17 @@ const c3Sort = items => items.slice().sort((a, b) => { const x = c3Seq(a.file), 
 
 // ---------- 窗口 ----------
 const C3_MODES = { side: '并排', blend: '叠放', diff: '找不同' }, C3_RANGES = { body: '全身', face: '脸部' }, C3_VIEWS = { front: '正面', oblique: '斜侧', side: '侧面', back: '背面', top: '头顶' };
+// 范围是两档开关，方位是转到哪一面：图标和样子都不一样，免得连成一排分不清
+const C3_ICONS = {
+  body: '<circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7M7 10h10M12 14l-3.5 7M12 14l3.5 7"/>',
+  face: '<circle cx="12" cy="9" r="5.5"/><path d="M3.5 21c.8-3.7 4-5.5 8.5-5.5s7.7 1.8 8.5 5.5"/>',
+  front: '<circle cx="12" cy="12" r="8.5"/><path class="eye" d="M8.8 11.5v1.5M15.2 11.5v1.5"/>',
+  oblique: '<circle cx="12" cy="12" r="8.5"/><path class="eye" d="M7 11.5v1.5M12 11.5v1.5"/>',
+  side: '<path d="M5.3 9A8.5 8.5 0 1 1 5.3 15l-2.8-1.5z"/><path class="eye" d="M8.5 10v1.5"/>',
+  back: '<circle class="hair" cx="12" cy="12" r="8.5"/>',
+  top: '<circle class="hair" cx="12" cy="11" r="7.5"/><path d="M10 18.3l2 3.2 2-3.2M4.5 9.5c-2 .2-2 3 0 3.2M19.5 9.5c2 .2 2 3 0 3.2"/>',
+};
+const c3Icon = k => C3_ICONS[k] ? `<svg class="c3-icon" viewBox="0 0 24 24" aria-hidden="true">${C3_ICONS[k]}</svg>` : '';
 const C3_FLIP_MS = 700; // 来回切换：每个停多久
 let c3Ui = null; // 现在开着的对比（测试也看它）
 onPageSight(seen => { if (seen) c3Ui?.wake(); });
@@ -28,14 +39,15 @@ const c3Why = e => e.why || (/\b404\b/.test(e.message) ? '文件已不存在' : 
 async function sbs3d(files) {
   const picked = files.map(draftItemOf).filter(x => x.it); // drafts.js
   if (picked.length !== 2) return toast('请选择 2 个 3D 模型');
-  const seg = (key, map, label) => `<span class="c3-seg" role="group" aria-label="${label}">${Object.entries(map).map(([v, t]) => `<button type="button" data-c3${key}="${v}">${t}</button>`).join('')}</span>`;
-  modal.innerHTML = `<div class="dlg c3-dlg"><div class="dlg-head"><b>对比 3D 模型</b><button type="button" class="btn" data-close>关闭</button></div>
-    <div class="c3-bar">${seg('mode', C3_MODES, '看法')}
+  const seg = (key, map, label, cls = 'c3-seg') => `<span class="${cls}" role="group" aria-label="${label}">${Object.entries(map).map(([v, t]) => `<button type="button" data-c3${key}="${v}">${/range|angle/.test(key) ? c3Icon(v) : ''}${t}</button>`).join('')}</span>`;
+  modal.innerHTML = `<div class="dlg c3-dlg"><div class="dlg-head c3-head"><b>对比 3D 模型</b>${seg('mode', C3_MODES, '看法')}
       <span class="c3-sub" data-c3for="blend"><input type="range" min="0" max="100" value="50" data-c3amount aria-label="从左边变到右边" title="从左边变到右边"><button type="button" class="btn" data-c3flip title="两个轮流显示，改动的地方会跳动">来回切换</button></span>
       <span class="c3-sub" data-c3for="diff">${seg('mark', { line: '画线', heat: '上色' }, '标记方式')}<span class="c3-legend" data-c3legend title="只看形状：离右边模型的表面有多远。贴图的改动、顺着表面的平移看不出来，请用「画线」或「来回切换」">没动<i></i><span data-c3limit></span></span><span class="muted small" data-c3left role="status"></span></span>
-      <span class="c3-tools"><button type="button" class="btn" data-c3guides title="两边同一位置显示十字线；点一下留一条横线，再点去掉">辅助线</button><button type="button" class="btn" data-c3clear title="去掉所有横线">清除横线</button>
-        <span class="c3-pop-at"><button type="button" class="btn" data-c3parts aria-expanded="false" title="显示或隐藏妆容、服装、部件，两边同名的一起">部件</button><div class="c3-pop c3-parts" data-c3partlist hidden></div></span>
-        ${seg('range', C3_RANGES, '范围')}${seg('angle', C3_VIEWS, '角度')}</span></div>
+      <button type="button" class="btn" data-close>关闭</button></div>
+    <div class="c3-bar"><span class="c3-cam"><span class="c3-label">范围</span>${seg('range', C3_RANGES, '范围')}</span>
+      <span class="c3-cam c3-turn"><span class="c3-label">方位</span>${seg('angle', C3_VIEWS, '方位', 'c3-angles')}</span>
+      <span class="c3-tools"><button type="button" class="btn" data-c3clear title="去掉所有横线">清除横线</button><button type="button" class="btn" data-c3guides title="两边同一位置显示十字线；点一下留一条横线，再点去掉">辅助线</button>
+        <span class="c3-pop-at"><button type="button" class="btn" data-c3parts aria-expanded="false" title="显示或隐藏妆容、服装、部件，两边同名的一起">部件</button><div class="c3-pop c3-parts" data-c3partlist hidden></div></span></span></div>
     <div class="c3-stages">${picked.map(() => '<div class="c3-stage"><p class="c3-msg" role="status"></p></div>').join('')}</div>
     <div class="c3-feet">${picked.map((_, i) => `<div class="c3-foot" data-c3foot="${i}"><span class="c3-pop-at"><button type="button" class="btn c3-name" data-c3pick="${i}" aria-expanded="false"><i class="c3-dot" aria-hidden="true"></i><span></span>${cineIcon('down', 16)}</button><div class="c3-pop c3-versions" data-c3versions="${i}" hidden></div></span>
       <span class="acts"><button type="button" class="btn" data-c3save="${i}" title="把定稿复制到角色文件夹">存进角色…</button><button type="button" class="btn" data-c3bad="${i}"></button></span></div>`).join('')}</div></div>`;

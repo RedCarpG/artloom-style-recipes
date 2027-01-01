@@ -1179,40 +1179,17 @@ span.mf-toggle { cursor: default; }
 /* 「用这台电脑画」一行一个模型，「在线画」一行一家 */
 .models-page > .head { margin-bottom: 14px; }
 .comp select.db-plus { width: 56px; min-height: 28px; }
-.ml-row { display: flex; align-items: center; gap: 6px 12px; min-height: 40px; border-top: 1px solid var(--line); }
 .ml-lead { margin: 0 0 14px; }
-#ml-use .panel + .panel { margin-top: 14px; }
 .ml-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; }
-.ml-svc { gap: 6px 10px; }
-.ml-svc .ml-name[data-mlrow] { cursor: pointer; }
-.ml-caret { flex: none; width: 28px; height: 28px; margin: 0 -4px 0 -8px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font-size: 12px; }
-button.ml-caret { cursor: pointer; }
-button.ml-caret:hover, button.ml-caret:focus-visible { color: var(--accent); }
-.ml-more { padding: 0 0 8px 30px; }
-.ml-more p { margin: 8px 0 0; }
-.ml-row { padding: 4px 0; }
-.ml-row .ml-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 40px; color: var(--ink); text-decoration: none; }
-.ml-row .ml-name:hover b { color: var(--accent); }
 .ml-txt { min-width: 0; display: grid; }
 .ml-txt b, .ml-txt .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-thumb { flex: none; width: 40px; height: 40px; border-radius: 6px; background: var(--bg) center 20% / cover; border: 1px solid var(--line); }
-.ml-num { flex: none; width: 130px; text-align: right; font-variant-numeric: tabular-nums; }
 .ml-pick { flex: none; width: 56px; min-height: 28px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; cursor: pointer; }
 .ml-end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
-.ml-row .state-chip, .ml-row .btn { flex: none; white-space: nowrap; }
-.ml-row span.ml-name:hover b { color: inherit; }
 .ml-keyform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0 12px; }
 .ml-keyform > .muted { flex-basis: 100%; }
 .ml-keyform input { flex: 1 1 240px; max-width: 420px; min-height: 28px; }
 /* 后三段：标题一行，收起时右边写状态 */
-.ml-row .ml-thumb:not([style]) { border-style: dashed; }
-.ml-sec { margin-top: 14px; }
-.ml-sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 36px; }
-.ml-sec-head h2 { margin: 0; font-size: 16px; }
-.ml-sum { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
-.ml-sec-body { margin-top: 6px; }
-.ml-sec-body[hidden] { display: none; }
-@media (max-width: 640px) { .ml-row { flex-wrap: wrap; } .ml-num { width: auto; margin-left: 52px; text-align: left; } .ml-row .ml-pick { margin-left: auto; } .ml-row .ml-name { flex-basis: 100%; } .ml-row .ml-caret + .ml-name { flex-basis: calc(100% - 40px); } }
 /* 方案页收起来的块：工作流、档案原文 */
 details.fold-panel > summary { min-height: 28px; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 28px; }
 details.fold-panel[open] > summary { margin-bottom: 8px; }

@@ -109,7 +109,7 @@ function comfyAutoText(c) {
   const auto = [free && `闲 ${free} 分钟释放显存和内存（程序保持运行，下次首张稍慢）`, stop && `闲 ${stop} 分钟关闭程序（下次出图时自动启动）`].filter(Boolean);
   return '出图时（配方页、设定图、修手修脸、出图命令）未运行时自动在后台启动，约需 1～2 分钟。占用几 GB 显存和十几 GB 内存，' +
     (auto.length ? `空闲时自动释放：${auto.join('；')}。在 ComfyUI 网页中出图也计为使用中。` : '现在设成了闲着也不自动收。') +
-    `时间在「模型」页「ComfyUI 设置」的「资源占用」中修改。${last ? last + '。' : ''}不出图了也可以马上「释放显存」或「关闭 ComfyUI」。`;
+    `时间在「模型」页「ComfyUI」标签的「资源占用」中修改。${last ? last + '。' : ''}不出图了也可以马上「释放显存」或「关闭 ComfyUI」。`;
 }
 
 // 模型的出图工具（LIB.tools，见 app/tools.mjs）：按档案 tool 的名字或别名认，认不出返回 null
@@ -121,7 +121,7 @@ const kindName = k => LIB.kinds?.[k]?.name || (k === 'local' ? '本地模型' : 
 const canDraw = m => m.comfy?.workflow ? 'comfyui' : m._kind === 'online' && toolOfModel(m)?.draw ? toolOfModel(m).draw : '';
 
 // ---------- 模型页：先看现在能用哪些、各适合做什么，再加新的，最后才是设置 ----------
-// 用这台电脑画（一行一个模型）、在线画（一行一家，展开看它有哪些模型）→ 加本地模型 → 本地画图的设置；后两段默认收起，展开了哪些记着（panelOpen）
+// 分四页：我的模型（一张卡一个本地模型、一家在线服务，点开看它有哪些模型）、添加本地模型、花费、ComfyUI
 // 勾选存 app/settings.local.json 的 models（和 tools\\setup.ps1 -ChooseModels 同一项），勾上、取消马上存（POST /api/draw/choices），不用重启。
 // 本地模型的状态后台一起给；即梦的状态问 /api/credits（要几秒，先显示「查询中…」）
 let apiKeyOpen = ''; // 正在填哪一家在线接口的 key
@@ -159,7 +159,6 @@ const priceWord = p => { if (!p) return ''; if (p.currency === '积分') return 
 const refsWord = n => n == null ? '' : n ? `最多 ${n} 张参考图` : '仅支持文字描述';
 // 在线的一家能展开（看它有哪些模型）：展开了哪些只记在这次打开里
 const mlOpen = new Set();
-const mlCaret = (key, open) => `<button type="button" class="ml-caret" data-mlrow="${esc(key)}" aria-expanded="${open}" aria-label="${open ? '收起' : '展开'}" title="${open ? '收起' : '查看模型'}">${open ? '▾' : '▸'}</button>`;
 // 要登录的在线服务（Tripo 会员）：登录页在新窗口打开，这里隔两秒问一次好了没有。
 // 页面开不了窗口（嵌在别的软件里、弹窗被拦）就让后台开；等的时候行下面一直放着登录链接（svcUrl），都没开成也能自己打开
 let svcWait = '', svcUrl = '', svcTry = 0;
@@ -187,83 +186,88 @@ async function svcLogin(id) {
   if (mine !== svcTry) return;
   svcWait = svcUrl = ''; paintModelsSection();
 }
+// 没有示例图的：用名字的第一个字当图，底色按名字固定一种
+const mlHue = name => [...String(name)].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);
+const mlMark = name => `<i class="mdl-mark" aria-hidden="true">${esc([...String(name).trim()][0]?.toUpperCase() || '')}</i>`;
+const ML_KINDS = { image: '图片', video: '视频', '3d': '3D 模型' };
+const mlKinds = list => `<span class="mdl-kinds">${list.map(k => `<span title="能生成${ML_KINDS[k]}">${cineIcon(k, 18)}<span class="vh">${ML_KINDS[k]}</span></span>`).join('')}</span>`;
+const modelCover = runs => runs.filter(({ x }) => runScore(x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || runs.at(-1);
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
-  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}><span class="vh"> 启用</span></label>` : '<span class="ml-pick"></span>';
+  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}><span class="vh"> 启用${esc(c.name || '')}</span></label>` : '';
   const retiring = m => String(m.status || '').startsWith('即将下线');
-  // 一个模型：示例图 · 名字和适合做什么（点进它那页）· 不能用时写原因 · 出过几张 · 用 ✓
-  const row = (m, { chip = '', sub = false } = {}) => {
-    const st = modelStats(m), cover = st.runs.filter(({ x }) => runScore(x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || st.runs.at(-1);
-    return `<div class="ml-row${sub ? ' sub' : ''}">
-      <a class="ml-name" href="#/model/${encodeURIComponent(m.id)}" title="${esc([m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · '))}">
-        <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : cineIcon('chip')}</span><span class="ml-txt"><b>${esc(modelLabel(m))}</b><span class="muted small">${esc(goodForOf(m))}</span></span></a>
-      ${retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : ''}${chip}
-      <span class="ml-num muted small" title="${st.avg ? `均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${st.runs.length ? `已出图 ${st.runs.length} 张` : ''}</span>
-      ${sub ? '' : pick(choice(m.id))}</div>`;
+  const retChip = m => retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : '';
+  const numHtml = st => st.runs.length ? `<span class="mdl-num" title="已出图 ${st.runs.length} 张${st.avg ? `，均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${cineIcon('image', 16)}${st.runs.length}${st.avg ? ` ${cineIcon('star', 16)}${st.avg}` : ''}</span>` : '';
+  // 一张卡：图（出过的最好一张，没有就用字标）上压着名字，右上角是开关，下面一条放状态、价格和按钮。href 点进它那页，key 点开下面的详情
+  const card = ({ href, key, name, line, cover, kinds = [], state = '', acts = '', c, off = false, tip = '', more = '' }) => {
+    const open = key && mlOpen.has(key), tag = href ? 'a' : more ? 'button' : 'div';
+    const on = !c || c.chosen;
+    return `<article class="mdl${off ? ' small' : ''}${on ? '' : ' is-off'}${open ? ' open' : ''}" style="--h:${mlHue(name)}">
+      <${tag} class="mdl-link"${href ? ` href="${href}"` : more ? ` type="button" data-mlrow="${esc(key)}" aria-expanded="${!!open}"` : ''}${tip || (more && !href) ? ` title="${esc(tip || (open ? '收起' : '查看模型和价格'))}"` : ''}>
+        <span class="mdl-pic${cover ? ' has-img' : ''}"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : mlMark(name)}${mlKinds(kinds)}</span>
+        <span class="mdl-name"><b>${esc(name)}</b><span>${esc(line)}</span></span></${tag}>
+      ${c ? pick(c) : ''}<div class="mdl-foot">${state}<span class="mdl-acts">${acts}</span></div></article>${open && more ? `<div class="mdl-more">${more}</div>` : ''}`;
   };
-  const head = (name, note, extra = '') => `<div class="panel-head"><h2>${cineIcon(name === '本地模型' ? 'chip' : 'cloud')}${esc(name)} <span class="muted small">${esc(note)}</span>${extra}</h2></div>`;
+  // 一家里的一个模型：小图、名字、一句说明、价格
+  const sub = ({ href, name, line, cover, kind = 'image', price = '', end = '', tip = '' }) => `<${href ? `a href="${href}"` : 'div'} class="mdl-sub"${tip ? ` title="${esc(tip)}"` : ''}>
+      <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : cineIcon(kind)}</span><span class="ml-txt"><b>${esc(name)}</b>${line ? `<span class="muted small">${esc(line)}</span>` : ''}${price}</span>${end}</${href ? 'a' : 'div'}>`;
+  const modelSub = m => { const st = modelStats(m); return sub({ href: '#/model/' + encodeURIComponent(m.id), name: modelLabel(m), line: goodForOf(m), cover: modelCover(st.runs), end: retChip(m) + numHtml(st), tip: m.maxRefs ? refsWord(m.maxRefs) : '' }); };
+  const head = (icon, name, note) => `<h2 class="ml-head">${cineIcon(icon, 22)}${esc(name)}<span>${esc(note)}</span></h2>`;
 
-  // ---- 用这台电脑画 ----
+  // ---- 本地模型 ----
   const local = ms.filter(m => (m._kind || 'online') === 'local');
   const bad = m => { const c = choice(m.id); return c ? c.status && c.status.state !== 'on' : !canDraw(m); };
-  // 每个都是同一个毛病（没找到 ComfyUI）：标题下面说一次怎么办，不一行行重复
+  // 每个都是同一个毛病（没找到 ComfyUI）：标题下面说一次怎么办，不一张张重复
   const same = local.length > 1 && local.every(m => choice(m.id)?.status?.state === 'bad' && choice(m.id).status.text === choice(local[0].id).status.text) ? choice(local[0].id).status : null;
   const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="未添加出图的工作流：点击名称进入，在「高级：工作流」中导入">没有工作流</span>' : ''; };
-  const localHtml = !local.length ? '' : `<div class="panel">${head('本地模型', '免费，使用本机显卡')}
-    ${same ? `<div class="ml-note"><span class="state-chip" data-state="bad" title="${esc(same.why || '')}">${esc(same.text)}</span><span class="small">${/未找到 ComfyUI/.test(same.text) ? '需先安装 ComfyUI（免费的本地出图软件）。如已安装，请指定其位置。' : esc(same.why || '')}</span>
-      <span class="ml-end">${/未找到 ComfyUI/.test(same.text) ? '<a class="small" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ComfyUI ↗</a>' : ''}<button type="button" class="btn small-btn" data-mlopen="comfy">前往设置</button></span></div>` : ''}
-    ${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => row(m, { chip: badChip(m) })).join('')}</div>`;
+  const noComfy = same && /未找到 ComfyUI/.test(same.text);
+  const localHtml = !local.length ? '' : `<section>${head('chip', '本地模型', '使用本机显卡，免费')}
+    ${same ? `<div class="ml-note" title="${esc(same.why || '')}">${cineIcon('tune', 24)}<span><b>${esc(same.text)}</b><span class="small">${noComfy ? '免费的本地出图软件，装好后这些模型才能用' : esc(same.why || '')}</span></span>
+      <span class="ml-end">${noComfy ? '<a class="btn" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ↗</a>' : ''}<button type="button" class="btn" data-mlopen="comfy">${noComfy ? '已安装，指定位置' : '前往设置'}</button></span></div>` : ''}
+    <div class="mdl-grid">${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => { const st = modelStats(m); return card({ href: '#/model/' + encodeURIComponent(m.id), name: modelLabel(m), line: goodForOf(m), cover: modelCover(st.runs), c: choice(m.id),
+      state: (numHtml(st) || '<span class="mdl-price">还没出过图</span>') + badChip(m) + retChip(m), tip: [m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · ') }); }).join('')}</div></section>`;
 
-  // ---- 在线画：一行一家。能用的在前，没接的收在最后一行 ----
+  // ---- 在线模型：一家一张卡，点开看它有哪些模型。能用的在前，没接的另起一排小卡 ----
   const groups = new Map();
   for (const m of ms.filter(m => (m._kind || 'online') === 'online')) { const t = toolOfModel(m), k = t?.name || m.tool || '其他'; if (!groups.has(k)) groups.set(k, { t, list: [] }); groups.get(k).list.push(m); }
   for (const t of (LIB.tools || []).filter(t => t.kind === 'online' && !t.kinds)) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
-  const service = (key, name, line, { state = '', act = '', pickHtml = '', more = '' } = {}) => { const open = mlOpen.has(key);
-    return `<div class="ml-row ml-svc">${more ? mlCaret(key, open) : '<span class="ml-caret"></span>'}
-      <span class="ml-name"${more ? ` data-mlrow="${esc(key)}"` : ''}><span class="ml-txt"><b>${esc(name)}</b><span class="muted small">${esc(line)}</span></span></span>${state}${act}${pickHtml || '<span class="ml-pick"></span>'}</div>${more && open ? `<div class="ml-more">${more}</div>` : ''}`; };
-  const jc = choice('jimeng');
-  const toolRows = [...groups].map(([k, { t, list }]) => {
+  const toolCards = [...groups].map(([k, { t, list }]) => {
     const jm = t?.draw === 'jimeng', st = creditsLast.jimeng?.state, now = list.filter(m => !retiring(m)), old = list.filter(retiring);
-    const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn small-btn" data-modellogin title="在浏览器中打开即梦授权页，确认后即可在 ArtLoom 中使用即梦出图">登录</button>'
-      : st && st !== 'ok' ? '<button type="button" class="icon-link" data-modelrecheck title="重新检查" aria-label="重新检查即梦">↻</button>' : '';
-    const olds = 'old:' + k, more = !list.length ? '' : now.map(m => row(m, { sub: true })).join('')
-      + (old.length ? `<p class="small fit-more"><button type="button" data-mlrow="${esc(olds)}">${mlOpen.has(olds) ? '收起' : ''}即将下线的 ${old.length} 个</button></p>${mlOpen.has(olds) ? old.map(m => row(m, { sub: true })).join('') : ''}` : '');
-    return service('tool:' + k, k, [t?.goodFor, t?.draw ? t.cost : ''].filter(Boolean).join(' · ') || t?.cost || '', {
-      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="state-chip" title="ArtLoom 无法直接调用：请复制提示词到其网站出图，再将图片拖回">需在网站出图</span>',
-      act: act + (t?.site ? siteBtn(t, 'btn small-btn') : ''), pickHtml: jm ? pick(jc) : '', more });
+    const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn primary" data-modellogin title="在浏览器中打开即梦授权页，确认后即可在 ArtLoom 中使用即梦出图">登录</button>'
+      : st && st !== 'ok' ? `<button type="button" class="cine-btn" data-modelrecheck title="重新检查" aria-label="重新检查即梦">${cineIcon('redo', 18)}</button>` : '';
+    return card({ key: 'tool:' + k, name: k, line: t?.goodFor || t?.cost || '', cover: modelCover(list.flatMap(m => modelStats(m).runs)), kinds: t?.kinds || ['image'], c: jm ? choice('jimeng') : null,
+      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="mdl-price" title="ArtLoom 无法直接调用：请复制提示词到其网站出图，再将图片拖回">在网站出图</span>',
+      acts: act + (t?.site ? siteBtn(t, 'btn') : ''), more: !list.length ? '' : `<div class="mdl-subs">${[...now, ...old].map(modelSub).join('')}</div>` });
   }).join('');
-  // 自己填 key 的几家（app/providers.mjs）：没填的收成一行「还能接 N 家」
+  // 自己填 key、要登录的几家（app/providers.mjs）
   const apis = (d?.choices || []).filter(c => c.engine === 'api'), isOn = c => c.status?.state === 'on';
-  const apiRow = c => { const on = isOn(c), form = apiKeyOpen === c.id, info = c.modelInfo || (c.models || []).map(name => ({ name })), one = (info.length ? info : c.models3d || []).map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
-    const more = info.map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note || '')}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(refsWord(m.maxRefs))}</span></span></span>
-        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
-      + (c.videos || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['视频', m.note].filter(Boolean).join(' · '))}</span></span></span>
-        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
-      + (c.models3d || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc([m.family || '3D 模型', m.note].filter(Boolean).join(' · '))}</span></span></span>
-        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
-      + (c.rigs || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(m.note)}</span></span></span>
-        <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
-      + (c.note && !info.length ? `<p class="muted small">${esc(c.note)}</p>` : '')
-      + (c.pricePage || c.site ? `<p class="small">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>　` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
-    return service('api:' + c.id, c.name, [c.goodFor, c.videos?.length && !c.models3d?.length ? '可生成视频' : '', one ? priceWord({ ...one, high: one.low }) + '起' : '按量计费'].filter(Boolean).join(' · '), {
-      state: on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。${c.login ? '积分余额请在官网查看' : '账户需有余额才能出图，余额请在官网查看'}">${c.login ? '已登录' : '密钥已填写'}</span>` : '',
-      act: c.login ? `<button type="button" class="btn small-btn" ${on ? 'data-svclogout' : 'data-svclogin'}="${esc(c.id)}" >${on ? '退出登录' : svcWait === c.id ? '重新打开登录页' : '登录'}</button>` : c.keyFrom === 'env' ? '' : `<button type="button" class="btn small-btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`,
-      pickHtml: on ? pick(c) : '', more })
-      + (!on && svcWait === c.id && svcUrl ? `<div class="ml-keyform"><span class="muted small">请在打开的登录页中授权，完成后此处自动更新。没有看到登录页时，可复制链接到 Edge 或 Chrome 中打开（10 分钟内有效）。</span>
+  const apiCard = c => { const on = isOn(c), form = apiKeyOpen === c.id, wait = !on && svcWait === c.id && svcUrl, info = c.modelInfo || (c.models || []).map(name => ({ name })), key = 'api:' + c.id;
+    const one = (info.length ? info : c.models3d || []).map(m => m.price).filter(Boolean).sort((a, b) => a.low - b.low)[0];
+    const price = m => `<span class="mdl-price">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span>`;
+    const list = [...info.map(m => sub({ name: m.name, line: refsWord(m.maxRefs), price: price(m), tip: m.note })),
+      ...(c.videos || []).map(m => sub({ name: m.name, line: m.note || '视频', kind: 'video', price: price(m), tip: m.note })),
+      ...(c.models3d || []).map(m => sub({ name: m.name, line: [m.family || '3D 模型', m.note].filter(Boolean).join(' · '), kind: '3d', price: price(m), tip: m.note })),
+      ...(c.rigs || []).map(m => sub({ name: m.name, line: m.note, kind: 'who', price: price(m), tip: m.note }))].join('');
+    const more = (list ? `<div class="mdl-subs">${list}</div>` : '') + (c.note && !info.length ? `<p class="muted small">${esc(c.note)}</p>` : '')
+      + (c.pricePage || c.site ? `<p class="mdl-links">${c.pricePage ? `<a href="${esc(c.pricePage)}" target="_blank" rel="noopener">官网价格 ↗</a>` : ''}${c.site ? `<a href="${esc(c.site)}" target="_blank" rel="noopener">官网 ↗</a>` : ''}</p>` : '');
+    return card({ key, name: c.name, line: c.goodFor || '', kinds: [info.length && 'image', c.videos?.length && 'video', c.models3d?.length && '3d'].filter(Boolean), c: on ? c : null, off: !on,
+      state: (on ? `<span class="state-chip" data-state="on" title="${esc(c.status.why || '')}。${c.login ? '积分余额请在官网查看' : '账户需有余额才能出图，余额请在官网查看'}">${c.login ? '已登录' : '密钥已填写'}</span>` : '')
+        + `<span class="mdl-price">${one ? esc(priceWord({ ...one, high: one.low }) + '起') : '按量计费'}</span>`,
+      acts: c.login ? `<button type="button" class="btn" ${on ? 'data-svclogout' : 'data-svclogin'}="${esc(c.id)}" >${on ? '退出登录' : svcWait === c.id ? '重新打开登录页' : '登录'}</button>` : c.keyFrom === 'env' ? '' : `<button type="button" class="btn" data-apikey="${esc(c.id)}" aria-expanded="${form}">${on ? '更换密钥' : '填写密钥'}</button>`, more })
+      + (wait ? `<div class="mdl-more ml-keyform"><b>登录 ${esc(c.name)}</b><span class="muted small">请在打开的登录页中授权，完成后此处自动更新。没有看到登录页时，可复制链接到 Edge 或 Chrome 中打开（10 分钟内有效）。</span>
           <input type="text" readonly data-svcurl value="${esc(svcUrl)}" aria-label="${esc(c.name)}的登录链接">
           <button type="button" class="btn" data-svccopy>复制链接</button><a href="${esc(svcUrl)}" target="_blank" rel="noopener">打开登录页 ↗</a></div>` : '')
-      + (form ? `<form class="ml-keyform" data-apikeyform="${esc(c.id)}"><span class="muted small">密钥（API Key）由服务方提供，用于调用其模型，费用从你在该服务的账户中扣除。密钥仅保存在本机。</span>
+      + (form ? `<form class="mdl-more ml-keyform" data-apikeyform="${esc(c.id)}"><b>${esc(c.name)}${/[A-Za-z0-9]$/.test(c.name) ? ' ' : ''}的密钥</b><span class="muted small">密钥（API Key）由服务方提供，费用从你在该服务的账户中扣除。仅保存在本机。</span>
           <input type="password" name="key" autocomplete="off" spellcheck="false" aria-label="${esc(c.name)}的密钥" placeholder="${on ? '粘贴新密钥；留空保存即删除' : '粘贴密钥'}">
           <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
-  const off = apis.filter(c => !isOn(c)), offOpen = mlOpen.has('off') || off.some(c => c.id === apiKeyOpen);
-  const offHtml = !off.length ? '' : `<div class="ml-row ml-svc">${mlCaret('off', offOpen).replace('查看模型', '查看服务列表')}<span class="ml-name" data-mlrow="off"><span class="ml-txt"><b>更多在线服务（${off.length}）</b><span class="muted small">${esc(off.map(c => c.name).join('、'))} · 需登录或申请密钥</span></span></span></div>
-    ${offOpen ? `<div class="ml-more">${off.map(apiRow).join('')}</div>` : ''}`;
-  const onlineHtml = toolRows || apis.length ? `<div class="panel">${head('在线模型', '按金额或积分计费，不占用显卡；出图前先报价')}${toolRows}${apis.filter(isOn).map(apiRow).join('')}${offHtml}</div>` : '';
+  const off = apis.filter(c => !isOn(c));
+  const onlineHtml = toolCards || apis.length ? `<section>${head('cloud', '在线模型', '按金额或积分计费，出图前先报价')}<div class="mdl-grid">${toolCards}${apis.filter(isOn).map(apiCard).join('')}</div>
+    ${off.length ? `<h3 class="ml-head2">还可以接入</h3><div class="mdl-grid smalls">${off.map(apiCard).join('')}</div>` : ''}</section>` : '';
 
   const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || isOn(c))).length;
-  const none = d && d.chosen != null && !n ? '<p class="ml-lead"><span class="state-chip" data-state="bad" title="出图对话框会提示「未选择出图模型」">未选择任何模型</span> 请至少启用一个模型，否则无法出图。</p>' : '';
-  return none + (localHtml + onlineHtml || '<div class="panel"><p class="muted">暂无模型档案。点顶栏「问 AI」，说「给模型 X 建档案」。</p></div>');
+  const none = d && d.chosen != null && !n ? `<div class="ml-note" title="出图对话框会提示「未选择出图模型」">${cineIcon('bell', 24)}<span><b>未选择任何模型</b><span class="small">请至少启用一个，否则无法出图</span></span></div>` : '';
+  return none + (localHtml + onlineHtml || emptyHtml('chip', '暂无模型档案', '点顶栏「问 AI」，说「给模型 X 建档案」。'));
 }
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
@@ -306,7 +310,6 @@ function bindModelsSection() {
   };
   box.querySelectorAll('[data-mlrow]').forEach(b => b.onclick = () => {
     const k = b.dataset.mlrow;
-    if (k === 'off' && mlOpen.has(k)) apiKeyOpen = ''; // 收起时正在填的 key 也收起
     mlOpen.has(k) ? mlOpen.delete(k) : mlOpen.add(k);
     paintModelsSection();
     box.querySelector(`button[data-mlrow="${CSS.escape(k)}"]`)?.focus();
@@ -323,31 +326,22 @@ function bindModelsSection() {
   };
 }
 
-// 后三段：标题能点开，收起时标题右边写状态
-const modelSecHtml = (key, title, tip, body) => `<section class="ml-sec" data-mlsec="${key}"><div class="ml-sec-head"><h2>${panelToggleHtml('sec-' + key, title, tip)}</h2><span class="ml-sum" data-mlsum="${key}"></span></div>
-    <div class="ml-sec-body" ${panelOpen.has('sec-' + key) ? '' : 'hidden'}>${body}</div></section>`;
+// 页面分四页（标题旁的标签）：我的模型、添加本地模型、花费、ComfyUI；状态写在标签上
+let mlTab = 'use';
+const ML_TABS = [['use', '我的模型', ''], ['install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索'], ['spend', '花费', '在线模型每月的花费，按服务统计'], ['comfy', 'ComfyUI', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整']];
+const modelSecHtml = (key, body) => `<section class="ml-sec" data-mlsec="${key}" ${key === mlTab ? '' : 'hidden'}>${body}</section>`;
 function paintModelSums() {
   const put = (k, html) => { const el = document.querySelector(`[data-mlsum="${k}"]`); if (el) el.innerHTML = html; };
   const more = fit.r ? fit.r.models.filter(m => !m.installed && ['smooth', 'runs'].includes(m.status)).length : 0;
-  put('install', more ? `<span class="small muted">本机还可运行 ${more} 个</span>` : '');
-  // 收起时只报要处理的：没找到 ComfyUI、方案要用的文件缺了
-  put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<span class="state-chip" data-state="bad" title="请展开并选择其文件夹。不使用本地模型时可忽略">未找到 ComfyUI</span>'
-    : mfMissing().length ? mfHeadChip() : '<span class="small muted">ComfyUI、资源占用、模型文件、插件</span>');
+  put('install', more ? `<small title="本机还可运行 ${more} 个">${more}</small>` : '');
+  // 标签上只报要处理的：没找到 ComfyUI、方案要用的文件缺了
+  put('comfy', !comfyHomeInfo ? '' : !comfyHomeInfo.home ? '<i class="ml-dot" title="未找到 ComfyUI。不使用本地模型时可忽略"><span class="vh">未找到 ComfyUI</span></i>' : mfMissing().length ? '<i class="ml-dot" title="有模型文件缺失"><span class="vh">有模型文件缺失</span></i>' : '');
 }
 function openModelSec(key) {
-  const sec = document.querySelector(`[data-mlsec="${key}"]`), b = sec?.querySelector('.panel-toggle');
-  if (b?.getAttribute('aria-expanded') === 'false') b.click();
-  sec?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-function bindModelSecs() {
-  view.querySelectorAll('[data-mlsec]').forEach(sec => {
-    const key = 'sec-' + sec.dataset.mlsec;
-    bindPanelToggle(sec, key, () => {
-      const on = panelOpen.has(key), b = sec.querySelector('.panel-toggle');
-      b.setAttribute('aria-expanded', on); b.querySelector('.mf-caret').textContent = on ? '▾' : '▸';
-      sec.querySelector('.ml-sec-body').hidden = !on;
-    });
-  });
+  mlTab = key;
+  view.querySelectorAll('[data-mlsec]').forEach(x => { x.hidden = x.dataset.mlsec !== key; });
+  view.querySelectorAll('[data-mltab]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mltab === key));
+  scrollTo(0, 0);
 }
 // 花费记录（app/spend.mjs）：只算这台电脑的出图记录，以各服务的账单为准
 const spendAmount = (n, unit) => ({ USD: '$', CNY: '¥' })[unit] ? ({ USD: '$', CNY: '¥' })[unit] + (n < 0.1 ? Number(n.toFixed(3)) : n.toFixed(2)) : `${Number(n.toFixed(2))} ${unit}`;
@@ -364,19 +358,24 @@ async function loadSpend() {
   const name = m => m.replace(/^(\d+)-0?(\d+)$/, '$1 年 $2 月');
   const t = new Date(), cur = months.find(m => m.month === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`);
   if (sum) sum.textContent = cur ? '本月 ' + spendTotal(cur) : months.length ? '本月暂无花费' : '';
-  box.innerHTML = !months.length ? '<p class="muted small">暂无花费。使用在线模型生成后，会在此按月统计。</p>'
-    : months.map(m => `<div class="label">${name(m.month)} · ${esc(spendTotal(m))}</div>${m.services.map(s => `<div class="set-row"><span>${esc(s.service)}</span><span>${esc(spendSums(s.sums) || '金额未知')}</span><span class="muted small">${s.count} 次${s.unknown && s.sums.length ? `，其中 ${s.unknown} 次金额未知` : ''}</span></div>`).join('')}`).join('')
+  // 条的长短只在同一种钱、同一个月里比
+  const top = m => m.services.flatMap(x => x.sums).reduce((t, x) => ({ ...t, [x.unit]: Math.max(t[x.unit] || 0, x.amount) }), {});
+  box.innerHTML = !months.length ? emptyHtml('coin', '暂无花费', '使用在线模型生成后，会在此按月统计。')
+    : `<div class="spend-months">${months.map(m => { const t = top(m); return `<section class="spend-month"><h3>${name(m.month)}</h3><b class="spend-sum">${esc(spendTotal(m))}</b>
+      ${m.services.map(s => { const w = Math.max(0, ...s.sums.map(x => x.amount / (t[x.unit] || 1))); return `<div class="spend-row"><span>${esc(s.service)}</span><span>${esc(spendSums(s.sums) || '金额未知')}</span><i style="--w:${Math.round(w * 100)}%"></i><small>${s.count} 次${s.unknown && s.sums.length ? `，其中 ${s.unknown} 次金额未知` : ''}</small></div>`; }).join('')}</section>`; }).join('')}</div>`
       + '<p class="muted small">根据本机的生成记录统计，不含在网站上完成的任务和失败的生成；标「约」的按报价计算。实际扣费以各服务的账单为准。</p>';
 }
 function pageModels() {
   setNav('models');
+  if (!view.querySelector('.models-page')) mlTab = 'use';
   view.innerHTML = `<div class="models-page"><div class="panel-head tab-head"><h1 title="仅已启用的模型会出现在出图选项中。${esc(SETUP_CMD_TIP)}">模型</h1></div>
-    <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
-    ${modelSecHtml('install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索', '<div class="panel" id="model-fit"></div>')}
-    ${modelSecHtml('spend', '花费记录', '在线模型每月的花费，按服务统计', '<div class="panel" id="spend"><p class="muted small">正在读取……</p></div>')}
-    ${modelSecHtml('comfy', 'ComfyUI 设置', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整', `<div class="panel comfy-panel"></div><div class="panel" id="comfy-res"></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
-      <p class="muted small">导入工作流：点击上方本地模型的名称，在详情页的「高级：工作流」中导入。</p>`)}</div>`;
-  bindModelSecs();
+    <div class="works-views ml-tabs" role="group" aria-label="模型页的内容">${ML_TABS.map(([k, t, tip]) => `<button type="button" data-mltab="${k}" aria-pressed="${k === mlTab}"${tip ? ` title="${esc(tip)}"` : ''}>${t}<span data-mlsum="${k}"></span></button>`).join('')}</div>
+    ${modelSecHtml('use', `<div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>`)}
+    ${modelSecHtml('install', '<div id="model-fit"></div>')}
+    ${modelSecHtml('spend', '<div id="spend"><p class="muted small">正在读取……</p></div>')}
+    ${modelSecHtml('comfy', `<div class="comfy-two"><div class="panel comfy-panel"></div><div class="panel" id="comfy-res"></div></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
+      <p class="muted small">导入工作流：打开本地模型的详情页，在「高级：工作流」中导入。</p>`)}</div>`;
+  view.querySelectorAll('[data-mltab]').forEach(b => b.onclick = () => openModelSec(b.dataset.mltab));
   loadSpend();
   bindModelsSection();
   refreshModelsSection();
@@ -405,7 +404,7 @@ function modelCheckHtml(c) {
 function pageModel(id) {
   setNav('models');
   const m = byId(LIB.models || [], id);
-  if (!m) { view.innerHTML = '<p>没有这个模型档案。<a href="#/models">回模型列表</a></p>'; return; }
+  if (!m) { view.innerHTML = emptyHtml('chip', '找不到这个模型', '可能已删除或改名。', '<a class="btn primary" href="#/models">查看所有模型</a>'); return; }
   const st = modelStats(m);
   // 用过它的配方：张数、均分
   const per = new Map();
@@ -420,14 +419,13 @@ function pageModel(id) {
     <div class="tags model-tags">${modelStatusTag(m)}<span class="tag" title="${esc(LIB.kinds?.[m._kind]?.hint || '')}">${esc(kindName(m._kind))}</span>${m.tool ? `<span class="tag" title="${esc(toolOfModel(m)?.cost || '')}">${esc(m.tool)}</span>` : ''}${m.family ? `<span class="tag">${esc(m.family)}</span>` : ''}
       <span class="tag">${st.runs.length} 张图${st.recipes ? ` · ${st.recipes} 个配方` : ''}</span>${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div>
     ${m._error ? `<p class="warn">${esc(m._error)}</p>` : ''}
-    ${recent.length ? `<div class="panel"><h2>最近出图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
-      <div class="refs">${recent.map(it => { const src = runImg(it), sc = runScore(it.x);
+    ${recent.length ? `<div class="panel bare"><h2>最近出图 <span class="muted small">（${recent.length < st.runs.length ? `最近 ${recent.length} 张，共 ${st.runs.length} 张` : `${recent.length} 张`}）</span></h2>
+      <div class="refs wall">${recent.map(it => { const src = runImg(it), sc = runScore(it.x);
         return `<figure><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(it.r.id)}" data-zoomrun="${esc(it.x.id)}" data-caption="${esc(`${recipeName(it.r)} · ${it.x.version}`)}" alt="">
           <figcaption><a href="#/recipe/${encodeURIComponent(it.r.id)}">${esc(recipeName(it.r))}</a> · ${esc(it.x.version)}${sc != null ? ` · ${sc} 分` : ''}${it.x.date ? ` <span class="muted">${esc(it.x.date)}</span>` : ''}</figcaption></figure>`;
       }).join('')}</div></div>` : ''}
-    <div class="panel"><h2>使用此模型的配方</h2>
-      ${per.size ? `<ul class="list">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r, runs, main }) => `<li><a href="#/recipe/${encodeURIComponent(r.id)}">${esc(recipeName(r))}</a>
-        <span class="muted small">${runs.length} 张${avgOfRuns(main) ? ` · 均分 ${avgOfRuns(main)}` : ''}</span></li>`).join('')}</ul>`
+    <div class="panel bare"><h2>使用此模型的配方</h2>
+      ${per.size ? `<div class="grid posters">${[...per.values()].sort((a, b) => b.runs.length - a.runs.length).map(({ r }) => isConvert(r) ? convertCardHtml(r) : recipeCard(r)).join('')}</div>`
         : '<p class="muted">暂无此模型的出图。</p>'}</div>
     ${isComfy ? '<div class="panel"><div id="model-comp"></div><div id="model-check"></div></div>' : ''}
     ${isComfy ? `<details class="panel fold-panel" id="wf-fold" ${wfUi.open ? 'open' : ''}><summary title="出图、修手、修脸所用的工作流；导入、查查看映射、试跑">高级：工作流</summary><div id="model-workflows"></div></details>` : ''}

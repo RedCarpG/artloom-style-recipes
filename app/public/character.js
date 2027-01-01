@@ -167,7 +167,7 @@ function usedBy(field, id) {
 function pageCharacter(id) {
   setNav('characters');
   const c = byId(LIB.characters, id);
-  if (!c) return view.innerHTML = '<p>找不到这个角色。</p>';
+  if (!c) return view.innerHTML = emptyHtml('who', '找不到这个角色', '可能已删除或改名。', '<a class="btn primary" href="#/characters">查看所有角色</a>');
   ui.lastChar = id; // 新建配方默认选刚看过的
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
   view.innerHTML = `${heroHtml(cardHero(c))}${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
@@ -275,7 +275,7 @@ const styleToc = (s, hasPrompt) => [['sec-refs', '参考图'], ...(s.pixel ? [['
 function pageStyle(id) {
   setNav('styles');
   const s = byId(LIB.styles, id);
-  if (!s) return view.innerHTML = '<p>找不到这个风格。</p>';
+  if (!s) return view.innerHTML = emptyHtml('brush', '找不到这个风格', '可能已删除或改名。', '<a class="btn primary" href="#/styles">查看所有风格</a>');
   ui.lastStyle = id;
   if (s._builtin) return pageBuiltinStyle(s);
   const prompt = stylePromptPanel(s);

@@ -302,14 +302,15 @@ export function syncRecipeNames() {
 // 文件名里去掉 Windows 不允许的字符
 export const safeName = s => String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 80) || 'image';
 
-// Windows 上弹出“选择文件夹”窗口；别的系统不支持，返回 null 让页面改成手填
-export function pickFolder(desc = '选择存放参考图的文件夹') {
+// Windows 上弹出“选择文件夹”窗口（exe：选一个程序文件）；别的系统不支持，返回 null 让页面改成手填
+export function pickFolder(desc = '选择存放参考图的文件夹', { exe = false } = {}) {
   if (process.platform !== 'win32') return Promise.resolve({ path: null, unsupported: true });
+  const text = String(desc).replace(/'/g, "''").slice(0, 80);
   const ps = `Add-Type -AssemblyName System.Windows.Forms
 $o = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; WindowState='Minimized'}
-$d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = '${String(desc).replace(/'/g, "''").slice(0, 80)}'
-if ($d.ShowDialog($o) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write($d.SelectedPath) }`;
+${exe ? `$d = New-Object System.Windows.Forms.OpenFileDialog -Property @{Title='${text}'; Filter='程序 (*.exe)|*.exe'}` : `$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = '${text}'`}
+if ($d.ShowDialog($o) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write($d.${exe ? 'FileName' : 'SelectedPath'}) }`;
   return new Promise((resolve, reject) => {
     const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', ps], { windowsHide: true });
     let out = ''; p.stdout.on('data', c => out += c);

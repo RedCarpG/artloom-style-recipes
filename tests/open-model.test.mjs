@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { startServer, waitFor } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { ROOT, startServer, waitFor } from './helpers.mjs';
 import { viewerArgs } from '../app/open-file.mjs';
 import { makeGlb, makeVrm } from './glb.mjs';
 
@@ -28,7 +29,9 @@ before(async () => {
   try { fs.linkSync(process.execPath, app); } catch { fs.copyFileSync(process.execPath, app); }
   fs.writeFileSync(spy, `if (process.execPath.includes('my viewer')) { require('fs').appendFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(1)) + '\\n'); process.exit(0); }`);
   fs.writeFileSync(settings, JSON.stringify({ models: [] }));
-  srv = await startServer({ RECIPE_SETTINGS: settings, NODE_OPTIONS: `--require ${JSON.stringify(spy)}` });
+  const disk = path.join(tmp, 'disk');
+  for (const d of ['Blender Foundation/Blender 5.9', 'Blender Foundation/Blender 5.10', 'Steam/steamapps/common/Blender', 'Tools/blender-4.5']) { fs.mkdirSync(path.join(disk, d), { recursive: true }); fs.writeFileSync(path.join(disk, d, 'blender.exe'), ''); }
+  srv = await startServer({ RECIPE_APP_ROOTS: disk, RECIPE_DEFAULT_APP: 'none', RECIPE_PICK_PROGRAM: app, RECIPE_SETTINGS: settings, NODE_OPTIONS: `--require ${JSON.stringify(spy)}` });
   put(`${DIR}/头 部 v1.glb`, makeGlb()); put(`${DIR}/body.VRM`, makeVrm()); put(`${DIR}/a.obj`, 'v 0 0 0\n');
   put(`${DIR}/fake.glb`, '<html>'); put('outside.glb', makeGlb());
   const card = at('characters/Cirra/character.json'), c = JSON.parse(fs.readFileSync(card, 'utf8'));
@@ -63,12 +66,26 @@ test('作品和角色定稿都能开，原文件不动；不认识的编号说�
   for (const id of ['', undefined, rel, at(rel), '0'.repeat(20)]) assert.equal((await srv.api('POST', OPEN, { id })).status, 404, String(id));
 });
 
-test('选的软件不见了：说清楚，不换成别的', async () => {
-  const was = fs.readFileSync(settings, 'utf8');
+test('选的软件不见了、系统没有默认程序：不启动，返回原因让页面去选', async () => {
+  const was = fs.readFileSync(settings, 'utf8'), id = await idOf(`${DIR}/body.VRM`), open = async () => (await srv.api('POST', OPEN, { id })).json;
   fs.writeFileSync(settings, JSON.stringify({ models: [], modelViewer: path.join(tmp, 'gone.exe') }));
-  const r = await srv.api('POST', OPEN, { id: await idOf(`${DIR}/body.VRM`) });
-  assert.equal(r.status, 400); assert.match(r.json.error, /3D 查看软件已不存在/);
+  assert.match((await open()).choose, /已不存在/);
+  fs.writeFileSync(settings, JSON.stringify({ models: [] }));
+  assert.match((await open()).choose, /VRM 默认程序/);
   fs.writeFileSync(settings, was);
+  assert.equal(got().length, n);
+});
+
+test('装在别的盘、Steam 里的也列出来，同名的分得清', async () => {
+  const { found } = (await srv.api('GET', SET)).json;
+  assert.deepEqual(found.map(x => x.name), ['Blender 5.10', 'Blender（Steam）', 'Blender 4.5']);
+  assert.ok(found.every(x => fs.existsSync(x.path)));
+});
+
+test('系统默认程序的检查：有的认得，没有的说没有', { skip: process.platform === 'win32' ? false : '只有 Windows 有' }, () => {
+  const ask = ext => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'app', 'default-app.ps1'), '-Ext', ext], { encoding: 'utf8' });
+  const a = ask('.txt'), b = ask('.artloom-none');
+  assert.deepEqual([a.stdout.trim(), b.stdout.trim()], ['ok', 'none'], a.stderr + b.stderr);
 });
 
 test('链接到外面的文件不开', async t => {
@@ -118,5 +135,16 @@ test('页面：作品详情、角色页的「打开」；设置里能换', { ski
     await page.locator('dialog[open] select[name=pick]').last().selectOption('');
     await page.locator('dialog[open] button[value=ok]').last().click();
     await page.locator('#set-viewer3d', { hasText: '系统默认' }).waitFor();
+    await page.locator('#modal [data-close]').click();
+    // 系统默认打不开：当场选，选好接着打开
+    await page.locator('#sec-models [data-open3d]').first().click();
+    const form = page.locator('dialog[open] form', { hasText: '没有可用的 GLB 默认程序' });
+    await form.waitFor(); await shot(page, 'choose');
+    await form.locator('select[name=pick]').selectOption('own');
+    await form.locator('select[name=pick] option:checked', { hasText: 'my viewer' }).waitFor({ state: 'attached' });
+    assert.equal(await form.locator('input[name=path]').isVisible(), false);
+    await shot(page, 'choose-own');
+    await form.locator('button[value=ok]').click();
+    assert.deepEqual(await next(), [fs.realpathSync(at('characters/Cirra/models/head.glb'))]);
   } finally { await browser.close(); }
 });

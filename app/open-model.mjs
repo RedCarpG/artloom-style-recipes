@@ -5,15 +5,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA } from './paths.mjs';
 import { body } from './http.mjs';
-import { listKind } from './cards.mjs';
+import { listKind, pickFolder } from './cards.mjs';
 import { listDrafts, openId } from './drafts.mjs';
 import { glbInfo } from './glb-info.mjs';
 import { viewerArgs } from './open-file.mjs';
 import { externalApp } from './external-app.mjs';
 import { routes } from './routes.mjs';
 
+const blenderName = p => 'Blender' + (path.basename(path.dirname(p)).match(/\d+\.\d+/)?.[0].replace(/^/, ' ') || '');
 const viewer = externalApp({ key: 'modelViewer', what: '3D 查看软件', argsFor: viewerArgs,
-  known: [['Blender', 'Blender Foundation/Blender */blender.exe'], ['F3D', 'F3D/bin/f3d.exe'], ['MeshLab', 'VCG/MeshLab/meshlab.exe']] });
+  known: [[blenderName, 'Blender Foundation/Blender */blender.exe'], ['Blender（Steam）', 'Steam/steamapps/common/Blender/blender.exe'], ['Blender（Steam）', 'SteamLibrary/steamapps/common/Blender/blender.exe'],
+    [blenderName, 'blender*/blender.exe'], [blenderName, 'Tools/blender*/blender.exe'], ['F3D', 'F3D/bin/f3d.exe'], ['MeshLab', 'VCG/MeshLab/meshlab.exe']] });
 
 const missing = () => Object.assign(new Error('找不到这个 3D 模型，可能已删除或移动'), { code: 404 });
 function modelById(id) {
@@ -33,6 +35,11 @@ Object.assign(routes, {
   // 设置里的「3D 查看软件」：{ path, name, missing, found: [{ name, path }] }；存：{ path }，传空改回系统默认
   'GET /api/model-viewer': () => viewer.view(),
   'POST /api/model-viewer': async req => viewer.set((await body(req)).path),
-  // 打开一个模型：{ id } → { viewer }。只认编号，别的一概不收
-  'POST /api/models3d/open': async req => ({ viewer: await viewer.launch(modelById((await body(req)).id)) }),
+  // 打开一个模型：{ id } → { viewer }；还没有能用的程序 → { choose: 原因 }，页面让用户选。只认编号，别的一概不收
+  'POST /api/models3d/open': async req => {
+    const file = modelById((await body(req)).id), choose = await viewer.why(file);
+    return choose ? { choose } : { viewer: await viewer.launch(file) };
+  },
+  // 弹出 Windows 的选择文件窗口，挑一个程序：{ path }；只返回路径，存不存由用户点「保存」
+  'POST /api/pick-program': () => process.env.RECIPE_PICK_PROGRAM ? { path: process.env.RECIPE_PICK_PROGRAM } : pickFolder('选择程序', { exe: true }), // 环境变量是测试用的，不弹窗口
 });

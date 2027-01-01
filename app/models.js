@@ -137,9 +137,9 @@ async function refreshModelsSection(fresh = false) {
 function paintModelsSection() {
   const el = document.getElementById('ml-use');
   if (!el) return;
-  const focus = document.activeElement?.dataset?.pickmodel; // 焦点在勾选框上：重画后放回去
+  const was = document.activeElement, by = el.contains(was) && ['pickmodel', 'svclogin', 'apikey'].find(k => was.dataset[k]), focus = by && was.dataset[by]; // 焦点在勾选框、登录、填密钥上：重画后放回去
   el.innerHTML = useModelsHtml(drawChoicesLast);
-  if (focus) el.querySelector(`[data-pickmodel="${CSS.escape(focus)}"]`)?.focus();
+  if (focus) el.querySelector(`[data-${by}="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   bindModelsSection();
 }
 // 即梦（在线模型）的状态：/api/credits 给的那一项（topbar.js 的 creditsLast）

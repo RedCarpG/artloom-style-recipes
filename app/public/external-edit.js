@@ -36,7 +36,7 @@ window.addEventListener('focus', checkExternal);
 checkExternal();
 
 // ---- 设置里的「图片软件」 ----
-const editorSectionHtml = d => `<div class="set-row"><h3 title="图片「⋯」菜单里「用外部软件打开」使用的程序。Windows 的系统默认通常是只能查看的「照片」，建议选择绘图软件">图片软件</h3>
+const editorSectionHtml = d => `<div class="set-row"><h3 title="图片「⋯」菜单里「用外部软件打开」使用的程序。Windows 的系统默认通常是只能查看的「照片」，建议选择绘图软件">${cineIcon('brush')}图片软件</h3>
   ${!d ? '<span class="muted small">查询中…</span>' : d.missing ? `<span class="state-chip" data-state="bad" title="${esc(d.path)}">未找到</span>` : `<span class="small" title="${esc(d.path)}">${esc(d.name || '系统默认')}</span>`}
   <button type="button" class="btn" data-editor ${d ? '' : 'disabled'}>更换…</button></div>`;
 async function bindEditorSection(still) {

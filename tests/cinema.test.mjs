@@ -1,4 +1,4 @@
-// 「放映」样式的两页（cinema.js / cinema.css、create.js、drafts.js）：设置收成一行和面板、配方小图条；作品按类别成排、几个条件叠着筛、详情只在那一排里翻；别的页不受影响。
+// 「放映」样式的两页（cinema.js / cinema.css、create.js、drafts.js）：设置收成一行和面板、配方小图条；作品按类别成排、几个条件叠着筛、详情只在那一排里翻；列表是海报墙，详情页顶上是大图。
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -74,10 +74,32 @@ test('作品页：按角色成排，从一排里点开只在那一排翻；条�
   assert.equal(await p.locator('.proj-card').count(), 2, '回到成排');
   await p.setViewportSize({ width: 390, height: 844 });
   await fits(p); // 不横向溢出
-  // 深色样式只在这两页
+  // 铺满窗口的排法只在这两页
   assert.ok(await p.evaluate(() => document.documentElement.classList.contains('cine')));
   await p.evaluate(() => { location.hash = '#/recipes'; });
   await p.waitForFunction(() => !document.documentElement.classList.contains('cine'));
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫着图；往下翻标题行贴住才有底色；手机不横向溢出', { skip }, async () => {
+  const p = await open('#/recipes', 390);
+  await p.locator('.card.poster .title').first().waitFor();
+  await fits(p);
+  await p.click(`.card.poster[href$="${RECIPE}"]`);
+  await p.locator('.hero.ready').waitFor({ state: 'attached' });
+  assert.ok(await p.locator('.versions [data-version][style*="--shot"]').count() > 0);
+  await fits(p);
+  assert.equal(await p.locator('.rhead.stuck').count(), 0);
+  await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await p.locator('.rhead.stuck').waitFor();
+  assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector('.rhead')).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await p.goto(srv.base + '/#/character/Cirra');
+  await p.locator('.hero.ready').waitFor({ state: 'attached' });
+  await fits(p);
+  await p.goto(srv.base + '/#/models');
+  await p.locator('#ml-use .ml-row').first().waitFor();
+  await fits(p);
   assert.deepEqual(p.errors, []);
   await p.close();
 });

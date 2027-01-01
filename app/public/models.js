@@ -190,19 +190,19 @@ async function svcLogin(id) {
 function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
-  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}> 启用</label>` : '<span class="ml-pick"></span>';
+  const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}><span class="vh"> 启用</span></label>` : '<span class="ml-pick"></span>';
   const retiring = m => String(m.status || '').startsWith('即将下线');
   // 一个模型：示例图 · 名字和适合做什么（点进它那页）· 不能用时写原因 · 出过几张 · 用 ✓
   const row = (m, { chip = '', sub = false } = {}) => {
     const st = modelStats(m), cover = st.runs.filter(({ x }) => runScore(x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || st.runs.at(-1);
     return `<div class="ml-row${sub ? ' sub' : ''}">
       <a class="ml-name" href="#/model/${encodeURIComponent(m.id)}" title="${esc([m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · '))}">
-        <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}></span><span class="ml-txt"><b>${esc(modelLabel(m))}</b><span class="muted small">${esc(goodForOf(m))}</span></span></a>
+        <span class="ml-thumb"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : cineIcon('chip')}</span><span class="ml-txt"><b>${esc(modelLabel(m))}</b><span class="muted small">${esc(goodForOf(m))}</span></span></a>
       ${retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : ''}${chip}
       <span class="ml-num muted small" title="${st.avg ? `均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${st.runs.length ? `已出图 ${st.runs.length} 张` : ''}</span>
       ${sub ? '' : pick(choice(m.id))}</div>`;
   };
-  const head = (name, note, extra = '') => `<div class="panel-head"><h2>${esc(name)} <span class="muted small">${esc(note)}</span>${extra}</h2></div>`;
+  const head = (name, note, extra = '') => `<div class="panel-head"><h2>${cineIcon(name === '本地模型' ? 'chip' : 'cloud')}${esc(name)} <span class="muted small">${esc(note)}</span>${extra}</h2></div>`;
 
   // ---- 用这台电脑画 ----
   const local = ms.filter(m => (m._kind || 'online') === 'local');
@@ -370,8 +370,7 @@ async function loadSpend() {
 }
 function pageModels() {
   setNav('models');
-  view.innerHTML = `<div class="models-page"><div class="head"><h1>模型</h1></div>
-    <p class="muted ml-lead" title="${esc(SETUP_CMD_TIP)}">仅已启用的模型会出现在出图选项中。</p>
+  view.innerHTML = `<div class="models-page"><div class="panel-head tab-head"><h1 title="仅已启用的模型会出现在出图选项中。${esc(SETUP_CMD_TIP)}">模型</h1></div>
     <div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>
     ${modelSecHtml('install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索', '<div class="panel" id="model-fit"></div>')}
     ${modelSecHtml('spend', '花费记录', '在线模型每月的花费，按服务统计', '<div class="panel" id="spend"><p class="muted small">正在读取……</p></div>')}
@@ -414,8 +413,9 @@ function pageModel(id) {
   const recent = st.runs.slice().reverse().sort((a, b) => String(b.x.date || '').localeCompare(String(a.x.date || ''))).slice(0, 12);
   const li = a => (a || []).map(t => `<li>${esc(t)}</li>`).join('');
   const isComfy = m.tool === 'ComfyUI' || !!m.comfy;
-  view.innerHTML = `<a class="back-link" href="#/models" title="返回模型列表（Alt+←）">← 所有模型</a>
-    <h1>${esc(modelLabel(m))}</h1>
+  const top = st.runs.filter(it => runScore(it.x) != null).sort((a, b) => runScore(b.x) - runScore(a.x))[0] || st.runs.at(-1);
+  view.innerHTML = `${heroHtml(top ? runImg(top) : '')}<a class="back-link" href="#/models" title="返回模型列表（Alt+←）">← 所有模型</a>
+    <h1 class="hero-title">${esc(modelLabel(m))}</h1>
     ${goodForOf(m) ? `<p class="ml-lead">适合：${esc(goodForOf(m))}</p>` : ''}
     <div class="tags model-tags">${modelStatusTag(m)}<span class="tag" title="${esc(LIB.kinds?.[m._kind]?.hint || '')}">${esc(kindName(m._kind))}</span>${m.tool ? `<span class="tag" title="${esc(toolOfModel(m)?.cost || '')}">${esc(m.tool)}</span>` : ''}${m.family ? `<span class="tag">${esc(m.family)}</span>` : ''}
       <span class="tag">${st.runs.length} 张图${st.recipes ? ` · ${st.recipes} 个配方` : ''}</span>${st.avg ? `<span class="tag">均分 ${st.avg}</span>` : ''}</div>
@@ -437,6 +437,7 @@ function pageModel(id) {
       ${m.aliases?.length ? `<p class="small"><b>别名</b> <span class="muted">${esc(m.aliases.join('、'))}（出图记录或图里的底模名是这些的，都算这个模型）</span></p>` : ''}
       ${m.files && !isComfy ? `<p class="small"><b>文件</b></p><ul class="list small">${li(Object.entries(m.files).map(([k, v]) => `${k}：${v}`))}</ul>` : ''}
       ${m.source?.length ? `<p class="small"><b>来源</b></p><ul class="list small">${m.source.map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></li>`).join('')}</ul>` : ''}</details>`;
+  bindHero(); // cinema.js
   if (isComfy) { compFor = m.id; paintComposition(); paintModelCheck(m.id); paintModelWorkflows(m.id); if (!mfScan?.r) loadModelFiles(); } // 文件不自动查，显示上次查到的
 }
 // 「装好了没有」：点「检查文件」才去看本机文件在不在；每个模型记着上次查的结果和几点查的

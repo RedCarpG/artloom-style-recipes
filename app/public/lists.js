@@ -9,7 +9,7 @@ const workTabs = cur => pageTabs(cur, [['all', '#/drafts', '全部'], ['fav', '#
 // 角色、风格合成一项；收藏在「作品」里；模型在「模型与服务」里
 const NAV_OF = { characters: 'cards', styles: 'cards', favorites: 'drafts', models: 'comfy' };
 function setNav(key) {
-  document.documentElement.classList.toggle('cine', key === 'create' || key === 'drafts'); // 「放映」深色样式只用在这两页（cinema.css）
+  document.documentElement.classList.toggle('cine', key === 'create' || key === 'drafts'); // 这两页的大图和面板铺满窗口（cinema.css）；深色全站都是
   key = NAV_OF[key] || key;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key));
 }
@@ -20,25 +20,23 @@ function recipeCard(r) {
   const latest = (r.versions || []).at(-1)?.id;
   const todo = latest ? (r.runs || []).filter(x => x.version === latest && myScore(x) == null).length : 0;
   const last = (r.runs || []).map(x => x.date || '').sort().at(-1);
-  return `<a class="card" href="#/recipe/${encodeURIComponent(r.id)}">
+  return `<a class="card poster" href="#/recipe/${encodeURIComponent(r.id)}" title="${esc([r.status, last && `最近出图 ${last}`].filter(Boolean).join(' · '))}">
     <div class="cover" style="background-image:url('${thumbOf(recipeCover(r))}')"></div>
+    ${todo ? `<span class="poster-flag" title="最新一版 ${esc(latest)} 里未挑选过的图">${esc(latest)} 有 ${todo} 张未挑选</span>` : ''}
     <div class="body"><div class="title">${esc(recipeName(r))}</div>
-      <div class="tags">${r.status ? `<span class="tag ${r.status === '已验证' ? 'ok' : ''}">${esc(r.status)}</span>` : ''}
-        <span class="tag">${(r.versions || []).length} 版 · ${(r.runs || []).length} 张图</span>
-        ${b ? `<span class="tag">最高 ${b.score} 分</span>` : ''}
-        ${todo ? `<span class="tag new" title="最新一版 ${esc(latest)} 里未挑选过的图">${esc(latest)} 有 ${todo} 张未挑选</span>` : ''}</div>
-      ${last ? `<div class="muted small card-date">最近出图 ${esc(last)}</div>` : ''}</div></a>`;
+      <div class="poster-meta">${r.status === '已验证' ? `<span class="ok" title="已验证">${cineIcon('check', 16)}<span class="vh">已验证</span></span>` : ''}${b ? `<span title="最高 ${b.score} 分">${cineIcon('star', 16)}${b.score}<span class="vh"> 分</span></span>` : ''}
+        <span>${(r.versions || []).length} 版</span><span>${(r.runs || []).length} 张图</span></div></div></a>`;
 }
 function refCard(kind, x) {
   const refs = allRefs(x), first = refs.find(f => f.file === x.cover) || refs[0]; // 封面：用户选的那张，没选就用第一张
   // 内置风格（随代码装的，只有文字）：没有封面图，不留空封面，在风格页另起一组
-  return `<a class="card" href="#/${kind}/${encodeURIComponent(x.id)}">
+  return `<a class="card ${first || !x._builtin ? 'poster' : 'text-card'}" href="#/${kind}/${encodeURIComponent(x.id)}">
     ${first || !x._builtin ? `<div class="cover portrait" style="background-image:url('${first ? thumbUrl(`${x._dir}/${first.file}`) : ''}')"></div>` : ''}
     <div class="body"><div class="title">${esc(x.name)}</div>
       <div class="muted small">${esc(x.summary || x.alias || '')}</div>
-      <div class="tags">${builtinChip(x)}${x._builtin ? '' : `<span class="tag">${refs.length} 张参考图</span>`}
-        ${x.refFolder ? `<span class="tag" title="${esc(x.refFolder)}">关联了文件夹</span>` : ''}
-        ${newRefs(x).length ? `<span class="tag new">${newRefs(x).length} 张新图未分析</span>` : ''}</div></div></a>`;
+      <div class="poster-meta">${x._builtinCopy ? builtinChip(x) : ''}${x._builtin ? '' : `<span title="${refs.length} 张参考图">${cineIcon('image', 16)}${refs.length}<span class="vh"> 张参考图</span></span>`}
+        ${x.refFolder ? `<span title="关联了文件夹：${esc(x.refFolder)}">${cineIcon('folder', 16)}<span class="vh">关联了文件夹</span></span>` : ''}</div></div>
+    ${newRefs(x).length ? `<span class="poster-flag">${newRefs(x).length} 张新图未分析</span>` : ''}</a>`;
 }
 
 function emptyHint(what) {
@@ -50,10 +48,9 @@ function emptyHint(what) {
 function pageHome() {
   setNav('recipes');
   const rs = LIB.recipes.filter(r => !isConvert(r)), cs = convertRecipes();
-  view.innerHTML = `<div class="head"><div><h1>配方 <button class="btn primary" id="newrecipe" title="选择角色和风格，由 AI 编写">新建配方</button></h1>
-    <p class="muted">一个配方由一个角色和一种风格组成。打开后可出图、评分、改版。</p></div></div>
-    ${rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : emptyHint('配方')}
-    <div class="panel-head convert-head"><h2>转换 <button class="btn" id="newconvert" title="固定的处理步骤（例如转像素），每次处理一张图片">新建转换配方</button></h2></div>
+  view.innerHTML = `<div class="panel-head tab-head"><h1 title="一个配方由一个角色和一种风格组成。打开后可出图、评分、改版">配方</h1><button class="btn primary" id="newrecipe" title="选择角色和风格，由 AI 编写">新建配方</button></div>
+    ${rs.length ? `<div class="grid posters">${rs.map(recipeCard).join('')}</div>` : emptyHint('配方')}
+    <div class="panel-head convert-head"><h2 title="固定的处理步骤，每次处理一张图片">转换 <button class="btn" id="newconvert" title="固定的处理步骤（例如转像素），每次处理一张图片">新建转换配方</button></h2></div>
     ${cs.length ? `<div class="grid">${cs.map(convertCardHtml).join('')}</div>` : '<p class="muted small">暂无。对图片重复执行固定处理（如转像素）时，可新建转换配方；也可右键图片选择「送去转换…」。</p>'}`;
   document.getElementById('newrecipe').onclick = newRecipeDialog;
   document.getElementById('newconvert').onclick = newConvertDialog;
@@ -106,7 +103,7 @@ function pageList(kind) {
   const word = kind === 'characters' ? '角色' : '风格', card = x => refCard(kind === 'characters' ? 'character' : 'style', x);
   const textOnly = list.filter(x => x._builtin && !allRefs(x).length), mine = list.filter(x => !textOnly.includes(x));
   view.innerHTML = `<div class="panel-head tab-head"><h1>${word}</h1>${pageTabs(kind, [['characters', '#/characters', '角色'], ['styles', '#/styles', '风格']])}<button class="btn primary" id="newcard">新建${word}</button></div>
-    ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
+    ${mine.length ? `<div class="grid posters ${kind}">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
     ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 提供，仅含文字描述；添加参考图后归入上方列表">内置风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
   document.getElementById('newcard').onclick = () => newCardDialog(kind);
 }
@@ -179,7 +176,7 @@ function pageFavorites() {
   } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
-  view.innerHTML = `<div class="panel-head tab-head"><h1 title="点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏">收藏</h1>${workTabs('fav')}<span class="muted small">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。</span></div>
+  view.innerHTML = `<div class="panel-head tab-head"><h1 title="点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。收藏不影响评分，挑选「最好」才会计入平均分">收藏</h1>${workTabs('fav')}</div>
     ${all.length ? `<div class="filter fav-bar"><div class="frow">
       <label class="small muted">来源 <select data-favui="from">${opt('', favUi.from, `全部（${all.length}）`)}
         ${[...sources.values()].sort((a, b) => b.n - a.n).map(s => opt(s.key, favUi.from, `${KIND[s.kind] || ''}：${s.name}（${s.n}）`)).join('')}</select></label>

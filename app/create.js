@@ -365,7 +365,7 @@ async function createStage3d(el, pic, done) {
   el.querySelector('.stage-note')?.remove();
   done();
   wait(true);
-  try { await loadViewer3d(); } catch (e) { if (mine()) note(e.message); return; }
+  try { await loadViewer3d(file); } catch (e) { if (mine()) note(e.message); return; }
   if (!mine()) return;
   const v = get(pic);
   if (!v._ok) wait(true, v._done);
@@ -380,7 +380,7 @@ async function createStage3d(el, pic, done) {
   // 前后两个先读好，一个一个来；正在生成时不读，把显卡让出来
   const l = createUi.shown ? [] : createShow().filter(x => x.solid), at = l.findIndex(x => x.file === file), near = at < 0 ? [] : [...new Set([l[(at + 1) % l.length], l[(at + l.length - 1) % l.length]])].filter(x => x.file !== file);
   el.querySelectorAll('.stage-3d').forEach(x => { if (x !== v && !near.some(n => n.file === x._file)) x.remove(); });
-  for (const x of near) { if (!mine() || createBusy3d()) return; await get(x)._ready; }
+  for (const x of near) { if (!mine() || createBusy3d() || !await loadViewer3d(x.file).then(() => true, () => false) || !mine()) return; await get(x)._ready; }
 }
 const createBusy3d = () => createUi.items.some(x => x.state === 'running') || toolUi.jobs.some(toolBusy);
 const createSpin = () => { const on = !matchMedia('(prefers-reduced-motion: reduce)').matches && !createBusy3d(); view.querySelectorAll('.stage-3d').forEach(v => v.toggleAttribute('auto-rotate', on && !v.classList.contains('parked'))); };

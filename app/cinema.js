@@ -108,7 +108,7 @@ const cinePanelHtml = (id, title, body, foot = '') => `<button type="button" cla
 // 左右划：手指横着划过 50 像素，且横向明显多于纵向
 function cineSwipe(el, go) {
   let at = null;
-  el.addEventListener('touchstart', e => { at = e.touches.length === 1 && !e.target.closest('textarea, input, video, model-viewer, .swipe-skip') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  el.addEventListener('touchstart', e => { at = e.touches.length === 1 && !e.target.closest('textarea, input, video, model-viewer, vrm-view, .swipe-skip') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
   el.addEventListener('touchend', e => {
     if (!at) return;
     const dx = e.changedTouches[0].clientX - at[0], dy = e.changedTouches[0].clientY - at[1]; at = null;

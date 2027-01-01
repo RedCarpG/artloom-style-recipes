@@ -1,5 +1,5 @@
 // ArtLoom 前端 · 3D 模型：作品页的格子、可旋转的预览、绑定骨骼；创作页给每张图选是哪一面；从作品、角色里挑图。
-// 预览用 vendor/model-viewer.min.js（约 1 MB），第一次打开预览时才加载，认 .glb、.vrm；别的格式只能下载。
+// 预览用 vendor/model-viewer.min.js（约 1 MB），第一次打开预览时才加载，认 .glb；.vrm 用 vrm-view.js（卡通材质）；别的格式只能下载。
 // 接口没给预览图的（导入来的）：打开预览时截一张存下（POST /api/drafts/poster），格子上以后就有图。
 // 普通脚本（不是模块），用 core.js 的 esc、api、toast、modal，drafts.js 的 draftUi；加载顺序见 index.html。
 'use strict';
@@ -15,22 +15,22 @@ const CUBE_SVG = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" st
 // 作品页、创作页的格子：预览图（没有就画个方块），点了打开预览
 const tile3d = (it, attr) => `<button type="button" class="draft-video draft-3d" ${attr} title="打开 3D 预览" aria-label="打开 3D 预览">${it.poster ? `<img src="${thumbUrl(it.poster)}" ${LAZY} alt="">` : CUBE_SVG}<span class="tag-3d">${esc(it.file.split('.').pop().toUpperCase())}${it.rig ? ' · 有骨骼' : ''}</span></button>`;
 
-let viewer3d = null;
-function loadViewer3d() {
-  viewer3d ||= new Promise((ok, no) => {
+const isVrm = f => /\.vrm$/i.test(f), viewer3d = {};
+function loadViewer3d(file) {
+  const src = isVrm(file) ? 'vendor/three-vrm.min.js' : 'vendor/model-viewer.min.js';
+  return viewer3d[src] ||= new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'vendor/model-viewer.min.js';
-    s.onload = () => { customElements.get('model-viewer').meshoptDecoderLocation = 'vendor/meshopt_decoder.js'; ok(); };
-    s.onerror = () => { viewer3d = null; s.remove(); no(new Error('预览组件加载失败，请刷新页面后重试')); };
+    s.src = src;
+    s.onload = () => { if (isVrm(file)) defineVrmView(); else customElements.get('model-viewer').meshoptDecoderLocation = 'vendor/meshopt_decoder.js'; ok(); };
+    s.onerror = () => { delete viewer3d[src]; s.remove(); no(new Error('预览组件加载失败，请刷新页面后重试')); };
     document.head.append(s);
   });
-  return viewer3d;
 }
 const view3dHtml = it => canView3d(it.file) ? '<div class="view-3d" data-view3d><p class="muted">正在加载 3D 预览…</p></div>'
   : `<div class="view-3d"><p class="muted">${esc(it.file.split('.').pop().toUpperCase())} 格式不支持预览，请下载后用建模软件打开。</p></div>`;
 // 一个能转的模型。没有预览图的，读好后截一张存下（onPoster；later：由调用的一方自己截）。对话框和创作页的主画面都用
 function make3d(it, onPoster = () => {}, later = false) {
-  const v = document.createElement('model-viewer');
+  const v = document.createElement(isVrm(it.file) ? 'vrm-view' : 'model-viewer');
   for (const [k, x] of Object.entries({ src: dataUrl(it.file), alt: '3D 模型预览', 'camera-controls': '', ...(matchMedia('(prefers-reduced-motion: reduce)').matches ? {} : { 'auto-rotate': '' }), 'shadow-intensity': '0.8', 'interaction-prompt': 'none', 'touch-action': 'none' })) v.setAttribute(k, x);
   if (!later) v.addEventListener('load', () => { if (!it.poster) snap3d(v, it, onPoster); }, { once: true });
   return v;
@@ -46,7 +46,7 @@ async function snap3d(v, it, onPoster = () => {}) {
 async function show3d(box, it) {
   if (!box) return;
   const say = t => { box.innerHTML = `<p class="muted">${esc(t)}</p>`; };
-  try { await loadViewer3d(); } catch (e) { return say(e.message); }
+  try { await loadViewer3d(it.file); } catch (e) { return say(e.message); }
   if (!box.isConnected) return;
   const v = make3d(it, () => { box.dataset.poster = 'new'; });
   v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') say('无法预览此文件，请下载后用建模软件打开。'); });

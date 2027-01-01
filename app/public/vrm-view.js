@@ -1,5 +1,5 @@
 // ArtLoom 前端 · VRM 角色预览 <vrm-view>：model-viewer 不认 VRM 的卡通材质（MToon），只画得出平涂的底色，所以 .vrm 用 three.js + three-vrm 画，阴影和描边才出得来。
-// 用法和 model-viewer 对得上（make3d 两种都建）：src、auto-rotate、disable-pan；load、progress（detail.totalProgress）、error（detail.type）；toBlob()、getCameraOrbit()；另有 root3d、repaint()（开关部件用）。
+// 用法和 model-viewer 对得上（make3d 两种都建）：src、auto-rotate、disable-pan；load、progress（detail.totalProgress）、error（detail.type）；toBlob()、getCameraOrbit()；另有 root3d、repaint()（开关部件、素模用）、clay（素模，拆掉前换回原来的材质）。
 // 不动就不画；挪到画面外也不画。拿掉就把显卡上的东西都还回去。普通脚本，vendor/three-vrm.min.js 用到时才加载（model3d.js 的 loadViewer3d，读好了再登记这个元素）。
 'use strict';
 
@@ -78,7 +78,7 @@ function defineVrmView() {
     _drop() {
       cancelAnimationFrame(this._raf); this._raf = 0;
       this._size?.disconnect(); this._eye?.disconnect();
-      const t = this._three; this._three = null; this._started = false;
+      const t = this._three; this._three = null; this._started = false; this.clay?.show(false); this.clay = null;
       if (t) { t.ctl.dispose(); t.free(); t.gl.dispose(); t.gl.forceContextLoss(); t.gl.domElement.remove(); }
     }
     get root3d() { return this._three?.root || null; }

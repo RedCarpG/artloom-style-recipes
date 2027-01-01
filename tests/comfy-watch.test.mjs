@@ -103,6 +103,13 @@ test('--comfy：看状态、释放、关闭；正在出图时不释放、不关�
 
 // 装一个假的 ComfyUI（能被真的启动、能出图），返回设置文件和它记下的事。假的 Python 是 shell 脚本，Windows 上造不出 python.exe，跳过
 const NO_SH = process.platform === 'win32' && '要用 shell 脚本冒充 Python';
+// 先空着、过一会儿才有人听的端口：不能让系统给（listen(0)），放开后可能马上又给了同时在跑的别的测试。这几个测试不在 Windows 上跑，系统自动给的从 32768 起，这里从更小的里挑
+async function quietPort() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000), s = http.createServer();
+    if (await new Promise(ok => { s.once('error', () => ok(false)); s.listen(port, '127.0.0.1', () => s.close(() => ok(true))); })) return port;
+  }
+}
 async function fakeHome(name) {
   const home = path.join(tmp, name, 'ComfyUI'), state = path.join(tmp, name + '.jsonl');
   fs.mkdirSync(path.join(home, 'comfy'), { recursive: true });
@@ -127,8 +134,8 @@ async function fakeHome(name) {
   `);
   const py = path.join(home, 'venv', 'bin', 'python');
   fs.writeFileSync(py, `#!/bin/sh\nexec "${process.execPath}" "${path.join(home, 'fake.mjs')}" "$@"\n`, { mode: 0o755 });
-  const free = await fakeComfy(); free.close(); // 借一个空端口
-  const settings = writeSettings(name + '.json', { comfyPort: free.port, comfyHome: home, models: ['qwen-image-2.1-turbo'], comfyIdleFreeMinutes: 0.02, comfyIdleStopMinutes: 0 });
+  const port = await quietPort();
+  const settings = writeSettings(name + '.json', { comfyPort: port, comfyHome: home, models: ['qwen-image-2.1-turbo'], comfyIdleFreeMinutes: 0.02, comfyIdleStopMinutes: 0 });
   const events = () => { try { return fs.readFileSync(state, 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
   return { settings, events, kill: () => { const pid = events().find(e => e.pid)?.pid; if (pid) process.kill(pid); } };
 }

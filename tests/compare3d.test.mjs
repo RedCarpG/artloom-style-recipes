@@ -200,6 +200,18 @@ test('不是同一个身体的：按头顶和头宽对齐，脸长的差别还�
   await p.close();
 });
 
+test('素模：两边一起变灰、一起恢复；上色时左边交给上色，换上来的也是灰的', { skip }, async () => {
+  const p = await open(), look = () => p.evaluate(() => c3Ui.sides.map(s => { const m = s.scene.root.getObjectByName('face').material; return m.isShaderMaterial ? m.uniforms.shift || m.uniforms.limit ? 'heat' : 'clay' : 'own'; }));
+  await p.evaluate(f => { sbs3d(f); }, [D + 'Mika-002-脸.glb', D + 'Mika-001-起稿.glb']); await calm(p);
+  assert.deepEqual(await look(), ['own', 'own']);
+  await p.click('[data-c3clay]'); await calm(p); assert.deepEqual(await look(), ['clay', 'clay']); assert.equal(await p.getAttribute('[data-c3clay]', 'aria-pressed'), 'true');
+  await swap(p, 1, 'Mika-003-头发.glb'); assert.deepEqual(await look(), ['clay', 'clay']);
+  await p.click('[data-c3mode=diff]'); await p.click('[data-c3mark=heat]'); await calm(p); assert.deepEqual(await look(), ['heat', 'clay']); assert.equal(await p.isDisabled('[data-c3clay]'), true);
+  await p.click('[data-c3mark=line]'); await calm(p); assert.deepEqual(await look(), ['clay', 'clay']);
+  await p.click('[data-c3clay]'); await calm(p); assert.deepEqual(await look(), ['own', 'own']);
+  assert.deepEqual(p.errors, []); await p.close();
+});
+
 test('手机宽度：按钮、画面都在窗口里，不横着滚', { skip }, async () => {
   const p = await open(390);
   await p.evaluate(f => { sbs3d(f); }, [D + 'Mika-002-脸.glb', D + 'vrm.vrm']); await calm(p);

@@ -488,10 +488,11 @@ document.addEventListener('contextmenu', e => {
 });
 document.addEventListener('pointerdown', e => { if (!imgMenu.contains(e.target) && !e.target.closest('.imgmenu, [data-cardmenu]')) closeImgMenu(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && imgMenu.matches(':popover-open')) { e.preventDefault(); closeImgMenu(); } }, true);
-// 点开菜单的那张图（卡片）被滚走了才关。别处滚动（设置面板重画后恢复位置）、打开前滚的那一下通知晚到，图都没动，不算；
+// 点开菜单的那张图（卡片）被滚走了才关：看它外面每一层滚到哪，不看它在屏幕上的位置（待处理滑出来的动画也会让它动）。
+// 别处滚动（设置面板重画后恢复位置）、打开前滚的那一下通知晚到，都不算；
 // 页面在后台重画、图换成了新的一份：只看整页滚没滚
 let imgMenuFor = null, imgMenuAt = '', imgMenuPage = '';
-const imgMenuSpot = () => { const r = imgMenuFor?.isConnected && imgMenuFor.getBoundingClientRect(); return r ? `${Math.round(r.left)},${Math.round(r.top)}` : ''; };
+const imgMenuSpot = () => { let s = ''; if (imgMenuFor?.isConnected) for (let e = imgMenuFor; e; e = e.parentElement) s += `${e.scrollLeft},${e.scrollTop};`; return s; };
 imgMenu.addEventListener('beforetoggle', e => { if (e.newState === 'open') { imgMenuAt = imgMenuSpot(); imgMenuPage = `${scrollX},${scrollY}`; } });
 addEventListener('scroll', () => { const at = imgMenuSpot(); if (at ? at !== imgMenuAt : `${scrollX},${scrollY}` !== imgMenuPage) closeImgMenu(); }, true);
 addEventListener('blur', closeImgMenu);

@@ -144,17 +144,19 @@ main:has(> .create-page) { padding-bottom: 0 !important; } /* 一屏放下，不
 .stage-kinds { display: flex; gap: 4px; flex: none; padding: 4px; border-radius: 24px; background: rgb(7 9 13 / .72); }
 .stage-kinds .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: none; color: var(--muted); font-size: 14px; }
 .stage-kinds .chip.on { background: var(--accent-soft); color: var(--ink); }
-.stage.can-nav { cursor: pointer; } .stage :is(.stage-foot, .stage-kinds, .stage-recent) { cursor: default; }
+.stage.can-nav:not(.by-arrow) { cursor: pointer; } .stage :is(.stage-foot, .stage-kinds, .stage-recent) { cursor: default; }
 .stage-nav { display: none; position: absolute; top: 38%; z-index: 1; place-items: center; width: 48px; height: 72px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); opacity: .55; cursor: pointer; transition: opacity .2s, background .2s, transform .2s var(--ease); }
 .stage.can-nav .stage-nav { display: grid; }
 .stage-nav.prev { left: 10px; } .stage-nav.next { right: 10px; }
 .stage-nav .ci { filter: drop-shadow(0 0 4px var(--bg)); }
 .stage[data-side="-1"] .stage-nav.prev, .stage[data-side="1"] .stage-nav.next, .stage-nav:focus-visible { opacity: 1; background: rgb(7 9 13 / .6); }
+.stage.by-arrow .stage-nav { opacity: .85; background: rgb(255 255 255 / .1); } .stage.by-arrow .stage-nav:hover { opacity: 1; background: rgb(255 255 255 / .2); }
 .stage-nav:active { transform: scale(.92); }
-.stage-pic .stage-3d { position: absolute; inset: 56px 0 190px; width: auto; height: auto; --poster-color: transparent; background: none; cursor: grab; opacity: 0; transition: opacity .4s; }
-.stage-pic.loaded .stage-3d { opacity: 1; } .stage-3d:active { cursor: grabbing; }
-.stage-pic .stage-poster { inset: 56px 0 190px; height: calc(100% - 246px); object-fit: contain; object-position: 50%; transition: opacity .4s; }
-.stage-pic.loaded .stage-poster { opacity: 0; }
+.stage-pic .stage-3d { position: absolute; inset: 56px 0 190px; width: auto; height: auto; --poster-color: transparent; --progress-bar-color: transparent; background: none; cursor: grab; }
+.stage-3d:active { cursor: grabbing; } .stage-3d.parked { transform: translateX(200vw); pointer-events: none; }
+.stage-3d:not(.parked) { animation: solid-in .35s var(--ease); }
+.stage-wait { position: absolute; left: 50%; top: calc((100% - 246px) / 2 + 56px); z-index: 1; translate: -50% -50%; pointer-events: none; }
+@keyframes solid-in { from { opacity: 0; } }
 .stage-note { position: absolute; left: 0; right: 0; top: 40%; text-align: center; }
 .stage-foot { width: min(820px, 100%); margin: 0 auto; padding: 0 20px 14px; box-sizing: border-box; }
 .stage-foot p { margin: 6px 4px; }

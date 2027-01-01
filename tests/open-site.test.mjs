@@ -33,7 +33,7 @@ test('页面上三处入口都在：顶栏、模型页、配方页', () => {
   const js = pageJs();
   assert.match(html, /id="draw-tools"/); // 顶栏「出图工具」菜单里的「在线网页」
   assert.match(js, /siteBtn\(toolOfRecipe\(r, prof\)\)/, '配方页提示词旁边');
-  assert.match(js, /siteBtn\(t, 'btn small-btn'\)/, '模型页在线工具那组');
+  assert.match(js, /siteBtn\(t, 'btn'\)/, '模型页在线工具那组');
   assert.doesNotMatch(js, /jimeng\.jianying\.com/, '网址不写死在页面里');
 });
 

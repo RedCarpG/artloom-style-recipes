@@ -207,7 +207,6 @@ test('页面：点「登录」打开 Tripo 的页面，回来后显示已登录�
     const c = await b.newContext({ viewport: { width: 1100, height: 900 } }), p = await c.newPage(), errors = [];
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base + '/#/models');
-    await p.click('.ml-name[data-mlrow=off]');
     const pop = c.waitForEvent('page');
     await p.click('[data-svclogin=fakestudio]');
     const w = await pop;
@@ -238,7 +237,6 @@ test('页面开不了窗口：后台来开；也开不了就给登录链接，�
         await r.fulfill({ json: { ...answer, opened } });
       });
       await p.goto(srv.base + '/#/models');
-      await p.click('.ml-name[data-mlrow=off]');
       await p.click('[data-svclogin=fakestudio]');
       const url = await p.inputValue('[data-svcurl]');
       assert.deepEqual([asked, answer.opened, answer.url], [{ open: true }, true, url]);

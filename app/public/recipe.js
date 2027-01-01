@@ -6,7 +6,7 @@ function pageRecipe(id) {
   setNav('recipes');
   const r = byId(LIB.recipes, id);
   if (!r || r._error || isConvert(r)) clearRecipeDrawer();
-  if (!r) return view.innerHTML = '<p>找不到这个配方。</p>';
+  if (!r) return view.innerHTML = emptyHtml('layers', '找不到这个配方', '可能已删除或改名。', '<a class="btn primary" href="#/recipes">查看所有配方</a>');
   if (r._error) return view.innerHTML = `<p>${esc(r._error)}</p>`;
   if (isConvert(r)) return pageConvert(r); // 转换配方另有一页（convert.js）
   // 模型候选只列设置里勾了的出图模型（recipeModels）：列表还没取过就取一次，取到了还在这一页就重画

@@ -93,7 +93,7 @@ test('图片菜单有「另存为」；尺寸角标不压住 ♡；没装 ComfyU
   assert.ok(a.x + a.width <= b.x, `角标到 ${a.x + a.width}，♡ 从 ${b.x} 开始`);
 
   await page.goto(`${srv.base}/#/comfy`);
-  await page.locator('.comfy-tab-off .state-chip', { hasText: '未找到' }).waitFor();
+  await page.locator('.comfy-tab-off .empty-state', { hasText: '未找到 ComfyUI' }).waitFor();
 
   await page.goto(`${srv.base}/#/character/Cirra`);
   await page.locator('#sec-looks h2').waitFor();

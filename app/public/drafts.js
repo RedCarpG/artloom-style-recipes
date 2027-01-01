@@ -12,7 +12,7 @@ const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengMod
 async function pageDrafts() {
   setNav('drafts');
   if (!draftUi.data) view.innerHTML = `<div class="panel-head tab-head"><h1>作品</h1>${workTabs('all')}</div><p class="muted">加载中…</p>`;
-  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>作品</h1><div class="empty">无法读取作品：${esc(e.message)}</div>`; return; }
+  try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>作品</h1>${emptyHtml('image', '无法读取作品', esc(e.message))}`; return; }
   if (location.hash !== '#/drafts') return; // 等的时候切走了
   paintDrafts();
 }
@@ -220,7 +220,7 @@ function worksRowsHtml() {
 }
 // 详情里左右翻的范围：从某一排点开的只在那一排里翻
 const worksScope = () => (worksRowsOn() && worksUi.rows.get(worksUi.row) || worksUi.list).filter(b => !b.run);
-const worksNone = () => `<div class="empty">没有符合筛选条件的作品。${worksFiltered() ? '<button type="button" class="btn" data-worksclear>清除筛选</button>' : ''}</div>`;
+const worksNone = () => emptyHtml('filter', '没有符合筛选条件的作品', '', worksFiltered() ? '<button type="button" class="btn" data-worksclear>清除筛选</button>' : '');
 function projHead(items) {
   const u = worksUi, groups = draftUi.data.groups, g = groups.find(x => x.id === u.proj), other = u.proj === OTHER_PROJ;
   if (!u.proj) { const k = worksIn(), f = FACETS.find(x => x.key === k); return !f ? '' : `<div class="proj-head"><button type="button" class="cine-btn" data-projback title="返回" aria-label="返回">${cineIcon('left')}</button><h2>${esc(f.name(u[k]))}</h2><span class="muted small">${draftNum(items)}</span>${k === 'recipe' && u.recipe !== '-' ? `<span class="acts"><a class="btn" href="#/recipe/${encodeURIComponent(u.recipe)}">打开配方</a></span>` : ''}</div>`; }
@@ -293,7 +293,7 @@ function paintDrafts() {
     ${sel ? '' : draftTasksHtml()}
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入作品：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入作品</button></div>` : ''}
-    ${any ? worksBarHtml() + `<div data-works style="--tile:${worksTile()}px"></div>` : '<div class="empty">暂无作品。可以在<a href="#/create">「创作」</a>页生成，也可以在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；还可以导入已有的图片、视频和 3D 模型。</div>'}</div>${any ? worksPaneHtml() : ''}</div>`;
+    ${any ? worksBarHtml() + `<div data-works style="--tile:${worksTile()}px"></div>` : emptyHtml('image', '暂无作品', '生成的图、视频和 3D 模型会显示在这里；也可以在 Claude、Codex 里说「用 ArtLoom 画一张……」，或导入已有的文件。', '<a class="btn primary" href="#/create">去创作</a>')}</div>${any ? worksPaneHtml() : ''}</div>`;
   if (any) { paintWorks(); bindWorks(); view.querySelector('.pane-body').scrollTop = at; }
   bindDrafts();
   scrollTo(0, y); // 重画时别跳

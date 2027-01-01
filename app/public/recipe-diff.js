@@ -110,6 +110,7 @@ function diffScorePanel(r, A, B) {
       <figcaption>${esc(x.id)}${x.variant ? ' · ' + esc(x.variant) : ''} · 我的评分：${myScoreText(x)} · AI 评分 ${fmtNum(x.aiScore)}</figcaption></figure>`; }).join('')}</div>`
     : `<p class="muted small">${esc(v.id)} 暂无评过分的出图。</p>`; };
   return `<div class="panel"><h2>评分</h2>
+    <div class="d-cols"><div><div class="d-colhead">${esc(A.id)} 分最高的</div>${thumbs(A, ra)}</div><div><div class="d-colhead">${esc(B.id)} 分最高的</div>${thumbs(B, rb)}</div></div>
     <table class="d-table d-score"><tr><th></th><th>${esc(A.id)}</th><th>${esc(B.id)}</th><th>变化</th></tr>
       ${row('出图', cnt(sa), cnt(sb))}
       ${row('我的平均分', avg(sa, 'avg', 'unscored'), avg(sb, 'avg', 'unscored'), deltaHtml(sa.avg, sb.avg), '只算照这一版提示词和设置直接出的图：修手、修脸的，出图时临时改过参数的不算；换了模型、LoRA 或强度的分开算')}
@@ -120,7 +121,6 @@ function diffScorePanel(r, A, B) {
       ${sub('按模型', x => hgOf.get(x), k => hgName.get(k) || '未识别模型')}
     </table>
     <p class="muted small d-note">平均分只算提示词直接出的图，修手、修脸的不算；最高分都算。分支、模型那几行的变化：两版都有我的平均分就比我的；不然两版都有 AI 平均分就比 AI 的（标「AI」）；都凑不齐写「—」。我的分和 AI 的分不放在一起比。</p>
-    <div class="d-cols"><div><div class="d-colhead">${esc(A.id)} 分最高的</div>${thumbs(A, ra)}</div><div><div class="d-colhead">${esc(B.id)} 分最高的</div>${thumbs(B, rb)}</div></div>
   </div>`;
 }
 
@@ -252,7 +252,7 @@ function diffPromptPanel(r, A, B) {
 function pageVersionDiff(id, aId, bId) {
   setNav('recipes');
   const r = byId(LIB.recipes, id);
-  if (!r) return view.innerHTML = '<p>找不到这个配方。</p>';
+  if (!r) return view.innerHTML = emptyHtml('layers', '找不到这个配方', '可能已删除或改名。', '<a class="btn primary" href="#/recipes">查看所有配方</a>');
   if (r._error) return view.innerHTML = `<p>${esc(r._error)}</p>`;
   const vs = r.versions || [];
   const back = backLink(`#/recipe/${encodeURIComponent(r.id)}`, recipeName(r));

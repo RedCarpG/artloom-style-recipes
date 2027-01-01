@@ -45,7 +45,7 @@ test('页面：模型页「花费记录」标题旁写本月合计，展开看�
     fs.writeFileSync(path.join(srv.data, 'drafts', 'log.jsonl'), ROWS.map(r => JSON.stringify(r)).join('\n') + '\n坏的一行\n');
     await p.reload();
     await p.waitForFunction(() => /本月 约 \$0\.08 \+ 约 8 积分/.test(document.querySelector('[data-mlsum=spend]')?.textContent));
-    await p.click('[data-mlsec=spend] .panel-toggle');
+    await p.click('[data-mltab=spend]');
     const text = await p.locator('#spend').innerText();
     assert.match(text, /示例/); assert.match(text, /3 次，其中 1 次金额未知/); assert.match(text, /约 ¥0\.2/);
     assert.deepEqual(errors, []);

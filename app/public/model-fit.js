@@ -56,8 +56,8 @@ function fitRowHtml(m) {
   // 下好以后在 ArtLoom 里能不能直接选：清单写了出图方案（schemes）的能，别的要自己导入工作流；视频还没接
   const ready = m.schemes?.length > 0, video = m.uses.includes('video');
   const after = ready ? '下载后可直接在 ArtLoom 中选用' : video ? 'ArtLoom 暂不支持视频生成，下载后请在 ComfyUI 中使用' : '下载后先在 ComfyUI 中运行成功，再导入工作流（见 README「用自己的模型和工作流」）';
-  return `<div class="fit-row">
-    <button type="button" class="mf-toggle fit-name" data-fitrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开查看所需文件、存放位置和许可'}"><span class="mf-caret">${open ? '▾' : '▸'}</span>
+  return `<div class="fit-row${open ? ' open' : ''}">
+    <button type="button" class="mf-toggle fit-name" data-fitrow="${esc(key)}" aria-expanded="${open}" title="${open ? '收起' : '展开查看所需文件、存放位置和许可'}"><span class="fit-pic" style="--h:${mlHue(m.name)}">${cineIcon(m.uses.includes('video') ? 'video' : 'image', 22)}</span>
       <span class="fit-title" title="${esc([m.note, m.license].filter(Boolean).join('。'))}"><b>${esc(m.name)}</b><span class="muted small">${esc([m.note, m.licenseShort].filter(Boolean).join(' · '))}</span></span></button>
     ${ready ? '' : `<span class="state-chip" title="${esc(after)}">${video ? '仅限 ComfyUI 中使用' : '需自行配置工作流'}</span>`}
     ${fitChip(f)}
@@ -81,7 +81,7 @@ function paintModelFit() {
   const el = document.getElementById('model-fit');
   if (!el) return;
   const r = fit.r;
-  const head = `<div class="panel-head"><h2 title="按精选清单（app/defaults/model-catalog.json）和本机的显卡、内存推荐">适合本机的模型 ${r ? fitHwHtml(r) : ''}</h2>
+  const head = `<div class="panel-head"><h2 class="ml-head" title="按精选清单（app/defaults/model-catalog.json）和本机的显卡、内存推荐">适合本机的模型 ${r ? fitHwHtml(r) : ''}</h2>
     <span class="set-acts"><a class="btn small-btn" href="#/civitai" title="在 Civitai（最大的模型分享网站）搜索底模、LoRA、工作流，并下载安装到 ComfyUI">在 Civitai 搜索更多</a><button class="btn small-btn" data-fithw title="显卡、显存无法读取，或想查看其他显卡的结果">${r?.manual ? '修改硬件…' : '手动填写硬件…'}</button>
       <button class="icon-link${fit.busy ? ' spin' : ''}" data-fitre title="重新读取硬件并扫描本机文件" aria-label="重新读取硬件">↻</button></span></div>`;
   if (!r) { el.innerHTML = head + (fit.err ? `<p class="warn small">${esc(fit.err)}</p>` : '<p class="muted small">读取中…</p>'); bindFit(el); return; }
@@ -95,7 +95,7 @@ function paintModelFit() {
   const shown = fit.showAll ? sorted : sorted.filter(m => !have.includes(m) && !no.includes(m));
   const rest = [have.length && `已安装的 ${have.length} 个`, no.length && `无法运行的 ${no.length} 个`].filter(Boolean).join('、');
   el.innerHTML = head + `<div class="fit-uses" role="group" aria-label="按用途">${[['', '全部'], ...uses].map(([k, v]) => `<button class="btn small-btn${fit.use === k ? ' primary' : ''}" data-fituse="${k}">${esc(v)}</button>`).join('')}</div>
-    ${shown.map(fitRowHtml).join('') || '<p class="muted small">此类暂无其他可添加的模型。</p>'}
+    ${shown.length ? `<div class="fit-grid">${shown.map(fitRowHtml).join('')}</div>` : '<p class="muted small">此类暂无其他可添加的模型。</p>'}
     ${rest ? `<p class="small fit-more"><button data-fitall>${fit.showAll ? '收起' : '显示'}${rest}</button></p>` : ''}`;
   bindFit(el);
 }

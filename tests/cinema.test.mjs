@@ -106,7 +106,21 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
   await p.locator('.hero.ready').waitFor({ state: 'attached' });
   await fits(p);
   await p.goto(srv.base + '/#/models');
-  await p.locator('#ml-use .ml-row').first().waitFor();
+  await p.locator('#ml-use .mdl').first().waitFor();
+  await fits(p);
+  // 一家在线服务点开看它的模型，再点收起；标签切到别的页
+  const svc = p.locator('#ml-use button.mdl-link').first();
+  await svc.click(); await p.locator('.mdl-more .mdl-sub').first().waitFor();
+  await svc.click(); await p.locator('.mdl-more').waitFor({ state: 'detached' });
+  await p.addStyleTag({ content: '.ml-tabs button { letter-spacing: 2px; }' }); // 字宽的电脑上标签放不下，也只在标签条里滚
+  await p.click('[data-mltab=comfy]');
+  assert.ok(await p.locator('[data-mlsec=comfy]').isVisible() && !await p.locator('#ml-use').isVisible());
+  await fits(p);
+  await p.evaluate(() => { const r = LIB.recipes.find(r => !isConvert(r) && r.versions.length > 1) || LIB.recipes[0]; location.hash = diffHash(r.id, r.versions[0].id, r.versions.at(-1).id); });
+  await p.locator('.d-cols').first().waitFor();
+  await fits(p);
+  await p.goto(srv.base + '/#/recipe/mei-zhege');
+  await p.locator('.empty-state a[href="#/recipes"]').waitFor();
   await fits(p);
   assert.deepEqual(p.errors, []);
   await p.close();
@@ -114,6 +128,7 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
 
 test('创作页：大图在收藏的和高分的图里轮播，能暂停，弃用的不放；点主画面左右切换，不弹窗口；作品详情里点图就地放大，Esc 先还原', { skip }, async () => {
   const p = await open('#/drafts');
+  await p.waitForFunction(() => LIB); // 资料读完才能收藏
   await p.evaluate(async () => { for (const n of ['a', 'b', 'c']) if (!FAV.has(`drafts/ArtLoom/cine/${n}.png`)) await setFav(`drafts/ArtLoom/cine/${n}.png`, true); await api('POST', '/api/drafts/discard', { files: ['drafts/ArtLoom/cine/c.png'], on: true, reason: '试' }); });
   await p.goto(srv.base + '/#/create'); await p.reload(); await p.waitForFunction(() => createUi.ready);
   const rels = await p.evaluate(() => createShow().map(x => x.rel));

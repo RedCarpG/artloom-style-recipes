@@ -20,6 +20,8 @@ const CINE_PATHS = {
   who: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', card: '<rect x="4" y="5" width="11" height="15" rx="2"/><path d="m9 5 1-2 10 3-3 12-2 .5"/>',
 };
 const cineIcon = (n, size = 20) => `<svg class="ci" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${CINE_PATHS[n] || ''}</svg>`;
+// 空的、找不到的、没装好的：一个大图标、一句标题、怎么办、按钮
+const emptyHtml = (icon, title, text = '', acts = '') => `<div class="empty-state">${cineIcon(icon, 56)}<b>${title}</b>${text ? `<p>${text}</p>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 // 详情页（配方、角色、风格、模型）顶上的大图：铺满页宽、往下淡进背景。竖图靠右整张露出来，后面垫一层模糊的
 const heroHtml = src => src ? `<div class="hero" aria-hidden="true"><img class="hero-blur" src="${thumbOf(src)}" alt=""><img class="hero-img" src="${src}" alt=""></div>` : '';
 function bindHero() {

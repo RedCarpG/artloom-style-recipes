@@ -41,8 +41,8 @@ function refCard(kind, x) {
 
 function emptyHint(what) {
   return what === '配方'
-    ? `<div class="empty">暂无配方。点上面的「新建配方」，选好角色和风格交给 AI 写。</div>`
-    : `<div class="empty">暂无${what}。点上面的「新建${what}」并命名，再拖入参考图；<br>也可以在 AI 对话里说「用 ArtLoom skill 新建${what}」，把图发给它。</div>`;
+    ? emptyHtml('layers', '暂无配方', '点「新建配方」，选好角色和风格，由 AI 编写。')
+    : emptyHtml(what === '角色' ? 'who' : 'brush', `暂无${what}`, `点「新建${what}」并命名，再拖入参考图；也可以在 AI 对话里说「用 ArtLoom skill 新建${what}」，把图发给它。`);
 }
 
 function pageHome() {
@@ -165,15 +165,15 @@ function pageFavorites() {
     return `<figure class="${favUi.select ? 'pickable' : ''} ${on ? 'picked' : ''}" data-favpath="${esc(it.path)}">
       <img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(it.from?.name || it.path)}" alt="">
       ${favUi.select ? `<span class="pickmark" aria-hidden="true">${on ? '✓' : ''}</span>` : ''}
-      <figcaption>${it.from ? `<a href="${it.from.href}">${esc(it.from.name)}</a>` : esc(it.path)}${it.score != null ? ` · ${it.score} 分` : ''}${it.auto ? ' <span class="muted">· 自动收藏</span>' : ''}</figcaption></figure>`;
+      <figcaption>${it.from ? `<a href="${it.from.href}">${esc(it.from.name)}</a>` : esc(it.path)}${it.auto ? ' <span class="muted">· 自动收藏</span>' : ''}</figcaption>${it.score != null ? `<span class="wall-score" title="${it.score} 分">${cineIcon('star', 14)}${it.score}</span>` : ''}</figure>`;
   };
   let grid;
   if (favUi.group) {
     const groups = new Map();
     for (const it of shownList) { if (!groups.has(it.key)) groups.set(it.key, []); groups.get(it.key).push(it); }
     grid = [...groups].map(([k, its]) => { const s = sources.get(k);
-      return `<div class="look-title"><b>${esc(s.name)}</b> <span class="muted small">${KIND[s.kind] || ''} · ${its.length} 张</span></div><div class="refs">${its.map(fig).join('')}</div>`; }).join('');
-  } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
+      return `<div class="look-title"><b>${esc(s.name)}</b> <span class="muted small">${KIND[s.kind] || ''} · ${its.length} 张</span></div><div class="refs wall">${its.map(fig).join('')}</div>`; }).join('');
+  } else grid = `<div class="refs wall">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
   view.innerHTML = `<div class="panel-head tab-head"><h1 title="点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。收藏不影响评分，挑选「最好」才会计入平均分">收藏</h1>${workTabs('fav')}</div>
@@ -192,9 +192,9 @@ function pageFavorites() {
           <button class="btn" data-favact="done">完成</button>`
         : '<button class="btn" data-favact="select" title="多选后批量取消收藏或放入壁纸文件夹">多选</button>'}</span>
     </div></div>
-    ${total ? grid : '<div class="empty">没有符合条件的收藏。</div>'}
+    ${total ? grid : emptyHtml('heart', '没有符合条件的收藏')}
     ${total > shownList.length ? `<p class="center"><button class="btn" data-favact="more">再显示 ${Math.min(FAV_PAGE, total - shownList.length)} 张（还有 ${total - shownList.length} 张）</button></p>` : ''}`
-    : '<div class="empty">暂无收藏的图。</div>'}`;
+    : emptyHtml('heart', '暂无收藏', '点图片右上角的 ♡ 收藏，会出现在这里和创作页的大图里。', '<a class="btn primary" href="#/drafts">浏览作品</a>')}`;
   bindFavorites(list);
 }
 function bindFavorites(list) {

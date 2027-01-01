@@ -105,6 +105,7 @@ node tools/draw.mjs --resume <报价给的 id> --max-credits 6                  
 node tools/draw.mjs "画 <image1> 中的这个角色……" --model qwen-image-2.1-turbo --ratio 3:4 --ref <数据文件夹>\characters\<角色>\refs\<参考图>.png
 node tools/draw.mjs --credits        即梦还剩多少积分
 node tools/draw.mjs --history        出图记录（别的项目要的图也在这里）
+node tools/draw.mjs --jobs           其他工具发起的任务做到哪了（加 --json 给别的软件读，见 docs/jobs-api.md）
 node tools/draw.mjs --projects       作品里已有哪些项目（写 --from 之前先看）
 node tools/draw.mjs --discard <文件> --reason "左手多一根手指"   把明显画错的标为弃用（文件保留，--restore 恢复）
 node tools/draw.mjs --migrate-quick  把以前 tmp/quick 里的图搬进草稿

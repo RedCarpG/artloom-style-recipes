@@ -781,7 +781,7 @@ async function createResume(it) {
 }
 async function createWatch(it) {
   if (!it.job || !['quoting', 'running'].includes(it.state) || createUi.watching.has(it.job)) return;
-  const job = it.job;
+  const job = it.job, quoting = it.state === 'quoting';
   createUi.watching.add(job);
   drawCardTrack('draw:' + job, '#/create');
   try {
@@ -797,6 +797,16 @@ async function createWatch(it) {
   }
   createUi.watching.delete(job);
   createSave();
+  if (!quoting) createTell(it, job);
+}
+// 页面在后台时的提醒（notify.js）。取消的不提醒；一组对比等全部结束再提醒一次
+function createTell(it, job) {
+  if (!createUi.items.includes(it)) return;
+  const r = it.req?.origin?.recipe, where = r ? recipeWhere(r) : '创作', go = { where, href: '#/create', job: 'draw:' + job };
+  if (it.group) {
+    const l = compareOf(it.group), n = l.filter(x => x.state === 'done').length;
+    if (l.every(x => ['done', 'failed'].includes(x.state))) notifyDone({ ...go, ok: n > 0, text: n ? `对比已完成 ${n}/${l.length}` : '对比生成失败' });
+  } else notifyDone({ ...go, ok: it.state === 'done', text: it.state === 'failed' ? '生成失败：' + it.error : it.rig ? '骨骼已绑定' : it.solid ? '3D 模型已生成' : it.video ? '视频已生成' : `已生成 ${it.files.length} 张` });
 }
 async function createLogin(it) {
   const tab = jimengLoginTab(); // recipe-draw.js

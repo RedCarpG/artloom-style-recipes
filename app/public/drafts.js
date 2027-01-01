@@ -510,6 +510,15 @@ function infoZoom(box) {
     if (!box.reset()) to(Math.max(2, 1 / k), spot(e));
   });
 }
+// 数据文件夹外面的参考图读不出来（挪走了、删了）：小图换成一行名字
+function refGone(fig) {
+  const box = fig.closest('.refs'), s = Object.assign(document.createElement('span'), { title: fig.title, textContent: `${fig.querySelector('figcaption').textContent}（文件已不在）` });
+  let names = box.parentElement.querySelector('[data-refnames]');
+  if (!names) { names = Object.assign(document.createElement('p'), { className: 'muted small' }); names.dataset.refnames = ''; box.after(names); }
+  names.append(names.childNodes.length ? '、' : '', s);
+  fig.remove();
+  if (!box.children.length) box.remove();
+}
 let infoLeave = null; // 换一件或关掉时停掉视频、3D 预览
 function draftInfo(file) {
   const { g, it } = draftItemOf(file);
@@ -521,9 +530,9 @@ function draftInfo(file) {
   const list = location.hash === '#/drafts' ? worksScope() : [], batch = list.find(b => b.items.includes(it))?.items || [it], flat = list.flatMap(b => b.items), at = flat.indexOf(it), bad = it.discarded, pics = batch.filter(x => x.type === 'image');
   // 这一批里弃用的（不在眼前的列表里）
   const dropped = bad || !it.prompt || !list.length ? [] : g.items.filter(x => x.discarded && x.prompt === it.prompt && x.type === it.type && dayKey(x.at) === dayKey(it.at));
-  // 数据文件夹里的参考图显示小图；别处的（调用方项目里的）只写名字，完整路径在悬停里
-  const refs = it.refs.map((r, i) => r.rel ? `<figure><img src="${thumbUrl(r.rel)}" data-zoom="${dataUrl(r.rel)}" alt=""><figcaption>图${i + 1} · ${esc(r.name)}</figcaption></figure>` : '').join('');
-  const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}${r.gone ? '（文件已不在）' : ''}</span>`).filter(Boolean).join('、');
+  // 参考图显示小图；别处的（调用方项目里的）也显示，文件已经不在了的改成只写名字（refGone），完整路径在悬停里
+  const refs = it.refs.map((r, i) => r.rel || r.src ? `<figure ${r.src ? `data-outref="${i}" title="${esc(r.path)}"` : ''}><img src="${r.rel ? thumbUrl(r.rel) : thumbOf(r.src)}" data-zoom="${r.rel ? dataUrl(r.rel) : esc(r.src)}" alt=""><figcaption>图${i + 1} · ${esc(r.name)}</figcaption></figure>` : '').join('');
+  const outside = it.refs.map((r, i) => r.rel || r.src ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}${r.gone ? '（文件已不在）' : ''}</span>`).filter(Boolean).join('、');
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   // 胶片条：能翻到的这些，眼前的居中；同一批的连在一起、有下划线
   const film = (flat.length > 1 ? flat.slice(Math.max(0, at - 30), at + 31) : batch), pic = itPic(it);
@@ -540,7 +549,7 @@ function draftInfo(file) {
     ${it.savedTo.length ? row('已收入', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
-    ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
+    ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small" data-refnames>${outside}</p>` : ''}` : ''}
     </div>
     <div class="acts"><button type="button" class="btn danger" data-del title="挪进这个来源的 _deleted 文件夹，能撤销">删除</button>${bad || video || solid ? '' : `<button type="button" class="btn" data-infofav></button>`}<button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复（X）'}">${cineIcon(bad ? 'redo' : 'hide', 18)}<span>${bad ? '恢复' : '弃用'}</span></button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">' + cineIcon('redo', 18) + '<span>重新编辑</span></button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `${prev ? `<button type="button" class="btn" data-prevcmp title="和「${esc(modelName(prev))}」并排对比">和上一版对比</button>` : ''}${open3dBtn(it.openId)}<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div></div></div>`;
   modal.querySelector('[data-toggle]').onclick = () => {
@@ -555,6 +564,7 @@ function draftInfo(file) {
     fav.onclick = async () => { await setFav(file, !FAV.has(file)); paint(); };
     fileInfo(dataUrl(file)).then(d => { const e = modal.querySelector('[data-infosize]'); if (d?.w && e && fav.isConnected) { e.hidden = false; e.lastElementChild.textContent = `${d.w} × ${d.h} · ${sizeLabel(d.bytes)}`; } }); // images.js
   }
+  modal.querySelectorAll('[data-outref] img').forEach(x => x.addEventListener('error', () => refGone(x.closest('figure')), { once: true }));
   const cmp = modal.querySelector('[data-batchcmp]'); if (cmp) cmp.onclick = () => { infoLeave?.(); infoLeave = null; sbsWorks(pics.map(x => x.file)); }; // side-by-side.js
   modal.querySelectorAll('[data-same]').forEach(b => b.onclick = () => draftInfo(b.dataset.same));
   modal.querySelectorAll('[data-film]').forEach(b => b.onclick = () => draftInfo(b.dataset.film));

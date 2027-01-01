@@ -19,12 +19,13 @@ import { PROVIDERS } from './chat.mjs';
 import { makeZip } from './lora.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 import { createdDataDirs } from './datadir.mjs';
+import { draftRefFile } from './drafts.mjs';
 import { APP_DIR, DATA, PORT, PUBLIC, SETTINGS, inside } from './paths.mjs';
 import { moveCredentials } from './settings-file.mjs';
 import { listenErrorMessage } from './listen-error.mjs';
 import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
-import { body, send, sendFile, sendThumb, warmThumbs } from './http.mjs';
+import { body, send, sendFile, sendThumb, sendThumbOf, warmThumbs } from './http.mjs';
 import { credits } from './jimeng.mjs';
 import { finishLogin } from './mcp.mjs';
 import { routes } from './routes.mjs';
@@ -95,6 +96,9 @@ export const server = http.createServer(async (req, res) => {
     if (r) return send(res, 200, await r.fn(req, r.params, url));
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/data/')) return sendFile(res, resolveData(pathname.slice(6)), req);
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/thumb/')) return await sendThumb(res, req, pathname.slice(7));
+    // 作品用过的、在数据文件夹外面的参考图：/draft-ref/<第几张>/<作品>，小图是 /draft-thumb/…（drafts.mjs 的 draftRefFile）
+    const refM = (req.method === 'GET' || req.method === 'HEAD') && /^\/draft-(ref|thumb)\/(\d+)\/(.+)$/.exec(pathname);
+    if (refM) { const f = draftRefFile(DATA, refM[3], Number(refM[2])); return refM[1] === 'ref' ? sendFile(res, f, req) : await sendThumbOf(res, req, f); }
     if (req.method === 'GET') return sendFile(res, inside(PUBLIC, pathname === '/' ? 'index.html' : pathname.slice(1)), req);
     send(res, 404, { error: '没有这个接口' });
   } catch (e) {

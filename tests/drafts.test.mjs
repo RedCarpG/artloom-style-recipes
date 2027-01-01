@@ -299,6 +299,42 @@ test('接口：没写角色的草稿按参考图认；「画的是谁」能改�
   } finally { await srv.stop(); }
 });
 
+// 别的项目调出图命令时，参考图在那边的文件夹里：照记下的路径显示，不收页面给的路径
+test('参考图在数据文件夹外面：详情里也显示小图，文件不在了只写名字', async () => {
+  const srv = await startServer();
+  let b = null;
+  try {
+    const out = path.join(tmp, '别的项目', '正面 1.png'), txt = path.join(tmp, '别的项目', 'secret.json');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.copyFileSync(PNG, out); fs.writeFileSync(txt, '{}');
+    const rel = putDraft(srv.data, 'game', '2026-12-02', '模型', { refs: [out, path.join(tmp, '别的项目', '没了.png'), txt, 'a/b.png'] });
+    const model = rel.replace(/png$/, 'glb');
+    fs.renameSync(path.join(srv.data, rel), path.join(srv.data, model));
+    const { refs } = (await srv.api('GET', '/api/drafts')).json.groups[0].items[0];
+    assert.deepEqual(refs.map(r => !!r.src), [true, true, false, false], '只有图片、写了完整路径的才给地址');
+    const get = async u => (await fetch(srv.base + u)).status;
+    assert.equal(await get(refs[0].src), 200);
+    assert.equal(await get(refs[0].src.replace('draft-ref', 'draft-thumb')), 200);
+    assert.equal(await get(refs[1].src), 404);
+    for (const i of [2, 3, 9]) assert.equal(await get(refs[0].src.replace('/0/', `/${i}/`)), 404, '不是图片、相对路径、没有这一张都不给');
+    assert.equal(await get('/draft-ref/0/' + encodeURIComponent('drafts/../characters/Cirra/character.json')), 404);
+    if (!chromium) return;
+    b = await chromium.launch();
+    const p = await b.newPage(), errors = [];
+    p.setDefaultTimeout(20000);
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto(srv.base + '/#/drafts');
+    await p.waitForSelector('figure[data-draft]');
+    await p.evaluate(f => draftInfo(f), model);
+    await p.waitForFunction(() => document.querySelector('.draft-info [data-refnames]')?.textContent.includes('没了.png（文件已不在）'));
+    assert.deepEqual(await p.$$eval('.draft-info .refs figcaption', x => x.map(e => e.textContent)), ['图1 · 正面 1.png']);
+    assert.ok(await p.$eval('.draft-info .refs img', x => x.complete && x.naturalWidth > 0));
+    await p.click('.draft-info .refs img');
+    await p.waitForFunction(() => document.querySelector('#viewer-layer[open] img.big')?.naturalWidth > 0);
+    assert.deepEqual(errors, []);
+  } finally { await b?.close(); await srv.stop(); }
+});
+
 test('页面：角色页列出画这个角色的草稿，点「存进…」存进造型，挪到「已收进」', { skip: chromium ? false : '没装 playwright，跳过页面测试' }, async () => {
   const srv = await startServer({ RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json') });
   const b = await chromium.launch();

@@ -83,8 +83,8 @@ export function sendFile(res, p, req, { type, dimsOf } = {}) {
 }
 // 页面格子里的小图：/thumb/<data 里的相对路径>，做不出来就发原图
 const GRID_THUMBS = path.join(DATA, '.cache', 'thumbs');
-export async function sendThumb(res, req, rel) {
-  const src = resolveData(rel);
+export const sendThumb = (res, req, rel) => sendThumbOf(res, req, resolveData(rel));
+export async function sendThumbOf(res, req, src) {
   if (!src || !IMAGE_EXT.has(path.extname(src).toLowerCase()) || !fs.existsSync(src)) return send(res, 404, { error: '找不到文件' });
   const t = await gridThumb(src, GRID_THUMBS);
   return t ? sendFile(res, t, req, { type: sniffType(t), dimsOf: src }) : sendFile(res, src, req);

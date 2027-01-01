@@ -688,7 +688,7 @@ dialog .cmp-list .cmp-pick:has(:checked) { background: var(--accent-soft); box-s
   dialog:modal:not(:has(> .draft-info, > .viewer), #finder) { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; box-sizing: border-box; }
   dialog:modal:not(:has(> .draft-info, > .viewer), #finder) .dlg { width: auto; max-width: none; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
   .mdl-grid:not(.smalls) { gap: 10px; } .mdl:not(.small) .mdl-pic { aspect-ratio: 2; }
-  .ml-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gut)); padding-inline: calc(var(--gut) + 2px); } .ml-tabs button { flex: none; }
+  .ml-tabs { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gut)); padding-inline: calc(var(--gut) + 2px); } .ml-tabs button { flex: none; }
   .cv-form { border-radius: 18px; } .cv-form input[type=search] { flex-basis: 100% !important; }
   .empty-state { padding-block: 64px; } .d-cols { grid-template-columns: minmax(0, 1fr); }
 }

@@ -647,7 +647,7 @@ function watchWorkflowTry(modelId) {
     if (j.state === 'running') { if (st) st.innerHTML = drawProgressHtml(j.progress, j.step || '出图中'); return; }
     clearInterval(wfTryTimer);
     toast(j.state === 'done' ? `试跑完成（${j.secs?.[0]} 秒）` : '试跑失败：' + j.error);
-    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑完成' : '试跑失败：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models' });
+    notifyDone({ ok: j.state === 'done', text: j.state === 'done' ? '试跑完成' : '试跑失败：' + j.error, where: j.try ? `工作流 ${j.try}` : '', href: modelId ? '#/model/' + encodeURIComponent(modelId) : '#/models', job: 'comfy:' + j.id });
     paintWorkflowDetail(modelId);
   }, 3000);
 }

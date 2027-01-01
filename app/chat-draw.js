@@ -273,6 +273,7 @@ async function cdWatch(key) {
     if (patch.runs?.length || patch.files?.length) { await load(); if (location.hash.startsWith('#/recipe/') || location.hash.startsWith('#/drafts')) render(); }
     await cdSave(key, patch);
     if (chatUi.open) refreshChatPlans();
+    if (patch.state !== 'stopped') notifyDone({ ok: patch.state === 'done', text: patch.state === 'done' ? `完成 ${(patch.runs || patch.files || []).length} 张` : '出图失败：' + (patch.error || ''), where: '问 AI', href: drawShown.get(`${job.type}:${job.id}`) || '', job: `${job.type}:${job.id}` });
     toast(patch.state === 'done' ? `对话里的那一批已完成（${(patch.runs || patch.files || []).length} 张）` : patch.state === 'stopped' ? '那一批已停止' : '对话里的那一批出图失败：' + (patch.error || ''));
   };
   try {

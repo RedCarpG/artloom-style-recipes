@@ -803,3 +803,32 @@ dialog .c3-name.btn { display: inline-flex; align-items: center; gap: 6px; max-w
   .c3-dlg { gap: 8px; } .c3-bar, .c3-sub, .c3-tools { gap: 6px; } .c3-seg button { padding: 0 10px; } .c3-sub input[type=range] { width: 110px; } .c3-dlg .c3-head { gap: 8px; } .c3-bar { gap: 8px; } .c3-label { display: none; } .c3-turn { order: 1; width: 100%; padding: 0; border: 0; } .c3-angles { width: 100%; gap: 2px; } .c3-angles button { flex: 1; justify-content: center; gap: 4px; padding: 0 2px; } .c3-angles .c3-icon { width: 18px; height: 18px; } .c3-stages, .c3-feet { gap: 6px; }
   .c3-parts { right: auto; left: 0; } .c3-foot + .c3-foot .c3-versions { right: 0; } .c3-foot .c3-pop-at:has(.c3-versions) { width: 100%; }
 }
+
+/* ---------- 完成提醒（notify.js）：弹不了系统通知时，右上角的提醒卡 ---------- */
+#notices, .notices { position: fixed; inset: 68px 20px auto auto; z-index: 16; width: 340px; max-width: calc(100vw - 24px); max-height: min(60vh, 420px); overflow: auto; margin: 0; padding: 6px; border: 0; border-radius: var(--radius); background: var(--raised); color: var(--ink); }
+#notices[hidden] { display: none; }
+.nt-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 10px; font-size: 13px; color: var(--muted); }
+.nt-all, .nt-go, .nt-x { border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.nt-all { min-height: 28px; padding: 0 8px; font-size: 13px; }
+.nt-row { display: flex; align-items: center; gap: 2px; }
+.nt-row.new { animation: nt-in .3s var(--ease); }
+.nt-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; text-align: left; }
+.nt-mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--ok-ink) 18%, transparent); color: var(--ok-ink); }
+.nt-mark[data-ok=false] { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.nt-text { min-width: 0; display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.nt-text b { font-size: 14px; font-weight: 600; color: var(--ink); }
+.nt-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-x { flex: none; width: 32px; height: 32px; color: var(--muted); font-size: 13px; }
+.nt-all:hover, .nt-go:hover, .nt-x:hover { background: var(--accent-soft); color: var(--ink); }
+.nt-go:active, .nt-x:active, .nt-all:active { transform: translateY(1px); }
+.nt-all:focus-visible, .nt-go:focus-visible, .nt-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@keyframes nt-in { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) { .nt-row.new { animation: none; } }
+@media (max-width: 600px) { #notices, .notices { inset: 60px 12px auto auto; } }
+.notify-help { margin: 6px 0 2px; font-size: 13px; color: var(--muted); }
+#set-notify:has(ol) { grid-column: 1 / -1; }
+.notify-help b { font-weight: 500; color: var(--ink); }
+.notify-help ol { margin: 4px 0 0; padding-left: 20px; }
+.notify-help li > span { margin-right: 8px; }
+.notify-help li { padding: 3px 0; }
+.notify-help code { padding: 2px 6px; border-radius: 6px; background: var(--bg); color: var(--ink); overflow-wrap: anywhere; }

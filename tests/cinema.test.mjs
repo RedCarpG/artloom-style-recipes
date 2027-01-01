@@ -108,6 +108,8 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
   await p.goto(srv.base + '/#/models');
   await p.locator('#ml-use .mdl').first().waitFor();
   await fits(p);
+  // 认得出的服务放它的标志，图要真的加载出来
+  await p.waitForFunction(() => { const l = [...document.querySelectorAll('#ml-use img[src^="brands/"]')]; return l.length > 3 && l.every(i => i.complete && i.naturalWidth); });
   // 一家在线服务点开看它的模型，再点收起；标签切到别的页
   const svc = p.locator('#ml-use button.mdl-link').first();
   await svc.click(); await p.locator('.mdl-more .mdl-sub').first().waitFor();

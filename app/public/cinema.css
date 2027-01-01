@@ -496,6 +496,11 @@ button.mdl-link { cursor: pointer; }
 .mdl-pic { position: relative; display: block; aspect-ratio: 16/10; overflow: hidden; background: oklch(.3 .065 var(--h)) 50% 22% / cover no-repeat; transition: filter .25s; }
 .mdl-mark { position: absolute; right: -.04em; top: -.24em; font: 700 210px/1.2 var(--serif); font-style: normal; color: oklch(.44 .1 var(--h)); user-select: none; transition: transform .4s var(--ease); }
 .mdl-link:is(a, button):hover .mdl-mark { transform: translateX(-10px); }
+.mdl-pic.has-brand { background: radial-gradient(circle at 50% 38%, #2b3448, #171c27 75%); }
+.mdl-logo { position: absolute; left: 50%; top: 35%; width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%); object-fit: contain; transition: transform .4s var(--ease); }
+.mdl-link:is(a, button):hover .mdl-logo { transform: translate(-50%, -50%) scale(1.08); }
+.mdl-brand { width: 1.3em; height: 1.3em; margin-right: .4em; vertical-align: -.28em; object-fit: contain; filter: drop-shadow(0 1px 3px rgb(7 9 13 / .7)); }
+.note-brand { flex: none; width: 28px; height: 28px; }
 .mdl-kinds { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; }
 .mdl-kinds > span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgb(7 9 13 / .6); color: #fff; }
 .mdl-kinds:empty { display: none; }
@@ -520,6 +525,7 @@ main .mdl .btn:not(.primary) { background: #2b3241; } main .mdl .btn:not(.primar
 .mdl.small .mdl-link { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; padding: 12px 12px 0; box-sizing: border-box; }
 .mdl.small .mdl-pic { aspect-ratio: 1; border-radius: 10px; }
 .mdl.small .mdl-mark { inset: 0; display: grid; place-items: center; font-size: 34px; line-height: 1; color: oklch(.82 .09 var(--h)); }
+.mdl.small .mdl-logo { left: 50%; top: 50%; width: 62%; }
 .mdl.small .mdl-kinds { display: none; }
 .mdl.small .mdl-name { position: static; padding: 0; background: none; }
 .mdl.small .mdl-name b { font-size: 17px; } .mdl.small .mdl-name span { color: var(--muted); font-size: 13px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -693,7 +699,7 @@ dialog .cmp-list .cmp-pick:has(:checked) { background: var(--accent-soft); box-s
   .empty-state { padding-block: 64px; } .d-cols { grid-template-columns: minmax(0, 1fr); }
 }
 @media (hover: none) { .refs.wall figcaption { display: none; } }
-@media (prefers-reduced-motion: reduce) { .mdl-more { animation: none; } .mdl-mark, .refs.wall img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mdl-more { animation: none; } .mdl-mark, .mdl-logo, .refs.wall img { transition: none; } }
 /* 很宽的窗口（2K、4K 屏全屏）：卡片和字一起放大，不挤在左边 */
 @container (min-width: 1700px) {
   .posters:not(.characters, .styles) { grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); }

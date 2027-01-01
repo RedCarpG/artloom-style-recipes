@@ -101,7 +101,7 @@ if (DEMO) {
 
 const dataUrl = rel => (DEMO ? 'demo/data/' : '/data/') + rel.split('/').map(encodeURIComponent).join('/');
 // 格子里显示的小图（服务器做的，短边 480，几十 KB）；点开放大、复制、设壁纸、角标的尺寸都还是按原图
-const thumbOf = src => src && src.startsWith('/data/') ? '/thumb/' + src.slice(6) : src;
+const thumbOf = src => src && src.startsWith('/data/') ? '/thumb/' + src.slice(6) : src && src.startsWith('/draft-ref/') ? '/draft-thumb/' + src.slice(11) : src;
 const thumbUrl = rel => thumbOf(dataUrl(rel));
 // 格子里的图：滚到附近才下载，解码不卡页面
 const LAZY = 'loading="lazy" decoding="async"';

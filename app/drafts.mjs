@@ -210,6 +210,12 @@ export const refItems = (data, refs) => (Array.isArray(refs) ? refs : []).map(r 
   const rel = refRel(data, String(r)), name = String(r).split(/[\\/]+/).at(-1);
   return rel && fs.existsSync(path.join(data, rel)) ? { rel, name } : { name, path: String(r), ...(rel ? { gone: true } : {}) };
 });
+// 作品的第 i 张参考图在数据文件夹外面（调用方项目里的）：/draft-ref/<i>/<作品> 用它找文件。
+// 页面只传作品和第几张，路径从那份 .json 里读，不收页面给的路径；只认图片。在不在由发文件的去看，列作品时不一张张查
+export function draftRefFile(data, rel, i) {
+  const f = draftFile(data, rel, { video: true }), refs = f && readMeta(f)?.refs, r = Array.isArray(refs) ? String(refs[i] ?? '') : '';
+  return path.isAbsolute(r) && isImage(r) ? r : null;
+}
 // 3D 模型多给几项：预览图、文件大小、贴图、面数
 function model3dInfo(data, f, meta) {
   const poster = postersOf(f)[0];
@@ -234,7 +240,7 @@ function draftItem(data, folder, f, chars) {
   const meta = readMeta(f) || {};
   let at = meta.createdAt;
   if (!at || isNaN(Date.parse(at))) { try { at = fs.statSync(f).mtime.toISOString(); } catch { at = null; } }
-  const refs = refItems(data, meta.refs);
+  const refs = refItems(data, meta.refs).map((r, i) => !r.rel && !r.gone && path.isAbsolute(r.path) && isImage(r.path) ? { ...r, src: `/draft-ref/${i}/${toRel(data, f).split('/').map(encodeURIComponent).join('/')}` } : r);
   return { file: toRel(data, f), folder, at, type: mediaType(f), ...(isModel(f) ? model3dInfo(data, f, meta) : {}), site: meta.site?.name ? { id: String(meta.site.id || ''), name: String(meta.site.name) } : null, imported: !!meta.importedAt, prompt: meta.prompt || '', model: meta.model || '', jimengModel: meta.jimengModel || '', ratio: meta.ratio || '',
     redo: redoInfo(meta), cost: meta.api?.cost?.amount != null ? { amount: Number(meta.api.cost.amount), currency: String(meta.api.cost.currency || 'USD') } : null,  from: meta.from || '', negative: meta.negative || '', seed: meta.seed ?? meta.comfy?.seed ?? null, seconds: meta.seconds ?? null, refs, characters: charactersOf(data, meta, chars),
     recipe: meta.recipe?.id ? { id: String(meta.recipe.id), version: String(meta.recipe.version || '') } : null, savedTo: Array.isArray(meta.savedTo) ? meta.savedTo : [],

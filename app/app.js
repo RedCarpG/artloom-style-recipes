@@ -23,6 +23,7 @@
 //   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
 //   chat-draw.js「问 AI」里的出图提议卡片（AI 写提议，用户点「出图」才出；chat.js 画消息时带上；排在 app.js 前，只放函数）
 //   external-edit.js 用外部软件打开出图、回到窗口时收回改过的图、设置里的「图片软件」
+//   tool-jobs.js 创作页的「其他工具」：别的项目、AI 直接跑出图命令的任务，进度和成品（后台 app/tool-jobs.mjs）
 //   draw-card.js 左下角「出图中」小卡：出图时去了别的页面，显示在出什么、进度，点了跳回发起的地方（GET /api/jobs）
 // 加载时就要跑的语句只能用到排在前面的文件里的东西；函数里互相调用不受顺序限制。
 'use strict';

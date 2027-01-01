@@ -1822,3 +1822,8 @@ dialog:has(> .sbs-dlg) { width: 96vw; height: 94vh; max-width: none; max-height:
   .filter .seg .chip { white-space: nowrap; padding-inline: 8px; }
   .filter .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
+/* 手机看大图：双指放大、左右划换图，工具栏只留缩放比例和适应窗口 */
+@media (max-width: 560px) {
+  dialog .viewer-head { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+  .viewer-head .viewer-cap, .viewer-head .viewer-help, .viewer-head [data-zoom1], .viewer-head [data-zoomstep] { display: none; }
+}

@@ -9,6 +9,7 @@
   "source": [
     "https://huggingface.co/Laxhar/noobai-XL-1.1"
   ],
+  "download": { "repo": "Laxhar/noobai-XL-1.1", "path": "NoobAI-XL-v1.1.safetensors" },
   "license": "fair-ai-public-license-1.0-sd：禁止一切商用，发布的衍生模型和 LoRA 要开源",
   "note": "eps 版；别下 Vpred 版，用法不同",
   "checked": "2026-11-29"

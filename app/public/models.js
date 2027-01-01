@@ -29,7 +29,7 @@ function comfyHomePanelHtml(h) {
   const where = h.home ? esc(h.home) : '<span class="warn">未找到</span>';
   const src = h.setting ? '本机设置指定' : h.home ? '自动找到的' : '';
   return `<div class="panel comfy-panel"><div class="panel-head"><h2>位置和端口 <span class="muted small">${src}</span></h2>
-    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="选择 ComfyUI 文件夹：便携版选择包含 ComfyUI 和 python_embeded 的一级；自行克隆或由 Stability Matrix 安装的选择包含 main.py 和 venv 的一级">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="取消指定位置，恢复自动查找">恢复自动查找</button>' : ''}</span></div>
+    <span class="set-acts"><button class="btn" data-comfyhome="pick" title="便携版选择包含 ComfyUI 和 python_embeded 的文件夹，桌面版选择包含 ComfyUI 和 standalone-env 的文件夹，其他装法选择包含 main.py 和 venv 的文件夹">选择文件夹…</button>${h.setting ? ' <button class="btn" data-comfyhome="auto" title="取消指定位置，恢复自动查找">恢复自动查找</button>' : ''}</span></div>
     <div class="kv"><span><b>文件夹</b>${where}</span>${h.home ? `<span><b>模型文件</b>${esc(comfyModelsDir(h.home))}</span>` : ''}${h.port ? `<span title="${esc(comfyPortTip(h))}"><b>端口</b>${esc(String(h.port))}${h.portSetting ? ' <span class="muted small">本机设置指定</span>' : ''} <button class="btn small-btn" data-comfyport>更改端口…</button></span>` : ''}</div>
     <p class="muted small" title="${esc(comfyAutoText(comfyDotLast))}">查看状态、启动、释放显存和关闭，请使用顶栏「模型与服务」。</p></div>`;
 }
@@ -50,7 +50,7 @@ async function paintComfyPanel() {
     let home = '';
     if (b.dataset.comfyhome === 'pick') {
       b.disabled = true;
-      try { home = (await api('POST', '/api/pick-folder', { description: '选择 ComfyUI 的文件夹（里面有 ComfyUI 和 python_embeded）' })).path; } catch (e) { toast(e.message); }
+      try { home = (await api('POST', '/api/pick-folder', { description: '选择 ComfyUI 的文件夹' })).path; } catch (e) { toast(e.message); }
       b.disabled = false;
       if (!home) return;
     }

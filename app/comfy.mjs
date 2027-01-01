@@ -10,19 +10,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { withReason } from './comfy-errors.mjs';
 
 export const DEFAULT_URL = 'http://127.0.0.1:8188';
 
 // ---- 本机 ComfyUI 装在哪、是哪种装法 ----
-// 认两种：
+// 认三种：
 //   便携版（Windows）：<home>\python_embeded\python.exe + <home>\ComfyUI\main.py
 //   直接装的：<home>/main.py + <home>/venv（或 .venv）里的 Python。自己 git clone 的、Stability Matrix 装的
 //   （它的数据文件夹里的 Packages/ComfyUI）都是这样，macOS、Linux 上也是
-// 返回 { kind: 'portable' | 'venv', root: main.py 所在的文件夹, python }，不是 ComfyUI 返回 null
+//   官方桌面版（Comfy Desktop）：<home>\standalone-env\python.exe + <home>\ComfyUI\main.py
+// 返回 { kind: 'portable' | 'desktop' | 'venv', root: main.py 所在的文件夹, python }，不是 ComfyUI 返回 null
 export function comfyLayout(home) {
   if (!home) return null;
   const has = (...p) => fs.existsSync(path.join(home, ...p));
   if (has('python_embeded', 'python.exe') && has('ComfyUI', 'main.py')) return { kind: 'portable', root: path.join(home, 'ComfyUI'), python: path.join(home, 'python_embeded', 'python.exe') };
+  // 官方桌面版 Comfy Desktop 装的每一份：<home>\standalone-env 里带 Python，旁边是 ComfyUI
+  for (const py of [['python.exe'], ['bin', 'python3']]) if (has('standalone-env', ...py) && has('ComfyUI', 'main.py')) return { kind: 'desktop', root: path.join(home, 'ComfyUI'), python: path.join(home, 'standalone-env', ...py) };
   if (has('main.py') && has('comfy')) {
     for (const v of ['venv', '.venv']) for (const py of [['Scripts', 'python.exe'], ['bin', 'python'], ['bin', 'python3']]) {
       if (has(v, ...py)) return { kind: 'venv', root: home, python: path.join(home, v, ...py) };
@@ -90,6 +94,11 @@ export function detectComfyHome({ env = process.env } = {}) {
     .concat([home, path.join(home, 'Desktop'), path.join(home, 'Downloads'), path.join(home, 'Documents')]);
   detected = '';
   for (const b of bases) for (const n of names) if (!detected && isComfyHome(path.join(b, n))) detected = path.join(b, n);
+  // 官方桌面版默认装在这两处，一份一个文件夹
+  for (const d of [env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Comfy-Desktop', 'ComfyUI-Installs'), path.join(home, 'ComfyUI-Installs')].filter(Boolean)) {
+    if (detected) break;
+    try { detected = fs.readdirSync(d).map(n => path.join(d, n)).find(isComfyHome) || ''; } catch { /* 没装 */ }
+  }
   return detected;
 }
 
@@ -623,7 +632,7 @@ async function comfyWait(url, graph, clientId, sock, { onTick, maxMs }) {
     if (!e) continue;
     if (e.status?.status_str === 'error') {
       const m = (e.status.messages || []).find(x => x[0] === 'execution_error')?.[1];
-      throw new Error('ComfyUI 出图出错：' + (m ? `${m.node_type}：${m.exception_message}` : '未返回原因'));
+      throw new Error('ComfyUI 出图出错：' + (m ? withReason(`${m.node_type}：${m.exception_message}`) : '未返回原因'));
     }
     const imgs = Object.values(e.outputs || {}).flatMap(o => o.images || []).filter(i => i.type === 'output');
     if (!imgs.length) continue;

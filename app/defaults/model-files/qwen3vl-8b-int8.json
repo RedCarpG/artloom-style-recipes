@@ -5,10 +5,12 @@
   "arch": "qwen-image",
   "file": "qwen3vl_8b_int8_convrot.safetensors",
   "bytes": 9350798360,
+  "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
   "source": [
     "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
     "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
   ],
+  "download": { "repo": "Comfy-Org/Qwen-Image-2.1", "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors" },
   "license": "Qwen Research License：只允许研究或评估用途，商用要另外授权（https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE）",
   "checked": "2026-11-23",
   "note": "Comfy-Org/Qwen-Image-2.1 的 text_encoders/ 下（9.35GB）"

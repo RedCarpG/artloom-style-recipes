@@ -238,10 +238,10 @@ export let comfyStarting = null; // 正在启动时的 Promise，几个请求一
 // 返回实际连的地址：端口被 Windows 预留时会自动换一个（记进本机设置的 comfyPort，见 comfy-port.mjs），调用的地方之后要用返回的这个
 export async function ensureComfy(url, home, onStep) {
   if (await comfyStatus(url)) return url;
-  if (!home) throw new Error('ComfyUI 未运行，且未找到其安装位置（本机设置 comfyHome、模型档案 comfy.home 均未填写，常见位置也未找到），无法自动启动：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
+  if (!home) throw new Error('未找到 ComfyUI，无法出图。请在「模型」页安装，或指定它的位置');
   if (!comfyStarting) comfyStarting = (async () => {
     const lay = comfyLayout(home);
-    if (!lay) throw new Error('在 ' + home + ' 未找到 ComfyUI：要么是便携版那一层（里面有 python_embeded 和 ComfyUI），要么是有 main.py 和 venv 的那一层');
+    if (!lay) throw new Error('在 ' + home + ' 未找到 ComfyUI：便携版选择包含 python_embeded 和 ComfyUI 的文件夹，桌面版选择包含 standalone-env 的文件夹，其他装法选择包含 main.py 和 venv 的文件夹');
     const py = lay.python, main = path.join(lay.root, 'main.py');
     // 先查端口：被 Windows 预留就换一个（记进本机设置），被别的程序占着就等一会儿（可能是出图命令刚开的 ComfyUI 还没好），不行就报人话
     try {
@@ -266,7 +266,8 @@ export async function ensureComfy(url, home, onStep) {
       if (await comfyStatus(url)) return url;
       if (exited !== null) {
         const tail = fs.readFileSync(COMFY_LOG, 'utf8').trim().split('\n').slice(-3).join(' / ');
-        throw new Error((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app/comfyui.log）');
+        const more = fs.readFileSync(COMFY_LOG, 'utf8').slice(-4000);
+        throw new Error((explainComfyExit(more, urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app/comfyui.log）');
       }
       onStep?.(`正在启动 ComfyUI，已经 ${Math.round((Date.now() - t0) / 1000)} 秒`);
     }

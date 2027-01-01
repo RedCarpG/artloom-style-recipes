@@ -31,6 +31,7 @@ import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './dra
 import { glbInfo } from './glb-info.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
 import { credits } from './jimeng.mjs';
+import { cancelSetup, dismissSetup, setupBusy, setupState, startSetup } from './local-setup.mjs';
 import { civitaiDirs, civitaiJobView, civitaiJobs, civitaiKey, startCivitaiInstall } from './civitai-jobs.mjs';
 import { RESERVE_MAX_GB, gpuLoad, reserveGB } from './gpu-load.mjs';
 import { routes } from './routes.mjs';
@@ -241,7 +242,7 @@ Object.assign(routes, {
     if (dir) {
       abs = path.resolve(dir);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('找不到这个文件夹：' + dir);
-      if (!isComfyHome(abs)) throw new Error('这个文件夹里未找到 ComfyUI：便携版选里面有 ComfyUI 和 python_embeded 的那一层；别的装法（自己克隆的、Stability Matrix 装的）选有 main.py 和 venv 的那一层');
+      if (!isComfyHome(abs)) throw new Error('此文件夹中未找到 ComfyUI。便携版选择包含 ComfyUI 和 python_embeded 的文件夹，桌面版选择包含 ComfyUI 和 standalone-env 的文件夹，其他装法选择包含 main.py 和 venv 的文件夹');
     }
     updateSettings(s => { if (abs) s.comfyHome = abs; else delete s.comfyHome; });
     return comfyHomeView();
@@ -296,10 +297,16 @@ Object.assign(routes, {
     const comfy = comfyJobs.filter(j => j.state === 'running').length;
     // 批量重转：正在转（不算停在报价等确认的；出图命令那部分已经算在 draw 里，这里只多算本机步骤那种）
     const batch = [...convertBatches.values()].filter(b => b.state === 'running' && !b.job).length;
-    const download = civitaiJobs.filter(j => j.state === 'running').length;
+    const download = civitaiJobs.filter(j => j.state === 'running').length + (setupBusy() ? 1 : 0);
     const plugin = pluginBusy() ? 1 : 0; // 装插件到一半重启，custom_nodes 里会留下装了一半的
     return { draw, comfy, batch, download, plugin, running: draw + comfy + batch + plugin };
   },
+  // ---- 本机出图一键安装（app/local-setup.mjs）----
+  'GET /api/local-setup': async () => setupState(await currentHardware()),
+  'POST /api/local-setup/start': async req => startSetup(await body(req), await currentHardware()),
+  'POST /api/local-setup/cancel': () => cancelSetup(),
+  'POST /api/local-setup/dismiss': () => dismissSetup(),
+
   // ---- ComfyUI 插件（app/comfy-plugins.mjs）：只装可信名单里的（模型档案、工作流里写明的 plugins）----
   // { home, reason（不空 = 装、更新做不了，页面按钮变灰）, git, plugins: [{ name, repo, dir, nodes, from, installed, git }], bad, jobs }
   'GET /api/comfy/plugins': async () => {

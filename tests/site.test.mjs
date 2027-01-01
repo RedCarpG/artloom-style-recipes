@@ -23,6 +23,7 @@ function loadCore({ demo, files = {} }) {
   const el = () => ({ classList: { add() {}, remove() {} }, textContent: '', innerHTML: '', offsetHeight: 40, querySelector: () => null, insertAdjacentHTML: (pos, h) => inserted.push(h) });
   const toastEl = el();
   const document = {
+    addEventListener() {},
     documentElement: { hasAttribute: n => demo && n === 'data-demo', style: { setProperty() {} } },
     getElementById: id => (id === 'toast' ? toastEl : el()),
     querySelector: () => el(),

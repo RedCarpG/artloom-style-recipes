@@ -13,6 +13,21 @@ const drawCardTrack = (id, hash = location.hash) => { if (id) drawShown.set(id, 
 // 当前配方页看的是哪个模型的提示词（不是这一版主模型时，拖进来的出图记成这个模型）
 let curRenderModel = ''; // 每个配方当前看的版本、出图筛选（这一版 'this' / 全部 'all'、分支、收藏/打分）、对比选中的两张
 
+// ---------- 页面看不看得见 ----------
+// document.hidden 只管标签页切走、窗口最小化。ArtLoom 嵌在别的软件的窗口里（iframe）、那边切到别的页时它仍是 false，
+// 定时器也照走，所以再看整个页面还在不在窗口的可见范围里（不显示、移到外面都算不在；只盖住、设成透明的认不出，照常查询）。
+// 看不见时不用的定时查询停下，用 onPageSight 登记的函数在变化时调：f(true) 是回来了，马上查一次。等出图结果的查询不停，完成提醒靠它
+let pageOffView = false;
+const pageUnseen = () => document.hidden || pageOffView;
+const pageSightFns = [];
+const onPageSight = f => pageSightFns.push(f);
+const pageSightTell = () => pageSightFns.forEach(f => f(!pageUnseen()));
+document.addEventListener('visibilitychange', pageSightTell);
+if (window.IntersectionObserver) new IntersectionObserver(l => {
+  const off = !l.at(-1).isIntersecting;
+  if (off !== pageOffView) { pageOffView = off; pageSightTell(); }
+}).observe(document.documentElement);
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- 演示版（GitHub Pages 上的静态网站，tools/build-site.mjs 生成）----------

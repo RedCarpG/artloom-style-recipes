@@ -4,6 +4,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 
 **先读数据文件夹的 `dev/NOTES.md`（有的话）**：数据文件夹默认是项目的 `data/`，写了 `app/settings.local.json` 的 `dataDir`（或环境变量 `RECIPE_DATA`）就在那里。那份文件是这台电脑和用户自己的约定（仓库地址、本机路径、分支流程、个人习惯），这份 `CLAUDE.md` 只写通用的；两边冲突时以 `dev/NOTES.md` 为准。
 - 页面脚本按页面和功能分成几个普通 `<script>`（不是模块，共用全局，`index.html` 按顺序加载）：哪个文件管什么写在 `app/public/app.js` 开头。加新文件要加进 `index.html`（测试会查）；加载时就跑的语句只能用排在前面的文件里的东西。
+- 页面里新加定时查询：看不见时不用的先看 `pageUnseen()`，用 `onPageSight` 在回来时马上查一次（`core.js`；嵌在别的软件里切走时 `document.hidden` 认不出）；等出图结果、报完成的不能停。改了跑 `tests/page-sight.test.mjs`。
 - 启动：`启动 ArtLoom.cmd`（快捷方式也是它）→ `tools/start.ps1`：17567 上已经是 ArtLoom 就只开窗口、不重启；没开就在后台开 server，再用 `msedge --app=` 开一个单独窗口（用平常的 Edge 资料，不另开浏览器实例；没 Edge 找 Chrome，再没有用默认浏览器）。`建快捷方式.cmd`（`tools/shortcut.ps1`）在桌面、开始菜单建带图标（`app/public/icon.ico`）的快捷方式。前端还是普通网页，别依赖窗口特有的东西；外部链接照常 `target="_blank"`。重启是 `重启 ArtLoom.cmd`（`start.ps1 -Restart`），先问 `GET /api/busy`，有图在出就弹窗确认；出图任务都在内存里，别让启动入口偷偷重启。页面里也能重启：设置的「重启后台」、顶栏的更新提示（`GET /api/version` 比启动时和现在的代码，`app/version.mjs`）→ `POST /api/restart` 用 `Start-Process` 另起 `start.ps1 -Restart -NoWindow -NoPrompt`（页面已经问过有没有图在出）。
 
 ## 数据在单独的文件夹

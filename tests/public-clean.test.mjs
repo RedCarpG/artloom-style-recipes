@@ -49,6 +49,8 @@ const RULES = [
 
 // 图片白名单：应用图标，和测试 fixture 里 1×1 的 PNG
 const ICONS = new Set(['app/public/icon.ico', 'app/public/icon.png', 'app/public/icon.svg']);
+// 各家服务的标志（brands/LICENSE.txt 写了来源和许可）：只许小的纯矢量 SVG，里面不能嵌图、不能引外面的东西
+const isBrand = (f, full) => /^app\/(public\/)?brands\/[a-z0-9-]+\.svg$/.test(f) && (s => s.length < 10000 && !/<image|<script|data:|href="(?!#)/i.test(s))(fs.readFileSync(full, 'utf8'));
 const pngSize = b => b.length > 24 && b.readUInt32BE(0) === 0x89504e47 ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null;
 
 function privateList() {
@@ -76,10 +78,10 @@ test('公开仓库：要进 git 的文件里没有个人信息、密钥、聊天
   assert.deepEqual(hits, [], '下面这些不该出现在公开仓库里（改成通用写法；本机、个人的约定写进数据文件夹的 dev/NOTES.md）：\n' + hits.join('\n'));
 });
 
-test('公开仓库：图片只有应用图标和测试用的 1×1 PNG（截图、出图、参考图放别的仓库）', () => {
+test('公开仓库：图片只有应用图标、各家标志和测试用的 1×1 PNG（截图、出图、参考图放别的仓库）', () => {
   const bad = [];
   for (const f of FILES.filter(f => IMAGE.test(f))) {
-    if (ICONS.has(f)) continue;
+    if (ICONS.has(f) || isBrand(f, path.join(ROOT, f))) continue;
     const size = pngSize(fs.readFileSync(path.join(ROOT, f)));
     if (f.startsWith('tests/fixtures/') && size && size[0] === 1 && size[1] === 1) continue;
     bad.push(`${f}${size ? `（${size[0]}×${size[1]}）` : ''}`);
@@ -112,7 +114,7 @@ test('公开网站：生成的介绍页和演示版里没有个人信息、私�
     const hits = [], badImages = [];
     for (const f of files) {
       if (IMAGE.test(f)) {
-        if (/^(app\/)?icon\.(ico|png|svg)$/.test(rel(f))) continue;
+        if (/^(app\/)?icon\.(ico|png|svg)$/.test(rel(f)) || isBrand(rel(f), f)) continue;
         if (!isPlaceholderPng(fs.readFileSync(f))) badImages.push(rel(f));
         continue;
       }

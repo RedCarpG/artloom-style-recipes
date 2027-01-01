@@ -36,14 +36,17 @@ window.addEventListener('focus', checkExternal);
 checkExternal();
 
 // ---- 用外部软件打开 3D 模型（作品、角色定稿旁边的「打开」）：只传编号，后台（app/open-model.mjs）找文件、启动设置里的「3D 查看软件」 ----
+let opening3d = false; // 没选程序时要先问 Windows 有没有默认程序，得等一两秒：先说一声，重复点不算
 async function openModel3d(id) {
+  if (opening3d) return;
+  opening3d = true; toast('正在打开…');
   const open = () => api('POST', '/api/models3d/open', { id });
   try {
     let r = await open();
     // 系统默认打不开、选过的程序没了：当场选一个，选好接着打开
     if (r.choose) { if (!await pickExtApp('set-viewer3d', await api('GET', EXT_APPS['set-viewer3d'].url), r.choose)) return; r = await open(); }
     toast(r.viewer ? `已用${r.viewer}打开` : r.choose);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message); } finally { opening3d = false; }
 }
 const open3dBtn = (id, cls = 'class="btn"') => id ? `<button type="button" ${cls} data-open3d="${esc(id)}" title="用外部软件打开，在设置的「3D 查看软件」中选择">打开</button>` : '';
 

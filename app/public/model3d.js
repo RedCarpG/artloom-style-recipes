@@ -8,6 +8,17 @@ const VIEWS_3D = { front: '正面', left: '左侧', back: '背面', right: '右�
 const TEX_3D = { none: '无贴图', standard: '标准贴图', detailed: '高清贴图', extreme: '8K 贴图' };
 const FACES_3D = [500, 2000, 5000, 10000, 30000, 100000, 300000, 1000000, 2000000];
 const canView3d = f => /\.(glb|vrm)$/i.test(f);
+// Tripo 网站的两种：HD Model 细节多、面多，Smart Mesh 面少、布线规整。名字照网站的写；同一家两种都有时创作页能切换
+const MESH_3D = { hd: { name: 'HD Model', word: '细节多', tip: '细节最多，适合展示和渲染' }, smart_mesh: { name: 'Smart Mesh', word: '面少规整', tip: '面数少、布线规整，适合游戏和绑定骨骼' } };
+// 画成一个球的网格：HD 线密，Smart 线疏。small 是一行设置里的小图标，线少一点免得糊成一团
+function meshPic(f, size = 48, small = size < 30) {
+  const n = f === 'hd' ? (small ? 3 : 8) : 1, R = 21, w = small ? 2.4 : f === 'hd' ? .9 : 1.8, out = [`<circle cx="24" cy="24" r="${R}"/>`, `<path d="M24 3v42M3 24h42"/>`];
+  for (let i = 1; i <= n; i++) {
+    const k = Math.sin(i / (n + 1) * Math.PI / 2) * R, h = Math.sqrt(R * R - k * k);
+    out.push(`<ellipse cx="24" cy="24" rx="${k.toFixed(1)}" ry="${R}"/>`, ...[-1, 1].map(s => `<path d="M${(24 - h).toFixed(1)} ${(24 + s * k).toFixed(1)}h${(2 * h).toFixed(1)}"/>`));
+  }
+  return `<svg class="mesh-pic" viewBox="0 0 48 48" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${w}" aria-hidden="true">${out.join('')}</svg>`;
+}
 const facesText = n => n >= 10000 ? `${n / 10000} 万面` : `${n} 面`;
 const sizeText = n => n == null ? '' : n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`;
 const CUBE_SVG = '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8.2 4.7v9.6L12 21.5l-8.2-4.7V7.2z"/><path d="M3.8 7.2L12 12l8.2-4.8M12 12v9.5"/></svg>';

@@ -53,6 +53,10 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 .tiles .opts-list { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
 .tiles .opts-list button { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 2px; background: var(--raised); font-size: 13px; }
 .tiles.flat .opts-list button { min-height: 40px; }
+.tiles.opts-mesh .opts-list { grid-template-columns: 1fr 1fr; }
+.tiles.opts-mesh .opts-list button { gap: 2px; padding: 12px 8px; text-align: center; }
+.opts-mesh b { margin-top: 6px; font-size: 14px; font-weight: 600; } .opts-mesh small { font-size: 13px; color: var(--muted); }
+.mesh-pic { flex: none; } .opts-mesh [aria-pressed=true] .mesh-pic { color: var(--accent); }
 .tiles.opts-tex .opts-list { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 .tiles .opts-list button:hover { background: #262c39; }
 .tiles .opts-list button[aria-pressed=true] { background: var(--accent-soft); }
@@ -177,6 +181,7 @@ main:has(> .create-page) { padding-bottom: 0 !important; } /* 一屏放下，不
 .stage-sum { display: flex; align-items: center; gap: 2px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
 .stage-sum button { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .stage-sum button:first-child { flex: 0 1 auto; min-width: 70px; }
+.stage-sum:has([data-pane=mesh]) button:first-child { min-width: 118px; } /* 留得下型号 */
 .sum-name { overflow: hidden; text-overflow: ellipsis; }
 .stage-sum button:hover { background: var(--accent-soft); }
 .stage-sum .changed { color: var(--star); }
@@ -201,7 +206,7 @@ main:has(> .create-page) { padding-bottom: 0 !important; } /* 一屏放下，不
 .sum-pop { position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 0; width: max-content; min-width: 200px; max-width: min(440px, 100%); max-height: min(420px, 56dvh); box-sizing: border-box; padding: 12px; overflow: auto; scrollbar-width: thin; border-radius: 14px; background: #1e232e; box-shadow: 0 10px 40px var(--bg), 0 0 0 1px #343b4a; transform-origin: var(--tip, 50%) 100%; animation: pop-in .2s var(--ease); }
 .sum-pop[hidden] { display: none; }
 @keyframes pop-in { from { transform: scale(.92) translateY(8px); opacity: 0; } }
-.sum-pop.pop-ratio, .sum-pop.pop-who { width: 400px; } .sum-pop.pop-refs { width: 360px; } .sum-pop.pop-use { width: 360px; }
+.sum-pop.pop-ratio, .sum-pop.pop-who { width: 400px; } .sum-pop.pop-refs { width: 360px; } .sum-pop.pop-mesh { width: 320px; } .sum-pop.pop-use { width: 360px; }
 .sum-pop .tiles .opts-list button, .sum-pop .ref-add { background: #2b3241; }
 .sum-pop .opts-list button:hover, .sum-pop .tiles .opts-list button:hover { background: #363f51; }
 .sum-pop .opts-list button[aria-pressed=true] { background: #2f3c56; }

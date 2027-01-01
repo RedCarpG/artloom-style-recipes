@@ -127,7 +127,7 @@ import { findVideo, videoModels, videoProblem, defaultDuration, quoteVideo, subm
 import { loginToken } from '../app/mcp.mjs';
 import { maskedSettings, readSettingsFile } from '../app/settings-file.mjs';
 import { saveCardModel } from '../app/card-models.mjs';
-import { find3d, models3d, problem3d, defaultTexture, quote3d, privacyOf, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
+import { familyOf, find3d, models3d, problem3d, defaultTexture, quote3d, privacyOf, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
 import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
 import { startToolJob } from '../app/tool-jobs.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
@@ -292,7 +292,7 @@ function listModels() {
   }
   const videos = providers.filter(p => isChosen(p.id)).flatMap(p => videoModels(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，按量收费${providerKey(p, { settings }) ? '' : '；还没填 key'}）`));
   if (videos.length) log('  【视频】加 --kind video，先报价：\n' + videos.join('\n'));
-  const solids = providers.filter(p => isChosen(p.id)).flatMap(p => models3d(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}，${p.mcp ? '扣会员积分' : '按量收费'}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
+  const solids = providers.filter(p => isChosen(p.id)).flatMap(p => models3d(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${familyOf(m) ? familyOf(m) + '，' : ''}${p.name}，${p.mcp ? '扣会员积分' : '按量收费'}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
   if (solids.length) log('  【3D 模型】加 --kind 3d，先报价：\n' + solids.join('\n'));
   const rigs = providers.filter(p => isChosen(p.id)).flatMap(p => rigsOf(p).map(m => `  ${`${p.id}:${m.id}`.padEnd(22)}  ${m.name}（${p.name}${providerKey(p, { settings }) ? '' : p.mcp ? '；还没登录' : '；还没填 key'}）`));
   if (rigs.length) log('  【绑定骨骼】--rig <模型.glb>，先报价：\n' + rigs.join('\n'));

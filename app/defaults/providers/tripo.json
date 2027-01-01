@@ -13,6 +13,7 @@
     {
       "id": "v3.5-20261108",
       "name": "Tripo H3.5",
+      "family": "hd",
       "text": true,
       "promptLimit": 1024,
       "maxRefs": 4,
@@ -58,6 +59,7 @@
     {
       "id": "P1-20260311",
       "name": "Tripo P1 低面数",
+      "family": "smart_mesh",
       "text": true,
       "promptLimit": 1024,
       "maxRefs": 4,
@@ -95,6 +97,7 @@
     {
       "id": "v3.1-20260211",
       "name": "Tripo H3.1",
+      "family": "hd",
       "text": true,
       "promptLimit": 1024,
       "maxRefs": 4,

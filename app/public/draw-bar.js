@@ -67,7 +67,7 @@ function drawBarCaps(m) {
   return { local, maxRefs: c.maxRefs ?? m?.maxRefs ?? null, ratios: c.ratios || m?.ratios || null,
     resolutions: c.resolutions || m?.resolutions || null, defaultResolution: c.defaultResolution || m?.defaultResolution || null,
     count, params: c.params || [], loras: !!c.loras, durations: c.durations || null, defaultDuration: c.defaultDuration || null, audio: c.audio || false, frames: c.frames || 0,
-    textures: c.textures || null, faces: c.faces || null, views: c.views || '', text: c.text !== false, privacy: c.privacy || null }; // 3D 模型（创作页）
+    textures: c.textures || null, faces: c.faces || null, views: c.views || '', family: c.family || '', text: c.text !== false, privacy: c.privacy || null }; // 3D 模型（创作页）
 }
 // 出图方案里挂的 LoRA（默认强度）：模型档案的组成（LIB.models[]._parts，和配方页的 LoRA 强度框同一份）；
 // 局部重绘这类操作在档案里写了 loras: false 的不挂

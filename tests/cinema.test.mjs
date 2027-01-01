@@ -128,6 +128,7 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
 
 test('创作页：大图在收藏的和高分的图里轮播，能暂停，弃用的不放；点主画面左右切换，不弹窗口；作品详情里点图就地放大，Esc 先还原', { skip }, async () => {
   const p = await open('#/drafts');
+  await p.waitForFunction(() => LIB); // 资料读完才能收藏
   await p.evaluate(async () => { for (const n of ['a', 'b', 'c']) if (!FAV.has(`drafts/ArtLoom/cine/${n}.png`)) await setFav(`drafts/ArtLoom/cine/${n}.png`, true); await api('POST', '/api/drafts/discard', { files: ['drafts/ArtLoom/cine/c.png'], on: true, reason: '试' }); });
   await p.goto(srv.base + '/#/create'); await p.reload(); await p.waitForFunction(() => createUi.ready);
   const rels = await p.evaluate(() => createShow().map(x => x.rel));

@@ -11,6 +11,7 @@
 //   create.js「创作」页（首页）：写要做什么、选用什么做，直接生成、先报价，或建一个在网站完成的任务；下面是待处理的
 //   create-compare.js 创作页的「对比模型…」：同一份描述交给几个模型，合计报价、确认后并排出
 //   draft-tasks.js「作品」页的导入、待在网站完成的任务、筛选
+//   vrm-view.js VRM 角色的预览（卡通材质的阴影、描边；用到时才加载 vendor/three-vrm.min.js）
 //   model3d.js 3D 模型：作品页的格子和可旋转的预览（用到时才加载 vendor/model-viewer.min.js）、创作页选哪一面、从作品和角色里挑图
 //   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表

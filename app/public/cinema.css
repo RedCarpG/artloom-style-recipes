@@ -148,7 +148,7 @@ main:has(> .create-page) { padding-bottom: 0 !important; } /* 一屏放下，不
 .stage[data-side="-1"] .stage-nav.prev, .stage[data-side="1"] .stage-nav.next, .stage-nav:focus-visible { opacity: 1; background: rgb(7 9 13 / .6); }
 .stage.by-arrow .stage-nav { opacity: .85; background: rgb(255 255 255 / .1); } .stage.by-arrow .stage-nav:hover { opacity: 1; background: rgb(255 255 255 / .2); }
 .stage-nav:active { transform: scale(.92); }
-.stage-pic .stage-3d { position: absolute; inset: 56px 0 190px; width: auto; height: auto; --poster-color: transparent; --progress-bar-color: transparent; background: none; cursor: grab; }
+.stage-pic .stage-3d { display: block; position: absolute; inset: 56px 0 190px; width: auto; height: auto; --poster-color: transparent; --progress-bar-color: transparent; background: none; cursor: grab; }
 .stage-3d:active { cursor: grabbing; } .stage-3d.parked { transform: translateX(200vw); pointer-events: none; }
 .stage-3d:not(.parked) { animation: solid-in .35s var(--ease); }
 .stage-wait { position: absolute; left: 50%; top: calc((100% - 246px) / 2 + 56px); z-index: 1; translate: -50% -50%; pointer-events: none; }

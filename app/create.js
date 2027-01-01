@@ -501,6 +501,18 @@ function createPaintItem(it) {
   const el = view.querySelector(`[data-citem="${it.id}"]`);
   if (el) { el.innerHTML = createItemHtml(it); createBindItem(el, it); }
 }
+// 最近作品：首页下面一排，点开就是作品详情；一批只列最后一张，弃用的不列
+const CREATE_RECENT = 12;
+const createRecent = () => worksBatches(worksAll().filter(x => !x.it.discarded)).slice(0, CREATE_RECENT); // drafts.js
+function createRecentHtml() {
+  const l = createRecent();
+  if (!l.length) return '';
+  const cell = b => {
+    const it = b.items.at(-1), pic = it.type === 'image' ? it.file : it.poster, tip = [b.g.name, draftTime(it.at), it.prompt].filter(Boolean).join(' · ');
+    return `<button type="button" class="recent-cell" data-recent="${esc(it.file)}" title="${esc(tip)}" aria-label="查看作品：${esc(tip.slice(0, 80))}">${pic ? `<img src="${thumbUrl(pic)}" ${LAZY} alt="">` : it.type === 'video' ? `<video src="${dataUrl(it.file)}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''}${it.type === 'image' ? '' : `<span class="works-n">${esc(kindWord(it.type))}</span>`}</button>`;
+  };
+  return `<div class="recent-works"><div class="panel-head"><h2>最近作品</h2><a href="#/drafts" class="small">查看全部</a></div><div class="recent-row">${l.map(cell).join('')}</div></div>`;
+}
 function createPaintItems() {
   const box = view.querySelector('[data-createitems]');
   if (!box) return;
@@ -509,7 +521,8 @@ function createPaintItems() {
   const row = it => it.group ? `<div class="task-row cmp-row" data-cgroup="${it.group}">${compareHtml(it.group)}</div>` : `<div class="task-row" data-citem="${it.id}">${createItemHtml(it)}</div>`, n = todo.length + tasks.length;
   box.innerHTML = `${n ? `<div class="draft-tasks"><h2>待处理 <span class="muted small">${n}</span></h2>${todo.map(row).join('')}${tasks.map(taskRow).join('')}<span class="muted small" data-importing role="status"></span></div>` : ''}
     ${done.length ? `<div class="draft-tasks"><h2>最近完成</h2>${done.map(row).join('')}</div>` : ''}
-    ${n || done.length ? '' : '<div class="empty">报价、生成进度和待在网站完成的任务会显示在此处，成品保存在「作品」页。</div>'}`;
+    ${n || done.length || createRecent().length ? '' : '<div class="empty">报价、生成进度和待在网站完成的任务会显示在此处，成品保存在「作品」页。</div>'}${createRecentHtml()}`;
+  box.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => draftInfo(b.dataset.recent)); // drafts.js
   box.querySelectorAll('[data-citem]').forEach(el => createBindItem(el, its.find(x => x.id === el.dataset.citem)));
   box.querySelectorAll('[data-cgroup]').forEach(el => compareBind(el, el.dataset.cgroup));
   const paste = document.onpaste; bindDraftImport(); document.onpaste = paste; // 任务行的按钮、拖入成品；粘贴在这一页是加参考图

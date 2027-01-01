@@ -323,6 +323,8 @@ function askForm(title, inner, setup, okText = '保存') {
   });
 }
 
+// 拖放区。已经有图了（small）就收成标题行右边的一个按钮，拖着文件进窗口时再展开成整块（style.css 的 .drop.small）
+const dropLabel = ({ id, file, small, text, title = '' }) => `<label class="drop ${small ? 'small-drop' : ''}" id="${id}" title="${esc(title || (small ? text : ''))}">${small ? `<span class="drop-btn">添加图片…</span><span class="drop-text">${esc(text)}</span>` : esc(text)}<input type="file" id="${file}" accept="image/*" multiple hidden></label>`;
 // 拖放区 + 选文件 + 本页 Ctrl+V 粘贴
 function bindDrop(dropId, fileId, onFiles) {
   const drop = document.getElementById(dropId), file = document.getElementById(fileId);

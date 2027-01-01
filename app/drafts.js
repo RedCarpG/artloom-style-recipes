@@ -11,7 +11,7 @@ const draftModel = it => modelLabel(it.jimengModel ? { jimengModel: it.jimengMod
 
 async function pageDrafts() {
   setNav('drafts');
-  if (!draftUi.data) view.innerHTML = `${workTabs('all')}<h1>作品</h1><p class="muted">加载中…</p>`;
+  if (!draftUi.data) view.innerHTML = `<div class="panel-head tab-head"><h1>作品</h1>${workTabs('all')}</div><p class="muted">加载中…</p>`;
   try { draftUi.data = await api('GET', '/api/drafts'); } catch (e) { view.innerHTML = `<h1>作品</h1><div class="empty">无法读取作品：${esc(e.message)}</div>`; return; }
   if (location.hash !== '#/drafts') return; // 等的时候切走了
   paintDrafts();
@@ -43,7 +43,9 @@ const draftMoreBtn = (id, more) => more > 0 ? `<p class="center"><button type="b
 // ---------- 作品页：最近 / 按项目，一批合成一格，筛选栏贴顶 ----------
 const OTHER_PROJ = '*other'; // 「其他」：后台标了 minor 的来源（件数少又没起名、没写来源），不各占一个项目
 const WORKS_STEP = 60; // 一次画几格，快滚到底再接着画
-const VIEW_KEY = 'artloom.works.view';
+const VIEW_KEY = 'artloom.works.view', TILE_KEY = 'artloom.works.tile';
+const TILE = [110, 360, 150]; // 缩略图大小：最小、最大、默认（style.css 的 --tile）
+const worksTile = () => { let n = 0; try { n = Number(localStorage.getItem(TILE_KEY)); } catch { /* 读不到就用默认 */ } return n >= TILE[0] && n <= TILE[1] ? n : TILE[2]; };
 const worksUi = { view: (() => { try { return localStorage.getItem(VIEW_KEY) === 'proj' ? 'proj' : 'recent'; } catch { return 'recent'; } })(), proj: '', who: '', time: '', q: '', bad: false, show: WORKS_STEP, tasks: false, list: [], back: 0 };
 // 刚导入、刚建的要看得到：筛选、已弃用、选着的项目都清掉
 const worksReset = () => { Object.assign(worksUi, { proj: '', who: '', time: '', q: '', bad: false, show: WORKS_STEP }); draftUi.type = draftUi.place = ''; };
@@ -105,6 +107,7 @@ function worksBarHtml() {
       ${places.length > 1 ? sel('data-draftplace', '全部平台', draftUi.place, places.map(p => o(p, p, draftUi.place)).join('')) : ''}
       ${cs.length ? sel('data-workswho', '全部角色', u.who, cs.map(c => o(c.id, c.name, u.who)).join('') + o('-', '未指定角色', u.who)) : ''}
       <input type="search" data-worksq placeholder="搜索提示词" aria-label="搜索提示词" value="${esc(u.q)}"><button type="button" class="btn" data-worksclear ${worksFiltered() ? '' : 'hidden'}>清除筛选</button>
+      ${u.view === 'proj' && !u.proj && !draftUi.select && !u.bad ? '' : `<input type="range" class="works-size" data-workssize min="${TILE[0]}" max="${TILE[1]}" step="10" value="${worksTile()}" aria-label="缩略图大小" title="缩略图大小（双击恢复默认）">`}
       ${bad ? `<button type="button" class="chip works-bad ${u.bad ? 'on' : ''}" data-worksbad aria-pressed="${u.bad}" title="标为弃用的作品默认不显示，可以恢复">已弃用 <span class="n">${bad}</span></button>` : ''}</div>
     ${draftUi.select ? `<div class="works-row works-sel"><span class="small" data-draftcount></span><button type="button" class="btn" data-draftall>全选</button>
       <span class="fav-acts">${u.bad ? '<button type="button" class="btn primary" data-worksdrop="off">恢复</button>' : '<button type="button" class="btn" data-worksdrop="on" title="从作品中隐藏，文件保留，可在「已弃用」中恢复">弃用</button><button type="button" class="btn primary" data-draftwhoall>指定角色…</button>'}<button type="button" class="btn" data-draftsel="off">完成</button></span></div>` : ''}</div>`;
@@ -216,12 +219,12 @@ const draftCount = () => {
 function paintDrafts() {
   const { oldQuick = 0 } = draftUi.data || {}, sel = draftUi.select, any = !!draftUi.data?.groups?.length;
   const y = scrollY;
-  view.innerHTML = `<div class="draft-page">${workTabs('all')}<div class="panel-head"><h1 title="文件在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">作品</h1><span class="draft-head"><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色或弃用">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片、视频或 3D 模型：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片、视频或 3D 模型，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
+  view.innerHTML = `<div class="draft-page"><div class="panel-head tab-head"><h1 title="文件在数据文件夹的 drafts/<来源>/，不进 git；收入配方或存入角色时，复制一份到纳入 git 的位置">作品</h1>${workTabs('all')}<span class="draft-head"><span class="muted small" data-importing role="status"></span>${sel ? '' : `${any ? '<button type="button" class="btn" data-draftsel="on" title="多选后批量指定角色或弃用">多选</button>' : ''}<button type="button" class="btn" data-tasknew title="用于只能在网站上完成的图片、视频或 3D 模型：保存提示词，完成后导入成品">新建网站任务…</button><button type="button" class="btn" data-draftimport title="导入图片、视频或 3D 模型，也可以拖入页面或粘贴图片">导入…</button>`}</span></div>
     <div class="drop-hint">拖到此处导入作品；拖到某个任务上，则作为该任务的成品</div>
     ${sel ? '' : draftTasksHtml()}
     ${oldQuick ? `<div class="set-row draft-old"><span>以前存在 tmp/quick 的图 · <b>${oldQuick} 张</b></span>
       <button type="button" class="btn primary" data-draftmigrate title="按出图记录的来源移入作品：先复制、确认复制完成后删除 tmp/quick 里的原图；可重复执行">移入作品</button></div>` : ''}
-    ${any ? worksBarHtml() + '<div data-works></div>' : '<div class="empty">暂无作品。可以在<a href="#/create">「创作」</a>页生成，也可以在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；还可以导入已有的图片、视频和 3D 模型。</div>'}</div>`;
+    ${any ? worksBarHtml() + `<div data-works style="--tile:${worksTile()}px"></div>` : '<div class="empty">暂无作品。可以在<a href="#/create">「创作」</a>页生成，也可以在 Claude、Codex 里说「用 ArtLoom 画一张……」，生成的图会显示在此处；还可以导入已有的图片、视频和 3D 模型。</div>'}</div>`;
   if (any) { paintWorks(); bindWorks(); }
   bindDrafts();
   scrollTo(0, y); // 重画时别跳
@@ -238,6 +241,11 @@ function bindWorks() {
   q.oninput = e => { if (!e.isComposing) search(); };
   q.addEventListener('compositionend', search); // 输入法选好字才搜
   $('.works-bar [data-worksclear]').onclick = worksClear;
+  const size = $('[data-workssize]');
+  if (size) {
+    size.oninput = () => { $('[data-works]').style.setProperty('--tile', size.value + 'px'); try { localStorage.setItem(TILE_KEY, size.value); } catch { /* 不记 */ } };
+    size.ondblclick = () => { size.value = TILE[2]; size.oninput(); };
+  }
   const bad = $('[data-worksbad]'); if (bad) bad.onclick = () => worksGo({ bad: !worksUi.bad });
   // 点格子：多选时是勾选（一批一起勾），平时打开详情；♡ 和「⋯」照常
   $('[data-works]').addEventListener('click', e => {
@@ -395,8 +403,10 @@ function draftInfo(file) {
   const outside = it.refs.map((r, i) => r.rel ? '' : `<span title="${esc(r.path)}">图${i + 1} · ${esc(r.name)}${r.gone ? '（文件已不在）' : ''}</span>`).filter(Boolean).join('、');
   const row = (k, v) => v || v === 0 ? `<div class="set-row"><span class="muted">${k}</span><span>${v}</span></div>` : '';
   modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b>${flat.length > 1 ? `<button type="button" class="btn info-step" data-step="-1" title="上一件（←）" aria-label="上一件" ${at > 0 ? '' : 'disabled'}>‹</button><button type="button" class="btn" data-step="1" title="下一件（→）" aria-label="下一件" ${at < flat.length - 1 ? '' : 'disabled'}>›</button>` : ''}<button type="button" class="btn" data-close>关闭</button></div>
+    <div class="info-body"><div class="info-main">
     ${solid ? view3dHtml(it) : video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">`}
     ${batch.length > 1 ? `<div class="info-strip" role="group" aria-label="同一批">${batch.map((x, i) => `<button type="button" class="${x === it ? 'on' : ''}" data-same="${esc(x.file)}" aria-label="第 ${i + 1} 个" ${x === it ? 'aria-current="true"' : ''}>${x.type === 'image' || x.poster ? `<img src="${thumbUrl(x.poster || x.file)}" alt="">` : i + 1}</button>`).join('')}</div>` : ''}
+    </div><div class="info-side"><div class="info-text">
     ${bad ? `<div class="set-row"><span class="state-chip" data-state="bad">已弃用</span><span>${esc(discardText(bad))}</span></div>` : ''}${dropped.length ? `<p class="small muted">这一批另有 ${dropped.length} 张已弃用：${esc([...new Set(dropped.map(x => x.discarded.reason || '未填写原因'))].join('、'))}</p>` : ''}
     ${row('平台', it.site ? esc(it.site.name) : '')}${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${row('配方', it.recipe ? esc(`${(r => r ? recipeName(r) : it.recipe.id)(byId(LIB.recipes || [], it.recipe.id))} · ${it.recipe.version}`) : '')}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('花费', it.cost ? esc(spendAmount(it.cost.amount, it.cost.currency)) + (it.redo?.count > 1 ? ` <span class="muted small">（${it.redo.count} 张合计）</span>` : '') : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${solid ? row('贴图', esc(TEX_3D[it.texture] || '')) + row('面数', it.faces ? esc(facesText(it.faces)) : '') + row('大小', esc(sizeText(it.size))) + (it.rig ? row('骨骼', esc(rigText(it.rig))) + row('原模型', it.rig.from ? esc(it.rig.from.name) : '') : '') : ''}
@@ -405,7 +415,8 @@ function draftInfo(file) {
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
-    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">重新编辑</button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
+    </div>
+    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">重新编辑</button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div></div></div>`;
   modal.querySelector('[data-toggle]').onclick = () => {
     const next = !bad && batch.length > 1 ? batch[batch.indexOf(it) + 1] || batch[batch.indexOf(it) - 1] : null; // 一批里挑：弃用后接着看下一张
     if (!next) modal.close();

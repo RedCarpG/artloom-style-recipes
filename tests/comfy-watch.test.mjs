@@ -133,6 +133,24 @@ async function fakeHome(name) {
   return { settings, events, kill: () => { const pid = events().find(e => e.pid)?.pid; if (pid) process.kill(pid); } };
 }
 
+// 关的时候 PowerShell 出错（电脑忙时会超时）：下一次再试，试够 5 次就算了；端口上不是 ComfyUI 的不再试
+test('自动关闭没关成：下一次再试，最多 5 次；不是 ComfyUI 的只试一次', { skip: NO_SH }, async () => {
+  const { idleCheck, newIdleState } = await import('../app/comfy-idle.mjs');
+  const dir = fs.mkdtempSync(path.join(tmp, 'ps-')), log = path.join(dir, 'log'), old = { ...process.env };
+  const ps = body => { fs.writeFileSync(log, ''); fs.writeFileSync(path.join(dir, 'powershell'), `#!/bin/sh\necho x >> '${log}'\n${body}\n`, { mode: 0o755 }); };
+  const calls = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length;
+  const f = await fakeComfy();
+  f.st.lastJob = ago(61);
+  const look = async n => { const state = newIdleState(), got = []; for (let i = 0; i < n; i++) got.push((await idleCheck({ url: f.url, settings: {}, state })).stopped); return got; };
+  try {
+    delete process.env.RECIPE_COMFY_STOP_DRYRUN; process.env.PATH = dir + path.delimiter + old.PATH;
+    ps(`[ $(wc -l < '${log}') -gt 1 ] && echo stopped || exit 1`);
+    assert.deepEqual(await look(2), [false, true]);
+    ps('exit 1'); await look(7); assert.equal(calls(), 5);
+    ps('echo other'); await look(3); assert.equal(calls(), 1);
+  } finally { process.env.PATH = old.PATH; if (old.RECIPE_COMFY_STOP_DRYRUN) process.env.RECIPE_COMFY_STOP_DRYRUN = old.RECIPE_COMFY_STOP_DRYRUN; f.close(); }
+});
+
 // 从出图命令走一遍：它启动 ComfyUI → 出图 → 退出，看守留下来释放、关闭
 test('出图命令启动的 ComfyUI：命令退出后有看守接着看', { skip: NO_SH }, async () => {
   const f = await fakeHome('draw'), data = path.join(tmp, 'data');
@@ -178,5 +196,5 @@ test('Windows：起看守的命令退出后，看守真的把 ComfyUI 关掉', {
   delete env.RECIPE_COMFY_STOP_DRYRUN;
   const r = await run(['--input-type=module', '-e', `import { startWatch } from ${JSON.stringify(mod)}; startWatch(${JSON.stringify({ url: 'http://127.0.0.1:' + port, pid: c.pid, settingsFile: writeSettings('w.json', {}) })});`], env).done;
   assert.equal(r.code, 0, r.err);
-  await waitFor(() => gone, { what: '看守关掉 ComfyUI', timeout: 60000 });
+  await waitFor(() => gone, { what: '看守关掉 ComfyUI' });
 });

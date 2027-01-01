@@ -115,10 +115,12 @@ test('页面：作品详情、角色页的「打开」；设置里能换', { ski
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(Number(process.env.PW_MS) || 30000);
     await page.goto(`${srv.base}/#/drafts`);
+    // 提示只显示 2 秒，机器忙时会错过：把出现过的都记下来再查
+    await page.evaluate(() => { const show = toast; window.toasts = []; toast = m => { window.toasts.push(m); show(m); }; });
     await page.locator(`[data-draft="${DIR}/头 部 v1.glb"] .draft-3d`).click();
     const btn = page.locator('.draft-info [data-open3d]');
     await btn.click();
-    await page.locator('#toast.show', { hasText: '已用my viewer打开' }).waitFor();
+    await page.waitForFunction(() => window.toasts.includes('已用my viewer打开'));
     assert.deepEqual(await next(), [fs.realpathSync(at(`${DIR}/头 部 v1.glb`))]);
     await shot(page, 'works');
     await page.setViewportSize({ width: 390, height: 844 }); await btn.scrollIntoViewIfNeeded(); await shot(page, 'works-m');

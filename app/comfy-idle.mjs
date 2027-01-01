@@ -11,11 +11,11 @@ import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
-const FREE_DEFAULT = 10, STOP_DEFAULT = 60;
+const FREE_DEFAULT = 10, STOP_DEFAULT = 60, STOP_TRIES = 5;
 const minutes = (settings, k, d) => { const v = Number(settings?.[k] ?? d); return Number.isFinite(v) && v > 0 ? v : 0; };
 export const freeMinutesOf = settings => minutes(settings, 'comfyIdleFreeMinutes', FREE_DEFAULT);
 export const stopMinutesOf = settings => minutes(settings, 'comfyIdleStopMinutes', STOP_DEFAULT);
-export const newIdleState = () => ({ upSince: 0, busyAt: 0, freedAt: 0, stoppedAt: 0 });
+export const newIdleState = () => ({ upSince: 0, busyAt: 0, freedAt: 0, stoppedAt: 0, stopFor: 0, stopTries: 0 });
 
 const getJson = async (url, q) => (await fetch(url + q, { signal: AbortSignal.timeout(3000) })).json();
 const queueLen = q => (q.queue_running?.length || 0) + (q.queue_pending?.length || 0);
@@ -43,7 +43,7 @@ export function stopComfy(url) {
   return new Promise((resolve, reject) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 20000 }, (err, out) => {
     if (err) return reject(new Error('关不掉 ComfyUI：' + err.message));
     const r = String(out).trim().split(/\s+/).pop();
-    if (r === 'other') return reject(new Error(`端口 ${port} 上运行的不是 ComfyUI，未关闭`));
+    if (r === 'other') return reject(Object.assign(new Error(`端口 ${port} 上运行的不是 ComfyUI，未关闭`), { notComfy: true }));
     resolve({ stopped: r === 'stopped' });
   }));
 }
@@ -65,11 +65,15 @@ export async function idleCheck({ url, settings, state, busy = () => false, now 
   // 闲够了关的时间：直接关（不用先释放）
   if (stopMin && idle >= stopMin * 60e3 && state.stoppedAt < since) {
     try { if (busy() || queueLen(await getJson(url, '/queue'))) { state.busyAt = now; return none; } } catch { return none; }
-    state.stoppedAt = now;
+    if (state.stopFor !== since) { state.stopFor = since; state.stopTries = 0; }
+    state.stoppedAt = now; state.stopTries++;
+    let again = true;
     try {
       res.stopped = !!(await stopComfy(url)).stopped;
       if (res.stopped) { console.log(`ComfyUI 闲了 ${Math.round(idle / 60e3)} 分钟，已自动关掉`); state.upSince = 0; }
-    } catch (e) { console.log('ComfyUI 自动关闭失败：' + e.message); res.stopped = false; }
+    } catch (e) { console.log('ComfyUI 自动关闭失败：' + e.message); res.stopped = false; again = !e.notComfy; }
+    // 没关成（电脑忙时 PowerShell 会超时）：下一次再试，最多 5 次，不然会一直开着
+    if (!res.stopped && again && state.stopTries < STOP_TRIES) state.stoppedAt = 0;
     return res;
   }
   if (!min || idle < min * 60e3 || state.freedAt >= since) return res;

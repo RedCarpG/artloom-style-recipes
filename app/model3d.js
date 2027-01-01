@@ -64,27 +64,25 @@ async function snap3d(v, it, onPoster = () => {}) {
     if (r.ok) { it.poster = (await r.json()).poster; onPoster(); }
   } catch { /* 截不了就没有预览图 */ }
 }
-// 画面左下角「头发」「衣服」：点一下藏起来，再点露出来。只改显示，不改文件；拆不开的模型没有
-// model-viewer 没有按部件开关的接口，从它内部的 scene 取（vendor 里的版本是固定的，换版本要跑 tests/model-looks.test.mjs）
+// 画面左下角：「素模」（clay3d.js，去掉颜色只看造型）和「头发」「衣服」（点一下藏起来，再点露出来；拆不开的模型没有）。只改显示，不改文件
+// model-viewer 没有这些接口，从它内部的 scene 取（vendor 里的版本是固定的，换版本要跑 tests/model-looks.test.mjs）；画素模要的 ShaderMaterial 它不给，借地面阴影用的那个
 function look3d(box, v) {
-  const inner = isVrm(v.getAttribute('src')) ? null : v[Object.getOwnPropertySymbols(v).find(s => s.description === 'scene')], root = inner || v.root3d;
-  const looks = root ? findQuickLooks(root) : {}, kinds = Object.keys(looks); // model-looks.js
-  if (!kinds.length) return;
+  const inner = isVrm(v.getAttribute('src')) ? null : v[Object.getOwnPropertySymbols(v).find(s => s.description === 'scene')], root = inner ? inner.model : v.root3d;
+  if (!root) return;
+  const Shader = inner ? inner.shadow?.horizontalBlurMaterial?.constructor : VrmKit.ShaderMaterial, clay = Shader && new Clay3d(root, Shader);
+  const looks = findQuickLooks(root); // model-looks.js
   const bar = Object.assign(document.createElement('div'), { className: 'look-bar' });
-  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '显示的部件');
-  for (const k of kinds) {
-    const b = Object.assign(document.createElement('button'), { type: 'button' }), name = LOOK_QUICK[k];
-    const paint = on => { b.innerHTML = `${cineIcon(on ? 'eye' : 'hide', 18)}<span>${name}</span>`; b.setAttribute('aria-pressed', on); b.title = `${on ? '隐藏' : '显示'}${name}，只影响预览`; };
-    b.dataset.look = k; paint(true);
-    b.onclick = () => {
-      const on = b.getAttribute('aria-pressed') !== 'true';
-      for (const o of looks[k]) o.visible = on;
-      paint(on);
-      if (inner) { inner.queueShadowRender(); inner.queueRender(); } else v.repaint();
-    };
+  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '显示方式');
+  const add = (key, name, on, icon, tip, turn) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    const paint = () => { b.innerHTML = `${cineIcon(icon(on), 18)}<span>${name}</span>`; b.setAttribute('aria-pressed', on); b.title = `${tip(on)}，只影响预览`; };
+    b.dataset.look = key; paint();
+    b.onclick = () => { on = !on; turn(on); paint(); if (inner) { inner.queueShadowRender(); inner.queueRender(); } else v.repaint(); };
     bar.append(b);
-  }
-  box.append(bar);
+  };
+  if (clay) { if (!inner) v.clay = clay; add('clay', '素模', false, () => 'clay', on => on ? '恢复颜色和贴图' : '去掉颜色和贴图，只看造型', on => clay.show(on)); }
+  for (const k of Object.keys(looks)) add(k, LOOK_QUICK[k], true, on => on ? 'eye' : 'hide', on => `${on ? '隐藏' : '显示'}${LOOK_QUICK[k]}`, on => { for (const o of looks[k]) o.visible = on; });
+  if (bar.children.length) box.append(bar);
 }
 // 把预览放进对话框里的那一块；关掉对话框就拿掉（停止渲染）
 async function show3d(box, it) {

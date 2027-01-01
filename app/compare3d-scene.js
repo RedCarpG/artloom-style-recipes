@@ -123,6 +123,7 @@ class C3Scene {
     this.scene.add(light, root);
     const box = new K.Box3().setFromObject(root), s = box.getSize(new K.Vector3()), span = Math.max(s.x, s.y, s.z);
     this.looks = findLooks(root); // model-looks.js
+    this.clay = new Clay3d(root, K.ShaderMaterial); // clay3d.js
     const face = this.looks.flatMap(g => g.parts).find(p => p.name === 'face')?.nodes[0], spot = vrm && c3HeadSpot(vrm, box.max.y) || c3FaceSpot(face ? new K.Box3().setFromObject(face) : null, box);
     this.orbit = new C3Orbit(canvas, box, () => ({ ...spot, center: spot.center.clone() }));
     this.orbit.camera.near = span / 1000; this.orbit.camera.far = span * 100; // 单位可能是厘米，也可能很小：远近按模型大小定
@@ -141,6 +142,7 @@ class C3Scene {
     this.scene.traverse(o => parts.push(o.visible ? 1 : 0));
     return parts.join();
   }
+  setClay(on) { if (on !== this.clay.on) { this.clay.show(on); this.redraw(); } }
   redraw() { this.drawn = null; } // 换了材质：看不出来的也要重画一格
   // 和上次一样就不画；画了回 true
   paint() {
@@ -151,7 +153,7 @@ class C3Scene {
     return true;
   }
   dispose() {
-    this.orbit.controls.dispose(); this.drop(); this.env?.dispose();
+    this.clay.show(false); this.orbit.controls.dispose(); this.drop(); this.env?.dispose();
     this.gl.dispose(); this.gl.forceContextLoss(); this.gl.domElement.remove(); // 不主动还，换几次模型显存就满了
   }
 }

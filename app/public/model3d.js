@@ -171,11 +171,11 @@ async function saveModelToChar(file, cid = '') {
 const charModelItem = (c, m) => ({ file: `${c._dir}/${m.file}`, poster: m.poster ? `${c._dir}/${m.poster}` : '', rig: !!m.bones });
 const charModelsPanel = c => !c.models?.length ? '' : `<div class="panel" id="sec-models"><h2 title="从作品存进来的定稿，在角色的 models 文件夹中">3D 模型 <span class="muted small">${c.models.length} 个</span></h2>
   <div class="refs">${c.models.map(m => { const it = charModelItem(c, m), name = m.file.split('/').pop(); return `<figure>${tile3d(it, `data-charmodel="${esc(m.file)}"`)}<figcaption><span title="${esc(m.note || name)}">${esc(name)} · ${esc(sizeText(m.size))}</span>
-    <div class="acts"><button type="button" class="btn" data-charmodel="${esc(m.file)}">预览</button>${cardMenuBtn()}${menuActs(`<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" data-danger data-modeldrop="${esc(m.file)}" title="挪进 models/_deleted，能撤销">移出角色</button>`)}</div></figcaption></figure>`; }).join('')}</div></div>`;
+    <div class="acts"><button type="button" class="btn" data-charmodel="${esc(m.file)}">预览</button>${open3dBtn(m._openId)}${cardMenuBtn()}${menuActs(`<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" data-danger data-modeldrop="${esc(m.file)}" title="挪进 models/_deleted，能撤销">移出角色</button>`)}</div></figcaption></figure>`; }).join('')}</div></div>`;
 function bindCharModels(c) {
   view.querySelectorAll('[data-charmodel]').forEach(b => b.onclick = () => {
     const m = c.models.find(x => x.file === b.dataset.charmodel), it = { ...charModelItem(c, m), poster: 'saved' }; // 不用再截预览图
-    modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(m.file.split('/').pop())}</b><button type="button" class="btn" data-close>关闭</button></div>${view3dHtml(it)}${m.note ? `<p>${esc(m.note)}</p>` : ''}</div>`;
+    modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(m.file.split('/').pop())}</b>${open3dBtn(m._openId)}<button type="button" class="btn" data-close>关闭</button></div>${view3dHtml(it)}${m.note ? `<p>${esc(m.note)}</p>` : ''}</div>`;
     modal.querySelector('[data-close]').onclick = () => modal.close();
     modal.addEventListener('close', () => modal.querySelector('[data-view3d]')?.remove(), { once: true });
     modal.showModal();

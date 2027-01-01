@@ -17,7 +17,7 @@ import { videoModels } from './video-providers.mjs';
 import { models3d } from './model3d-providers.mjs';
 import { rigsOf } from './rig3d-providers.mjs';
 import { lookPy } from './convert-jobs.mjs';
-import { draftFile, noteSaved } from './drafts.mjs';
+import { draftFile, noteSaved, openId } from './drafts.mjs';
 
 // ---- 出图按文件夹放：outputs/<版本>/ 是用主提示词出的，outputs/<版本>/<动作>/ 是那个动作出的 ----
 // 所在文件夹决定出图属于哪一版、哪个动作：用户在资源管理器里把下载的图直接放进去（不用改名），或者挪到别的文件夹，
@@ -148,7 +148,8 @@ export function library() {
   return {
     dataDir: DATA,
     views: VIEWS,
-    characters: listKind('characters', 'character.json'),
+    // 3D 定稿带上编号（_openId），「打开」用
+    characters: listKind('characters', 'character.json').map(c => Array.isArray(c.models) ? { ...c, models: c.models.map(m => ({ ...m, _openId: openId(`${c._dir}/${m.file}`) })) } : c),
     // 像素画风格（写了 pixel 的）带上现成的像素画要求提示词（_pixelPrompt），风格页显示、复制
     styles: listStyles().map(withPixelPrompt),
     // 每张出图带上 _off：和这一版对不上的参数（平均分不算，页面上标出来；comfy-overrides.mjs 的 runMismatch；LoRA 不比，按它分组）

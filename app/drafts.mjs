@@ -13,6 +13,7 @@
 // 画的是哪个角色：出图命令的 --character 记进草稿 .json 的 characters（角色 id 的数组，页面上能改）；没写的看参考图用了谁的（charactersOf）
 // 收进配方、存进角色时才把图复制进会进 git 的地方；草稿 .json 的 savedTo 记着收到哪去了。
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { replaceFile } from './replace-file.mjs';
 
@@ -26,6 +27,8 @@ export const isVideo = n => VIDEO_EXT.has(path.extname(n).toLowerCase());
 // 3D 模型：在线接口生成的（.glb）和导入来的。能看、删、指定角色，规矩和视频一样
 export const MODEL_EXT = new Set(['.glb', '.vrm', '.fbx', '.obj', '.stl']);
 export const isModel = n => MODEL_EXT.has(path.extname(n).toLowerCase());
+// 能用外部软件打开的 3D 模型（open-model.mjs）的编号：由相对路径算出，页面只传它，不传路径；别的文件是空的
+export const openId = rel => /\.(glb|vrm)$/i.test(rel) ? crypto.createHash('sha1').update(rel).digest('hex').slice(0, 20) : '';
 export const mediaType = n => (isVideo(n) ? 'video' : isModel(n) ? '3d' : 'image');
 const isMedia = n => isImage(n) || isVideo(n) || isModel(n);
 // 3D 模型的预览图：旁边的 <名字>.poster.png（接口给的，或页面打开预览时截的），不单独算一张作品
@@ -213,7 +216,7 @@ function model3dInfo(data, f, meta) {
   let size = null;
   try { size = fs.statSync(f).size; } catch { /* 刚删掉 */ }
   const g = meta.rig, src = g?.source ? refItems(data, [g.source])[0] : null;
-  return { poster: poster ? toRel(data, poster) : '', size, texture: meta.texture || '', faces: meta.faces || null, ...(g ? { rig: { topology: g.topology || '', skeleton: g.skeleton || '', bones: g.bones ?? null, from: src } } : {}) };
+  return { openId: openId(toRel(data, f)), poster: poster ? toRel(data, poster) : '', size, texture: meta.texture || '', faces: meta.faces || null, ...(g ? { rig: { topology: g.topology || '', skeleton: g.skeleton || '', bones: g.bones ?? null, from: src } } : {}) };
 }
 // 页面打开预览时截的一张（PNG），存成预览图；已经有了不换
 export function savePoster(data, rel, png) {

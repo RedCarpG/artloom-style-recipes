@@ -88,10 +88,10 @@ function pageRecipe(id) {
         ${/^(characters|styles)\//.test(u.file) ? menuActs(`<button class="btn" data-swap="${esc(u.slot)}" title="${vrs.length ? '这一版已经有出图记录，更换图片会另存为新版本，旧版本评分不受影响' : '更换为角色卡、风格卡中的其他图片'}">更换</button>`) : ''}</div>`).join('')}</div>
     </div>
 
-    <div class="panel"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · ${vst.avg != null ? `均分 ${vst.avg}` : vst.aiAvg != null ? `AI 均分 ${vst.aiAvg}` : '未评分'}` : ' · 未出图'}</span>
+    <div class="panel"><div class="panel-head drop-head"><h2>出图 <span class="muted small rd-avg" style="font-weight:400" title="${esc(avgTip)}">${esc(vid || '')}${vrs.length ? ` · ${vst.avg != null ? `均分 ${vst.avg}` : vst.aiAvg != null ? `AI 均分 ${vst.aiAvg}` : '未评分'}` : ' · 未出图'}</span>
       ${todo ? `<button type="button" class="chip todo-chip" data-nextscore title="从第一张开始挑选：放大查看，B 最好、N 一般、X 不要，标记后自动跳到下一张">未挑选的 ${todo}</button>` : ''}</h2>
-      <label class="drop" id="drop">拖入完成的图片，或点击选择文件、Ctrl+V 粘贴
-        <input type="file" id="file" accept="image/*" multiple hidden></label>
+      ${dropLabel({ id: 'drop', file: 'file', small: vrs.length, text: '拖入完成的图片，或点击选择文件、Ctrl+V 粘贴' })}</div>
+      ${vrs.length || filter === 'all' ? '' : otherBestHtml(r, vid)}
       <div class="filter"><div class="frow">
         <span class="seg">${vid ? chip('data-filter', 'this', scope === 'this', vid, vrs.length) : ''}${chip('data-filter', 'all', filter === 'all', '全部版本', total)}</span>
         ${branches ? `<label class="fsel ${branch != null ? 'on' : ''}">分支 <select data-branchsel>${opt('*', branch == null ? '*' : branch, '全部')}
@@ -411,6 +411,13 @@ function runCard(r, x, best, variants) {
 const folderName = s => String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 80) || 'image';
 const runDir = (r, ver, variant) => `${r._dir}/outputs/${folderName(ver)}${variant ? '/' + folderName(variant) : ''}`;
 const openBtn = (r, ver, variant) => `<button class="btn" data-reveal="${esc(runDir(r, ver, variant))}" title="可将下载的图片直接放入此文件夹，无需改名">打开文件夹</button>`;
+// 这一版还没出图：列出别的版本里最好的几张作参照（挑了「最好」的、分高的在前），点版本号切过去
+function otherBestHtml(r, vid) {
+  const list = (r.runs || []).filter(x => x.version !== vid && x.pick !== 'drop' && runScore(x) != null).sort((a, b) => runScore(b) - runScore(a) || String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 6);
+  if (!list.length) return '';
+  return `<div class="other-best"><p class="small muted">${esc(vid)} 尚未出图，以下是其他版本中评分最高的图</p><div class="ob-row">${list.map(x => `<figure><img src="${thumbUrl(`${r._dir}/${x.file}`)}" ${LAZY} data-zoom="${dataUrl(`${r._dir}/${x.file}`)}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(`${x.version} · ${x.id}`)}" alt="">
+    <figcaption><button type="button" class="chip" data-version="${esc(x.version)}" title="切换到 ${esc(x.version)}">${esc(x.version)}</button><span class="muted small">${runScore(x)} 分</span></figcaption></figure>`).join('')}</div></div>`;
+}
 // 一版的出图组：有几个动作就再分小组，每个小组都能拖图进来；没有动作的版本整组能拖
 function runGroupHtml(r, g, best) {
   const cards = rs => {

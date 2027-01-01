@@ -3,7 +3,7 @@
 'use strict';
 
 // ---------- 页面 ----------
-// 一项导航里有两页的（作品 / 收藏、角色 / 风格）：标题旁边的切换
+// 一项导航里有两页的（作品 / 收藏、角色 / 风格）：标题右边的切换，和「创作」页的图片 / 视频 / 3D 一个排法
 const pageTabs = (cur, tabs) => `<nav class="page-tabs" aria-label="切换">${tabs.map(([k, href, t]) => `<a class="chip ${k === cur ? 'on' : ''}" href="${href}" ${k === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 const workTabs = cur => pageTabs(cur, [['all', '#/drafts', '全部'], ['fav', '#/favorites', '收藏']]);
 // 角色、风格合成一项；收藏在「作品」里；模型在「模型与服务」里
@@ -104,7 +104,7 @@ function pageList(kind) {
   const list = kind === 'characters' ? LIB.characters : LIB.styles;
   const word = kind === 'characters' ? '角色' : '风格', card = x => refCard(kind === 'characters' ? 'character' : 'style', x);
   const textOnly = list.filter(x => x._builtin && !allRefs(x).length), mine = list.filter(x => !textOnly.includes(x));
-  view.innerHTML = `${pageTabs(kind, [['characters', '#/characters', '角色'], ['styles', '#/styles', '风格']])}<div class="head"><div><h1>${word} <button class="btn primary" id="newcard">新建${word}</button></h1></div></div>
+  view.innerHTML = `<div class="panel-head tab-head"><h1>${word}</h1>${pageTabs(kind, [['characters', '#/characters', '角色'], ['styles', '#/styles', '风格']])}<button class="btn primary" id="newcard">新建${word}</button></div>
     ${mine.length ? `<div class="grid">${mine.map(card).join('')}</div>` : textOnly.length ? '' : emptyHint(word)}
     ${textOnly.length ? `<h2 class="section-title" title="随 ArtLoom 提供，仅含文字描述；添加参考图后归入上方列表">内置风格</h2><div class="grid">${textOnly.map(card).join('')}</div>` : ''}`;
   document.getElementById('newcard').onclick = () => newCardDialog(kind);
@@ -178,7 +178,7 @@ function pageFavorites() {
   } else grid = `<div class="refs">${shownList.map(fig).join('')}</div>`;
   const opt = (v, cur, text) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   const nPicked = favUi.picked.size;
-  view.innerHTML = `${workTabs('fav')}<h1>收藏</h1><p class="muted">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏。</p>
+  view.innerHTML = `<div class="panel-head tab-head"><h1 title="点击图片上的 ♡ 收藏，再次点击取消（右键菜单中也可操作）。设为桌面背景、放入壁纸文件夹或设为封面的图片会自动收藏">收藏</h1>${workTabs('fav')}<span class="muted small">收藏用于以后查找图片，不影响评分；挑选「最好」才会计入平均分。</span></div>
     ${all.length ? `<div class="filter fav-bar"><div class="frow">
       <label class="small muted">来源 <select data-favui="from">${opt('', favUi.from, `全部（${all.length}）`)}
         ${[...sources.values()].sort((a, b) => b.n - a.n).map(s => opt(s.key, favUi.from, `${KIND[s.kind] || ''}：${s.name}（${s.n}）`)).join('')}</select></label>

@@ -29,20 +29,27 @@ test('创作页：点小图换配方；点比例的框就改，和配方不同�
   await p.waitForFunction(() => createUi.plan && document.querySelector('[data-createrecipe]').value);
   assert.equal(await p.locator('[data-createsum] .changed').count(), 0);
   const was = await p.evaluate(() => createUi.bar.ratio);
-  await p.click('.opts-ratio [data-opt="1:1"]');
+  assert.equal(await p.isVisible('#create-pane'), false, '设置平时收着');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), '一屏放下，没有滚动条');
+  await p.click('[data-createsum] [data-pane=ratio]');
+  await p.keyboard.press('Escape');
+  await p.locator('.sum-pop').waitFor({ state: 'hidden' });
+  await p.click('[data-createsum] [data-pane=ratio]');
+  await p.click('.sum-pop [data-opt="1:1"]');
+  await p.locator('.sum-pop').waitFor({ state: 'hidden' });
   assert.equal(await p.evaluate(() => createUi.bar.ratio), '1:1');
   await p.locator('[data-createsum] .changed', { hasText: '1:1' }).waitFor();
-  await p.waitForFunction(() => document.activeElement?.dataset.opt === '1:1'); // 键盘焦点还在这一项
+  await p.waitForFunction(() => document.activeElement?.dataset.pane === 'ratio'); // 键盘焦点回到点的那一项
+  await p.click('.sum-all');
   await p.click('[data-dbreset]');
   assert.equal(await p.evaluate(() => createUi.bar.ratio), was);
   await p.click('#create-pane [data-paneclose]');
-  assert.equal(await p.isVisible('#create-pane'), false);
+  await p.locator('#create-pane').waitFor({ state: 'hidden' });
   await p.reload(); await p.waitForFunction(() => createUi.ready);
   assert.equal(await p.isVisible('#create-pane'), false, '记住收起了');
   await p.setViewportSize({ width: 390, height: 844 }); await p.reload(); await p.waitForFunction(() => createUi.ready);
   await p.click('[data-createsum] [data-pane=count]');
-  await p.locator('.opts-count [data-opt="2"]').click();
-  await p.click('#create-pane [data-paneclose]');
+  await p.click('.sum-pop [data-opt="2"]');
   assert.match(await p.innerText('[data-createsum]'), /×2/);
   await fits(p); // 不横向溢出
   assert.deepEqual(p.errors, []);
@@ -100,6 +107,42 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
   await p.goto(srv.base + '/#/models');
   await p.locator('#ml-use .ml-row').first().waitFor();
   await fits(p);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('创作页：大图在收藏的和高分的图里轮播，能点、能暂停，弃用的不放；点大图看那一张，再点就地放大，Esc 先还原', { skip }, async () => {
+  const p = await open('#/drafts');
+  await p.evaluate(async () => { for (const n of ['a', 'b', 'c']) if (!FAV.has(`drafts/ArtLoom/cine/${n}.png`)) await setFav(`drafts/ArtLoom/cine/${n}.png`, true); await api('POST', '/api/drafts/discard', { files: ['drafts/ArtLoom/cine/c.png'], on: true, reason: '试' }); });
+  await p.goto(srv.base + '/#/create'); await p.reload(); await p.waitForFunction(() => createUi.ready);
+  const rels = await p.evaluate(() => createShow().map(x => x.rel));
+  assert.ok(rels.includes('drafts/ArtLoom/cine/a.png') && rels.includes('drafts/ArtLoom/cine/b.png') && !rels.includes('drafts/ArtLoom/cine/c.png'), String(rels));
+  await p.click(`[data-showto="${rels.indexOf('drafts/ArtLoom/cine/a.png')}"]`);
+  await p.click('[data-showplay]');
+  assert.equal(await p.getAttribute('[data-showplay]', 'aria-label'), '继续轮播');
+  await p.locator('.stage').click({ position: { x: 700, y: 200 } });
+  await p.locator('.draft-prompt', { hasText: '画面 a' }).waitFor();
+  await p.click('.info-stage');
+  await p.locator('.info-stage.zoomed').waitFor();
+  assert.equal(await p.locator('dialog[open]').count(), 1, '没有再开一层');
+  await p.keyboard.press('Escape');
+  await p.locator('.info-stage:not(.zoomed)').waitFor();
+  assert.equal(await p.locator('dialog[open]').count(), 1);
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('作品页按配方看：配方自己的出图也列出来；收入过的、提示词和配方相同的旧作品归到那个配方', { skip }, async () => {
+  const p = await open('#/drafts');
+  await p.locator('.works-cell').first().waitFor();
+  const got = await p.evaluate(id => { const r = byId(LIB.recipes, id), v = r.versions[0], it = o => ({ savedTo: [], recipe: null, prompt: '', ...o });
+    return { runs: r.runs.length, kept: draftRecipe(it({ savedTo: [`recipes/${id}/${r.runs[0].id}`] }))?.id, same: draftRecipe(it({ prompt: ' ' + v.prompt + '\n' }))?.id, other: draftRecipe(it({ prompt: '别的' })) }; }, RECIPE);
+  assert.deepEqual([got.kept, got.same, got.other], [RECIPE, RECIPE, null]);
+  await p.click('[data-worksview=recipe]');
+  await p.click(`[data-rowopen="${RECIPE}"]`);
+  assert.equal(await p.locator('.run-cell').count(), got.runs);
+  await p.locator('.run-cell .works-img').first().press('Enter');
+  await p.locator('dialog[open] .viewer').waitFor();
   assert.deepEqual(p.errors, []);
   await p.close();
 });

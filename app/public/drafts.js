@@ -66,7 +66,36 @@ const byNew = (a, b) => String(b.at || '').localeCompare(String(a.at || ''));
 const worksAll = () => (draftUi.data?.groups || []).flatMap(g => g.items.map(it => ({ g, it })));
 const inProj = (g, p) => !p || (p === OTHER_PROJ ? !!g.minor : g.id === p);
 const timeOk = at => !worksUi.time || (worksUi.time === 'd0' ? daysAgo(at) === 0 : worksUi.time === 'd7' ? daysAgo(at) < 7 : dayKey(at).startsWith(worksUi.time));
-const worksRecipe = it => it.recipe?.id || '-';
+// 这件作品是哪个配方的：出图时记着的 > 收入了哪个配方 > 提示词和某一版完全相同（以前出图不记配方，只能这样认；只用来显示，不写回文件）
+let promptMap = { lib: null, m: null };
+function draftRecipe(it) {
+  if (it.recipe) return it.recipe;
+  const kept = it.savedTo.map(s => /^recipes\/([^/]+)\/([^/]+)$/.exec(s)).find(Boolean), r = kept && byId(LIB.recipes || [], kept[1]);
+  if (r) return { id: r.id, version: (r.runs || []).find(x => x.id === kept[2])?.version || '' };
+  const flat = s => String(s || '').replace(/\s+/g, '');
+  if (promptMap.lib !== LIB) promptMap = { lib: LIB, m: new Map((LIB.recipes || []).filter(x => !isConvert(x)).flatMap(x => (x.versions || []).filter(v => flat(v.prompt)).map(v => [flat(v.prompt), { id: x.id, version: v.id, same: true }]))) };
+  return it.prompt ? promptMap.m.get(flat(it.prompt)) || null : null;
+}
+const worksRecipe = it => draftRecipe(it)?.id || '-';
+// 按「配方」看时，配方自己的出图记录也列出来（图在配方的文件夹里，不在草稿里）。和眼前的作品是同一张的只列出图记录那张
+const runRel = (r, x) => `${r._dir}/${x.file}`;
+function worksRuns(skip = '') {
+  const u = worksUi, q = u.q.trim().toLowerCase();
+  if (u.view !== 'recipe' || u.bad || u.proj || draftUi.select || (draftUi.place && skip !== 'place') || (draftUi.type && draftUi.type !== 'image' && skip !== 'type')) return [];
+  return (LIB.recipes || []).filter(r => (skip === 'recipe' || !u.recipe || r.id === u.recipe) && (skip === 'who' || !u.who || (r.character || '-') === u.who)).flatMap(r => (r.runs || []).filter(x => x.file && (skip === 'time' || timeOk(x.date)) && (!u.fav || FAV.has(runRel(r, x)))
+    && (!q || `${byId(r.versions || [], x.version)?.prompt || ''} ${recipeName(r)} ${x.file.split('/').pop()}`.toLowerCase().includes(q))).map(x => ({ run: x, r, at: x.date || '', items: [{ type: 'image', file: runRel(r, x), savedTo: [], at: x.date || '' }] })));
+}
+// 作品和出图记录并成一列，新的在前
+function worksWithRuns(items, runs) {
+  const kept = new Set(runs.map(b => `recipes/${b.r.id}/${b.run.id}`)), names = new Set(runs.map(b => b.r.id + '/' + b.run.file.split('/').pop()));
+  const own = runs.length ? items.filter(({ it }) => !it.savedTo.some(s => kept.has(s)) && !names.has(worksRecipe(it) + '/' + it.file.split('/').pop())) : items;
+  return [...worksBatches(own), ...runs].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function runCell({ r, run: x }) {
+  const src = dataUrl(runRel(r, x)), cap = `${recipeName(r)} · ${x.version} · ${x.id} · ${x.date || ''}`, sc = runScore(x);
+  return `<figure class="works-cell run-cell"><div class="works-pic"><button type="button" class="works-img" data-runopen title="${esc(cap)}" aria-label="查看出图：${esc(cap)}"><img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-zoomrecipe="${esc(r.id)}" data-zoomrun="${esc(x.id)}" data-caption="${esc(cap)}" alt=""></button>${sc == null ? '' : `<span class="works-n">${sc} 分</span>`}</div>
+    <figcaption><span class="works-name" title="${esc(cap)}">${esc(x.version)}</span><span>${esc(x.id)}</span></figcaption></figure>`;
+}
 // 符合筛选的作品。skip：算某一项的件数时不看它自己
 function worksMatch({ g, it }, skip = '') {
   const u = worksUi, q = u.q.trim().toLowerCase();
@@ -88,7 +117,7 @@ const worksFiltered = () => !!(draftUi.type || draftUi.place || worksUi.who || w
 
 // ---------- 筛选：几个方面可以叠着选，每个选项带图（或图标）和件数，件数跟着别的条件变 ----------
 const whoName = id => id === '-' ? '未指定角色' : byId(LIB.characters || [], id)?.name || id;
-const workRecipeName = id => id === '-' ? '未使用配方' : (r => r ? recipeName(r) : id)(byId(LIB.recipes || [], id));
+const workRecipeName = id => id === '-' ? '未关联配方' : (r => r ? recipeName(r) : id)(byId(LIB.recipes || [], id));
 const projName = id => id === OTHER_PROJ ? '其他' : (draftUi.data?.groups || []).find(g => g.id === id)?.name || id;
 const timeName = v => v === 'd0' ? '今天' : v === 'd7' ? '最近 7 天' : `${v.startsWith(String(new Date().getFullYear())) ? '' : v.slice(0, 4) + ' 年 '}${Number(v.slice(5))} 月`;
 const FACETS = [
@@ -106,6 +135,7 @@ const itPic = it => it.type === 'image' ? it.file : it.poster;
 function facetOptions(f) {
   const m = new Map(), cur = facetGet(f.key);
   for (const x of worksAll()) if (worksMatch(x, f.key)) for (const v of f.of(x)) { const o = m.get(v) || { v, n: 0, pic: '', at: '' }; o.n++; if (itPic(x.it) && String(x.it.at) > o.at) { o.pic = itPic(x.it); o.at = String(x.it.at); } m.set(v, o); }
+  if (f.key === 'recipe') for (const b of worksRuns('recipe')) { const o = m.get(b.r.id) || { v: b.r.id, n: 0, pic: '', at: '' }; o.n++; if (b.at >= o.at.slice(0, 10)) { o.pic = b.items[0].file; o.at = b.at; } m.set(b.r.id, o); }
   if (cur && !m.has(cur)) m.set(cur, { v: cur, n: 0, pic: '' });
   const last = v => v === '-' || v === OTHER_PROJ || v === '未注明';
   return [...m.values()].sort((a, b) => f.key === 'time' ? (b.v[0] === 'd') - (a.v[0] === 'd') || (a.v[0] === 'd' ? a.v.localeCompare(b.v) : b.v.localeCompare(a.v)) : last(a.v) - last(b.v) || b.n - a.n);
@@ -128,7 +158,7 @@ function worksBarHtml() {
   if (draftUi.type && !all.some(x => x.it.type === draftUi.type)) draftUi.type = '';
   if (draftUi.place && !places.has(draftUi.place)) draftUi.place = '';
   if (u.proj && !all.some(x => inProj(x.g, u.proj))) u.proj = '';
-  if (u.recipe && !all.some(x => worksRecipe(x.it) === u.recipe)) u.recipe = '';
+  if (u.recipe && !all.some(x => worksRecipe(x.it) === u.recipe) && !byId(LIB.recipes || [], u.recipe)?.runs?.length) u.recipe = '';
   const bad = all.filter(x => x.it.discarded).length, head = worksIn();
   if (!bad) u.bad = false;
   const tags = FACETS.filter(f => facetGet(f.key) && f.key !== head).map(f => [f.key, f.name(facetGet(f.key))]);
@@ -151,6 +181,7 @@ function worksCounts(n) {
 const discardText = d => `${d.reason || '未填写原因'}${d.by ? ` · 由「${d.by}」标记` : ' · 手动标记'}`;
 // 一批的格子：单张的操作和角色页一样；几张的点开再逐张处理
 function worksCell(b, row = '') {
+  if (b.run) return runCell(b);
   const it = b.items.at(-1), n = b.items.length, { g } = b, src = dataUrl(it.file), video = it.type === 'video', solid = it.type === '3d', bad = it.discarded;
   const pick = draftUi.select, on = pick && b.items.every(x => draftUi.picked.has(x.file)), place = draftPlace(it), who = draftWho(it);
   const tip = [g.name, draftTime(it.at), place, who, it.prompt].filter(Boolean).join(' · '), info = `data-draftinfo="${esc(it.file)}"`;
@@ -181,17 +212,18 @@ const WORKS_ROW = 18;
 const worksRowsOn = () => worksUi.view !== 'recent' && !worksUi[worksUi.view] && !worksUi.proj && !draftUi.select && !worksUi.bad;
 function worksRowsHtml() {
   const f = FACETS.find(x => x.key === worksUi.view), l = worksAll().filter(x => worksMatch(x));
-  worksUi.rows = new Map(facetOptions(f).map(o => [o.v, worksBatches(l.filter(x => f.of(x).includes(o.v)))]).filter(([, bs]) => bs.length));
+  const runs = f.key === 'recipe' ? worksRuns() : [];
+  worksUi.rows = new Map(facetOptions(f).map(o => [o.v, worksWithRuns(l.filter(x => f.of(x).includes(o.v)), runs.filter(b => b.r.id === o.v))]).filter(([, bs]) => bs.length));
   if (!worksUi.rows.size) return worksNone();
   return [...worksUi.rows].map(([v, bs]) => `<section class="works-lane"><button type="button" class="proj-card" ${f.key === 'proj' ? `data-projopen="${esc(v)}"` : `data-rowopen="${esc(v)}"`} title="只看「${esc(f.name(v))}」"><b>${esc(f.name(v))}</b><small>${draftNum(bs.flatMap(b => b.items))}</small>${cineIcon('right')}</button>
     <div class="lane">${bs.slice(0, WORKS_ROW).map(b => worksCell(b, v)).join('')}${bs.length > WORKS_ROW ? `<button type="button" class="lane-more" ${f.key === 'proj' ? `data-projopen="${esc(v)}"` : `data-rowopen="${esc(v)}"`}>${cineIcon('right')}<span>查看全部</span></button>` : ''}</div></section>`).join('');
 }
 // 详情里左右翻的范围：从某一排点开的只在那一排里翻
-const worksScope = () => worksRowsOn() && worksUi.rows.get(worksUi.row) || worksUi.list;
+const worksScope = () => (worksRowsOn() && worksUi.rows.get(worksUi.row) || worksUi.list).filter(b => !b.run);
 const worksNone = () => `<div class="empty">没有符合筛选条件的作品。${worksFiltered() ? '<button type="button" class="btn" data-worksclear>清除筛选</button>' : ''}</div>`;
 function projHead(items) {
   const u = worksUi, groups = draftUi.data.groups, g = groups.find(x => x.id === u.proj), other = u.proj === OTHER_PROJ;
-  if (!u.proj) { const k = worksIn(), f = FACETS.find(x => x.key === k); return !f ? '' : `<div class="proj-head"><button type="button" class="cine-btn" data-projback title="返回" aria-label="返回">${cineIcon('left')}</button><h2>${esc(f.name(u[k]))}</h2><span class="muted small">${draftNum(items)}</span></div>`; }
+  if (!u.proj) { const k = worksIn(), f = FACETS.find(x => x.key === k); return !f ? '' : `<div class="proj-head"><button type="button" class="cine-btn" data-projback title="返回" aria-label="返回">${cineIcon('left')}</button><h2>${esc(f.name(u[k]))}</h2><span class="muted small">${draftNum(items)}</span>${k === 'recipe' && u.recipe !== '-' ? `<span class="acts"><a class="btn" href="#/recipe/${encodeURIComponent(u.recipe)}">打开配方</a></span>` : ''}</div>`; }
   const parts = other ? groups.filter(x => x.minor).map(x => `<button type="button" class="btn" data-projopen="${esc(x.id)}">${esc(x.name)} <span class="muted small">${items.filter(i => i.folder && x.folders.includes(i.folder)).length}</span></button>`).join('') : g.folders.length > 1 ? `<span class="muted small">来源：${g.folders.map(f => `${esc(f)} ${items.filter(i => i.folder === f).length}`).join(' · ')}</span>` : '';
   return `<div class="proj-head"><button type="button" class="cine-btn" data-projback title="返回" aria-label="返回">${cineIcon('left')}</button><h2 title="${other ? '件数少于 5、没有起名的来源，以及没有写明来源的作品' : esc(g.folders.map(f => 'drafts/' + f).join('\n'))}">${other ? '其他' : esc(g.name)}</h2><span class="muted small">${draftNum(items)}</span>
     ${other || draftUi.select ? '' : `<span class="acts"><button type="button" class="btn" data-draftname="${esc(g.id)}" title="设置显示名称（文件夹名不变）">改名</button>${groups.length > 1 ? `<button type="button" class="btn" data-draftmerge="${esc(g.id)}" title="并入另一个项目一起显示，文件不移动">合并到…</button>` : ''}${g.folders.length > 1 ? `<button type="button" class="btn" data-draftsplit="${esc(g.id)}" title="合并的来源各自恢复为单独的项目">拆开</button>` : ''}</span>`}</div>${parts ? `<div class="frow proj-parts">${parts}</div>` : ''}`;
@@ -201,12 +233,12 @@ let worksIo = null;
 function paintWorks() {
   const u = worksUi, box = view.querySelector('[data-works]');
   worksIo?.disconnect();
-  const items = worksAll().filter(x => worksMatch(x)), list = u.list = worksBatches(items);
-  worksCounts(items.length);
+  const items = worksAll().filter(x => worksMatch(x)), runs = worksRuns(), list = u.list = worksWithRuns(items, runs), n = list.flatMap(b => b.items);
+  worksCounts(n.length);
   box.classList.toggle('rows', worksRowsOn());
   if (worksRowsOn()) { const at = new Map([...box.querySelectorAll('.works-lane')].map(e => [e.querySelector('b').textContent, e.querySelector('.lane').scrollLeft])); box.innerHTML = worksRowsHtml(); box.querySelectorAll('.works-lane').forEach(e => { e.querySelector('.lane').scrollLeft = at.get(e.querySelector('b').textContent) || 0; }); }
   else {
-    box.innerHTML = projHead(items.map(x => x.it)) + (u.bad ? '<p class="muted small">弃用的作品只在此处显示，文件仍保留，可随时恢复。</p>' : '')
+    box.innerHTML = projHead(u.proj ? items.map(x => x.it) : n) + (u.bad ? '<p class="muted small">弃用的作品只在此处显示，文件仍保留，可随时恢复。</p>' : '')
       + (list.length ? worksChunk(list, 0, u.show).map(d => dayHtml(d, list)).join('') + '<div data-worksmore></div>' : worksNone());
     // 快滚到底时接着画：同一天的接进那一天，不重画已有的
     const more = box.querySelector('[data-worksmore]');
@@ -226,6 +258,7 @@ function paintWorks() {
     }
   }
   bindDraftActs(box);
+  box.onclick = e => { if (e.target.matches('[data-runopen]')) e.target.querySelector('img').click(); }; // 键盘按下的是按钮，放大看图认的是图
   box.querySelectorAll('[data-projopen]').forEach(b => b.onclick = () => { if (!u.proj) u.back = scrollY; worksGo({ proj: b.dataset.projopen }); });
   box.querySelectorAll('[data-rowopen]').forEach(b => b.onclick = () => { u.back = scrollY; worksGo({ [u.view]: b.dataset.rowopen }); scrollTo(0, 0); });
   const back = box.querySelector('[data-projback]');
@@ -435,6 +468,39 @@ function bindDrafts() {
 }
 
 // 一件作品的详情：大图、提示词、模型、参考图、收到哪去了；作品页打开的还有同一批的小图、上一件下一件（← →）
+// 详情里的大图就地放大，不再另开一层窗口：点一下放大那一处，再点还原；滚轮、两指缩放，按住拖动
+function infoZoom(box) {
+  const img = box.querySelector('img'), at = new Map();
+  let s = 1, x = 0, y = 0, moved = false, pinched = false;
+  const spot = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const draw = () => {
+    const W = box.clientWidth, H = box.clientHeight, k = Math.min(W / (img.naturalWidth || 1), H / (img.naturalHeight || 1)), w = img.naturalWidth * k * s, h = img.naturalHeight * k * s;
+    // 比框小就居中，比框大不让拖出边
+    const hold = (v, size, full) => size <= full ? (full - full * s) / 2 : Math.min((size - full * s) / 2, Math.max(full - (size + full * s) / 2, v));
+    x = hold(x, w, W); y = hold(y, h, H);
+    img.style.transform = s === 1 ? '' : `translate(${x}px, ${y}px) scale(${s})`;
+    box.classList.toggle('zoomed', s > 1); box.classList.toggle('swipe-skip', s > 1);
+  };
+  const to = (n, [cx, cy]) => { n = Math.min(12, Math.max(1, n)); if (n < 1.02) n = 1; x = cx - (cx - x) * n / s; y = cy - (cy - y) * n / s; s = n; draw(); };
+  box.reset = () => { if (s === 1) return false; to(1, [0, 0]); return true; };
+  box.addEventListener('wheel', e => { e.preventDefault(); box.classList.add('drag'); to(s * 1.0015 ** -e.deltaY, spot(e)); }, { passive: false });
+  box.addEventListener('pointerdown', e => { if (e.button) return; if (!at.size) moved = pinched = false; at.set(e.pointerId, spot(e)); if (s > 1 || at.size > 1) box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', e => {
+    const was = at.get(e.pointerId); if (!was) return;
+    const now = spot(e), other = [...at].find(([id]) => id !== e.pointerId)?.[1];
+    if (!moved && !other && Math.hypot(now[0] - was[0], now[1] - was[1]) < 5) return;
+    moved = true; at.set(e.pointerId, now); box.classList.add('drag');
+    if (other) { pinched = true; const d = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1; to(s * d(now) / d(was), [(now[0] + other[0]) / 2, (now[1] + other[1]) / 2]); }
+    else if (s > 1) { x += now[0] - was[0]; y += now[1] - was[1]; draw(); }
+  });
+  for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, e => { at.delete(e.pointerId); if (!at.size) box.classList.remove('drag'); });
+  box.addEventListener('click', e => {
+    if (moved || pinched) return;
+    box.classList.remove('drag');
+    const k = Math.min(box.clientWidth / img.naturalWidth, box.clientHeight / img.naturalHeight); // 放大到原尺寸，至少两倍
+    if (!box.reset()) to(Math.max(2, 1 / k), spot(e));
+  });
+}
 let infoLeave = null; // 换一件或关掉时停掉视频、3D 预览
 function draftInfo(file) {
   const { g, it } = draftItemOf(file);
@@ -454,11 +520,11 @@ function draftInfo(file) {
   const frame = x => `<button type="button" class="${x === it ? 'on' : ''} ${batch.length > 1 && batch.includes(x) ? 'same' : ''}" ${batch.includes(x) ? `data-same="${esc(x.file)}"` : `data-film="${esc(x.file)}"`} aria-label="${batch.includes(x) && batch.length > 1 ? `同一批的第 ${batch.indexOf(x) + 1} 个` : esc(`${kindWord(x.type)}，${draftTime(x.at)}`)}" ${x === it ? 'aria-current="true"' : ''}>${itPic(x) ? `<img src="${thumbUrl(itPic(x))}" ${LAZY} alt="">` : cineIcon(x.type)}</button>`;
   modal.innerHTML = `<div class="dlg draft-info">${pic ? `<img class="info-glow" src="${thumbUrl(pic)}" alt="">` : ''}<div class="dlg-head"><b>${esc(g.name)} · ${esc(draftTime(it.at))}</b>${flat.length > 1 ? `<button type="button" class="btn info-step" data-step="-1" title="上一件（←）" aria-label="上一件" ${at > 0 ? '' : 'disabled'}>‹</button><button type="button" class="btn" data-step="1" title="下一件（→）" aria-label="下一件" ${at < flat.length - 1 ? '' : 'disabled'}>›</button>` : ''}<button type="button" class="btn" data-close>关闭</button></div>
     <div class="info-body"><div class="info-main">
-    ${solid ? view3dHtml(it) : video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<img class="draft-big" src="${dataUrl(it.file)}" data-zoom="${dataUrl(it.file)}" data-caption="${esc(it.file)}" title="点开放大" alt="">`}
+    ${solid ? view3dHtml(it) : video ? `<video class="draft-big" src="${dataUrl(it.file)}" controls autoplay loop playsinline></video>` : `<div class="info-stage"><img class="draft-big" src="${dataUrl(it.file)}" title="点一下放大，再点一下还原；滚轮缩放，按住拖动" alt="" draggable="false"></div>`}
     ${film.length > 1 ? `<div class="info-film swipe-skip"><div class="info-strip" role="group" aria-label="胶片条">${film.map(frame).join('')}</div>${pics.length > 1 ? `<button type="button" class="btn" data-batchcmp title="并排显示，几张图同步放大">对比${pics.length > SBS_MAX ? `前 ${SBS_MAX} 张` : '这一批'}</button>` : ''}</div>` : ''}
     </div><div class="info-side"><div class="info-text">
     ${bad ? `<div class="set-row"><span class="state-chip" data-state="bad">已弃用</span><span>${esc(discardText(bad))}</span></div>` : ''}${dropped.length ? `<p class="small muted">这一批另有 ${dropped.length} 张已弃用：${esc([...new Set(dropped.map(x => x.discarded.reason || '未填写原因'))].join('、'))}</p>` : ''}
-    ${row('平台', it.site ? esc(it.site.name) : '')}${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${video || solid ? '' : '<div class="set-row" data-infosize hidden><span class="muted">尺寸</span><span></span></div>'}${row('配方', it.recipe ? esc(`${(r => r ? recipeName(r) : it.recipe.id)(byId(LIB.recipes || [], it.recipe.id))} · ${it.recipe.version}`) : '')}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('花费', it.cost ? esc(spendAmount(it.cost.amount, it.cost.currency)) + (it.redo?.count > 1 ? ` <span class="muted small">（${it.redo.count} 张合计）</span>` : '') : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
+    ${row('平台', it.site ? esc(it.site.name) : '')}${row('模型', esc(modelLabel(it.jimengModel ? { jimengModel: it.jimengModel } : it.model, 'long')))}${row('比例', esc(it.ratio))}${video || solid ? '' : '<div class="set-row" data-infosize hidden><span class="muted">尺寸</span><span></span></div>'}${row('配方', (q => q ? esc([(r => r ? recipeName(r) : q.id)(byId(LIB.recipes || [], q.id)), q.version].filter(Boolean).join(' · ')) + (q.same ? ' <span class="muted small" title="出图时没有记录配方，按提示词完全相同认出">按提示词识别</span>' : '') : '')(draftRecipe(it)))}${row('来源', esc(it.from || g.id))}${row('角色', esc(draftWho(it)))}${row('用时', it.seconds != null ? `${it.seconds} 秒` : '')}${row('花费', it.cost ? esc(spendAmount(it.cost.amount, it.cost.currency)) + (it.redo?.count > 1 ? ` <span class="muted small">（${it.redo.count} 张合计）</span>` : '') : '')}${row('seed', it.seed != null ? esc(it.seed) : '')}
     ${solid ? row('贴图', esc(TEX_3D[it.texture] || '')) + row('面数', it.faces ? esc(facesText(it.faces)) : '') + row('大小', esc(sizeText(it.size))) + (it.rig ? row('骨骼', esc(rigText(it.rig))) + row('原模型', it.rig.from ? esc(it.rig.from.name) : '') : '') : ''}
     ${row('文件', `<span class="small" title="数据文件夹里的位置">${esc(it.file)}</span>`)}
     ${it.savedTo.length ? row('已收入', it.savedTo.map(s => esc(s)).join('<br>')) : ''}
@@ -487,9 +553,11 @@ function draftInfo(file) {
   modal.querySelectorAll('[data-step]').forEach(b => b.onclick = () => draftInfo(flat[at + Number(b.dataset.step)].file));
   if (here && !video && !solid && !bad) modal.querySelector('[data-tochar]').onclick = () => saveDraftToChar(file, here);
   modal.querySelector('[data-close]').onclick = () => modal.close();
+  const stage = modal.querySelector('.info-stage');
+  if (stage) { infoZoom(stage); modal.oncancel = e => { if (stage.isConnected && stage.reset()) e.preventDefault(); }; } // Esc：放大着就先还原
   if (solid) infoLeave = () => hide3d(it);
   else if (video) infoLeave = () => modal.querySelector('video')?.remove(); // 关掉就停，不在后台接着响
-  modal.addEventListener('close', () => { infoLeave?.(); infoLeave = null; }, { once: true });
+  modal.addEventListener('close', () => { modal.oncancel = null; infoLeave?.(); infoLeave = null; }, { once: true });
   modal.querySelector('[data-redo]')?.addEventListener('click', () => createReuse(it)); // create.js
   modal.querySelector('[data-lastframe]')?.addEventListener('click', e => createFromLastFrame(it.file, e.currentTarget));
   if (bad) { /* 弃用的先恢复，才能收入配方、下载 */ }
@@ -514,7 +582,7 @@ async function keepDraft(file) { // 也能给几张
   const rs = (LIB.recipes || []).filter(r => r.kind !== 'convert' && (r.versions || []).length);
   if (!rs.length) return toast('暂无配方：先建一个配方再收');
   // 按配方出的草稿（出图命令 --recipe）：先选好那个配方的那一版；别的选上次用的
-  const made = draftItemOf(files[0]).it?.recipe, mine = made && rs.find(r => r.id === made.id);
+  const first = draftItemOf(files[0]).it, made = first && draftRecipe(first), mine = made && rs.find(r => r.id === made.id);
   const last = mine ? mine.id : keepDraft.last && rs.find(r => r.id === keepDraft.last) ? keepDraft.last : rs[0].id;
   const verOpts = r => (r.versions || []).slice().reverse().map(v => `<option value="${esc(v.id)}" ${mine?.id === r.id && v.id === made.version ? 'selected' : ''}>${esc(v.id)}</option>`).join('');
   const fd = await askForm('收入配方', `<label>配方 <select name="recipe">${rs.map(r => `<option value="${esc(r.id)}" ${r.id === last ? 'selected' : ''}>${esc(recipeName(r))}</option>`).join('')}</select></label>

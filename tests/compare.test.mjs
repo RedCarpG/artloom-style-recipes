@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { startServer, FIXTURE } from './helpers.mjs';
+import { startServer, FIXTURE, paneOpen, tray } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -41,6 +41,7 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     const p = await b.newPage(), errors = [];
     p.setDefaultTimeout(20000);
     p.on('pageerror', e => errors.push(e.message));
+    await paneOpen(p);
     await p.goto(srv.base);
     await p.waitForFunction(() => createUi.ready);
     // 选了缺东西的本地模型：提醒，不拦；换回能用的就没有了
@@ -71,6 +72,7 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     await p.locator('.cmp-cell:has-text("Seedream 4") [data-cmp=drop]').click();
     await p.locator('[data-cmpall]:text("合计 8 积分")').waitFor();
     await p.reload();
+    await tray(p);
     await p.locator('[data-cmpall]:text("合计 8 积分")').click();
     await p.waitForFunction(() => document.querySelectorAll('.cmp-cell img').length === 3);
     const run = calls(), resumed = run.filter(x => x.a?.includes('--resume'));
@@ -81,6 +83,7 @@ test('对比模型：先报合计，确认前什么都不做；确认后在线�
     assert.equal(await p.evaluate(() => createUi.items.length), 3);
     await p.locator(`.cmp-cell:has(img[src*="${encodeURIComponent(locals[1])}"]) [data-cmp=edit]`).click();
     await p.waitForFunction(id => createUi.use === id, locals[1]);
+    await tray(p);
     await p.click('[data-cmpclose]');
     await p.waitForFunction(() => !createUi.items.length);
     // 3D 只给一张图、不同时长的视频：检查不出错，设置跟着模型走

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dismissToolJob, KEEP_MS, listToolJobs, startToolJob } from '../app/tool-jobs.mjs';
-import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
+import { startServer, FIXTURE, ROOT, waitFor, tray } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -122,12 +122,14 @@ test('页面：打开 ArtLoom 就看到正在做的；别的页面左下角有�
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(srv.base);
     const row = p.locator('[data-tooljobs] .task-row');
+    await tray(p);
     await row.getByText('生成中').waitFor();
     assert.match(await row.innerText(), /桌宠项目[\s\S]*Pic 1[\s\S]*一只猫/);
     assert.ok(await p.locator('#draw-card').isHidden(), '这一页已经列着，小卡不重复');
     await p.evaluate(() => { location.hash = '#/characters'; });
     await p.locator('#draw-card').getByText('桌宠项目').waitFor();
     await p.locator('#draw-card .dc-go').click();
+    await tray(p);
     await row.waitFor();
     waiting[n].ok(); await r.end;
     await row.getByText('已完成').waitFor();

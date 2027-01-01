@@ -247,7 +247,7 @@ function createPaintWarn() {
   const el = view.querySelector('[data-createwarn]'), why = !createIsSite() && createBar() ? createTrouble(drawBarModel(createBar())) : '';
   if (!el) return;
   el.hidden = !why;
-  el.innerHTML = why ? `<p class="warn small">此模型可能无法生成：${esc(why)}。<a href="#/models">前往「模型」页查看</a></p>` : '';
+  el.innerHTML = why ? `<p class="warn small">此模型可能无法生成：${esc(why)}。<a href="#/models">前往「模型」页处理</a></p>` : '';
 }
 // 选着的用不了了（换成视频、停用了模型）：换回上次用的，再没有就用第一个
 function createFitUse() {

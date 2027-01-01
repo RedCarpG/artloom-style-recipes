@@ -7,7 +7,7 @@
 // - 其他工具发起的（kind: 'tool'，tool-jobs.js）：在创作页列着，那一页不显示小卡；点了去创作页看进度，做好了直接打开成品。
 // - 只在这次打开页面后见过它在出的才报「出好了」（刷新页面不会冒出一堆旧的）。
 // - 轮询：有别处的任务在出每 2 秒一次；只有发起页上的在出 6 秒一次（看它出完没，出完了别到别的页面再报）；
-//   没有在出的每 10 秒问一次（其他工具随时可能开始），切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停；
+//   没有在出的每 10 秒问一次（其他工具随时可能开始），切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停，弹得了系统通知的改成 10 秒一次（报其他工具做完了）；
 //   嵌在别的软件里、切到别的页时（core.js 的 pageOffView），有在出的照常问，没有就停，回来马上问一次。
 // 普通脚本（不是模块），用 core.js 的 api、esc、LIB、modal、ui、drawShown，recipe-draw.js 的 drawProgressCalc（运行时才调，不受加载顺序限制）。
 'use strict';
@@ -129,21 +129,38 @@ function dcGo(x) {
 
 // 拿到一份新的任务表：记下见过在出的；在发起页上出完的就当已经看过了
 function dcTake(jobs) {
+  dcToolTell(jobs);
   for (const x of jobs) {
     if (dcActive(x)) dc.seen.add(x.id);
     else if (dcHere(x)) dc.gone.add(x.id);
   }
   dc.jobs = jobs;
 }
+// 其他工具发起的做完了：没有哪个页面在等它，由这里提醒（notify.js）。第一次拿到表时已经结束的不报
+function dcToolTell(jobs) {
+  const first = !dc.told;
+  dc.told ||= new Set();
+  for (const x of jobs) {
+    if (x.kind !== 'tool' || (x.state !== 'done' && x.state !== 'failed') || dc.told.has(x.id)) continue;
+    dc.told.add(x.id);
+    if (first) continue;
+    const n = x.files?.length || 0;
+    notifyDone({ ok: x.state === 'done', text: x.state === 'failed' ? '生成失败：' + (x.error || '') : x.media ? { video: '视频已生成', '3d': '3D 模型已生成', rig: '骨骼已绑定' }[x.media] || '已完成' : x.convert ? '转换完成' : `完成 ${n} 张`,
+      where: [x.from, toolWhat(x)].filter(Boolean).join(' · '), href: '#/create', go: x.state === 'done' && n ? () => toolOpen(x) : null, job: x.id });
+  }
+}
+// 窗口最小化、切到别的标签时：弹得了系统通知就慢慢问着，其他工具做完才报得出来；弹不了就不问
+const dcHidden = () => document.hidden && !(typeof notifyOn === 'function' && notifyOn() && notifyWay() === 'sys');
 // 还要接着问的：在出的，和其他工具正在报价的（小卡不显示，创作页列着）
 const dcAsk = () => dc.jobs.filter(x => (dcActive(x) || x.state === 'quoting') && !dc.gone.has(x.id));
 function dcNext() {
   clearTimeout(dc.timer); dc.timer = null;
-  if (document.hidden) return;
+  if (dcHidden()) return;
   const act = dcAsk();
   if (pageOffView && !act.some(x => x.state !== 'wait')) return; // 等确认的自己不会变
   const doneShown = dcVisible().filter(x => x.state === 'done');
-  const wait = act.some(x => x.kind === 'tool' || !dcHere(x)) ? DC_FAST : act.length ? DC_SLOW : doneShown.length ? 1000 : typeof DEMO !== 'undefined' && DEMO ? 0 : DC_IDLE;
+  let wait = act.some(x => x.kind === 'tool' || !dcHere(x)) ? DC_FAST : act.length ? DC_SLOW : doneShown.length ? 1000 : typeof DEMO !== 'undefined' && DEMO ? 0 : DC_IDLE;
+  if (wait && document.hidden) wait = DC_IDLE;
   if (wait) dc.timer = setTimeout(dcTick, wait);
 }
 // 只是出好了的在倒计时（没有在出的）：不问后台，到点拿掉
@@ -172,6 +189,7 @@ function dcInit() {
     if (t.dataset.dctoggle != null) { dc.open = !dc.open; return dcPaint(); }
     const x = dc.jobs.find(y => y.id === (t.dataset.dcgo || t.dataset.dcx));
     if (!x) return;
+    if (!dcActive(x) && typeof jobSeen === 'function') jobSeen(x.id);
     if (t.dataset.dcx) { dc.gone.add(x.id); return dcPaint(); }
     dcGo(x);
   });

@@ -148,7 +148,7 @@ function opsDialog(r, x, opId, t) {
       else {
         st.files = [...j.result.files, ...st.files]; noQuote();
         if (!alive()) toast(`${opName(st.op)}已完成，在「作品」页`);
-        notifyDone({ ok: true, text: `${opName(st.op)}已完成，选择一张贴回`, where: recipeWhere(r.id), recipe: r.id });
+        notifyDone({ ok: true, text: `${opName(st.op)}已完成，选择一张贴回`, where: recipeWhere(r.id), recipe: r.id, job: j.job });
       }
     } catch (e) {
       st.msg = e.message; if (!quote) noQuote();
@@ -548,11 +548,11 @@ async function sheetDialog(c, op, lookId) {
         if (j.state === 'running') continue;
         if (j.state !== 'quote') creditsAfterDraw();
         if (j.state === 'quote') st.quote = j.result;
-        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; notifyDone({ ok: true, text: `${SHEET_OPS[op] || '设定图'}完成 ${j.result.files.length} 张`, where: c.name, href: `#/character/${encodeURIComponent(c.id)}` }); }
-        else throw new Error(j.error || '出图失败');
+        else if (j.state === 'done') { st.files = [...j.result.files, ...st.files]; st.quote = null; notifyDone({ ok: true, text: `${SHEET_OPS[op] || '设定图'}完成 ${j.result.files.length} 张`, where: c.name, href: `#/character/${encodeURIComponent(c.id)}`, job: 'draw:' + job }); }
+        else throw Object.assign(new Error(j.error || '出图失败'), { job: 'draw:' + job });
         break;
       }
-    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); if (!extra.quote) notifyDone({ ok: false, text: '出图失败：' + e.message, where: `${c.name} · ${SHEET_OPS[op] || '设定图'}`, href: `#/character/${encodeURIComponent(c.id)}` }); }
+    } catch (e) { toast(e.message); st.log.push('出错：' + e.message); if (!extra.quote) notifyDone({ ok: false, text: '出图失败：' + e.message, where: `${c.name} · ${SHEET_OPS[op] || '设定图'}`, href: `#/character/${encodeURIComponent(c.id)}`, job: e.job }); }
     st.busy = false;
     if (modal.open && modal.querySelector('.sheet-dlg')) paint();
     else if (st.files.length) toast('设定图已完成，在「作品」页：拖进对应的格子就能存');

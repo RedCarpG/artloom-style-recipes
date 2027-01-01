@@ -51,15 +51,16 @@ function fixRatio(m, want) {
 async function fixDraw(body, onTick) {
   const { job } = await api('POST', '/api/draw', body);
   if (!body.quote) drawCardTrack('draw:' + job);
+  const bad = m => Object.assign(new Error(m), { job: 'draw:' + job });
   for (;;) {
     await new Promise(r => setTimeout(r, 1500));
     const j = await api('GET', '/api/draw/jobs/' + job);
     onTick(j);
     if (j.state === 'running') continue;
     if (j.state !== 'quote') creditsAfterDraw();
-    if (j.state === 'quote' && !j.result.resume) throw new Error(j.result.message || '报价失败');
-    if (j.state !== 'quote' && j.state !== 'done') throw new Error(j.error || '出图失败');
-    return j;
+    if (j.state === 'quote' && !j.result.resume) throw bad(j.result.message || '报价失败');
+    if (j.state !== 'quote' && j.state !== 'done') throw bad(j.error || '出图失败');
+    return Object.assign(j, { job: 'draw:' + job });
   }
 }
 
@@ -238,9 +239,9 @@ async function regionDialog(t) {
   }
   const setBusy = (on, msg = '') => { st.busy = on; st.msg = msg; st.msgErr = false; if (on) { st.progress = null; st.log = []; } paintForm(); };
   // 页面在后台时的提醒（notify.js）：在哪 = 配方名，或角色名
-  const tell = (ok, text) => notifyDone({ ok, text, where: target.recipe ? recipeWhere(target.recipe) : (byId(LIB.characters || [], target.character)?.name || ''),
+  const tell = (ok, text, job = '') => notifyDone({ ok, text, job, where: target.recipe ? recipeWhere(target.recipe) : (byId(LIB.characters || [], target.character)?.name || ''),
     recipe: target.recipe || '', href: target.character ? '#/character/' + encodeURIComponent(target.character) : '' });
-  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); tell(false, '局部重绘出图失败：' + e.message); };
+  const fail = e => { st.busy = false; st.msg = e.message; st.msgErr = true; paintForm(); if (!alive()) toast(e.message); tell(false, '局部重绘出图失败：' + e.message, e.job); };
 
   // 本机 ComfyUI：交给后台跑，出好自动贴回；这里每 1.5 秒看一次进度
   async function runComfy() {
@@ -258,8 +259,8 @@ async function regionDialog(t) {
         st.progress = j.progress; st.msg = j.step || '';
         if (alive()) { const bar = form.querySelector('.sheet-progress'); if (bar) bar.innerHTML = drawProgressHtml(st.progress, st.msg); }
         if (j.state === 'running') continue;
-        if (j.state !== 'done') throw new Error('ComfyUI 出图失败：' + (j.error || '未返回原因'));
-        await finished(j.result);
+        if (j.state !== 'done') throw Object.assign(new Error('ComfyUI 出图失败：' + (j.error || '未返回原因')), { job: 'comfy:' + job.id });
+        await finished(j.result, 'comfy:' + job.id);
         break;
       }
     } catch (e) { fail(e); }
@@ -287,7 +288,7 @@ async function regionDialog(t) {
       st.busy = false; st.msg = '';
       if (alive()) { paintForm(); if (!quote) form.querySelector('.sheet-results')?.scrollIntoView({ block: 'nearest' }); } // 图在窗口下半截，滚过去
       else if (st.files.length && !quote) toast('局部重绘已完成，在「作品」页；重新点「修图…」不会自动贴回，如需贴回请勿关闭窗口');
-      if (!quote && st.files.length) tell(true, '局部重绘已完成，选择一张贴回');
+      if (!quote && st.files.length) tell(true, '局部重绘已完成，选择一张贴回', j.job);
     } catch (e) { fail(e); }
   }
   async function pasteBack(file, b) {
@@ -301,14 +302,14 @@ async function regionDialog(t) {
     } catch (e) { b.disabled = false; toast(e.message); }
   }
   // 贴好了：刷新页面数据，告诉用户记成了哪条
-  async function finished(r) {
+  async function finished(r, job) {
     st.busy = false; st.msg = '';
     st.done = r?.kind === 'run' ? { label: `保存为 ${r.run.id}（局部重绘 · 从 ${target.run} 改来）`, r }
       : r?.duplicate ? { label: '与已有参考图相同，未重复保存', r } : { label: `存成参考图 ${r?.ref?.file?.split('/').pop() || ''}`, r };
     await load(); render();
     if (alive()) paintForm();
     toast('局部重绘已完成：' + st.done.label);
-    tell(true, '局部重绘已完成');
+    tell(true, '局部重绘已完成', job);
   }
   function showDone() {
     const r = st.done?.r;

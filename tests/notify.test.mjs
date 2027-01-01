@@ -1,6 +1,6 @@
 // 出图完成提醒（app/public/notify.js）：用 node:vm 跑页面脚本，假的 document、Notification、localStorage，不开浏览器。
 // 页面不在前台才提醒：标题前加「✓ 出好了 · 」（几件计数），回到前台恢复；有 Notification 就弹系统通知，点了拉回窗口、跳过去；
-// 演示版、没有 Notification 的浏览器只改标题，不问授权。各处出图完成的地方都接上了。
+// 弹不了通知的（浏览器阻止、没有 Notification、嵌在别的软件里）在页面里放提醒卡；演示版只改标题。各处出图完成的地方都接上了。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ const pub = f => fs.readFileSync(path.join(ROOT, 'app', 'public', f), 'utf8');
 const NOTIFY = pub('notify.js');
 
 // perm：'granted' | 'default' | 'denied' | null（没有 Notification）；answer：requestPermission 回什么
-function load({ perm = 'granted', answer = 'granted', demo = false, hidden = true, focused = false, stored = {} } = {}) {
+function load({ perm = 'granted', answer = 'granted', demo = false, hidden = true, focused = false, framed = false, stored = {} } = {}) {
   const shown = [], asked = [], listeners = { window: {}, document: {} };
   const store = { ...stored };
   const document = {
@@ -23,7 +23,8 @@ function load({ perm = 'granted', answer = 'granted', demo = false, hidden = tru
   let focusCalls = 0;
   const ctx = {
     document, console, Promise, String, Object, JSON, encodeURIComponent,
-    DEMO: demo,
+    DEMO: demo, pageUnseen: () => false, seen: [],
+    api: (m, u) => { ctx.seen.push(decodeURIComponent(u.split('/')[3])); return Promise.resolve(); },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)) },
     location: { hash: '#/', host: 'localhost:17567' },
     modal: { open: false },
@@ -44,9 +45,10 @@ function load({ perm = 'granted', answer = 'granted', demo = false, hidden = tru
     };
     ctx.Notification.permission = perm;
   }
+  ctx.top = framed ? {} : ctx;
   vm.createContext(ctx);
   // 顶层的 const 不挂在全局对象上，结尾交出来
-  vm.runInContext(NOTIFY + '\n;Object.assign(globalThis, { notifyOn, setNotifyOn, notifyPerm });', ctx, { filename: 'notify.js' });
+  vm.runInContext(NOTIFY + '\n;Object.assign(globalThis, { notifyOn, setNotifyOn, notifyPerm, notifyWay, notices });\nnoticePaint = () => {};', ctx, { filename: 'notify.js' });
   const back = () => { document.hidden = false; listeners.window.focus?.(); };
   return { ctx, document, shown, asked, store, back, focusCalls: () => focusCalls, listeners };
 }
@@ -133,9 +135,31 @@ test('授权：拒绝了不弹也不再问，标题照改', async () => {
   assert.equal(t.asked.length, 1, '拒绝过不再问');
   assert.equal(t.document.title, '✓ 完成 2 件 · ArtLoom');
   assert.equal(t.ctx.notifyPerm(), 'denied');
+  assert.equal(t.ctx.notifyWay(), 'blocked');
+  assert.equal(t.ctx.notices.list.length, 2, '改在页面里提醒');
 });
 
-test('演示版、没有 Notification：只改标题，不问授权', () => {
+test('用哪种方式提醒：嵌在别的软件里被拒的只能在页面里，没有可改的地方；能弹的照常弹，弹失败了退回页面里', () => {
+  assert.equal(load({ perm: 'denied', framed: true }).ctx.notifyWay(), 'page');
+  assert.equal(load({ perm: null }).ctx.notifyWay(), 'page');
+  const t = load();
+  assert.equal(t.ctx.notifyWay(), 'sys');
+  t.ctx.notifyDone({ ok: true, text: '出好 1 张', job: 'draw:1' });
+  t.ctx.notifyDone({ ok: true, text: '出好 1 张', job: 'draw:1' });
+  assert.equal(t.shown.length, 1, '同一个任务只提醒一次');
+  assert.equal(t.ctx.notices.list.length, 0, '弹得了就不放卡');
+  assert.deepEqual(t.ctx.seen, ['draw:1'], '弹过了：告诉后台，别的软件不用再提醒');
+  const u = load({ perm: 'denied', framed: true });
+  u.ctx.notifyDone({ ok: true, text: '出好 1 张', job: 'draw:2' });
+  assert.deepEqual(u.ctx.seen, [], '弹不了：留给别的软件提醒');
+  const v = load({ hidden: false, focused: true });
+  v.ctx.notifyDone({ ok: true, text: '出好 1 张', job: 'draw:3' });
+  assert.deepEqual(v.ctx.seen, ['draw:3'], '正看着页面');
+  t.shown[0].onerror();
+  assert.equal(t.ctx.notices.list.length, 1);
+});
+
+test('演示版、没有 Notification：改标题，不问授权；演示版不放提醒卡', () => {
   for (const opts of [{ demo: true, perm: 'default' }, { perm: null }]) {
     const t = load(opts);
     t.ctx.notifyDone({ ok: true, text: '出好 1 张' });
@@ -143,6 +167,7 @@ test('演示版、没有 Notification：只改标题，不问授权', () => {
     assert.equal(t.asked.length, 0);
     assert.equal(t.shown.length, 0);
     assert.equal(t.ctx.notifyPerm(), 'unsupported');
+    assert.equal(t.ctx.notices.list.length, opts.demo ? 0 : 1);
   }
 });
 
@@ -170,7 +195,9 @@ test('各处出图完成的地方都接上了 notifyDone，设置里有「出图
   assert.ok(count('convert.js') >= 5, '转换、重试、送去转换、批量重转');
   assert.ok(count('models.js') >= 1, '工作流试跑');
   assert.ok(count('sheets.js') >= 2, '设定图「生成…」出好、没出成');
-  assert.match(pub('region.js'), /const tell = \(ok, text\) => notifyDone\(/, '局部重绘：出好、没出成都走 tell');
+  assert.match(pub('region.js'), /const tell = \(ok, text, job = ''\) => notifyDone\(/, '局部重绘：出好、没出成都走 tell');
   assert.ok((pub('region.js').match(/\btell\((true|false)/g) || []).length >= 3, '局部重绘：本机贴回好了、在线出好了、没出成');
+  assert.ok(count('create.js') >= 2, '创作页：单件、一组对比');
+  assert.ok(count('chat-draw.js') >= 1, '问 AI 里出的图');
   assert.match(pub('settings.js'), /出图完成时提醒/);
 });

@@ -216,17 +216,28 @@ async function bindLanSection(still) {
   if (!still() || !el.isConnected) return;
   if (d) paint(d); else el.remove(); // 旧后台没有这个接口
 }
-// 设置里的「出图完成时提醒」（notify.js）：开关存在这个浏览器的 localStorage；小标说系统通知现在能不能弹
+// 设置里的「出图完成时提醒」（notify.js）：开关存在这个浏览器的 localStorage；小标说现在用哪种方式提醒，弹不了的直接写怎么开启
+const NOTIFY_CHIPS = {
+  sys: ['系统通知', 'on', '完成后弹出系统通知，点击通知回到对应页面'],
+  ask: ['未授权', '', '点击「试一下」，然后在浏览器的询问中选择「允许」'],
+  blocked: ['页面内提醒', 'busy', '浏览器阻止了 ArtLoom 的通知，完成后改在页面右上角提醒'],
+  page: ['页面内提醒', 'on', '当前窗口不支持系统通知，完成后在页面右上角提醒'],
+};
+// 浏览器的通知设置页：网页打不开这种地址，只能复制
+const notifySetUrl = () => /firefox/i.test(navigator.userAgent) ? 'about:preferences#privacy' : `${/\bEdg\//.test(navigator.userAgent) ? 'edge' : 'chrome'}://settings/content/notifications`;
+let notifyTried = false; // 刚发过测试通知：告诉没看到的人去哪查
 function notifySectionHtml() {
-  const on = notifyOn(), perm = notifyPerm();
-  const tip = '页面不在前台（切到别的窗口、最小化）时，出图、转换、试跑完成或失败：标题前加「✓ 已完成」，再弹一条系统通知，点通知回到那一页。开关只记在这个浏览器里';
-  let chip = '';
-  if (on && perm === 'unsupported') chip = `<span class="state-chip" title="${DEMO ? '演示版不弹系统通知' : '这个浏览器弹不了系统通知'}，只在标题前加「✓ 已完成」">只改标题</span>`;
-  else if (on && perm === 'denied') chip = `<span class="state-chip" data-state="bad" title="${esc(`浏览器挡住了这个网页的通知。Edge：打开 edge://settings/content/notifications（Chrome 是 chrome://settings/content/notifications），把 ${location.host} 从「阻止」里删除，回来刷新页面。标题前的「✓ 已完成」仍会显示`)}">浏览器不让弹通知</span>`;
-  else if (on && perm === 'default') chip = '<span class="state-chip" title="第一次要提醒时浏览器会问一次能不能弹通知；点「试一下」现在就问">未授权</span>';
-  else if (on && perm === 'granted') chip = '<span class="state-chip" data-state="on" title="系统通知能弹">可用</span>';
-  const test = on && perm !== 'unsupported' && perm !== 'denied' ? '<button type="button" class="btn" id="notify-test" title="发送一条测试通知（未授权时浏览器会先询问）">试一下</button>' : '';
-  return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check">${cineIcon('bell')}<span>出图完成时提醒</span><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}></label></h3>${chip}${test}</div>`;
+  const on = notifyOn(), way = notifyWay();
+  const tip = '页面不在前台（切换到其他窗口或最小化）时，出图、转换、试跑完成或失败会提醒，页面标题前也会显示「✓ 已完成」。此开关只在当前浏览器生效';
+  const [word, st, why] = DEMO ? ['仅改标题', '', '演示版不弹出提醒'] : NOTIFY_CHIPS[way];
+  const chip = on ? `<span class="state-chip" data-state="${st}" title="${esc(why)}">${word}</span>` : '';
+  const test = on && !DEMO ? '<button type="button" class="btn" id="notify-test" title="发送一条测试提醒">试一下</button>' : '';
+  const help = !on || DEMO ? '' : way === 'blocked' ? `<div class="notify-help"><b>开启系统通知</b><ol>
+      <li><span>在浏览器地址栏打开 <code>${esc(notifySetUrl())}</code></span><button type="button" class="btn" id="notify-copy" title="复制设置页的地址">复制</button></li>
+      <li><span>找到 <code>${esc(location.host)}</code>，改为「允许」</span></li></ol></div>`
+    : way === 'page' && notifyHosted() ? '<p class="notify-help">ArtLoom 嵌在其他软件的窗口中，无法弹出系统通知。</p>'
+    : way === 'sys' && notifyTried ? '<p class="notify-help">没有看到？请在 Windows「设置 › 系统 › 通知」中允许浏览器的通知，并关闭「请勿打扰」。</p>' : '';
+  return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check">${cineIcon('bell')}<span>出图完成时提醒</span><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}></label></h3>${chip}${test}</div>${help}`;
 }
 function paintNotifySection() {
   const el = document.getElementById('set-notify');
@@ -234,7 +245,10 @@ function paintNotifySection() {
   el.innerHTML = notifySectionHtml();
   bindNotifySection();
 }
+let notifyWatched = false;
 function bindNotifySection() {
+  // 在浏览器设置里改了，这一行马上跟着变，不用刷新
+  if (!DEMO && !notifyWatched) { notifyWatched = true; navigator.permissions?.query({ name: 'notifications' }).then(p => { p.onchange = paintNotifySection; }).catch(() => {}); }
   const box = document.getElementById('notify-on');
   if (box) box.onchange = async () => {
     setNotifyOn(box.checked);
@@ -242,10 +256,15 @@ function bindNotifySection() {
     document.getElementById('notify-on')?.focus();
     if (box.checked) await askNotifyPerm(); // 打开开关是用户点的，这时候问授权浏览器才会好好弹框
   };
+  const copy = document.getElementById('notify-copy');
+  if (copy) copy.onclick = () => copyText(notifySetUrl()).then(() => { copy.textContent = '已复制'; }, () => { copy.textContent = '复制失败'; }); // 提示条会被设置窗口盖住，写在按钮上
   const t = document.getElementById('notify-test');
   if (t) t.onclick = async () => {
-    if (await askNotifyPerm() !== 'granted') return paintNotifySection();
-    showSysNotify('出图完成会这样提醒', '点这条通知回到 ArtLoom');
+    await askNotifyPerm();
+    notifyTried = notifyWay() === 'sys' && !!showSysNotify('出图完成会这样提醒', '点击通知回到 ArtLoom', null, noticeTry);
+    if (!notifyTried) noticeTry();
+    paintNotifySection();
+    document.getElementById('notify-test')?.focus();
   };
 }
 // Claude 还没登录时的登录区：没开始 → 按钮；开始了 → 浏览器应该已经打开，给个备用网址和贴代码的框

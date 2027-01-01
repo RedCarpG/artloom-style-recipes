@@ -8,6 +8,7 @@
 //   node tools/draw.mjs --settings    本机设置；密钥和登录只显示填没填（不要直接打开 app/credentials.local.json）
 //   node tools/draw.mjs --credits     即梦账户还剩多少积分
 //   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
+//   node tools/draw.mjs --jobs [--json]   其他工具发起的任务：正在做的、24 小时内结束的。只读，不用开 ArtLoom（字段见 docs/jobs-api.md）
 //   node tools/draw.mjs --projects    作品里已有哪些项目：要用 --from 时先看这里，属于已有项目的就写它的名字，不另起一个
 //   node tools/draw.mjs --discard <文件> [--discard <文件>] --reason "原因"   把明显画错的作品标为弃用：「作品」页默认不列，文件不删
 //   node tools/draw.mjs --restore <文件>   取消弃用
@@ -129,7 +130,8 @@ import { maskedSettings, readSettingsFile } from '../app/settings-file.mjs';
 import { saveCardModel } from '../app/card-models.mjs';
 import { familyOf, find3d, models3d, problem3d, defaultTexture, quote3d, privacyOf, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
 import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
-import { startToolJob } from '../app/tool-jobs.mjs';
+import { listToolJobs, startToolJob } from '../app/tool-jobs.mjs';
+import { jobFeed } from '../app/job-feed.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
@@ -145,7 +147,7 @@ const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''))
 const settings = readSettingsFile(SETTINGS); // 密钥和登录在旁边的凭证文件里，一起读
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects', 'settings']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'jobs', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects', 'settings']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
   'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'rig', 'topology', 'skeleton', 'comfy', 'discard', 'restore', 'reason', 'save-model']);
@@ -1013,6 +1015,15 @@ if (o.discard || o.restore) {
   try { setDiscarded(DATA, files, { on: !!o.discard, reason: o.reason, by: o.from || callerName() }); } catch (e) { fail(e.message + '（要写作品里的那份，出图结果 JSON 的 kept）'); }
   if (asJson) console.log(JSON.stringify({ ok: true, [o.discard ? 'discarded' : 'restored']: files }));
   else log(o.discard ? `已弃用 ${files.length} 件（文件保留，可在「作品」页的「已弃用」中恢复）` : `已恢复 ${files.length} 件`);
+  process.exit(0);
+}
+if (o.jobs) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  const feed = jobFeed(DATA, listToolJobs(DATA));
+  if (asJson) { console.log(JSON.stringify({ ok: true, ...feed })); process.exit(0); }
+  const word = { running: '生成中', quoting: '报价中', quote: '待确认', done: '已完成', failed: '失败' };
+  log(feed.jobs.length ? '其他工具发起的任务：' : '24 小时内没有其他工具发起的任务');
+  for (const x of feed.jobs) log(`  ${word[x.state] || x.state}  ${x.title}${x.error ? '：' + x.error : ''}`);
   process.exit(0);
 }
 if (o.history) {

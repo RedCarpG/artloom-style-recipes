@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { dismissToolJob, KEEP_MS, listToolJobs, startToolJob } from '../app/tool-jobs.mjs';
 import { startServer, FIXTURE, ROOT, waitFor, tray } from './helpers.mjs';
@@ -62,9 +63,26 @@ test('出图命令：报价 → 生成中（带进度）→ 完成（带成品�
   const l = await tools();
   assert.equal(l.length, 1);
   assert.deepEqual([l[0].state, l[0].files], ['done', json.kept.map(f => path.relative(srv.data, f).split(path.sep).join('/'))]);
+  // 给别的软件看的几项；ArtLoom 没开时用命令看到的是同一份
+  const f = l[0].files[0];
+  assert.deepEqual([l[0].link, l[0].seen], [`#/drafts/${encodeURIComponent(f)}`, false]);
+  assert.ok(l[0].title.startsWith(l[0].from) && !l[0].title.includes(l[0].prompt), l[0].title);
+  const cli = JSON.parse((await promisify(execFile)(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), '--jobs', '--json'], { env: { ...process.env, RECIPE_DATA: srv.data } })).stdout);
+  assert.equal(cli.schema, 1);
+  assert.deepEqual(cli.jobs, l);
+  await srv.api('POST', `/api/jobs/${encodeURIComponent(l[0].id)}/seen`);
+  assert.equal((await tools())[0].seen, true);
   assert.equal((await srv.api('POST', `/api/jobs/${encodeURIComponent(l[0].id)}/dismiss`)).status, 200);
   assert.deepEqual(await tools(), []);
   assert.ok(fs.existsSync(json.kept[0]), '只从列表移除，成品不动');
+});
+
+test('--jobs --json：没有任务也输出空表、退出码 0，不写任何文件（别的软件会每分钟跑一次）', async () => {
+  const data = fs.mkdtempSync(path.join(tmp, 'none-')), q = path.join(tmp, 'none-quick');
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'draw.mjs'), '--jobs', '--json'], { env: { ...process.env, RECIPE_DATA: data, RECIPE_SETTINGS: settings, RECIPE_QUICK: q }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { ok: true, schema: 1, jobs: [] });
+  assert.deepEqual([fs.readdirSync(data), fs.existsSync(q)], [[], false]);
 });
 
 test('失败写明原因；命令中途被关掉显示已中断，不一直「生成中」', async () => {

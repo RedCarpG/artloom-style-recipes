@@ -448,7 +448,7 @@ async function startConvert(r, key, vid, extra, btn) {
       cj.log = j.log || []; cj.progress = j.progress;
       if (j.state === 'running') { paintGo(); continue; }
       if (j.state !== 'quote') creditsAfterDraw();
-      if (j.state === 'failed') throw new Error(j.error || '出图失败');
+      if (j.state === 'failed') throw Object.assign(new Error(j.error || '出图失败'), { job: 'draw:' + res.job });
       if (j.state === 'quote') {
         if (!j.result?.resume) throw new Error(j.result?.message || '报价失败');
         Object.assign(cj, { phase: 'quote', quote: j.result.quote, resume: j.result.resume });
@@ -457,13 +457,13 @@ async function startConvert(r, key, vid, extra, btn) {
       const run = j.result?.run;
       cj = null;
       await load(); render();
-      notifyDone({ ok: !run?.failed, text: run?.failed ? '未转换完：' + run.failed.error : '转换完成', where: recipeWhere(r.id, run?.version || vid), recipe: r.id, version: run?.version || vid });
+      notifyDone({ ok: !run?.failed, text: run?.failed ? '未转换完：' + run.failed.error : '转换完成', where: recipeWhere(r.id, run?.version || vid), recipe: r.id, version: run?.version || vid, job: 'draw:' + res.job });
       return toast(run?.failed ? `AI 那一步已完成，但后面失败：${run.failed.error}。改好后点结果上的「重试」` : `转换完成，已保存为 ${run?.id || ''}${run ? convertNote(run) : ''}`);
     }
   } catch (e) {
     if (cj && cj.rid === r.id) { cj.phase = 'failed'; cj.msg = e.message; paintGo(); }
     toast(e.message);
-    if (!extra.quote) notifyDone({ ok: false, text: '转换失败：' + e.message, where: recipeWhere(r.id, vid), recipe: r.id, version: vid });
+    if (!extra.quote) notifyDone({ ok: false, text: '转换失败：' + e.message, where: recipeWhere(r.id, vid), recipe: r.id, version: vid, job: e.job });
     if (btn?.isConnected) { btn.disabled = false; btn.textContent = was; }
   }
 }
@@ -682,7 +682,7 @@ async function watchBatch(r, id) {
         const ok = v.items.filter(x => x.state === 'done').length;
         creditsAfterDraw();
         toast(v.state === 'done' ? `批量转换完成：成功 ${ok} 张` : v.state === 'failed' ? '批量重转出错：' + v.error : `已停止：成功 ${ok} 张`);
-        if (v.state === 'done' || v.state === 'failed') notifyDone({ ok: v.state === 'done', text: v.state === 'done' ? `批量转换完成：成功 ${ok} 张` : '批量重转出错：' + v.error, where: recipeWhere(r.id, v.version), recipe: r.id, version: v.version });
+        if (v.state === 'done' || v.state === 'failed') notifyDone({ ok: v.state === 'done', text: v.state === 'done' ? `批量转换完成：成功 ${ok} 张` : '批量重转出错：' + v.error, where: recipeWhere(r.id, v.version), recipe: r.id, version: v.version, job: 'batch:' + id });
         break;
       }
       await new Promise(ok => setTimeout(ok, 1500));

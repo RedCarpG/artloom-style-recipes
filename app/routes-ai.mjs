@@ -26,6 +26,7 @@ import { loginState, logout, startLogin } from './mcp.mjs';
 import { listProviders } from './providers.mjs';
 import { capsContext, drawJobs, drawModels, draw3dModels, drawRigModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
+import { jobFeed } from './job-feed.mjs';
 import { dismissToolJob, listToolJobs } from './tool-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { glbInfo } from './glb-info.mjs';
@@ -43,6 +44,8 @@ import { PATCH_DIR, PATCH_PY, addPatchedRun, findRun, opFor, readCharacter, runP
 import { addSource, removeSource, batchOf, batchView, convertBatches, convertRun, createConvert, localOpts, saveConvertVersion, startBatch } from './convert-jobs.mjs';
 import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds, readLog, annotateCivitai } from './model-fit.mjs';
 import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
+
+const jobsSeen = new Set(); // 用户已经知道结果的任务（GET /api/jobs 的 seen）
 
 // 「按这台电脑推荐」用的硬件（model-fit.mjs 的 readHardware：手填 > 从系统读 > ComfyUI > 上次存下的），记 30 秒。
 // 读到了就存进本机设置的 hardwareLast，一天内不再跑命令；fresh（模型页的 ↻、改了手填）强制重读
@@ -287,8 +290,11 @@ Object.assign(routes, {
   'GET /api/comfy/jobs': () => comfyJobs.slice(-10).map(comfyJobView),
   // 停下本机出图：让 ComfyUI 停掉正在算的那张（/interrupt），这一批后面的不再交；出好的照样记在出图记录里
   'POST /api/comfy/jobs/:id/cancel': (req, { id }) => cancelComfyJob(id),
-  // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里
-  'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches, toolJobs: listToolJobs(DATA) }) }),
+  // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里。
+  // 别的软件也读这里来提醒，字段说明在 docs/jobs-api.md
+  'GET /api/jobs': () => jobFeed(DATA, runningJobs({ drawJobs, comfyJobs, convertBatches, toolJobs: listToolJobs(DATA) }), jobsSeen),
+  // 页面已经让用户看到结果、弹过通知了：别的软件不用再提醒（只记在内存里）
+  'POST /api/jobs/:id/seen': (req, { id }) => { jobsSeen.add(String(id).slice(0, 200)); return { ok: true }; },
   // 「其他工具」里结束了的一条：从列表移除（不动作品和出图记录）
   'POST /api/jobs/:id/dismiss': (req, { id }) => dismissToolJob(DATA, id),
   // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（在线出图重启后接得上，draw-jobs.mjs 的 recoverDrawJobs；本机 ComfyUI 的任务只在内存里，重启就丢）

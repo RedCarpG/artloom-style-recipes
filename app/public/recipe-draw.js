@@ -587,7 +587,7 @@ function comfyWatch(job) {
     if (j.state !== 'running') {
       clearInterval(comfyTimer);
       toast(j.state === 'done' ? (j.op ? `ComfyUI ${j.op}已完成，保存为 ${j.runs.join('、')}` : j.try ? `试跑「${j.try}」已完成` : `ComfyUI 完成 ${j.done} 张，已写入 ${j.version}`) : 'ComfyUI 出图失败：' + j.error);
-      notifyDone({ ok: j.state === 'done', text: j.state !== 'done' ? '出图失败：' + j.error : j.op ? `${j.op}好了` : j.try ? `试跑「${j.try}」已完成` : `完成 ${j.done} 张`, where: recipeWhere(j.recipe, j.version), recipe: j.recipe, version: j.version });
+      notifyDone({ ok: j.state === 'done', text: j.state !== 'done' ? '出图失败：' + j.error : j.op ? `${j.op}好了` : j.try ? `试跑「${j.try}」已完成` : `完成 ${j.done} 张`, where: recipeWhere(j.recipe, j.version), recipe: j.recipe, version: j.version, job: 'comfy:' + j.id });
     }
   }, 3000);
 }
@@ -718,16 +718,18 @@ function jimengDraw(ctx) {
 // 看着在线模型出这一批，出完报结果、刷新出图记录。刷新过页面的从最下面接上
 async function jimengFollow(started, rid, vid, variant = '') {
   const r = { id: rid }, key = jm.key;
+  let job = '';
   try {
+    job = 'draw:' + (await started).job;
     const j = await jimengJob(started, false);
     if (j.result.saveError) throw new Error(`图已完成，在「作品」页，但没有写入出图记录（${j.result.saveError}）`);
     const runs = j.result.runs || [], added = runs.filter(x => !x.duplicate);
     jm.phase = 'done'; jm.msg = `完成 ${j.result.files.length} 张，${added.length ? `已写入 ${vid}${variant ? ' · ' + variant : ''} 的出图记录（${added.map(x => x.id).join('、')}）` : '均与已有出图相同，未重复记录'}`;
     toast(jm.msg);
-    notifyDone({ ok: true, text: `完成 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid });
+    notifyDone({ ok: true, text: `完成 ${j.result.files.length} 张`, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid, job });
     await load();
     if (location.hash.startsWith('#/recipe/')) render();
-  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast(`${jm?.who || '在线模型'}出图失败：` + e.message); notifyDone({ ok: false, text: `${jm?.who || '在线模型'}出图失败：` + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid }); }
+  } catch (e) { if (jm?.key === key) { jm.phase = 'failed'; jm.msg = e.message; } toast(`${jm?.who || '在线模型'}出图失败：` + e.message); notifyDone({ ok: false, text: `${jm?.who || '在线模型'}出图失败：` + e.message, where: recipeWhere(r.id, vid, variant), recipe: r.id, version: vid, job }); }
   rdPaint();
 }
 // 打开页面时，服务器上有还在跑的任务就接着看。等所有脚本都加载完再问：回答来得太快时，画页面要用的后面那几个文件还没到，会断在半路、一直停在「正在出图…」

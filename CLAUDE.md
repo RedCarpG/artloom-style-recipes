@@ -61,6 +61,7 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - 绑定骨骼（`app/rig3d-providers.mjs`，出图命令的 `--rig`、页面的「绑定骨骼…」）也走 `drawRemote`，规矩一样；档案另写 `rigs`。报价前用 `app/glb-info.mjs` 看面数和有没有骨架；Tripo 会员生成的模型在草稿 `.json` 记着 `api.asset`（那边的编号），绑骨直接用，外面来的先上传、导入。上传、导入、能不能绑的检查都在交单之前，失败不计费。改了跑 `tests/rig3d.test.mjs`、`tests/tripo-studio.test.mjs`。
 - 只能在网站上做的平台走任务（`app/draft-tasks.mjs`：`--task`、`--tasks`、`--import` 和「作品」页共用），一个任务一份 `drafts/_tasks/<id>.json`。视频、3D 模型只在草稿里：`draftFile` 默认只认图片，看、删、指定角色才传 `{ video: true }`。不自动操作任何平台的网页。网站做好的文件靠「下载」文件夹认（`app/downloads.mjs`）：只在任务点过「打开网站」之后看，用户点了才复制导入；测试用 `RECIPE_DOWNLOADS` 指临时文件夹，别看真的下载文件夹。只做某一类的网站在工具清单里写 `kinds`。
 - 别的工具直接跑出图命令时，进度写在数据文件夹的 `drafts/_running/`（`app/tool-jobs.mjs`，一单一个文件、带进程号），页面的「其他工具」和左下角小卡照着显示（`public/tool-jobs.js`）；命令被关掉就显示已中断。ArtLoom 自己发起的带 `RECIPE_APP_JOB`，不写。这里出错不能影响出图；改了跑 `tests/tool-jobs.test.mjs`。
+- `GET /api/jobs` 是给别的软件用的公开接口（`app/job-feed.mjs`，字段和改动约定在 `docs/jobs-api.md`；ArtLoom 没开时用 `--jobs --json`）：表里的字段改名、删掉要把 `schema` 加一。各处出图完成调 `notifyDone` 时带上 `job`（任务 id），别的软件才知道要不要再提醒。
 - 每一单记进数据文件夹的 `drafts/log.jsonl`（`--history` 看，不进 git），`--from` 记是哪个项目要的；`--out` 只是另外复制，草稿里总留一份。测试里跑出图命令的数据文件夹要用临时拷贝（会写 `drafts/`），别直接指 `tests/fixtures/data`。
 
 ## 项目 skill

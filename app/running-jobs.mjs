@@ -46,7 +46,8 @@ function fromDraw(id, j) {
   const state = j.state === 'running' ? 'running' : j.state === 'done' ? 'done' : 'failed';
   const x = { id: 'draw:' + id, ...pick(o, ['kind', 'recipe', 'version', 'variant', 'character', 'label', 'ctx', 'op']), model: j.model || '', count: j.count || 1, ...(j.media ? { media: j.media } : {}),
     done: state === 'done' ? (j.result?.files?.length || 1) : 0, state, step: '', progress: state === 'running' ? progressView(j.progress) : null,
-    error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
+    error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null,
+    ...(state === 'done' && j.result?.files?.length ? { files: j.result.files } : {}) };
   x.href = hrefOf(x);
   // 对话框里出的（设定图、新造型、在线模型的修手修脸和局部重绘）：图在草稿里，对话框关了就去作品页看；没能记进配方的也是
   x.doneHref = DIALOG_KINDS.has(x.kind) || j.result?.saveError ? '#/drafts' : x.href;
@@ -60,6 +61,7 @@ function fromComfy(j) {
   const x = { id: 'comfy:' + j.id, kind, ...pick(j, ['recipe', 'version', 'variant', 'character', 'op']), ...(j.try ? { label: j.model } : {}),
     model: j.model || '', count: j.count || 1, done: j.done || 0, state, step: j.step || '', progress: state === 'running' ? progressView(j.progress) : null,
     error: state === 'failed' ? (j.error || '出图失败') : null, startedAt: j.startedAt || null, endedAt: j.endedAt || null };
+  if (j.runs?.length) x.runs = j.runs; // 出图编号，job-feed.mjs 换成文件
   if (kind === 'chat') { x.ctx = j.origin.ctx; x.chat = true; }
   x.href = x.doneHref = hrefOf(x);
   x.dialog = kind === 'region';

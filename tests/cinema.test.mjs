@@ -112,6 +112,7 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
   const svc = p.locator('#ml-use button.mdl-link').first();
   await svc.click(); await p.locator('.mdl-more .mdl-sub').first().waitFor();
   await svc.click(); await p.locator('.mdl-more').waitFor({ state: 'detached' });
+  await p.addStyleTag({ content: '.ml-tabs button { letter-spacing: 2px; }' }); // 字宽的电脑上标签放不下，也只在标签条里滚
   await p.click('[data-mltab=comfy]');
   assert.ok(await p.locator('[data-mlsec=comfy]').isVisible() && !await p.locator('#ml-use').isVisible());
   await fits(p);

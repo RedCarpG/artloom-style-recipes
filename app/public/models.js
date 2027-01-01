@@ -341,6 +341,7 @@ function openModelSec(key) {
   mlTab = key;
   view.querySelectorAll('[data-mlsec]').forEach(x => { x.hidden = x.dataset.mlsec !== key; });
   view.querySelectorAll('[data-mltab]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mltab === key));
+  view.querySelector(`[data-mltab="${key}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   scrollTo(0, 0);
 }
 // 花费记录（app/spend.mjs）：只算这台电脑的出图记录，以各服务的账单为准

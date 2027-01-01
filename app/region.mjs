@@ -6,6 +6,7 @@
 //   用户挑一张点「贴回」才调 /api/region/paste。
 // 范围：{ recipe, run }（配方的一条出图）或 { character, file }（角色卡里的参考图，file 是卡片里写的 refs/… 路径）。
 // 页面在 public/region.js。
+import { jobEnded } from './job-announce.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -217,7 +218,7 @@ Object.assign(routes, {
         job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); if (!job.cancelled) jobEnded('comfy:' + job.id); }
     })();
     return job;
   },

@@ -18,7 +18,7 @@ const port = process.env.PORT || String(DEV_PORT);
 if (port === String(DEFAULT_PORT)) { console.error(`${DEFAULT_PORT} 是用户自己用的 ArtLoom，开发请用别的端口`); process.exit(1); }
 const child = spawn(process.execPath, ['--watch-path=app', path.join(root, 'app', 'server.mjs')], {
   stdio: 'inherit', cwd: root,
-  env: { ...process.env, PORT: port, RECIPE_DATA: data, RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0', RECIPE_WARM: '0' },
+  env: { ...process.env, PORT: port, RECIPE_DATA: data, RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0', RECIPE_WARM: '0', RECIPE_LISTENERS: path.join(data, '.listeners') }, // 开发版做完不通知真的软件
 });
 child.on('exit', code => process.exit(code ?? 0));
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));

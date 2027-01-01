@@ -1,4 +1,5 @@
 // 本机 ComfyUI：出图任务、工作流、模型文件扫描、启动关闭、空闲释放（从 server.mjs 拆出来的）。
+import { jobEnded } from './job-announce.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -438,6 +439,7 @@ export async function runComfyJob(job, ctx) {
     job.endedAt = Date.now();
     comfyBusy = null;
     comfyUrls.delete(job.id);
+    if (!job.cancelled) jobEnded('comfy:' + job.id);
   }
 }
 

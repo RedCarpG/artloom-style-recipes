@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import vm from 'node:vm';
-import { startServer, FIXTURE, ROOT, RECIPE, waitFor } from './helpers.mjs';
+import { startServer, FIXTURE, ROOT, RECIPE, waitFor, fakeListener } from './helpers.mjs';
 import { checkPlan, readDrawPlan, writeDrawOptions, clearDrawPlan, PLAN_FILE, OPTIONS_FILE, PLAN_STATES } from '../app/chat-draw.mjs';
 import { createChat } from '../app/chat.mjs';
 import { cleanOrigin, hrefOf } from '../app/running-jobs.mjs';
@@ -189,7 +189,8 @@ test('停下本机出图：给 ComfyUI 发 /interrupt，出好的那张照样记
   const c = await fakeComfy();
   const settings = path.join(tmp, 'cancel-settings.json');
   fs.writeFileSync(settings, JSON.stringify({ comfyHome: tmp, models: [NOOB], comfyIdleFreeMinutes: 0 }));
-  const s = await startServer({ RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0' });
+  const ear = await fakeListener(tmp);
+  const s = await startServer({ RECIPE_SETTINGS: settings, RECIPE_COMFY_DETECT: '0', ...ear.env });
   try {
     fs.mkdirSync(path.join(s.data, 'models'), { recursive: true });
     const prof = readProf(NOOB);
@@ -223,7 +224,9 @@ test('停下本机出图：给 ComfyUI 发 /interrupt，出好的那张照样记
     assert.equal((await s.api('POST', `/api/comfy/jobs/${j.json.id}/cancel`)).json.stopped, false, '已经停了再点：不用停');
     assert.equal((await s.api('POST', '/api/comfy/jobs/nope/cancel')).status, 404);
     assert.equal((await s.api('POST', '/api/draw/jobs/nope/cancel')).status, 404);
-  } finally { await s.stop(); c.close(); }
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(ear.got.length, 0, '用户自己停下的不通知别的软件');
+  } finally { await s.stop(); c.close(); ear.close(); }
 });
 
 // ---- 整句话：假的 claude 写提议文件，done 带着校验过的提议 ----

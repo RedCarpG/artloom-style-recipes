@@ -27,6 +27,7 @@ import { listProviders } from './providers.mjs';
 import { capsContext, drawJobs, drawModels, draw3dModels, drawRigModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
 import { jobFeed } from './job-feed.mjs';
+import { jobEnded, setJobSource } from './job-announce.mjs';
 import { dismissToolJob, listToolJobs } from './tool-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { glbInfo } from './glb-info.mjs';
@@ -46,6 +47,8 @@ import { USES as FIT_USES, loadCatalog, rateModel, readHardware, measuredSpeeds,
 import { trustedPlugins, pluginsForNodes, pluginEnv, pluginStates, pluginJobs, pluginJobView, pluginBusy, startPluginJob } from './comfy-plugins.mjs';
 
 const jobsSeen = new Set(); // 用户已经知道结果的任务（GET /api/jobs 的 seen）
+// 页面发起的、本机 ComfyUI、批量转换做完时告诉登记过的软件；其他工具的由出图命令自己发
+setJobSource(() => jobFeed(DATA, runningJobs({ drawJobs, comfyJobs, convertBatches })).jobs);
 
 // 「按这台电脑推荐」用的硬件（model-fit.mjs 的 readHardware：手填 > 从系统读 > ComfyUI > 上次存下的），记 30 秒。
 // 读到了就存进本机设置的 hardwareLast，一天内不再跑命令；fresh（模型页的 ↻、改了手填）强制重读
@@ -619,7 +622,7 @@ Object.assign(routes, {
         job.seed = seed; job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); if (!job.cancelled) jobEnded('comfy:' + job.id); }
     })();
     return job;
   },
@@ -893,7 +896,7 @@ Object.assign(routes, {
         job.done = 1; job.secs = [Math.round((Date.now() - t0) / 1000)];
         job.state = 'done';
       } catch (e) { job.state = 'error'; job.error = e.message; }
-      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); }
+      finally { job.step = ''; job.endedAt = Date.now(); setComfyBusy(null); if (!job.cancelled) jobEnded('comfy:' + job.id); }
     })();
     return job;
   },

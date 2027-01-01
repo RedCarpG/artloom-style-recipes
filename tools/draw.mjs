@@ -132,6 +132,7 @@ import { familyOf, find3d, models3d, problem3d, defaultTexture, quote3d, privacy
 import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
 import { listToolJobs, startToolJob } from '../app/tool-jobs.mjs';
 import { jobFeed } from '../app/job-feed.mjs';
+import { announceOnExit } from '../app/job-announce.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
@@ -201,10 +202,13 @@ function endLive(status, { kept, error, quote, resume, unfinished } = {}) {
   if (!live) return;
   const l = live; live = null;
   if (status === 'quote') return l.end('quote', { ...(quote ? { quote } : {}), ...(resume ? { resume } : {}) });
-  if (status === 'done') return l.end('done', { files: kept || [] });
+  // 登记过的软件，退出前告诉它们一声（app/job-announce.mjs）
+  const tell = () => announceOnExit(() => jobFeed(DATA, listToolJobs(DATA).filter(x => x.id === l.id)).jobs[0]);
+  if (status === 'done') { l.end('done', { files: kept || [] }); return tell(); }
   if (liveQuoting) return l.drop(); // 报价没成：没花钱，工具自己会改了再报
   // 怎么续跑的命令是给工具看的，页面上只留原因
   l.end('failed', { error: String(error || '').split(/。(?:这一单已提交，成品|图可能已经生成)/)[0], unfinished: !!unfinished, files: kept || [] });
+  tell();
 }
 let fromRecipe = null; // 按配方出的：{ recipe, version }，--json 的结果（报价、出错也算）里带上
 function fail(msg, code = 1, extra = {}) {

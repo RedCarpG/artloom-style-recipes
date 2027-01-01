@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
-import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
+import { startServer, FIXTURE, ROOT, waitFor, fakeListener } from './helpers.mjs';
 import { comfyRun, parseComfyMessage } from '../app/comfy.mjs';
 // 实时步数靠全局 WebSocket（Node 22 才默认有；Node 20 没有时 ArtLoom 退回成按以前耗时估算）：没有就跳过这几个
 const NO_WS = typeof WebSocket !== 'function' && 'Node 没有全局 WebSocket（要 Node 22 以上）';
@@ -181,7 +181,8 @@ test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/
   const c = await fakeComfy({ hold: new Promise(r => { release = r; }) });
   const settings = path.join(tmp, 'try-settings.json');
   fs.writeFileSync(settings, JSON.stringify({ models: [WF], comfyIdleFreeMinutes: 0 }));
-  const srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json') });
+  const ear = await fakeListener(tmp);
+  const srv = await startServer({ RECIPE_SETTINGS: settings, RECIPE_JIMENG_MODELS: path.join(tmp, 'none.json'), ...ear.env });
   try {
     const prof = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'defaults', 'models', WF + '.json'), 'utf8'));
     prof.comfy = { ...prof.comfy, url: c.url, home: tmp };
@@ -201,7 +202,10 @@ test('接口：工作流试跑的任务带 ComfyUI 的真实步数（/api/comfy/
     assert.equal(j.state, 'done', JSON.stringify(j));
     assert.equal(j.progress, null, '出完就没有进度了');
     assert.equal(j.files.length, 1);
-  } finally { await srv.stop(); c.close(); }
+    // 做完告诉登记过的软件（app/job-announce.mjs）
+    await waitFor(() => ear.got.length, { what: '收到完成通知' });
+    assert.deepEqual(ear.got.map(x => [x.job.id, x.job.state]), [['comfy:' + id, 'done']]);
+  } finally { await srv.stop(); c.close(); ear.close(); }
 });
 
 test('出图命令：即梦报价也报进度（画布 → 上传参考图第几张 → 问积分 → 查余额），按以前报价用了多少秒估', () => {

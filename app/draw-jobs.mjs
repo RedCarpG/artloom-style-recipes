@@ -1,4 +1,5 @@
 // 出图任务：后台跑 tools/draw.mjs（从 server.mjs 拆出来的）。
+import { jobEnded } from './job-announce.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -136,7 +137,7 @@ function runDraw(id, j, args, { onDone, settle, slip, engine, tries = 0 }) {
     }
     if (j.log.length > 200) j.log.splice(0, j.log.length - 50);
   });
-  child.on('error', e => { drawChildren.delete(id); j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; if (slip) dropSlip(slip); settle(j); });
+  child.on('error', e => { drawChildren.delete(id); j.endedAt = Date.now(); j.state = 'failed'; j.error = '出图命令运行不了：' + e.message; if (slip) dropSlip(slip); settle(j); jobEnded('draw:' + id); });
   child.on('close', code => {
     drawChildren.delete(id);
     if (j.cancelled) { j.endedAt ||= Date.now(); settle(j); return; } // 停下了：cancelDrawJob 已经写好状态
@@ -158,6 +159,7 @@ function runDraw(id, j, args, { onDone, settle, slip, engine, tries = 0 }) {
     if (slip && !r?.unfinished) dropSlip(slip); // 还没取回的留着，下次启动再取
     j.endedAt = Date.now();
     settle(j);
+    jobEnded('draw:' + id);
   });
 }
 
@@ -204,6 +206,7 @@ export function recoverDrawJobs(saver) {
       dropSlip(s);
       j.endedAt = Date.now();
       settle(j);
+      jobEnded('draw:' + id);
     };
     check();
   }

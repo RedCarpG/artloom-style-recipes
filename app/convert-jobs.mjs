@@ -1,4 +1,5 @@
 // 转换配方：新建、跑、存版本、批量重转（从 server.mjs 拆出来的）。
+import { jobEnded } from './job-announce.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -223,6 +224,7 @@ export function startBatch(id, body) {
         }
         b.state = 'running';
       }
+      b.started = true;
       for (const x of items) {
         if (b.stop) break;
         if (x.state === 'failed') continue;
@@ -256,6 +258,8 @@ function finishBatch(b) {
   for (const x of b.items) if (['waiting', 'quote', 'quoting'].includes(x.state)) x.state = 'skipped';
   if (b.state !== 'failed') b.state = b.stop || b.declined ? 'stopped' : 'done';
   b.endedAt = Date.now();
+  // 整批一条；停下的、报价时就没成的（还没开始转）不发
+  if (b.started && b.state !== 'stopped') for (const [id, x] of convertBatches) if (x === b) jobEnded('batch:' + id);
 }
 export function batchOf(bid) {
   const b = convertBatches.get(bid);

@@ -1,4 +1,4 @@
-// ArtLoom 前端 · 3D 模型的部件：照节点名认出妆容、服装、其他部件，开关显示；对比时两边同名的一起开关。不碰页面和 three.js。
+// ArtLoom 前端 · 3D 模型的部件：照节点名认出妆容、服装、其他部件，开关显示；对比时两边同名的一起开关；单独看时头发、衣服各一个开关。不碰页面和 three.js。
 // 名字的约定：makeup_<名字>（makeup_blush）、outfit_<哪一套>_<哪一件>（outfit_default_top），其余的网格都算部件（body、face、hair 有中文名）。
 // 普通脚本（不是模块），和别的前端文件共用全局；加载顺序见 index.html。
 'use strict';
@@ -71,4 +71,31 @@ function followLooks(from, to) {
     const same = from.filter(l => l.kind === g.kind), any = !same.length || same.some(l => l.parts.some(looksShown));
     for (const p of g.parts) looksShow([p], was.get(`${g.kind} ${partKey(p.name)}`) ?? any);
   }
+}
+
+// ---------- 单独看一个模型：头发、衣服各一个开关 ----------
+// 不只认上面的约定，也认常见的叫法和材质名：VRoid 导出的衣服和身体是同一个网格，只有材质名（…_CLOTH、…_HAIR）分得开
+const LOOK_QUICK = { hair: '头发', cloth: '衣服' };
+const LOOK_WORDS = [ // 按顺序认，先对上的算；keep：不是头发也不是衣服（内衣留着；鞋也留着，鞋里多半没有脚；眉毛睫毛的材质常叫 Hair）
+  ['keep', /^(shoes?|boots?|underwear|bra|panty|panties|eyebrows?|brows?|eyelash(es)?|lash(es)?|makeup)$/, /鞋|靴|内衣|内裤|眉|睫|妆/],
+  ['hair', /^(hairs?|bangs|ponytail|twintails?)$/, /头发|刘海|马尾|发丝|髪/],
+  ['cloth', /^(cloth|clothes|clothing|outfits?|costume|tops|bottoms|onepiece|shirts?|tshirt|blouse|sweater|hoodie|vest|skirts?|dress|pants|trousers|jeans|shorts|coat|jacket|socks?|stockings?|gloves?)$/, /衣|裤|裙|袜|外套|手套/],
+  ['keep', /^(face|skin|eyes?|mouth|head)$/, /脸|皮肤|眼|嘴/],
+];
+function lookSort(name) {
+  const words = String(name || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/);
+  return LOOK_WORDS.find(([, en, zh]) => words.some(w => en.test(w)) || zh.test(name || ''))?.[0] || '';
+}
+// { hair: [网格…], cloth: [网格…] }；没有的、藏了就什么都不剩的不给（整个文件就是一顶头发）
+function findQuickLooks(root) {
+  const out = { hair: [], cloth: [] };
+  let rest = 0;
+  const walk = (o, above) => {
+    const mats = o.isMesh ? [o.material].flat().map(m => lookSort(m?.name)).find(Boolean) || '' : '', split = o.isMesh && !o.userData.name; // 几种材质拆出来的：先看材质，再看上面那一层
+    const own = split ? '' : lookSort(lookRaw(o)), kind = own || mats || above;
+    if (o.isMesh) { if (out[kind]) out[kind].push(o); else rest++; }
+    for (const c of o.children) walk(c, own || above);
+  };
+  walk(root, '');
+  return Object.fromEntries(Object.entries(out).filter(([, l]) => l.length && rest));
 }

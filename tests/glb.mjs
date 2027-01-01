@@ -23,13 +23,14 @@ export function makeGlb([r, g, b] = [0.35, 0.55, 0.85], { bones = 0, faces = 0, 
 }
 
 // 最小的 VRM 1.0：同一个方块，卡通材质（MToon：亮面白、暗面红、带描边），后备写成不受光的，和真的导出文件一样
-export const makeVrm = () => makeGlb([1, 1, 1], { edit: j => {
+export const makeVrm = more => makeGlb([1, 1, 1], { edit: j => {
   const need = ['hips', 'spine', 'head', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
   const humanBones = Object.fromEntries(need.map(n => [n, { node: j.nodes.push({ name: n }) - 1 }]));
   j.scenes[0].nodes = j.nodes.map((_, i) => i);
   j.extensionsUsed = ['KHR_materials_unlit', 'VRMC_vrm', 'VRMC_materials_mtoon'];
   j.materials[0].extensions = { KHR_materials_unlit: {}, VRMC_materials_mtoon: { specVersion: '1.0', shadeColorFactor: [1, 0, 0], shadingToonyFactor: 0.95, shadingShiftFactor: 0, outlineWidthMode: 'worldCoordinates', outlineWidthFactor: 0.03, outlineColorFactor: [0, 0, 1], outlineLightingMixFactor: 0 } };
   j.extensions = { VRMC_vrm: { specVersion: '1.0', meta: { name: 'box', authors: ['x'], licenseUrl: 'https://vrm.dev/licenses/1.0/' }, humanoid: { humanBones } } };
+  more?.(j);
 } });
 
 // 同一个方块，用 Meshopt 压缩过（EXT_meshopt_compression，npm meshoptimizer 的编码器做的），不带解码器就打不开

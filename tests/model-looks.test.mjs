@@ -1,0 +1,73 @@
+// 单独看一个 3D 模型时的「头发」「衣服」开关：照名字和材质认；GLB（model-viewer）、VRM 点了真的藏起来；拆不开的没有开关
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { ROOT, startServer } from './helpers.mjs';
+import { makeGlb, makeVrm } from './glb.mjs';
+
+const ctx = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'model-looks.js'), 'utf8') + '\nObject.assign(globalThis, { findQuickLooks, lookSort });', ctx);
+// 名字 → 一个网格；[名字, 材质…] → 一种材质是一个网格，几种材质照 three.js 拆成一组没有原名的
+const mesh = (name, mat = '') => ({ name: name || 'x_1', isMesh: true, userData: name ? { name } : {}, material: { name: mat }, children: [], visible: true });
+const scene = (...l) => ({ name: 'scene', userData: {}, children: l.map(x => { const [n, ...m] = [x].flat(); return m.length < 2 ? mesh(n, m[0]) : { name: n, userData: { name: n }, children: m.map(k => mesh('', k)) }; }) });
+const found = (...l) => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(ctx.findQuickLooks(scene(...l))).map(([k, v]) => [k, v.map(o => o.userData.name || o.material.name)]))));
+
+test('照约定的名字、中文名字认', () => {
+  assert.deepEqual(found(['body', 'body_0', 'shoe', 'shoe_line'], ['face', 'face_scalp', 'lash'], ['hair', 'hair_base', 'hair_shadow'], ['outfit_default_top', 'top', 'top_line'], 'outfit_default_shorts', 'makeup_blush'),
+    { hair: ['hair_base', 'hair_shadow'], cloth: ['top', 'top_line', 'outfit_default_shorts'] });
+  assert.deepEqual(found('头', '妆_腮红', '睫毛_素颜L', '头发_刘海', '头发_头顶', '身体_皮肤', '衣服_上衣', '衣服_短裤'), { hair: ['头发_刘海', '头发_头顶'], cloth: ['衣服_上衣', '衣服_短裤'] });
+});
+test('衣服和身体是同一个网格时照材质认（VRoid）；眉毛用头发的材质、内衣、鞋留着', () => {
+  const V = s => `N00_000_${s} (Instance)`;
+  assert.deepEqual(found(['Face', V('00_FaceBrow_00_FACE'), V('00_Face_00_SKIN')], ['Body', V('00_Body_00_SKIN'), V('00_HairBack_00_HAIR'), V('01_Tops_01_CLOTH'), V('01_Shoes_01_CLOTH')], ['Hair001', V('Hair_00_HAIR')]),
+    { hair: [V('00_HairBack_00_HAIR'), 'Hair001'], cloth: [V('01_Tops_01_CLOTH')] });
+  assert.deepEqual(found('body', ['eyebrow', 'Hair'], ['Mika_Cos_Bra', 'Mika_Clothes'], ['Mika_Cos_Jacket', 'Mika_Clothes']), { cloth: ['Mika_Cos_Jacket'] });
+});
+test('拆不开的、整个就是头发的、名字里碰巧有这几个字母的不给', () => {
+  for (const l of [['tripo_node_1'], ['hair', ['scalp_cap', 'hair']], ['Chair', 'table_top', 'staircase']]) assert.deepEqual(found(...l), {});
+});
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
+const skip = chromium ? false : '没装 playwright，跳过页面测试', D = 'drafts/项目甲/2026-12-01/';
+// 身体在中间，头发在上面，衣服包着身体
+const dress = j => { const at = j.nodes.length; j.nodes.push({ mesh: 0, name: 'hair', scale: [.3, .2, .3], translation: [0, 1.4, 0] }, { mesh: 0, name: 'outfit_default_top', scale: [.5, .4, .5] }); j.nodes[0] = { mesh: 0, name: 'body', scale: [.2, 1, .2] }; j.scenes[0].nodes = [...new Set([...j.scenes[0].nodes, at, at + 1])]; };
+let srv, b;
+before(async () => {
+  srv = await startServer();
+  if (!chromium) return;
+  const d = path.join(srv.data, D); fs.mkdirSync(d, { recursive: true });
+  const put = (n, body) => { fs.writeFileSync(path.join(d, n), body); fs.writeFileSync(path.join(d, n.replace(/\.\w+$/, '.json')), JSON.stringify({ createdAt: '2026-12-01T01:00:00.000Z', prompt: n })); };
+  put('a.glb', makeGlb([.8, .6, .5], { edit: dress })); put('b.vrm', makeVrm(dress)); put('c.glb', makeGlb());
+  b = await chromium.launch();
+});
+after(async () => { await b?.close(); await srv?.stop(); });
+
+for (const w of [1360, 390]) test(`开关：GLB、VRM 点了画面真的变，再点变回来；拆不开的没有（宽 ${w}）`, { skip }, async () => {
+  const p = await b.newPage({ viewport: { width: w, height: 850 }, reducedMotion: 'reduce' }), errors = []; p.setDefaultTimeout(30000); p.on('pageerror', e => errors.push(e.message));
+  await p.goto(srv.base + '/#/drafts');
+  const show = async n => { await p.locator(`.works-cell[data-draft="${D}${n}"] [data-draftinfo]`).first().click(); await p.waitForSelector('[data-view3d=on]'); };
+  // 屏幕上亮的点数（底是深色的）：藏了就变少。照屏幕截，不用 toBlob：机器慢时 model-viewer 降清晰度，toBlob 会裁掉一块
+  const solid = async () => { const png = (await p.locator('.view-3d').screenshot()).toString('base64'); return p.evaluate(async u => {
+    const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + u)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d');
+    c.drawImage(im, 0, 0); return c.getImageData(0, 0, im.width, im.height).data.filter((x, i) => i % 4 === 0 && x > 150).length;
+  }, png); };
+  const until = async (f, why) => { for (let end = Date.now() + 15000; ;) { const n = await solid(); if (f(n)) return n; assert.ok(Date.now() < end, `${why}：${n}`); await p.waitForTimeout(100); } };
+  for (const n of ['a.glb', 'b.vrm']) {
+    await show(n);
+    const all = await until(x => x > 5000, '画出来了');
+    assert.deepEqual(await p.locator('.look-bar button').allInnerTexts(), ['头发', '衣服']);
+    const bar = await p.locator('.look-bar').boundingBox(), box = await p.locator('.view-3d').boundingBox();
+    assert.ok(bar.x >= box.x && bar.x + bar.width <= box.x + box.width && bar.y + bar.height <= box.y + box.height);
+    await p.click('[data-look=cloth]'); const bare = await until(x => x < all * .9, `${n} 藏衣服`);
+    assert.equal(await p.getAttribute('[data-look=cloth]', 'aria-pressed'), 'false'); assert.match(await p.getAttribute('[data-look=cloth]', 'title'), /^显示衣服/);
+    await p.click('[data-look=hair]'); await until(x => x < bare * .95, `${n} 藏头发`);
+    await p.click('[data-look=hair]'); await p.click('[data-look=cloth]'); await until(x => Math.abs(x - all) < all * .03, `${n} 都露出来`);
+    await p.click('.draft-info [data-close]');
+  }
+  await show('c.glb'); assert.equal(await p.locator('.look-bar').count(), 0);
+  assert.deepEqual(errors, []); await p.close();
+});

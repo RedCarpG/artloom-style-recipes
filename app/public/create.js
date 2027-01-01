@@ -9,7 +9,7 @@
 const CREATE_KEY = 'artloom.create'; // 待处理的几条
 const CREATE_USE = 'artloom.createUse'; // 上次用什么做：{ image, video, 3d }
 const CREATE_FORM = 'artloom.createForm'; // 正在填的内容和设置：刷新、重启后台、关掉窗口再打开都还在
-const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], plan: null, planErr: '', planSeq: 0, preview: false,
+const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], logins: [], plan: null, planErr: '', planSeq: 0, preview: false,
   items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false };
 // 上次关页面时还没拿到任务 id 的：接不上了
 for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && !x.job) Object.assign(x, { state: 'failed', error: x.state === 'running' ? '页面在提交时关闭，请先到「作品」页查看是否已生成' : '报价未完成，请重新报价' });
@@ -219,9 +219,16 @@ function createTrouble(m) {
   const s = createUi.status[m.id];
   return s?.state === 'bad' ? s.text : '';
 }
+function createDirectOn() {
+  view.querySelectorAll('[data-goservices]').forEach(b => b.onclick = e => { e.preventDefault(); findServices(b.dataset.goservices); }); // finder.js：展开并滚到那一行
+  view.querySelectorAll('[data-godirect]').forEach(b => b.onclick = () => createUse(b.dataset.godirect));
+}
 async function createLoadStatus() {
   const [d] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null), creditsLast.jimeng ? null : loadCredits(false, 'jimeng')]);
   createUi.status = Object.fromEntries((d?.choices || []).filter(c => c.kind === 'local' && c.status).map(c => [c.id, c.status]));
+  createUi.logins = (d?.choices || []).filter(c => c.login && c.models3d?.length).map(c => ({ id: c.id, name: c.name, on: c.status?.state === 'on' }));
+  const el = view.querySelector('[data-createdirect]');
+  if (el) { el.innerHTML = createDirectHtml(createBar()?.models || []); createDirectOn(); }
   createPaintWarn();
 }
 function createPaintWarn() {
@@ -240,6 +247,19 @@ function createFitUse() {
     createUi.use = ok(last) ? last : (models.find(m => !createTrouble(m)) || models[0])?.id || (createSites()[0] ? 'site:' + createSites()[0][0] : 'site:*');
   }
   if (!createIsSite() && createBar() && createBar().model !== createUi.use) drawBarSetModel(createBar(), createUi.use);
+}
+// 「使用」下面的一行：还没有能直接生成的服务时，写去哪登录、填密钥；有了却还选着网站，给一个换过去的按钮
+function createDirectHtml(models) {
+  if (!createBar()) return '';
+  const solid = create3d(), go = (t, id = '') => `<a href="#/models" data-goservices="${esc(id)}">${t}</a>`;
+  if (!models.length) {
+    if (createUi.kind === 'image') return '<p class="muted small">本机未启用出图模型，目前只能建立网站任务。<a href="#/models">前往「模型」页启用</a></p>';
+    const c = solid && createUi.logins.find(x => !x.on);
+    return `<p class="muted small">尚未启用可直接生成${solid ? ' 3D 模型' : '视频'}的服务，目前只能建立网站任务。${c ? `${go(`登录「${esc(c.name)}」`, c.id)}后可在此直接生成，使用会员积分；也可${go('填写其他服务的密钥')}` : go('前往「模型」页填写密钥')}</p>`;
+  }
+  if (!solid || !createIsSite()) return '';
+  const m = models.find(x => createUi.logins.some(c => c.on && String(x.id).startsWith(c.id + ':'))) || models[0];
+  return `<p class="muted small">当前选择的是网站任务：在网站生成后导入。<button type="button" class="btn small-btn" data-godirect="${esc(m.id)}">改为在此直接生成</button> ${esc(modelLabel(m, 'long'))}</p>`;
 }
 function createPaint() {
   const u = createUi, r = createRecipe(), video = u.kind === 'video', solid = create3d(), models = createBar()?.models || [];
@@ -260,10 +280,10 @@ function createPaint() {
         ${models.length > 1 && !createIsSite() ? '<button type="button" class="btn" data-compare title="同一段描述交给几个模型，先看合计报价，确认后再生成，并排挑选">对比模型…</button>' : ''}
         ${u.use === 'site:*' ? `<label class="small">网站名称 <input data-createother maxlength="60" value="${esc(u.other)}" ${solid ? 'placeholder="例如 Tripo、Meshy"' : ''}></label>` : ''}
       </div>
+      <div data-createdirect>${createDirectHtml(models)}</div>
       <div data-createrefs></div>
       <div data-createbar></div>
       <details class="create-preview" ${u.preview ? 'open' : ''} ${solid ? 'hidden' : ''}><summary class="small">查看完整提示词</summary><div class="task-prompt-full small" data-createprompt></div></details>
-      ${createBar() && !models.length ? `<p class="muted small">${solid ? '尚未启用可生成 3D 模型的服务（如 Tripo、Meshy），目前只能建立网站任务。<a href="#/models">前往「模型」页登录或填写密钥</a>' : video ? '尚未启用可直接生成视频的服务，目前只能建立网站任务。<a href="#/models">前往「模型」页填写密钥</a>' : '本机未启用出图模型，目前只能建立网站任务。<a href="#/models">前往「模型」页启用</a>'}</p>` : ''}
     </section>
     <section data-tooljobs></section>
     <section data-createitems></section></div>`;
@@ -274,6 +294,7 @@ function createPaint() {
   on('[data-createrecipe]', 'onchange', async e => { u.recipe = e.target.value; u.plan = null; if (createBar()) { createBar().loras = {}; createBar().added = []; } await createPlan({ first: true }); if (createHere()) createPaint(); });
   on('[data-createwho]', 'onchange', e => { u.who = e.target.value; u.noWhoRef = false; createPaint(); });
   on('[data-createother]', 'oninput', e => { u.other = e.target.value; createPaintGo(); });
+  createDirectOn();
   on('[data-compare]', 'onclick', compareOpen); // create-compare.js
   on('[data-createuse]', 'onchange', e => createUse(e.target.value));
   on('.create-preview', 'ontoggle', e => { u.preview = e.target.open; if (u.preview) { createPreview(); if (createRecipe()) createPlan().then(createPreview); } });

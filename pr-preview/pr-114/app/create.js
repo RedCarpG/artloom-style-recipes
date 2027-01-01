@@ -1,0 +1,516 @@
+// ArtLoom 前端 ·「创作」页（#/，也是 #/create）：写要做什么，选用什么做，一个入口走三条路：
+// - 本地模型：免费，点了就生成；- 在线模型：先报价，点了「出图」才花；- 只能在网站上做的：建一个任务，做好后导入成品。
+// 图片、视频、3D 模型各有一条出图条（bar、vbar、mbar）。3D 模型用图片或文字生成，几张图要说明各是哪一面（model3d.js）。视频的图片有两种用法：从这张图开始动（首帧，第二张是尾帧），或只当参考图。
+// 选了配方：画风、角色、参考图照配方，写的内容只换画面（后台 /api/create/plan、出图命令的 --recipe）。成品都进「作品」页。
+// 下面「待处理」：这里发起的报价、生成（记在 localStorage，刷新页面还在，按任务 id 接着看）和没做完的网站任务（draft-tasks.js 的 taskRow）。
+// 普通脚本（不是模块），用 draw-bar.js 的出图条、draft-tasks.js 的任务、recipe-draw.js 的 pollDrawJob；加载顺序见 index.html。
+'use strict';
+
+const CREATE_KEY = 'artloom.create'; // 待处理的几条
+const CREATE_USE = 'artloom.createUse'; // 上次用什么做：{ image, video, 3d }
+const CREATE_FORM = 'artloom.createForm'; // 正在填的内容和设置：刷新、重启后台、关掉窗口再打开都还在
+const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], plan: null, planErr: '', planSeq: 0, preview: false,
+  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false };
+// 上次关页面时还没拿到任务 id 的：接不上了
+for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && !x.job) Object.assign(x, { state: 'failed', error: x.state === 'running' ? '页面在提交时关闭，请先到「作品」页查看是否已生成' : '报价未完成，请重新报价' });
+// 别的窗口改了「待处理」：跟着换，免得两个窗口互相盖掉对方的报价。自己正在盯进度的那条只收新状态，不收旧的
+addEventListener('storage', e => {
+  if (e.key !== CREATE_KEY) return;
+  let list = null; try { list = JSON.parse(e.newValue || '[]'); } catch { return; }
+  createUi.items = list.map(x => { const own = createUi.items.find(y => y.id === x.id); return !own ? x : createUi.busy.has(own.id) || own.state === 'loggingin' ? own : Object.assign(own, x); });
+  createPaintItems();
+  createUi.items.forEach(createWatch);
+});
+const createHere = () => /^(#\/?|#\/create)?$/.test(location.hash) && !DEMO || location.hash === '#/create';
+const create3d = () => createUi.kind === '3d';
+const createBar = () => createUi.kind === 'video' ? createUi.vbar : create3d() ? createUi.mbar : createUi.bar;
+// 在网站做的：只列能做这一类的网站（工具清单的 kinds），自己加的网页都列
+const createSites = () => createUi.sites.filter(([,, kinds]) => !kinds || kinds.includes(createUi.kind));
+const createIsSite = () => createUi.use.startsWith('site:');
+const createRecipe = () => createUi.kind === 'image' && createUi.recipe ? byId(LIB.recipes || [], createUi.recipe) : null;
+const createWho = () => createRecipe() ? null : byId(LIB.characters || [], createUi.who);
+
+// ---------- 正在填的内容 ----------
+const CREATE_KEEP = ['kind', 'text', 'recipe', 'who', 'noWhoRef', 'refs', 'use', 'other', 'siteRatio', 'imgUse', 'views'];
+const CREATE_BAR = ['ratio', 'resolution', 'count', 'duration', 'audio', 'texture', 'faces', 'loras', 'added', 'params'];
+const pickKeys = (o, keys) => Object.fromEntries(keys.filter(k => o?.[k] !== undefined).map(k => [k, o[k]]));
+const createForm = () => structuredClone({ ...pickKeys(createUi, CREATE_KEEP), bar: createIsSite() ? null : pickKeys(createBar(), CREATE_BAR) });
+function createSetForm(f) {
+  Object.assign(createUi, { recipe: '', who: '', noWhoRef: false, refs: [], use: '', views: {} }, structuredClone(pickKeys(f, CREATE_KEEP)), { plan: null, planErr: '', swapped: false, barKeep: f.bar || null });
+}
+// 比例、张数这些要等模型读到了才套得上；模型换了（停用了）就不套
+function createKeepBar(use) {
+  const keep = createUi.barKeep, bar = createBar();
+  if (!bar) return;
+  createUi.barKeep = null;
+  createUi.swapped = !!keep && !!use && createUi.use !== use;
+  if (keep && !createIsSite() && createUi.use === use) { Object.assign(bar, structuredClone(pickKeys(keep, CREATE_BAR))); drawBarFit(bar); }
+}
+function createSaveForm() {
+  if (!createUi.ready) return;
+  const s = JSON.stringify(createForm());
+  for (const st of ['sessionStorage', 'localStorage']) try { window[st].setItem(CREATE_FORM, s); } catch { /* 存不了就只在这次打开时有 */ }
+}
+// 先认这个窗口自己的，新开的窗口用最后一次的
+try { const f = JSON.parse(sessionStorage.getItem(CREATE_FORM) || localStorage.getItem(CREATE_FORM) || 'null'); if (f && Array.isArray(f.refs)) createSetForm(f); } catch { /* 没存过 */ }
+// 存着的图可能已经删了：确定没有了的才去掉
+async function createDropGone() {
+  const gone = (await Promise.all(createUi.refs.map(f => fetch(dataUrl(f), { method: 'HEAD' }).then(r => r.status === 404 && f, () => false)))).filter(Boolean);
+  if (gone.length) createUi.refs = createUi.refs.filter(f => !gone.includes(f));
+}
+// 「重新编辑」：把这一条当时的描述和设置填回上面；原来写着别的，可以撤销
+async function createEdit(it) {
+  const old = createForm(), wrote = old.text.trim() && old.text !== it.form.text;
+  await createShowForm(it.form);
+  scrollTo({ top: 0 });
+  view.querySelector('[data-createtext]')?.focus({ preventScroll: true });
+  if (wrote) toastAct('已填入这一条的描述和设置', '撤销', () => createShowForm(old));
+}
+async function createShowForm(f) {
+  createSetForm(f);
+  createFitUse(); createKeepBar(f.use);
+  await Promise.all([createRecipe() ? createPlan() : null, createDropGone()]);
+  if (createHere()) createPaint();
+}
+// 作品的「重新编辑」：把这一件的提示词、参考图、设置填进创作页。提示词是当时完整发出去的那一份，所以不再选角色、配方，免得加两遍
+const canRedo = it => !!it.redo && !!(it.prompt || (it.type === '3d' && it.refs.some(r => r.rel)));
+async function createReuse(it) {
+  const kind = it.type === 'video' || it.type === '3d' ? it.type : 'image', refs = it.refs.map(r => r.rel).filter(Boolean), lost = it.refs.length - refs.length;
+  const r = it.redo, use = it.site ? it.site.id ? 'site:' + it.site.id : 'site:*' : it.jimengModel ? 'jimeng:' + it.jimengModel : it.model;
+  const views = Array.isArray(r.views) ? Object.fromEntries(it.refs.map((x, i) => [x.rel, r.views[i]]).filter(([f, v]) => f && v)) : {};
+  const form = { kind, text: it.prompt, refs, use, ...(it.site && !it.site.id ? { other: it.site.name } : {}), ...(it.site && it.ratio ? { siteRatio: it.ratio } : {}), imgUse: kind === 'video' && !r.frames && refs.length ? 'refs' : 'frames', views,
+    bar: { ...pickKeys(r, ['resolution', 'count', 'duration', 'audio', 'texture', 'faces']), ...(it.ratio ? { ratio: it.ratio } : {}) } };
+  const old = createForm(), wrote = old.text.trim() && old.text !== form.text;
+  for (const d of [viewerLayer, modal]) if (d.open) d.close();
+  createSetForm(form);
+  if (createHere()) await createShowForm(form); else { location.hash = '#/create'; }
+  scrollTo({ top: 0 });
+  const msg = '已填入这一件的提示词和设置' + (lost ? `；${lost} 张参考图不在 ArtLoom 的数据文件夹中或已删除，未带入` : '');
+  if (wrote) toastAct(msg, '撤销', () => createShowForm(old)); else toast(msg);
+}
+// 视频的「从最后一帧续作」：在页面里截最后一帧，存成参考图，作为新视频的首帧
+async function lastFrame(url) {
+  const v = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', playsInline: true });
+  const on = (ok, ms = 15000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('读取视频超时')), ms); v.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); rej(new Error('浏览器无法播放此视频，不能截取画面')); }, { once: true }); });
+  try {
+    let wait = on('loadeddata'); v.src = url; await wait;
+    // 跳完了画面不一定换好：等浏览器说换上的是末尾那一帧；它一直不说就按现有的画
+    const shown = new Promise(res => {
+      setTimeout(res, 2500);
+      const ask = () => v.requestVideoFrameCallback?.((_, m) => { if (!v.seeking && m.mediaTime > 0 && m.mediaTime >= v.currentTime - 0.3) res(); else ask(); });
+      ask();
+    });
+    wait = on('seeked'); v.currentTime = Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.001) : 1e7; await wait; // 有的 webm 不写总长：跳到很后面就是末尾
+    await shown;
+    const c = Object.assign(document.createElement('canvas'), { width: v.videoWidth, height: v.videoHeight });
+    c.getContext('2d').drawImage(v, 0, 0);
+    return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('截取画面失败')), 'image/png'));
+  } finally { v.removeAttribute('src'); v.load(); }
+}
+async function createFromLastFrame(file, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const { file: rel } = await api('POST', '/api/draw/inspo', { filename: 'last-frame.png', dataBase64: await fileToBase64(await lastFrame(dataUrl(file))) });
+    createFrom('video', rel);
+  } catch (e) { toast(e.message); }
+  if (btn) btn.disabled = false;
+}
+// 图片菜单的「用于创作…」：带着这张图来创作页。图片：接在现有参考图后面；视频：作为首帧；3D：按这张图生成
+function openCreateMenu(rel, x, y) {
+  imgMenu.innerHTML = '<div class="tools-menu-head">用于创作</div>' + [['image', '作为参考图'], ['video', '生成视频'], ['3d', '生成 3D 模型']].map(([k, t]) => `<button type="button" role="menuitem" data-to="${k}">${t}</button>`).join('');
+  imgMenu.onclick = e => { const b = e.target.closest('[data-to]'); if (b) { closeImgMenu(); createFrom(b.dataset.to, rel); } };
+  placeImgMenu(x, y);
+}
+function createFrom(kind, file) {
+  const u = createUi, more = kind === 'image' && u.kind === 'image';
+  for (const d of [viewerLayer, modal]) if (d.open) d.close();
+  if (u.kind !== kind) u.use = '';
+  Object.assign(u, { kind, refs: [...(more ? u.refs.filter(f => f !== file) : []), file], fitFrame: kind === 'video', swapped: false }, more ? {} : { who: '', noWhoRef: false, views: {}, imgUse: 'frames' });
+  if (createHere()) { createFitUse(); createPaint(); createRefsAdded(); scrollTo({ top: 0 }); } else location.hash = '#/create';
+}
+
+// ---------- 参考图和提示词 ----------
+// 直接生成视频时图片能怎么用：frames 首尾帧、refs 参考图（看模型支持哪种）；选着的这个模型没有就用它有的
+function createImgUses() {
+  if (createUi.kind !== 'video' || createIsSite() || !createBar()) return [];
+  const c = drawBarCaps(drawBarModel(createBar()));
+  return [...(c.frames ? [['frames', c.frames > 1 ? '作为首帧、尾帧' : '作为首帧']] : []), ...(c.maxRefs ? [['refs', '作为参考图']] : [])];
+}
+const createImgUse = () => { const l = createImgUses(); return (l.find(([v]) => v === createUi.imgUse) || l[0])?.[0] || ''; };
+// 选了角色：自动带上这个角色的封面图（可以去掉）；模型不接参考图就不带，只写文字特征
+function createWhoRef() {
+  const c = createWho();
+  if (!c || createUi.noWhoRef) return '';
+  if (!createIsSite() && createBar() && drawBarCaps(drawBarModel(createBar())).maxRefs === 0) return '';
+  if (createImgUse() === 'frames') return ''; // 首帧由用户自己选，不自动放角色图
+  const refs = allRefs(c), f = refs.find(x => x.file === c.cover) || refs[0];
+  return f ? `${c._dir}/${f.file}` : '';
+}
+const createRefs = () => [createWhoRef(), ...createUi.refs].filter(Boolean);
+// 没选配方时真正发出去的提示词：写的内容 + 角色卡的特征
+function createPrompt() {
+  const text = createUi.text.trim(), c = createWho();
+  if (!c) return text;
+  if (create3d()) return createRefs().length ? text : [text, String(c.promptBlock || '').trim()].filter(Boolean).join('\n\n'); // 有图就照图做，文字只作备注
+  const m = !createIsSite() && createBar() ? drawBarModel(createBar()) : null, prof = m && byId(LIB.models || [], m.profile || m.id);
+  const img = /<image/i.test(prof?.refSyntax || '') ? '<image1>' : '图1';
+  const who = [createWhoRef() ? `外貌以${img}为准，不沿用${img}的画风和背景` : '', String(c.promptBlock || '').trim()].filter(Boolean).join('。');
+  return who ? `${text}\n\n角色：${who}` : text;
+}
+
+// ---------- 配方：问后台这一次会用什么 ----------
+async function createPlan({ first = false } = {}) {
+  const r = createRecipe(), seq = ++createUi.planSeq;
+  createUi.planErr = '';
+  if (!r) { createUi.plan = null; return; }
+  const ask = model => api('POST', '/api/create/plan', { recipe: r.id, scene: createUi.text, ...(model ? { model } : {}) });
+  const bar = createBar(), cur = () => !createIsSite() && bar ? bar.model : '';
+  try {
+    let p = await ask(first ? '' : cur());
+    if (seq !== createUi.planSeq) return;
+    if (first) {
+      // 刚选上：模型、比例、分辨率换成配方的；配方的模型本机没启用，就看现在选的能不能用
+      const m = bar?.models.find(x => x.id === p.model || (x.profile && x.profile === p.profile));
+      if (m && !createIsSite()) { drawBarSetModel(bar, m.id); createUi.use = m.id; if (p.resolution) bar.resolution = p.resolution; }
+      if (bar) { bar.ratio = p.ratio; drawBarFit(bar); }
+      createUi.siteRatio = p.ratio;
+      if (!m && cur()) p = await ask(cur());
+      if (seq !== createUi.planSeq) return;
+    }
+    createUi.plan = p;
+  } catch (e) { if (seq !== createUi.planSeq) return; createUi.plan = null; createUi.planErr = e.message; }
+}
+
+// ---------- 画页面 ----------
+async function pageCreate() {
+  setNav('create');
+  createPaint();
+  const [models, videos, solids] = await Promise.all([
+    loadDrawModels().then(d => d.models.filter(m => !m.noText2img), () => []), // sheets.js
+    api('GET', '/api/draw/video-models').catch(() => []),
+    api('GET', '/api/draw/3d-models').catch(() => []),
+    placeOptions().then(o => { createUi.sites = o; }),
+    createLoadTasks(),
+    Promise.race([createLoadStatus(), new Promise(r => setTimeout(r, 800))]), // 查即梦第一次要几秒：不等，到了再补上提醒
+  ]);
+  const old = createUi.bar, same = (bar, l) => bar && bar.models.map(m => m.id).join() === l.map(m => m.id).join();
+  if (!same(old, models)) {
+    createUi.bar = drawBarState(models, { model: old?.model, ratio: old?.ratio || '16:9', need: { ratio: true, count: true }, params: ['negative', 'seed', 'steps', 'cfg', 'refWeight', 'refStart'],
+      loraDefaults: () => createUi.plan?.loras || null, loraWord: () => createUi.plan ? '配方里' : '方案里' });
+  }
+  if (!same(createUi.vbar, videos)) createUi.vbar = drawBarState(videos, { model: createUi.vbar?.model, ratio: createUi.vbar?.ratio || '16:9', need: { ratio: true } });
+  if (!same(createUi.mbar, solids)) createUi.mbar = drawBarState(solids, { model: createUi.mbar?.model });
+  const use = createUi.use, kept = !!createUi.barKeep;
+  createFitUse();
+  createKeepBar(use);
+  if (!createUi.ready) await createDropGone();
+  if (createRecipe() && !createUi.plan) await createPlan({ first: !kept });
+  createUi.ready = true;
+  if (createUi.fitFrame && createImgUse() === 'frames') await createFrameRatio();
+  createUi.fitFrame = false;
+  if (createHere()) createPaint();
+  createUi.items.forEach(createWatch);
+  compareNext();
+}
+// 选着的模型在这台电脑上可能做不出来：缺文件、没装好、没登录。返回一句原因，没问题是 ''。只提醒，不拦（ComfyUI 可能开在别的电脑上）
+function createTrouble(m) {
+  if (!m || create3d() || createUi.kind === 'video') return '';
+  if (/^jimeng:/.test(m.id)) return { nocli: '未安装即梦 CLI', login: '即梦未登录' }[creditsLast.jimeng?.state] || ''; // topbar.js
+  const s = createUi.status[m.id];
+  return s?.state === 'bad' ? s.text : '';
+}
+async function createLoadStatus() {
+  const [d] = await Promise.all([api('GET', '/api/draw/choices').catch(() => null), creditsLast.jimeng ? null : loadCredits(false, 'jimeng')]);
+  createUi.status = Object.fromEntries((d?.choices || []).filter(c => c.kind === 'local' && c.status).map(c => [c.id, c.status]));
+  createPaintWarn();
+}
+function createPaintWarn() {
+  const el = view.querySelector('[data-createwarn]'), why = !createIsSite() && createBar() ? createTrouble(drawBarModel(createBar())) : '';
+  if (!el) return;
+  el.hidden = !why;
+  el.innerHTML = why ? `<p class="warn small">此模型可能无法生成：${esc(why)}。<a href="#/models">前往「模型」页查看</a></p>` : '';
+}
+// 选着的用不了了（换成视频、停用了模型）：换回上次用的，再没有就用第一个
+function createFitUse() {
+  if (!createBar()) return; // 模型还没读到：先不替用户选，读到了再说
+  const models = createBar()?.models || [];
+  const ok = v => v === 'site:*' || models.some(m => m.id === v) || createSites().some(([id]) => 'site:' + id === v);
+  if (!ok(createUi.use)) {
+    let last = ''; try { last = JSON.parse(localStorage.getItem(CREATE_USE) || '{}')[createUi.kind] || ''; } catch { /* 没记 */ }
+    createUi.use = ok(last) ? last : (models.find(m => !createTrouble(m)) || models[0])?.id || (createSites()[0] ? 'site:' + createSites()[0][0] : 'site:*');
+  }
+  if (!createIsSite() && createBar() && createBar().model !== createUi.use) drawBarSetModel(createBar(), createUi.use);
+}
+function createPaint() {
+  const u = createUi, r = createRecipe(), video = u.kind === 'video', solid = create3d(), models = createBar()?.models || [];
+  const opt = (v, n, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`;
+  const kind = (v, t) => `<button type="button" class="chip ${u.kind === v ? 'on' : ''}" data-createkind="${v}" aria-pressed="${u.kind === v}">${t}</button>`;
+  const recipes = (LIB.recipes || []).filter(x => !isConvert(x) && (x.versions || []).length);
+  const noScene = r && u.plan && !u.plan.scenable;
+  view.innerHTML = `<div class="create-page"><div class="panel-head"><h1>创作</h1><span class="frow">${kind('image', '图片')}${kind('video', '视频')}${kind('3d', '3D 模型')}</span></div>
+    <section class="panel create-form">
+      <textarea data-createtext rows="4" aria-label="描述" title="Ctrl + Enter：提交" placeholder="${r ? '描述这次的画面；留空则沿用配方原来的画面' : solid ? '描述物体的外形、材质和颜色；已添加图片时按图片生成，可不填' : video ? '描述视频内容：主体、动作、镜头和氛围' : '描述画面：主体、动作、场景和风格'}">${esc(u.text)}</textarea>
+      ${u.swapped ? '<p class="warn small">原来使用的模型在本机未启用，已换成其他模型，请核对下方设置。</p>' : ''}
+      <div data-createwarn hidden></div>
+      ${noScene ? '<p class="warn small">此配方的提示词没有单独的画面段落，无法只替换画面。上方的描述不会生效，将按配方原样生成。</p>' : ''}
+      <div class="create-row">
+        ${video || solid || !recipes.length ? '' : `<label class="small">配方 <select data-createrecipe><option value="">不使用</option>${recipes.map(x => opt(x.id, recipeName(x), u.recipe)).join('')}</select></label>`}
+        ${r ? '' : (LIB.characters || []).length ? `<label class="small">角色 <select data-createwho><option value="">不指定</option>${LIB.characters.map(c => opt(c.id, c.name, u.who)).join('')}</select></label>` : ''}
+        <label class="small">使用 <select data-createuse>${modelOptions(models, { selected: m => m.id === u.use })}<optgroup label="在网站完成">${createSites().map(([id, n]) => opt('site:' + id, n, u.use)).join('')}${opt('site:*', '其他网站…', u.use)}</optgroup></select></label>
+        ${models.length > 1 && !createIsSite() ? '<button type="button" class="btn" data-compare title="同一段描述交给几个模型，先看合计报价，确认后再生成，并排挑选">对比模型…</button>' : ''}
+        ${u.use === 'site:*' ? `<label class="small">网站名称 <input data-createother maxlength="60" value="${esc(u.other)}" ${solid ? 'placeholder="例如 Tripo、Meshy"' : ''}></label>` : ''}
+      </div>
+      <div data-createrefs></div>
+      <div data-createbar></div>
+      <details class="create-preview" ${u.preview ? 'open' : ''} ${solid ? 'hidden' : ''}><summary class="small">查看完整提示词</summary><div class="task-prompt-full small" data-createprompt></div></details>
+      ${createBar() && !models.length ? `<p class="muted small">${solid ? '尚未启用可生成 3D 模型的服务（如 Tripo、Meshy），目前只能建立网站任务。<a href="#/models">前往「模型」页登录或填写密钥</a>' : video ? '尚未启用可直接生成视频的服务，目前只能建立网站任务。<a href="#/models">前往「模型」页填写密钥</a>' : '本机未启用出图模型，目前只能建立网站任务。<a href="#/models">前往「模型」页启用</a>'}</p>` : ''}
+    </section>
+    <section data-tooljobs></section>
+    <section data-createitems></section></div>`;
+  const on = (sel, ev, fn) => { const el = view.querySelector(sel); if (el) el[ev] = fn; };
+  view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; createFitUse(); createPaint(); });
+  on('[data-createtext]', 'oninput', e => { u.text = e.target.value; createPaintGo(); createPreviewSoon(); });
+  on('[data-createtext]', 'onkeydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); view.querySelector('[data-creatego]:not(:disabled)')?.click(); } });
+  on('[data-createrecipe]', 'onchange', async e => { u.recipe = e.target.value; u.plan = null; if (createBar()) { createBar().loras = {}; createBar().added = []; } await createPlan({ first: true }); if (createHere()) createPaint(); });
+  on('[data-createwho]', 'onchange', e => { u.who = e.target.value; u.noWhoRef = false; createPaint(); });
+  on('[data-createother]', 'oninput', e => { u.other = e.target.value; createPaintGo(); });
+  on('[data-compare]', 'onclick', compareOpen); // create-compare.js
+  on('[data-createuse]', 'onchange', e => createUse(e.target.value));
+  on('.create-preview', 'ontoggle', e => { u.preview = e.target.open; if (u.preview) { createPreview(); if (createRecipe()) createPlan().then(createPreview); } });
+  const form = view.querySelector('.create-form'), files = l => [...l].filter(f => f.type.startsWith('image/'));
+  form.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+  form.ondrop = e => { const fs = files(e.dataTransfer?.files || []); if (fs.length) { e.preventDefault(); createAddRefs(fs); } };
+  createPaintGo();
+  createPaintWarn();
+  toolJobsPaint(); // tool-jobs.js
+  createPaintItems();
+  document.onpaste = e => { const fs = files(e.clipboardData?.files || []); if (fs.length && !document.querySelector('dialog[open]') && !e.target.closest?.('#chat')) { e.preventDefault(); createAddRefs(fs); } };
+}
+async function createUse(v) {
+  const u = createUi;
+  u.use = v; u.swapped = false;
+  try { localStorage.setItem(CREATE_USE, JSON.stringify({ ...JSON.parse(localStorage.getItem(CREATE_USE) || '{}'), [u.kind]: v })); } catch { /* 不记 */ }
+  if (!createIsSite()) drawBarSetModel(createBar(), v);
+  if (createRecipe()) await createPlan();
+  if (createHere()) createPaint();
+}
+// 参考图一行、出图条（或网站任务的比例和按钮）：打字时只重画这里，输入框不丢焦点
+function createPaintGo() {
+  const u = createUi, r = createRecipe(), box = view.querySelector('[data-createbar]'), refBox = view.querySelector('[data-createrefs]');
+  if (!box) return;
+  const own = createRefs(), whoRef = createWhoRef(), base = r ? (u.plan?.refs || []).map(x => x.file) : [];
+  const uses = createImgUses(), use = createImgUse(), caps = createIsSite() ? (create3d() ? { views: 'named', text: true } : null) : !createBar() ? null : drawBarCaps(drawBarModel(createBar()));
+  const solid = create3d() && caps, views = solid && caps.views !== 'any' && own.length > 1 ? views3d(own, u.views) : null;
+  const word = i => use === 'frames' ? ['首帧', '尾帧'][i] || '超出数量' : `图${i + 1}`;
+  const thumb = (f, i, x = '') => `<span class="create-ref"><img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${word(i)}" title="${word(i)}" alt="${word(i)}">${use === 'frames' ? `<span class="small create-frame">${word(i)}</span>` : ''}${views ? `<select data-view3="${esc(f)}" aria-label="${word(i)}是哪一面">${Object.entries(VIEWS_3D).map(([v, t]) => `<option value="${v}" ${v === views[i] ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}${x}</span>`;
+  const drop = f => `<button type="button" class="db-x" data-refdrop="${esc(f)}" title="不使用这张参考图" aria-label="不使用这张参考图">×</button>`;
+  refBox.innerHTML = `<div class="create-refs">${uses.length > 1 ? `<label class="small">图片 <select data-imguse>${uses.map(([v, t]) => `<option value="${v}" ${v === use ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : `<span class="small muted">${use === 'frames' ? '首帧图片' : create3d() ? '图片' : '参考图'}</span>`}${base.map((f, i) => thumb(f, i)).join('')}${own.map((f, i) => thumb(f, base.length + i, drop(f))).join('')}<button type="button" class="btn" data-refadd title="也可以拖入或粘贴图片">添加…</button><button type="button" class="btn" data-reflib title="使用作品或角色中已有的图片">从作品和角色中选择…</button></div>`;
+  const useSel = refBox.querySelector('[data-imguse]');
+  if (useSel) useSel.onchange = () => { u.imgUse = useSel.value; createPaintGo(); createPreview(); };
+  refBox.querySelectorAll('[data-refdrop]').forEach(b => b.onclick = () => { const f = b.dataset.refdrop; if (f === whoRef) u.noWhoRef = true; else u.refs = u.refs.filter(x => x !== f); createPaintGo(); createPreview(); });
+  refBox.querySelectorAll('[data-view3]').forEach(e => e.onchange = () => { own.forEach((f, i) => { u.views[f] = views[i]; }); u.views[e.dataset.view3] = e.value; createPaintGo(); });
+  refBox.querySelector('[data-reflib]').onclick = async () => { for (const f of await pickLibImages(u.who)) if (!createRefs().includes(f)) u.refs.push(f); await createRefsAdded(); };
+  refBox.querySelector('[data-refadd]').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/png,image/jpeg,image/webp'; i.onchange = () => i.files.length && createAddRefs([...i.files]); i.click(); };
+  const no3d = solid ? why3d(own, views || views3d(own, {}), caps, createPrompt()) : ''; // model3d.js
+  const ready = solid ? !no3d : !!(u.text.trim() || (r && u.plan)), over = use === 'frames' && own.length > caps.frames ? `${modelLabel(drawBarModel(createBar()))} 最多 ${caps.frames} 张：${caps.frames > 1 ? '首帧和尾帧' : '首帧'}` : '';
+  const why = u.planErr || over || no3d || (ready ? '' : r ? '正在读取配方' : '请先填写描述');
+  const bad = u.planErr || over || (own.length ? no3d : ''), note = t => `<span class="small ${bad ? 'err' : 'muted'}">${esc(bad || t)}</span>`;
+  if (createIsSite()) {
+    const name = u.use === 'site:*' ? u.other.trim() : u.sites.find(([id]) => 'site:' + id === u.use)?.[1] || '';
+    box.innerHTML = `<div class="draw-bar"><div class="db-row">${create3d() ? '' : `<label class="small">比例 <select data-siteratio>${[...new Set([u.siteRatio, ...DB_RATIOS])].map(x => `<option ${x === u.siteRatio ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`}
+      <span class="acts">${note(solid ? '到网站完成，使用网站账户的积分' : '复制提示词到网站完成，再导入成品')}<button type="button" class="btn primary" data-creatego ${why || !name || u.sending ? 'disabled' : ''} title="${esc(why || (name ? '' : '请填写网站名称'))}">创建任务</button></span></div></div>`;
+    if (!create3d()) box.querySelector('[data-siteratio]').onchange = e => { u.siteRatio = e.target.value; createPreview(); };
+  } else if (createBar() && drawBarModel(createBar())) {
+    const local = drawBarCaps(drawBarModel(createBar())).local;
+    box.innerHTML = drawBarHtml(createBar(), { refs: use === 'frames' ? null : base.length + own.length, hide: ['model'], before: note(local ? '使用本机显卡，免费' : '报价免费，确认后才计费') + (solid && caps.privacy ? `<span class="small muted" data-privacy title="${esc(caps.privacy.why)}">${esc(caps.privacy.text)}</span>` : ''),
+      main: { attr: 'data-creatego', label: local ? '生成' : '获取报价', disabled: !!why || u.sending, why } });
+    drawBarBind(box, createBar(), () => createPaintGo());
+  } else box.innerHTML = '<p class="muted small">正在读取可用的模型…</p>';
+  const go = box.querySelector('[data-creatego]');
+  if (go) go.onclick = createGo;
+  if (u.preview) createPreview();
+  createSaveForm();
+}
+let createPreviewTimer = 0;
+const createPreviewSoon = () => { clearTimeout(createPreviewTimer); if (createUi.preview && createRecipe()) createPreviewTimer = setTimeout(async () => { await createPlan(); createPreview(); }, 500); };
+function createPreview() {
+  const el = view.querySelector('[data-createprompt]');
+  if (el && createUi.preview) el.textContent = (createRecipe() ? createUi.planErr || createUi.plan?.prompt : createPrompt()) || '尚未填写描述';
+}
+async function createAddRefs(files) {
+  try { for (const f of files) { const { file } = await api('POST', '/api/draw/inspo', { filename: f.name || 'ref.png', dataBase64: await fileToBase64(f) }); if (!createUi.refs.includes(file)) createUi.refs.push(file); } }
+  catch (e) { toast(e.message); }
+  await createRefsAdded();
+}
+async function createRefsAdded() {
+  if (createImgUse() === 'frames') await createFrameRatio();
+  if (createHere()) { createPaintGo(); createPreview(); }
+}
+// 首帧定画面：比例换成和首帧最接近的
+async function createFrameRatio() {
+  const f = createRefs()[0], bar = createBar();
+  if (!f || !bar) return;
+  const im = new Image();
+  im.src = dataUrl(f);
+  try { await im.decode(); } catch { return; }
+  bar.ratio = `${im.naturalWidth}:${im.naturalHeight}`;
+  drawBarFit(bar);
+}
+
+// ---------- 发出去 ----------
+// 照现在填的内容和选着的模型做一条（多模型对比也用它，create-compare.js）
+function createItem() {
+  const u = createUi, r = createRecipe(), who = createWho();
+  const m = drawBarModel(createBar()), b = drawBarBody(createBar()), online = !drawBarCaps(m).local, scene = u.plan?.scenable ? u.text.trim() : '';
+  const video = u.kind === 'video', frames = createImgUse() === 'frames', solid = create3d(), imgs = createRefs();
+  const req = solid ? { kind: '3d', prompt: createPrompt(), model: b.model, texture: b.texture, ...(b.faces ? { faces: b.faces } : {}), refs: imgs, ...(drawBarCaps(m).views === 'any' ? {} : { views: imgs.length > 1 ? views3d(imgs, u.views) : imgs.map(() => 'front') }), origin: { kind: 'create', ...(who ? { character: who.id } : {}) }, quote: true }
+    : video ? { kind: 'video', prompt: createPrompt(), ...b, frames: frames ? createRefs() : [], refs: frames ? [] : createRefs(), origin: { kind: 'create', ...(who ? { character: who.id } : {}) }, quote: true } : { ...(r ? { recipe: { id: r.id, version: u.plan.version, ...(scene ? { scene } : {}) } } : { prompt: createPrompt(), name: 'create' }), ...b, refs: createRefs(),
+    origin: { kind: 'create', ...(r ? { recipe: r.id, version: u.plan.version } : who ? { character: who.id } : {}) }, ...(online ? { quote: true } : {}) };
+  return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), text: (r ? scene : u.text.trim()) || (r ? recipeName(r) : solid ? `按 ${imgs.length} 张图片生成` : ''), recipe: r ? recipeName(r) : '',
+    model: modelLabel(m), online, api: isApiModel(m), ratio: solid ? '' : b.ratio, count: b.count, ...(solid ? { solid: true, texture: b.texture, refs: imgs } : {}), ...(video ? { video: true, duration: b.duration } : {}), form: createForm(), req };
+}
+async function createGo() {
+  const u = createUi;
+  if (u.sending) return;
+  u.sending = true; createPaintGo();
+  try {
+    const r = createRecipe(), who = createWho();
+    if (createIsSite()) {
+      if (r) { await createPlan(); if (!u.plan) throw new Error(u.planErr || '无法读取配方'); }
+      const chars = r ? [r.character].filter(id => byId(LIB.characters || [], id)) : who ? [who.id] : [];
+      await api('POST', '/api/drafts/tasks', { site: u.use === 'site:*' ? u.other.trim() : u.use.slice(5), kind: u.kind, prompt: r ? u.plan.prompt : createPrompt(), ratio: create3d() ? '' : u.siteRatio, characters: chars,
+        refs: [...(r ? u.plan.refs.map(x => x.file) : []), ...createRefs()], ...(create3d() ? { views: createRefs().length > 1 ? views3d(createRefs(), u.views) : createRefs().map(() => 'front') } : {}) });
+      await createLoadTasks();
+      toast('已创建任务，见下方「待处理」');
+    } else {
+      const it = createItem();
+      u.items.unshift(it);
+      await createSend(it);
+    }
+  } catch (e) { toast(e.message); }
+  u.sending = false;
+  if (createHere()) createPaintGo();
+}
+// 发一条：本地的直接生成，在线的先报价（即梦没登录先请登录）
+async function createSend(it) {
+  createUi.busy.add(it.id);
+  Object.assign(it, { state: it.online ? 'quoting' : 'running', job: '', error: '', quote: null, resume: '', files: [] });
+  createSave();
+  try {
+    if (it.online && !it.api) {
+      const a = await api('GET', '/api/jimeng/auth').catch(() => null);
+      if (!createUi.items.includes(it)) return; // 等的时候取消了
+      if (a && !a.loggedIn && !a.error) { it.state = 'login'; return createSave(); }
+    }
+    it.job = (await api('POST', '/api/draw', it.req)).job;
+    if (!createUi.items.includes(it)) { api('POST', `/api/draw/jobs/${it.job}/cancel`).catch(() => {}); return; }
+  } catch (e) { it.state = 'failed'; it.error = e.message; return createSave(); }
+  createSave();
+  createWatch(it);
+}
+// 点了「出图」= 同意这份报价
+async function createApprove(it) {
+  if (it.state !== 'quote') return;
+  it.paid = true;
+  await createResume(it);
+}
+// 交出去（或把已经提交、没取到成品的再取一次：it.fetchable，不再计费）
+async function createResume(it) {
+  createUi.busy.add(it.id);
+  Object.assign(it, { state: 'running', job: '', error: '', fetchable: false });
+  createSave();
+  try { it.job = (await api('POST', '/api/draw', { ...resumeBody(it.resume, it.quote), origin: it.req.origin })).job; }
+  catch (e) { it.state = 'failed'; it.error = e.message; return createSave(); }
+  createSave();
+  createWatch(it);
+}
+async function createWatch(it) {
+  if (!it.job || !['quoting', 'running'].includes(it.state) || createUi.watching.has(it.job)) return;
+  const job = it.job;
+  createUi.watching.add(job);
+  drawCardTrack('draw:' + job, '#/create');
+  try {
+    const j = await pollDrawJob(job, x => { if (x.resumable) it.fetchable = true; it.progress = x.progress; it.step = x.log?.at(-1) || ''; createPaintItem(it); });
+    if (j.result?.resume) Object.assign(it, { state: 'quote', quote: j.result.quote || {}, resume: j.result.resume });
+    else if (j.state === 'quote') throw new Error(j.result?.message || '报价失败');
+    else { it.state = 'done'; it.files = j.result?.files || []; if (createUi.items.includes(it)) toast(`${it.rig ? '骨骼已绑定' : it.solid ? '3D 模型已生成' : it.video ? '视频已生成' : `已生成 ${it.files.length} 张`}，保存在「作品」页`); if (it.solid) createLoadTasks(); }
+  } catch (e) {
+    createUi.watching.delete(job);
+    if (e instanceof TypeError) return; // 连不上后台：任务可能还在做，下次打开这一页接着看
+    it.state = 'failed';
+    it.error = /找不到这个出图任务/.test(e.message) ? (it.paid || !it.online ? '后台已重启，无法继续显示进度，请到「作品」页查看是否已生成' : '报价已失效，请重新报价') : e.message;
+  }
+  createUi.watching.delete(job);
+  createSave();
+}
+async function createLogin(it) {
+  const tab = jimengLoginTab(); // recipe-draw.js
+  it.state = 'loggingin'; createSave();
+  try { if (await jimengLoginWait(tab, () => it.state === 'loggingin' && createUi.items.includes(it))) return createSend(it); it.state = 'login'; }
+  catch (e) { it.state = 'login'; toast(e.message); }
+  createSave();
+}
+async function createDrop(it) {
+  if (['quoting', 'running'].includes(it.state) && it.job) {
+    try { await api('POST', `/api/draw/jobs/${it.job}/cancel`); } catch (e) { if (it.state === 'running') return toast(e.message); }
+  }
+  createUi.items = createUi.items.filter(x => x !== it);
+  createSave();
+}
+function createSave() {
+  const u = createUi, busy = x => !['done', 'failed'].includes(x.state);
+  for (const x of u.items) if (!['quoting', 'running'].includes(x.state) || x.job) u.busy.delete(x.id);
+  const old = new Set(); // 结束了的只留最近几条；一组对比算一条，组里有没做完的整组留着
+  u.items = u.items.filter(x => busy(x) || (x.group && u.items.some(y => y.group === x.group && busy(y))) || old.add(x.group || x.id).size <= 6);
+  try { localStorage.setItem(CREATE_KEY, JSON.stringify(u.items.map(({ progress, step, ...x }) => x.state === 'loggingin' ? { ...x, state: 'login' } : x))); } catch { /* 存不了就只在这次打开时有 */ }
+  createPaintItems();
+  compareNext();
+}
+
+// ---------- 待处理 ----------
+async function createLoadTasks() {
+  try { draftUi.data = await api('GET', '/api/drafts'); } catch { /* 读不到任务：别的照常用 */ }
+  createPaintItems();
+}
+function createItemHtml(it) {
+  const chip = (t, st, tip = '') => `<span class="state-chip" data-state="${st}" title="${esc(tip)}">${t}</span>`, b = (act, t, tip = '') => `<button type="button" class="btn" data-ci="${act}" title="${esc(tip)}">${t}</button>`;
+  const close = '<button type="button" class="btn icon-btn" data-ci="drop" title="从列表移除" aria-label="从列表移除">✕</button>';
+  const edit = it.form ? b('edit', '重新编辑', '将描述和设置填回上方，修改后再次生成') : '';
+  const [st, acts] = {
+    quoting: [chip('报价中', 'busy'), b('drop', '取消')],
+    login: [chip('需要登录即梦', 'bad'), b('login', '登录即梦') + b('drop', '取消')],
+    loggingin: [chip('等待登录', 'busy'), b('drop', '取消')],
+    quote: [chip('待确认报价', 'busy', '尚未计费') + (it.quote?.privacy ? ` <span class="small muted" title="${esc(it.quote.privacy.why)}">${esc(it.quote.privacy.text)}</span>` : ''), b('approve', esc(drawPriceLabel(it.quote)), '确认后开始计费') + b('drop', '取消', '尚未计费，取消不产生费用')],
+    running: [chip('生成中', 'busy'), it.online ? '' : b('drop', '停止')],
+    done: [chip(it.video || it.solid ? '已完成' : `已完成 · ${it.files?.length || 0} 张`, 'on'), '<a href="#/drafts">在作品中查看</a>' + edit + close],
+    failed: [chip('失败', 'bad'), (it.fetchable ? b('fetch', '重新取回', '已提交，取回成品不再计费') : b('retry', it.online ? '重新报价' : '重试')) + edit + close],
+  }[it.state] || ['', close];
+  return `<div class="task-main"><div><b>${esc(it.model)}</b> <span class="muted small">${[it.recipe && it.recipe !== it.text ? it.recipe : '', it.ratio, it.rig ? '3D 模型' : it.solid ? `3D 模型 · ${TEX_3D[it.texture] || ''}` : it.video ? `视频 ${it.duration} 秒` : `${it.count || 1} 张`, draftTime(it.at)].filter(Boolean).map(esc).join(' · ')}</span> ${st}</div>
+      <div class="task-prompt small" title="${esc(it.text)}">${esc(it.text)}</div>
+      ${it.state === 'running' ? `<div>${drawProgressHtml(it.progress, it.step)}</div>` : ''}${it.state === 'failed' ? `<div class="err small">${esc(it.error)}</div>` : ''}
+      ${it.state === 'done' && it.files?.length ? `<div class="task-refs create-done">${it.files.map(f => it.solid ? tile3d({ file: f, poster: draftItemOf(f).it?.poster }, `data-ci3d="${esc(f)}"`) : it.video ? `<video src="${dataUrl(f)}" controls preload="metadata" playsinline></video>` : `<span class="create-pic"><img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${esc(it.text.slice(0, 60))}" alt=""></span>`).join('')}</div>` : ''}</div>
+    <div class="acts">${acts}</div>`;
+}
+function createBindItem(el, it) {
+  const act = { drop: createDrop, approve: createApprove, fetch: createResume, retry: createSend, login: createLogin, edit: createEdit };
+  el.querySelectorAll('[data-ci3d]').forEach(b => b.onclick = async () => { const f = b.dataset.ci3d; if (!draftItemOf(f).it) await createLoadTasks(); if (draftItemOf(f).it) draftInfo(f); else toast('找不到这个 3D 模型，可能已删除'); });
+  el.querySelectorAll('[data-ci]').forEach(b => b.onclick = () => act[b.dataset.ci](it));
+}
+function createPaintItem(it) {
+  if (it.group) return comparePaintItem(it);
+  const el = view.querySelector(`[data-citem="${it.id}"]`);
+  if (el) { el.innerHTML = createItemHtml(it); createBindItem(el, it); }
+}
+function createPaintItems() {
+  const box = view.querySelector('[data-createitems]');
+  if (!box) return;
+  // 一组对比是一行，用组里第一条代表；组里都结束了才算「最近完成」
+  const its = createUi.items, heads = its.filter((x, i) => !x.group || its.findIndex(y => y.group === x.group) === i), fin = x => x.group ? compareDone(x.group) : x.state === 'done', done = heads.filter(fin), todo = heads.filter(x => !fin(x)), tasks = (draftUi.data?.tasks || []).filter(t => t.status === 'open');
+  const row = it => it.group ? `<div class="task-row cmp-row" data-cgroup="${it.group}">${compareHtml(it.group)}</div>` : `<div class="task-row" data-citem="${it.id}">${createItemHtml(it)}</div>`, n = todo.length + tasks.length;
+  box.innerHTML = `${n ? `<div class="draft-tasks"><h2>待处理 <span class="muted small">${n}</span></h2>${todo.map(row).join('')}${tasks.map(taskRow).join('')}<span class="muted small" data-importing role="status"></span></div>` : ''}
+    ${done.length ? `<div class="draft-tasks"><h2>最近完成</h2>${done.map(row).join('')}</div>` : ''}
+    ${n || done.length ? '' : '<div class="empty">报价、生成进度和待在网站完成的任务会显示在此处，成品保存在「作品」页。</div>'}`;
+  box.querySelectorAll('[data-citem]').forEach(el => createBindItem(el, its.find(x => x.id === el.dataset.citem)));
+  box.querySelectorAll('[data-cgroup]').forEach(el => compareBind(el, el.dataset.cgroup));
+  const paste = document.onpaste; bindDraftImport(); document.onpaste = paste; // 任务行的按钮、拖入成品；粘贴在这一页是加参考图
+}

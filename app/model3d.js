@@ -64,6 +64,28 @@ async function snap3d(v, it, onPoster = () => {}) {
     if (r.ok) { it.poster = (await r.json()).poster; onPoster(); }
   } catch { /* 截不了就没有预览图 */ }
 }
+// 画面左下角「头发」「衣服」：点一下藏起来，再点露出来。只改显示，不改文件；拆不开的模型没有
+// model-viewer 没有按部件开关的接口，从它内部的 scene 取（vendor 里的版本是固定的，换版本要跑 tests/model-looks.test.mjs）
+function look3d(box, v) {
+  const inner = isVrm(v.getAttribute('src')) ? null : v[Object.getOwnPropertySymbols(v).find(s => s.description === 'scene')], root = inner || v.root3d;
+  const looks = root ? findQuickLooks(root) : {}, kinds = Object.keys(looks); // model-looks.js
+  if (!kinds.length) return;
+  const bar = Object.assign(document.createElement('div'), { className: 'look-bar' });
+  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '显示的部件');
+  for (const k of kinds) {
+    const b = Object.assign(document.createElement('button'), { type: 'button' }), name = LOOK_QUICK[k];
+    const paint = on => { b.innerHTML = `${cineIcon(on ? 'eye' : 'hide', 18)}<span>${name}</span>`; b.setAttribute('aria-pressed', on); b.title = `${on ? '隐藏' : '显示'}${name}，只影响预览`; };
+    b.dataset.look = k; paint(true);
+    b.onclick = () => {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      for (const o of looks[k]) o.visible = on;
+      paint(on);
+      if (inner) { inner.queueShadowRender(); inner.queueRender(); } else v.repaint();
+    };
+    bar.append(b);
+  }
+  box.append(bar);
+}
 // 把预览放进对话框里的那一块；关掉对话框就拿掉（停止渲染）
 async function show3d(box, it) {
   if (!box) return;
@@ -72,7 +94,7 @@ async function show3d(box, it) {
   if (!box.isConnected) return;
   const v = make3d(it, () => { box.dataset.poster = 'new'; });
   v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') say('无法预览此文件，请下载后用建模软件打开。'); });
-  v.addEventListener('load', () => { box.dataset.view3d = 'on'; }, { once: true });
+  v.addEventListener('load', () => { box.dataset.view3d = 'on'; look3d(box, v); }, { once: true });
   box.replaceChildren(v);
 }
 // 对话框关掉：拿掉预览；刚截了预览图的，把页面上那一格换成图

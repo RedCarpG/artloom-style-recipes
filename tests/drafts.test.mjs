@@ -414,9 +414,9 @@ test('页面：同一批合成一格、弃用和恢复、按项目先看封面�
     // 详情里翻一批、弃用一张
     await p.click('.works-cell.stack .works-img');
     await p.waitForSelector('dialog[open] .info-strip');
-    assert.equal(await p.locator('.info-strip button').count(), 3);
+    assert.equal(await p.locator('.info-strip [data-same]').count(), 3);
     await p.click('dialog[open] [data-toggle]');
-    await p.waitForFunction(() => document.querySelectorAll('dialog[open] .info-strip button').length === 2);
+    await p.waitForFunction(() => document.querySelectorAll('dialog[open] .info-strip [data-same]').length === 2);
     assert.match(await p.textContent('dialog[open]'), /另有 1 张已弃用/);
     await p.click('dialog[open] [data-close]');
     assert.equal(await p.textContent('.works-n'), '2 张');

@@ -15,6 +15,7 @@ const CINE_PATHS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>', coin: '<circle cx="12" cy="12" r="8.5"/><path d="m12 8 4 4-4 4-4-4z"/>', out: '<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>',
   heart: '<path d="M12 20S4 15 4 9.300A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.300C20 15 12 20 12 20z"/>', redo: '<path d="M19 12a7 7 0 1 1-2.2-5M19 3v4.500h-4.5"/>', hide: '<path d="M4 4l16 16M10 6.200A9 9 0 0 1 21 12a14 14 0 0 1-2.5 3.200M6 7.500A14 14 0 0 0 3 12c2.5 4.5 7 7 12 5.3"/>',
   check: '<path d="m5 12.500 4.5 4.5L19 7.500"/>', star: '<path d="m12 4 2.5 5.200 5.700.700-4.200 3.900 1.100 5.600L12 16.600l-5.100 2.800L8 13.800 3.800 9.900l5.700-.700z"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', chat: '<path d="M4 5h16v11H10l-4 4v-4H4z"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.500h4"/>',
+  play: '<path d="M8 5.500v13l10.500-6.500z"/>', pause: '<path d="M9 6v12M15 6v12"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', brush: '<path d="M20 4 10.5 13.500M9 13a3.500 3.500 0 0 0-3.500 3.500c0 1.500-1 2.500-2 3 3 1 8 .5 8-3.500A3 3 0 0 0 9 13z"/>', desk: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>', box: '<path d="M4 8h16v11H4zM3 5h18v3H3zM10 12h4"/>', layers: '<path d="m12 4 8.500 4.500L12 13 3.500 8.500zM4 13l8 4.300 8-4.300"/>',
   who: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', card: '<rect x="4" y="5" width="11" height="15" rx="2"/><path d="m9 5 1-2 10 3-3 12-2 .5"/>',
 };
@@ -96,8 +97,11 @@ function cineTone(src) {
 const CINE_PANEL = 'artloom.panel.';
 const cinePanelOpen = (key, min = 900) => { if (innerWidth < 900) return false; try { const v = localStorage.getItem(CINE_PANEL + key); return v ? v === '1' : innerWidth >= min; } catch { return innerWidth >= min; } };
 function cinePanel(root, key, on) {
+  const was = root.classList.contains('pane');
   root.classList.toggle('pane', on);
-  root.querySelectorAll('[data-pane]').forEach(b => b.setAttribute('aria-expanded', on));
+  // 作品页宽屏：面板从右边滑进来（别的开合动画在 cinema.css）。只在点开时动，重画不动
+  if (on && !was && cineWide() && key === 'works' && !matchMedia('(prefers-reduced-motion: reduce)').matches) root.querySelector('.pane-box').animate([{ transform: 'translateX(48px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+  root.querySelectorAll('[data-pane=""]').forEach(b => b.setAttribute('aria-expanded', on));
   if (cineWide()) try { localStorage.setItem(CINE_PANEL + key, on ? '1' : '0'); } catch { /* 不记 */ }
 }
 const cinePanelHtml = (id, title, body, foot = '') => `<button type="button" class="pane-shade" data-paneclose tabindex="-1" aria-label="收起${title}"></button><aside class="pane-box" id="${id}" aria-label="${title}"><header><h2>${title}</h2><button type="button" class="cine-btn" data-paneclose title="收起" aria-label="收起${title}">${cineIcon('x')}</button></header><div class="pane-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</aside>`;

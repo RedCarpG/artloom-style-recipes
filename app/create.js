@@ -11,7 +11,7 @@ const CREATE_KEY = 'artloom.create'; // 待处理的几条
 const CREATE_USE = 'artloom.createUse'; // 上次用什么做：{ image, video, 3d }
 const CREATE_FORM = 'artloom.createForm'; // 正在填的内容和设置：刷新、重启后台、关掉窗口再打开都还在
 const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], logins: [], plan: null, planErr: '', planSeq: 0, preview: false,
-  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false, shown: null, useOpen: false };
+  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false, shown: null, useOpen: false, tray: false, show: 0, still: false };
 // 上次关页面时还没拿到任务 id 的：接不上了
 for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && !x.job) Object.assign(x, { state: 'failed', error: x.state === 'running' ? '页面在提交时关闭，请先到「作品」页查看是否已生成' : '报价未完成，请重新报价' });
 // 别的窗口改了「待处理」：跟着换，免得两个窗口互相盖掉对方的报价。自己正在盯进度的那条只收新状态，不收旧的
@@ -22,6 +22,8 @@ addEventListener('storage', e => {
   createPaintItems();
   createUi.items.forEach(createWatch);
 });
+const CREATE_STILL = 'artloom.create.still'; // 暂停了轮播（系统设了减少动态效果的，默认就停着）
+try { const v = localStorage.getItem(CREATE_STILL); createUi.still = v === null ? matchMedia('(prefers-reduced-motion: reduce)').matches : v === '1'; } catch { /* 读不到就轮播 */ }
 const createHere = () => /^(#\/?|#\/create)?$/.test(location.hash) && !DEMO || location.hash === '#/create';
 const create3d = () => createUi.kind === '3d';
 const createBar = () => createUi.kind === 'video' ? createUi.vbar : create3d() ? createUi.mbar : createUi.bar;
@@ -63,7 +65,7 @@ async function createDropGone() {
 async function createEdit(it) {
   const old = createForm(), wrote = old.text.trim() && old.text !== it.form.text;
   await createShowForm(it.form);
-  scrollTo({ top: 0 });
+  createTray(false);
   view.querySelector('[data-createtext]')?.focus({ preventScroll: true });
   if (wrote) toastAct('已填入这一条的描述和设置', '撤销', () => createShowForm(old));
 }
@@ -266,14 +268,67 @@ function createDirectHtml(models) {
 function createStagePic() {
   const u = createUi, r = createRecipe(), c = createWho();
   if (u.shown) return { ...u.shown };
-  if (r) return { src: recipeCover(r) };
+  if (r) { const l = createShow(); return l[u.show] || { src: recipeCover(r) }; }
   if (u.kind !== 'image' && createRefs()[0]) return { src: dataUrl(createRefs()[0]) };
   const own = c && (allRefs(c).find(x => x.file === c.cover) || allRefs(c)[0]);
   if (own) return { src: dataUrl(`${c._dir}/${own.file}`) };
+  const l = u.kind === 'image' ? createShow() : [];
+  if (l.length) return l[u.show] || l[0];
   const last = worksAll().filter(x => !x.it.discarded && (x.it.type === u.kind || x.it.type === 'image')).sort((a, b) => (b.it.type === u.kind) - (a.it.type === u.kind) || byNew(a.it, b.it)).map(({ it }) => it.type === 'image' ? it.file : it.poster).find(Boolean); // drafts.js
   return { src: last ? dataUrl(last) : '' };
 }
+// 轮播：自由创作时放收藏的和打了高分的（弃用的不放），选着配方时放这个配方打分最高的几张。一共最多 CREATE_SHOW 张
+const CREATE_SHOW = 8, CREATE_SHOW_MS = 9000;
+function createShow() {
+  const u = createUi, r = createRecipe();
+  if (u.shown || u.kind !== 'image' || (!r && u.who)) return [];
+  const good = (r ? [r] : createRecipes()).flatMap(x => (x.runs || []).filter(y => y.file && y.pick !== 'drop' && (y.pick === 'best' || (myScore(y) ?? 0) >= (r ? 1 : 8))).map(y => ({ rel: `${x._dir}/${y.file}`, n: (y.pick === 'best' ? 20 : 0) + (myScore(y) ?? 0), at: String(y.date || ''), name: recipeName(x) })))
+    .sort((a, b) => b.n - a.n || b.at.localeCompare(a.at));
+  if (!r) { // 收藏的排前面，和高分的隔着放；同一个配方最多两张，免得全是一种画风
+    const bad = new Set(worksAll().filter(x => x.it.discarded).map(x => x.it.file)), n = {}, top = good.filter(x => (n[x.name] = (n[x.name] || 0) + 1) <= 2), fav = (LIB.favorites || []).map(f => f.path).filter(f => /\.(png|jpe?g|webp)$/i.test(f) && !bad.has(f)).reverse().map(rel => ({ rel, name: '收藏' }));
+    good.length = 0;
+    for (let i = 0; i < Math.max(fav.length, top.length); i++) good.push(...[fav[i], top[i]].filter(Boolean));
+  }
+  const cover = r && recipeCover(r), l = [...new Map(good.map(x => [x.rel, { src: dataUrl(x.rel), rel: x.rel, name: x.name }])).values()];
+  if (cover) { const i = l.findIndex(x => x.src === cover); l.unshift(i < 0 ? { src: cover, name: recipeName(r) } : l.splice(i, 1)[0]); } // 配方的封面打头，和小图条上的是同一张
+  return l.slice(0, CREATE_SHOW);
+}
+let createShowTimer = 0;
+function createShowGo(i) {
+  const l = createShow();
+  if (!l.length) return;
+  createUi.show = (i + l.length) % l.length;
+  createPaintStage();
+  new Image().src = l[(createUi.show + 1) % l.length].src; // 下一张先读好
+}
+// 现在该不该自己换：页面在后台、正在写描述、开着窗口或选项、正在生成时都停住
+const createShowHold = () => createUi.still || document.hidden || !!view.querySelector('.stage.developing, .create-page.tray, [data-createpop]:not([hidden]), .stage-in:focus-within, [data-createrecent]:hover') || !!document.querySelector('dialog[open]');
+function createPaintShow() {
+  const box = view.querySelector('[data-createshow]'), u = createUi, l = createShow(), key = l.map(x => x.src).join() + u.still;
+  clearTimeout(createShowTimer);
+  if (!box) return;
+  if (u.show >= l.length) u.show = 0;
+  box.hidden = l.length < 2;
+  if (box.hidden) { box.innerHTML = ''; box._key = ''; return; }
+  if (box._key !== key) {
+    box._key = key;
+    box.innerHTML = `<button type="button" class="show-play" data-showplay title="${u.still ? '继续轮播' : '暂停轮播'}" aria-label="${u.still ? '继续轮播' : '暂停轮播'}">${cineIcon(u.still ? 'play' : 'pause', 16)}</button>${l.map((x, i) => `<button type="button" class="show-dot" data-showto="${i}" title="${esc(x.name || '')}" aria-label="第 ${i + 1} 张，共 ${l.length} 张"><i></i></button>`).join('')}`;
+    box.querySelector('[data-showplay]').onclick = () => { u.still = !u.still; try { localStorage.setItem(CREATE_STILL, u.still ? '1' : ''); } catch { /* 不记 */ } createPaintShow(); box.querySelector('[data-showplay]').focus(); };
+    box.querySelectorAll('[data-showto]').forEach(b => b.onclick = () => createShowGo(+b.dataset.showto));
+  }
+  box.querySelectorAll('[data-showto]').forEach((b, i) => b.setAttribute('aria-current', i === u.show));
+  const tick = () => { if (!createHere() || !box.isConnected) return; if (createShowHold()) createShowTimer = setTimeout(tick, 2000); else createShowGo(u.show + 1); };
+  if (!u.still) createShowTimer = setTimeout(tick, CREATE_SHOW_MS);
+}
+// 点台面上的图：看这一张。作品开详情，配方的图开放大窗口
+async function createShowOpen() {
+  const pic = createStagePic(), rel = pic.file || pic.rel || relOf(pic.src);
+  if (!pic.src) return;
+  if (/^drafts\//.test(rel || '')) { if (!draftItemOf(rel).it) await createLoadTasks(); if (draftItemOf(rel).it) return draftInfo(rel); }
+  if (!pic.video) showImage(pic.src, pic.name || '');
+}
 function createPaintStage() {
+  createPaintShow();
   const box = view.querySelector('[data-createstage]'), pic = createStagePic();
   if (!box) return;
   const root = box.closest('.create-page'), key = pic.src + (pic.video ? 'v' : '');
@@ -301,11 +356,11 @@ function createPaintLive() {
   else if (it) {
     const f = it.state === 'running' ? drawProgressCalc(it.progress).f : null, n = f == null ? '' : Math.round(f * 100);
     box.innerHTML = `${run ? `<svg class="stage-ring ${f == null ? 'spin' : ''}" viewBox="0 0 64 64" role="img" aria-label="${n === '' ? '进行中' : `已完成 ${n}%`}"><circle cx="32" cy="32" r="28"/><circle cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="${f == null ? 25 : n} 100"/>${n === '' ? '' : `<text x="32" y="38">${n}</text>`}</svg>` : ''}
-      <span class="stage-state">${{ running: '生成中', quoting: '报价中', loggingin: '等待登录', login: '需要登录即梦', quote: '确认后开始计费', held: '等待确认' }[it.state] || ''}</span>
+      <span class="stage-state">${{ running: '生成中', quoting: '报价中', loggingin: '等待登录', login: '需要登录即梦', quote: '确认后开始计费', held: '等待确认' }[it.state] || ''}</span>${it.state === 'quote' && it.quote?.privacy ? `<span class="small" title="${esc(it.quote.privacy.why)}">${esc(it.quote.privacy.text)}</span>` : ''}
       ${it.state === 'quote' ? b('approve', `${cineIcon('coin')}${esc(drawPriceLabel(it.quote))}`, 'main') + b('drop', '取消', '', '尚未计费，取消不产生费用') : it.state === 'login' ? b('login', '登录即梦', 'main') + b('drop', '取消') : it.state === 'running' && it.online ? '' : b('drop', it.state === 'running' ? '停止' : '取消')}`;
   } else if (u.shown) box.innerHTML = `${u.shown.video ? '' : b('fav', cineIcon('heart'), FAV.has(u.shown.file) ? 'on' : '', FAV.has(u.shown.file) ? '取消收藏' : '收藏')}${b('open', '查看详情')}${b('clear', cineIcon('x'), '', '返回')}`;
   else box.innerHTML = '';
-  const act = { approve: () => createApprove(it), drop: () => createDrop(it), login: () => createLogin(it), below: () => view.querySelector('[data-createitems]').scrollIntoView({ block: 'start' }),
+  const act = { approve: () => createApprove(it), drop: () => createDrop(it), login: () => createLogin(it), below: () => createTray(true),
     clear: () => { u.shown = null; createPaintStage(); createPaintLive(); }, open: async () => { const f = u.shown.file; if (!draftItemOf(f).it) await createLoadTasks(); if (draftItemOf(f).it) draftInfo(f); else toast('找不到这件作品，可能已删除或移动'); },
     fav: async () => { await setFav(u.shown.file, !FAV.has(u.shown.file)); createPaintLive(); } };
   box.querySelectorAll('[data-live]').forEach(e => e.onclick = () => act[e.dataset.live]());
@@ -317,7 +372,7 @@ function createReveal(it) {
   createUi.shown = { file: f, src: dataUrl(f), video: !!it.video, fresh: true };
   createPaintStage(); createPaintLive();
 }
-// 输入框下面一行：现在用的设置。点哪一项就打开面板到哪一段；和配方不一样的变黄
+// 输入框下面一行：现在用的设置。点哪一项，选项就在它上方展开（createPop）；和配方不一样的变黄
 function createPaintSum() {
   const box = view.querySelector('[data-createsum]'), u = createUi, bar = createBar();
   if (!box) return;
@@ -328,14 +383,69 @@ function createPaintSum() {
   box.innerHTML = b('use', `${cineIcon(!m ? 'globe' : c.local ? 'chip' : 'cloud')}<span class="sum-name">${esc(name)}</span>`, `${!m ? '在网站完成' : c.local ? '本机，免费' : '在线，先报价'}：${name}`)
     + (ratio ? b('ratio', `${ratioBox(ratio, 18)}${esc(ratio)}`, `比例 ${ratio}`, diff.includes('比例')) : '') + (m && !c.local && c.resolutions?.length ? b('res', esc(bar.resolution), `分辨率 ${bar.resolution}`, diff.includes('分辨率')) : '')
     + (m && c.durations ? b('dur', `${cineIcon('clock', 16)}${bar.duration} 秒`, `时长 ${bar.duration} 秒`) : '') + (m && c.textures ? b('tex', esc(c.textures.find(t => t.id === bar.texture)?.name || ''), '贴图') : '')
-    + (m && u.kind === 'image' ? b('count', `×${bar.count}`, `${bar.count} 张`) : '') + (refs ? b('refs', `${cineIcon('image', 16)}${refs}`, `图片 ${refs} 张`) : '') + (rest.length ? b('bar', `改了 ${rest.length} 项`, rest.join('、'), true) : '')
+    + (m && u.kind === 'image' ? b('count', `×${bar.count}`, `${bar.count} 张`) : '') + (u.kind === 'image' && !createRecipe() && (LIB.characters || []).length ? b('who', `${cineIcon('who', 16)}${createWho() ? `<span class="sum-name">${esc(createWho().name)}</span>` : ''}`, createWho() ? `角色：${createWho().name}` : '选择角色') : '') + b('refs', `${cineIcon('image', 16)}${refs || '+'}`, refs ? `图片 ${refs} 张` : solid || u.kind === 'video' ? '添加图片' : '添加参考图') + (rest.length ? b('bar', `改了 ${rest.length} 项`, rest.join('、'), true) : '')
     + `<button type="button" class="sum-all" data-pane="" title="全部设置" aria-label="全部设置" aria-controls="create-pane">${cineIcon('tune')}</button>`;
   const root = box.closest('.create-page'), on = root.classList.contains('pane');
-  box.querySelectorAll('[data-pane]').forEach(e => { e.setAttribute('aria-expanded', on); e.onclick = () => createPane(e.dataset.pane, !(root.classList.contains('pane') && !e.dataset.pane)); });
+  const pop = view.querySelector('[data-createpop]')?.dataset.sec || '';
+  box.querySelectorAll('[data-pane]').forEach(e => {
+    const sec = e.dataset.pane, near = sec && sec !== 'bar';
+    e.setAttribute('aria-expanded', near ? sec === pop : on);
+    e.onclick = near ? () => createPop(view.querySelector('[data-createpop]').dataset.sec === sec ? '' : sec) : () => { createPop(''); createPane(sec, !(root.classList.contains('pane') && !sec)); };
+  });
+}
+// 点「现在的设置」里的一项：选项在它上方展开，点一个就生效、收起。选项照面板里的那一组画，点了也交给面板那边，只有一份逻辑；
+// 参考图是把面板里的那一段整个搬过来，收起时搬回去
+const CREATE_POP = { use: '.opts-use', ratio: '.opts-ratio', res: '.opts-res', dur: '.opts-dur', tex: '.opts-tex', count: '.opts-count', who: '.opts-who' };
+function createPop(sec, focus = true) {
+  const box = view.querySelector('[data-createpop]');
+  if (!box) return;
+  const was = box.dataset.sec, refs = view.querySelector('[data-createrefs]');
+  if (was === 'refs') view.querySelector('[data-createbar]').before(refs);
+  box.dataset.sec = sec; box.hidden = !sec; box.innerHTML = ''; box.className = `sum-pop pop-${sec}`;
+  view.querySelectorAll('[data-createsum] [data-pane]').forEach(e => { if (e.dataset.pane && e.dataset.pane !== 'bar') e.setAttribute('aria-expanded', e.dataset.pane === sec); });
+  const btn = view.querySelector(`[data-createsum] [data-pane="${sec || was}"]`);
+  if (!sec) { if (was && focus) btn?.focus({ preventScroll: true }); return; }
+  if (sec === 'refs') box.append(refs);
+  else {
+    const from = view.querySelector(`.pane-body ${CREATE_POP[sec]}`), list = from?.querySelector('.opts-list');
+    if (!list) return createPop('');
+    const el = from.cloneNode(false); el.append(list.cloneNode(true)); box.append(el);
+    if (sec === 'use' && view.querySelector('.pane-body [data-compare]')) { const c = document.createElement('button'); c.type = 'button'; c.className = 'btn'; c.textContent = '对比模型…'; c.onclick = () => { createPop('', false); compareOpen(); }; box.append(c); }
+    el.onclick = e => {
+      const v = e.target.closest('[data-opt]')?.dataset.opt;
+      if (v === undefined) return;
+      createPop('', false);
+      list.querySelector(`[data-opt="${CSS.escape(v)}"]`)?.click();
+      if (v === 'site:*') return createPane('use', true); // 还要填网站名称
+      requestAnimationFrame(() => requestAnimationFrame(() => view.querySelector(`[data-createsum] [data-pane="${sec}"]`)?.focus({ preventScroll: true })));
+    };
+  }
+  // 对着点的那一项，靠边时往里收
+  const wrap = box.offsetParent, r = btn.getBoundingClientRect(), w = wrap.getBoundingClientRect(), left = Math.max(0, Math.min(r.left - w.left - 8, w.width - box.offsetWidth));
+  box.style.left = left + 'px'; box.style.setProperty('--tip', Math.round(r.left + r.width / 2 - w.left - left) + 'px');
+  box.scrollTop = 0;
+  box.querySelector('[aria-pressed=true], button')?.focus({ preventScroll: true });
+  box.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('pointerdown', e => {
+  if (!createHere() || document.querySelector('dialog[open]')) return;
+  const pop = view.querySelector('[data-createpop]');
+  if (pop && !pop.hidden && !e.target.closest('[data-createpop], [data-createsum]')) createPop('', false);
+  if (createUi.tray && e.target.closest('.stage') && !e.target.closest('[data-createrecent]')) createTray(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !createHere() || document.querySelector('dialog[open]')) return;
+  if (view.querySelector('[data-createpop]')?.dataset.sec) createPop(''); else if (createUi.tray) { createTray(false); view.querySelector('[data-traybtn]')?.focus(); }
+});
+// 「待处理」收在左上角的一个按钮里，点开浮在台面上，不占页面的高度
+function createTray(on) {
+  createUi.tray = on;
+  view.querySelector('.create-page')?.classList.toggle('tray', on);
+  view.querySelector('[data-traybtn]')?.setAttribute('aria-expanded', on);
 }
 function createPane(sec, on) {
   const root = view.querySelector('.create-page');
-  cinePanel(root, 'create', on);
+  cinePanel(root, 'make', on); // 平时收着，每一项都能就近改；要看全部才打开
   if (!on) return;
   const body = root.querySelector('.pane-body'), to = { use: '[data-createusebox]', ratio: '.opts-ratio', res: '.opts-res', dur: '.opts-dur', tex: '.opts-tex', count: '.opts-count', refs: '[data-createrefs]', bar: '[data-createbar]' }[sec], el = to && body.querySelector(to);
   if (el) { body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 8; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -344,7 +454,7 @@ function createPane(sec, on) {
 async function createPickRecipe(id) {
   const u = createUi;
   if (u.recipe === id) return;
-  u.recipe = id; u.plan = null; u.shown = null;
+  u.recipe = id; u.plan = null; u.shown = null; u.show = 0;
   if (createBar()) { createBar().loras = {}; createBar().added = []; }
   createPaintStage();
   await createPlan({ first: true });
@@ -355,39 +465,40 @@ function createPaint() {
   const u = createUi, r = createRecipe(), video = u.kind === 'video', solid = create3d(), models = createBar()?.models || [], old = view.querySelector('.create-page');
   const opt = (v, n, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`;
   const kind = (v, t) => `<button type="button" class="chip ${u.kind === v ? 'on' : ''}" data-createkind="${v}" aria-pressed="${u.kind === v}" aria-label="${t}">${cineIcon(v)}<span>${t}</span></button>`;
-  const recipes = video || solid ? [] : createRecipes(), noScene = r && u.plan && !u.plan.scenable, pane = old ? old.classList.contains('pane') : cinePanelOpen('create');
-  const keep = old && { scroll: old.querySelector('.pane-body')?.scrollTop || 0, strip: old.querySelector('.stage-strip')?.scrollLeft || 0, stage: old.querySelector('[data-createstage]'), tone: old.style.getPropertyValue('--tone') };
+  const recipes = video || solid ? [] : createRecipes(), noScene = r && u.plan && !u.plan.scenable, pane = old ? old.classList.contains('pane') : cinePanelOpen('make', Infinity);
+  const keep = old && { scroll: old.querySelector('.pane-body')?.scrollTop || 0, strip: old.querySelector('.stage-strip')?.scrollLeft || 0, stage: old.querySelector('[data-createstage]'), show: old.querySelector('[data-createshow]'), tone: old.style.getPropertyValue('--tone') };
   const chars = (LIB.characters || []), face = c => { const f = allRefs(c).find(x => x.file === c.cover) || allRefs(c)[0]; return f ? thumbUrl(`${c._dir}/${f.file}`) : ''; };
-  view.innerHTML = `<div class="create-page ${pane ? 'pane' : ''}"><h1 class="vh">创作</h1>
+  view.innerHTML = `<div class="create-page ${pane ? 'pane' : ''} ${u.tray ? 'tray' : ''}"><h1 class="vh">创作</h1>
     <div class="create-form">
     <section class="stage" aria-label="描述和生成"><div class="stage-pics" data-createstage></div>
-      <div class="stage-kinds" role="group" aria-label="类型">${kind('image', '图片')}${kind('video', '视频')}${kind('3d', '3D 模型')}</div>
+      <div class="stage-top"><div class="stage-recent" data-createrecent></div><div class="stage-kinds" role="group" aria-label="类型">${kind('image', '图片')}${kind('video', '视频')}${kind('3d', '3D 模型')}</div></div>
       <div class="stage-foot">
         <div class="stage-live swipe-skip" data-createlive role="status"></div>
+        <div class="stage-show swipe-skip" role="group" aria-label="轮播" data-createshow hidden></div>
         ${recipes.length ? `<label class="stage-name" title="选择配方"><span class="vh">配方</span><select data-createrecipe><option value="">自由创作</option>${recipes.map(x => opt(x.id, recipeName(x), u.recipe)).join('')}</select></label>
         <div class="stage-strip swipe-skip" role="group" aria-label="配方"><button type="button" data-recipe="" class="none" aria-pressed="${!r}" title="自由创作，不使用配方" aria-label="自由创作，不使用配方">${cineIcon('plus')}</button>${recipes.map(x => `<button type="button" data-recipe="${esc(x.id)}" aria-pressed="${u.recipe === x.id}" title="${esc(recipeName(x))}" aria-label="配方：${esc(recipeName(x))}">${recipeCover(x) ? `<img src="${thumbOf(recipeCover(x))}" ${LAZY} alt="">` : `<span>${esc(recipeName(x).slice(0, 4))}</span>`}</button>`).join('')}</div>`
     : `<div class="stage-name"><b>${video ? '视频' : solid ? '3D 模型' : '自由创作'}</b></div>`}
         ${u.swapped ? '<p class="warn small">原来使用的模型在本机未启用，已换成其他模型，请核对设置。</p>' : ''}
         <div data-createwarn hidden></div>
+        <div data-createdirect>${createDirectHtml(models)}</div>
         ${noScene ? '<p class="warn small">此配方没有单独的画面段落，描述不会生效，将按配方原样生成。</p>' : ''}
         <div class="stage-in"><textarea data-createtext rows="1" aria-label="描述" title="Ctrl + Enter：提交" placeholder="${r ? '换成什么画面？可不填' : solid ? '描述物体，或添加图片' : video ? '描述主体、动作和镜头' : '想画什么？'}">${esc(u.text)}</textarea><span data-creategobox></span></div>
         <p class="err small" data-createerr hidden></p>
-        <div class="stage-sum swipe-skip" data-createsum></div>
+        <div class="sum-wrap"><div class="sum-pop" data-createpop data-sec="" hidden></div><div class="stage-sum swipe-skip" data-createsum></div></div>
       </div></section>
     ${cinePanelHtml('create-pane', '设置', `
       <div class="pane-sec" data-createusebox><label>模型 <select data-createuse>${modelOptions(models, { selected: m => m.id === u.use })}<optgroup label="在网站完成">${createSites().map(([id, n]) => opt('site:' + id, n, u.use)).join('')}${opt('site:*', '其他网站…', u.use)}</optgroup></select></label>
         ${u.use === 'site:*' ? `<label class="small">网站名称 <input data-createother maxlength="60" value="${esc(u.other)}" ${solid ? 'placeholder="例如 Tripo、Meshy"' : ''}></label>` : ''}
         ${models.length > 1 && !createIsSite() ? '<button type="button" class="btn" data-compare title="同一段描述交给几个模型，先看合计报价，确认后再生成，并排挑选">对比模型…</button>' : ''}</div>
-      <div data-createdirect>${createDirectHtml(models)}</div>
       ${!r && chars.length ? `<div class="pane-sec"><label>角色 <select data-createwho><option value="">不指定</option>${chars.map(c => opt(c.id, c.name, u.who)).join('')}</select></label></div>` : ''}
       <div class="pane-sec" data-createrefs></div>
       <div class="pane-sec" data-createbar></div>
       <details class="create-preview" ${u.preview ? 'open' : ''} ${solid ? 'hidden' : ''}><summary class="small">查看完整提示词</summary><div class="task-prompt-full small" data-createprompt></div></details>`)}
     </div>
-    <div class="create-below"><section data-tooljobs></section><section data-createitems></section></div></div>`;
+    <div class="create-below" id="create-tray" role="region" aria-label="待处理"><section data-tooljobs></section><section data-createitems></section></div></div>`;
   const root = view.querySelector('.create-page');
   // 重画不闪：台面上的大图、主色、滚动位置接着用
-  if (keep) { if (keep.stage) root.querySelector('[data-createstage]').replaceWith(keep.stage); if (keep.tone) root.style.setProperty('--tone', keep.tone); }
+  if (keep) { if (keep.stage) root.querySelector('[data-createstage]').replaceWith(keep.stage); if (keep.show) { root.querySelector('[data-createshow]').replaceWith(keep.show); } if (keep.tone) root.style.setProperty('--tone', keep.tone); }
   const on = (sel, ev, fn) => { const el = view.querySelector(sel); if (el) el[ev] = fn; };
   // 模型列表：平时只显示选着的，点开再选
   const cur = models.find(m => m.id === u.use), useIcon = v => v.startsWith('site:') ? 'globe' : models.some(m => m.id === v && drawBarCaps(m).local) ? 'chip' : 'cloud';
@@ -410,6 +521,7 @@ function createPaint() {
   on('[data-createother]', 'oninput', e => { u.other = e.target.value; createPaintGo(); });
   view.querySelectorAll('[data-paneclose]').forEach(b => b.onclick = () => { createPane('', false); view.querySelector('.sum-all')?.focus({ preventScroll: true }); });
   cineSwipe(view.querySelector('.stage'), d => { const ids = recipes.length ? ['', ...recipes.map(x => x.id)] : [], to = ids[ids.indexOf(u.recipe) + d]; if (to !== undefined) createPickRecipe(to); });
+  view.querySelector('.stage').addEventListener('click', e => { if (e.target.matches('.stage, .stage-top, .stage-pic, .stage-pics, .stage-main')) createShowOpen(); });
   createDirectOn();
   on('[data-compare]', 'onclick', compareOpen); // create-compare.js
   on('[data-createuse]', 'onchange', e => createUse(e.target.value));
@@ -536,7 +648,8 @@ async function createGo() {
       await api('POST', '/api/drafts/tasks', { site: u.use === 'site:*' ? u.other.trim() : u.use.slice(5), kind: u.kind, prompt: r ? u.plan.prompt : createPrompt(), ratio: create3d() ? '' : u.siteRatio, characters: chars,
         refs: [...(r ? u.plan.refs.map(x => x.file) : []), ...createRefs()], ...(create3d() ? { views: createRefs().length > 1 ? views3d(createRefs(), u.views) : createRefs().map(() => 'front') } : {}) });
       await createLoadTasks();
-      toast('已创建任务，见下方「待处理」');
+      createTray(true);
+      toast('已创建任务，见「待处理」');
     } else {
       const it = createItem();
       u.shown = null;
@@ -631,7 +744,7 @@ async function createLoadTasks() {
 function createItemHtml(it) {
   const chip = (t, st, tip = '') => `<span class="state-chip" data-state="${st}" title="${esc(tip)}">${t}</span>`, b = (act, t, tip = '') => `<button type="button" class="btn" data-ci="${act}" title="${esc(tip)}">${t}</button>`;
   const close = '<button type="button" class="btn icon-btn" data-ci="drop" title="从列表移除" aria-label="从列表移除">✕</button>';
-  const edit = it.form ? b('edit', '重新编辑', '将描述和设置填回上方，修改后再次生成') : '';
+  const edit = it.form ? b('edit', '重新编辑', '将描述和设置填回输入框，修改后再次生成') : '';
   const [st, acts] = {
     quoting: [chip('报价中', 'busy'), b('drop', '取消')],
     login: [chip('需要登录即梦', 'bad'), b('login', '登录即梦') + b('drop', '取消')],
@@ -658,17 +771,32 @@ function createPaintItem(it) {
   const el = view.querySelector(`[data-citem="${it.id}"]`);
   if (el) { el.innerHTML = createItemHtml(it); createBindItem(el, it); }
 }
-// 最近作品：首页下面一排，点开就是作品详情；一批只列最后一张，弃用的不列
-const CREATE_RECENT = 12;
+// 最近作品：台面左上角一叠小图，鼠标移上去摊开、放大，点开就是作品详情；一批只列最后一张，弃用的不列
+const CREATE_RECENT = 7;
 const createRecent = () => worksBatches(worksAll().filter(x => !x.it.discarded)).slice(0, CREATE_RECENT); // drafts.js
 function createRecentHtml() {
   const l = createRecent();
-  if (!l.length) return '';
   const cell = b => {
     const it = b.items.at(-1), pic = it.type === 'image' ? it.file : it.poster, tip = [b.g.name, draftTime(it.at), it.prompt].filter(Boolean).join(' · ');
     return `<button type="button" class="recent-cell" data-recent="${esc(it.file)}" title="${esc(tip)}" aria-label="查看作品：${esc(tip.slice(0, 80))}">${pic ? `<img src="${thumbUrl(pic)}" ${LAZY} alt="">` : it.type === 'video' ? `<video src="${dataUrl(it.file)}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''}${it.type === 'image' ? '' : `<span class="works-n">${esc(kindWord(it.type))}</span>`}</button>`;
   };
-  return `<div class="recent-works"><div class="panel-head"><h2>最近作品</h2><a href="#/drafts" class="small">查看全部</a></div><div class="recent-row">${l.map(cell).join('')}</div></div>`;
+  return l.length ? `<div class="recent-deck" role="group" aria-label="最近作品">${l.map(cell).join('')}<a href="#/drafts" class="cine-btn" title="全部作品" aria-label="全部作品">${cineIcon('right')}</a></div>` : '';
+}
+// 左上角：最近作品，和「待处理」按钮（有几条没做完的、失败的变红；什么都没有就不显示）
+function createPaintDeck() {
+  const box = view.querySelector('[data-createrecent]');
+  if (!box) return;
+  const its = createUi.items, tasks = (draftUi.data?.tasks || []).filter(t => t.status === 'open').length, tools = toolUi.jobs, fail = its.some(x => x.state === 'failed') || tools.some(x => x.state === 'failed');
+  const n = new Set(its.filter(x => x.state !== 'done').map(x => x.group || x.id)).size + tasks + tools.filter(x => x.state !== 'done').length;
+  const busy = its.some(x => ['running', 'quoting'].includes(x.state)) || tools.some(toolBusy);
+  const html = createRecentHtml() + (n || its.length || tools.length ? `<button type="button" class="tray-btn ${fail ? 'bad' : ''}" data-traybtn aria-controls="create-tray" title="生成进度、报价、网站任务和其他工具的任务">${busy ? '<i class="tray-spin" aria-hidden="true"></i>' : cineIcon('layers', 18)}<span>${busy ? '生成中' : '待处理'}</span>${n ? `<b>${n}</b>` : ''}</button>` : '');
+  if (box._key !== html) {
+    box._key = html; box.innerHTML = html;
+    box.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => draftInfo(b.dataset.recent)); // drafts.js
+    const t = box.querySelector('[data-traybtn]');
+    if (t) t.onclick = () => createTray(!createUi.tray); else if (createUi.tray) createTray(false);
+  }
+  box.querySelector('[data-traybtn]')?.setAttribute('aria-expanded', createUi.tray);
 }
 function createPaintItems() {
   const box = view.querySelector('[data-createitems]');
@@ -679,8 +807,8 @@ function createPaintItems() {
   const row = it => it.group ? `<div class="task-row cmp-row" data-cgroup="${it.group}">${compareHtml(it.group)}</div>` : `<div class="task-row" data-citem="${it.id}">${createItemHtml(it)}</div>`, n = todo.length + tasks.length;
   box.innerHTML = `${n ? `<div class="draft-tasks"><h2>待处理 <span class="muted small">${n}</span></h2>${todo.map(row).join('')}${tasks.map(taskRow).join('')}<span class="muted small" data-importing role="status"></span></div>` : ''}
     ${done.length ? `<div class="draft-tasks"><h2>最近完成</h2>${done.map(row).join('')}</div>` : ''}
-    ${n || done.length || createRecent().length ? '' : '<div class="empty">报价、生成进度和待在网站完成的任务会显示在此处，成品保存在「作品」页。</div>'}${createRecentHtml()}`;
-  box.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => draftInfo(b.dataset.recent)); // drafts.js
+    ${n || done.length ? '' : '<div class="empty">报价、生成进度和待在网站完成的任务会显示在此处，成品保存在「作品」页。</div>'}`;
+  createPaintDeck();
   box.querySelectorAll('[data-citem]').forEach(el => createBindItem(el, its.find(x => x.id === el.dataset.citem)));
   box.querySelectorAll('[data-cgroup]').forEach(el => compareBind(el, el.dataset.cgroup));
   const paste = document.onpaste; bindDraftImport(); document.onpaste = paste; // 任务行的按钮、拖入成品；粘贴在这一页是加参考图

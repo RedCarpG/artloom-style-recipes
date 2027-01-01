@@ -48,6 +48,7 @@ const FIND_PLACES = [
   ['桌面壁纸', '设置', '壁纸文件夹 背景', () => wallpaperDialog()],
   ['局域网访问', '设置', '手机 平板 口令', findSet('set-lan')],
   ['外部图片软件', '设置', 'krita photoshop 编辑器 打开方式', findSet('set-editor')],
+  ['3D 查看软件', '设置', 'blender glb vrm 模型 打开方式', findSet('set-viewer3d')],
   ['清理缓存', '设置', '缩略图 空间', findSet('set-cache')],
   ['重启后台', '设置', '更新 重新启动', () => restartApp()],
   ['关于 ArtLoom', '设置', '版本', () => settingsDialog('about')],

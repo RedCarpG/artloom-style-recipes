@@ -53,6 +53,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 
 ## 本机 ComfyUI
 
+- **还没装：** 让用户在 ArtLoom「模型」页的「在本机出图」选一个模型点「安装」，ComfyUI 便携版和模型文件一起装好（Windows + NVIDIA 显卡）；已装好 ComfyUI、只缺模型文件的，点模型卡上的「下载」。别让用户自己去找安装包、放文件夹，除非页面说不支持。
 - **装在哪：** `app/settings.local.json` 的 `comfyHome` 优先，没有就用模型档案的 `comfy.home`（便携版文件夹，里面有 `python_embeded\python.exe` 和 `ComfyUI\main.py`；自己克隆的、Stability Matrix 装的也认，选有 `main.py` 和 `venv` 的那一层，在「模型」页选）。模型放在别处共用、写在 ComfyUI 的 `extra_model_paths.yaml` 里的，查缺文件时也算有。换了位置：`tools\setup.ps1 -ComfyHome <文件夹>`。
 - **端口：** 默认 8188；`app/settings.local.json` 的 `comfyPort` 优先（「模型」页能换）。Windows 把端口预留掉（启动报 WinError 10013）时，ArtLoom 和出图命令启动前会查（`netsh int ipv4 show excludedportrange protocol=tcp`，只读），自动换一个能用的端口记进 `comfyPort`。
 - **启动和显存：** 出图命令、ArtLoom 出图时没开会自动在后台启动（日志 `app/comfyui.log`）。出完它还开着、占显存，打游戏前要提醒用户关：在 ArtLoom 顶栏「模型与服务」里展开 ComfyUI 那行，点「释放显存」或「关闭」（ComfyUI 页右上角也有），或运行 `tools\draw.mjs --comfy stop`（`free` 只释放，`status` 看状态）。闲 10 分钟会自动释放、60 分钟自动关：ArtLoom 开着时它来看；没开或中途停了时，ArtLoom 和出图命令启动的由看守进程看（`tools/comfy-watch.mjs`，日志 `app/comfy-watch.log`），用户自己打开的没人看；这两个时间、给别的程序预留多少显存、出图前要不要看显卡，在「模型」页「ComfyUI」标签的「资源占用」改。
@@ -73,7 +74,7 @@ description: ArtLoom 的出图模型怎么选、怎么装、怎么用：本地�
 | 现象 | 怎么办 |
 |---|---|
 | 「本机未启用 X」 | 让用户在 ArtLoom「模型」页勾上 X（或 `tools\setup.ps1 -ChooseModels`） |
-| 找不到 ComfyUI 便携版 | `tools\setup.ps1 -ComfyHome <文件夹>`，或照 setup 的提示装 |
+| 找不到 ComfyUI | ArtLoom「模型」页「在本机出图」里安装，或点「已有 ComfyUI，指定位置…」；命令行用 `tools\setup.ps1 -ComfyHome <文件夹>` |
 | ComfyUI 报缺节点、缺模型文件 | ArtLoom「模型」页「检查本机」看缺什么；缺的节点旁写着插件的，让用户点「安装」（会先问），装完重启 ComfyUI；没写插件的先更新 ComfyUI，或由用户自己找插件装 |
 | 插件「安装」是灰的 | 悬停看原因：未找到 ComfyUI（先选文件夹）、未找到这份 ComfyUI 自带的 Python（便携版的 `python_embeded` 或 `venv`，依赖要手动装）、没装 git（装好重启 ArtLoom）、正在装别的 |
 | 插件装依赖没成功 | 代码已经下好了；看报的 pip 错误，修好后点「更新」重试（会重装依赖） |

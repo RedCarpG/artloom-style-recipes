@@ -72,6 +72,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 导入图片和视频、网站任务 | 「作品」页能导入（选文件、拖入、粘贴）任何平台的图片和视频，视频直接播放，按类型、平台筛选。只能在网站上做的平台：先建「待在网站完成」的任务，复制提示词、打开网站，导入成品后带着任务的信息进草稿；出图命令 `--task`、`--tasks`、`--import` 做同样的事。不操作那些网站。视频只能看、删、指定角色，不进配方和角色的参考图。这是「所有作图、做视频都经过 ArtLoom」的第一阶段，下一阶段是创作页和新导航 | `draft-tasks.mjs`、`public/draft-tasks.js` |
 | 「模型与服务」菜单 | 只列在用的服务和网站；没用过的在「模型」页，下载模型的网站（Civitai、哩布哩布、Hugging Face……）在「添加本地模型」的「模型来源」，只放链接 | `services.mjs`、`app/defaults/sources` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
+| 在本机出图（一键安装） | 「模型」页最上面：没有能用的本地模型时出现，选一个模型、一个按钮装好 ComfyUI 便携版和模型文件；断点续传、核对 SHA-256、连不上时可改用镜像；ComfyUI 的常见英文报错改成原因和做法。只给 Windows + NVIDIA；GitHub Actions 的 Windows 上真装过一次（没有显卡，没出图）。装好后在真显卡上出图、官方桌面版、镜像待本机试。桌面版共用的模型文件夹（`ComfyUI-Shared`）还不会自动去找 | `local-setup.mjs`、`comfy-portable.mjs`、`fetch-file.mjs`、`comfy-errors.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
 | 资源占用 | 「模型」页「ComfyUI」标签：给别的程序预留显存、闲多久释放和关闭、显卡正被别的程序占着时出图前先问（只读 nvidia-smi）。ArtLoom 没开或中途停了时，由 ArtLoom、出图命令启动的 ComfyUI 有看守进程照同样的时间释放和关闭；`--comfy status / free / stop` 手动查看、释放、关闭。预留显存的实际效果和速度代价还没在本机测过 | `gpu-load.mjs`、`comfy-idle.mjs`、`tools/comfy-watch.mjs` |
 | 一键装 ComfyUI 插件 | 「检查本机」缺节点旁给出插件和「安装」，「模型」页「ComfyUI 插件」能更新、卸载；只装档案、工作流里写明的插件（`plugins`），每次先确认；git clone + 便携版自带 Python 装依赖，装完重启 ComfyUI | `comfy-plugins.mjs`、`public/comfy-plugins.js` |

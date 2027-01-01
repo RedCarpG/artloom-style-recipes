@@ -23,10 +23,10 @@ const drawable = m => !!(m.comfy?.workflow || m.img2img?.workflow);
 
 // 「模型」页：这个方案装好了没有（GET /api/models/:id/check 用的也是它）。按方案的组成（底模、LoRA、工作流里读的文件，对上模型文件档案）
 // 到本机 ComfyUI 的 models 里看在不在；旧格式的档案（还有 files 文字、没登记模型文件）照旧从文字里找文件名（xxx.safetensors）
-export function modelCheck(m, { comfy = false } = {}) {
+export function modelCheck(m, { comfy = false, anyway = false } = {}) {
   const home = comfy || m.comfy?.home || m.tool === 'ComfyUI' ? comfyHomeFor(m) : ''; // comfy：设置里的本地模型都是 ComfyUI 出的
   const workflow = !!loadWorkflow(m.comfy?.workflow);
-  if (!home) return { home: '', workflow, files: [] };
+  if (!home && !anyway) return { home: '', workflow, files: [] }; // anyway：没装 ComfyUI 也要知道这个方案要哪些文件（一键安装用）
   const modelsDir = comfyModelsDir(home), extra = extraModelDirs(home);
   if (!m.files) {
     const mf = listModelFiles(DATA), parts = schemeParts(m, mf, loadWorkflow);
@@ -60,7 +60,7 @@ export function localStatus(m) {
   const c = modelCheck(m, { comfy: true });
   // 只有图生图工作流的方案（转换配方的「AI 改图」用）：看图生图那份
   if (m.comfy?.workflow ? !c.workflow : !loadWorkflow(m.img2img?.workflow)) return { state: 'bad', text: '缺工作流', why: `模型档案写的 ComfyUI 工作流「${m.comfy?.workflow || m.img2img?.workflow}」找不到：在「模型」页重新导入工作流` };
-  if (!c.home) return { state: 'bad', text: '未找到 ComfyUI', why: '不知道这台电脑的 ComfyUI 装在哪：在「模型」页选 ComfyUI 的文件夹（便携版那一层），或双击 安装作图环境.cmd' };
+  if (!c.home) return { state: 'bad', text: '未找到 ComfyUI', why: '请在「模型」页安装 ComfyUI，或指定它的位置' };
   if (c.installed === false) return { state: 'bad', text: '未找到 ComfyUI', why: `${c.home} 下面没有 ComfyUI\\models 文件夹：在「模型」页重新选 ComfyUI 的文件夹` };
   if (c.error) return { state: 'bad', text: '档案有问题', why: c.error };
   const missing = c.files.filter(f => f.found === false && !f.optional);

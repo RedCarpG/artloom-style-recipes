@@ -45,6 +45,8 @@ Node 小应用，无 npm 依赖。做到哪、以后做什么、平时维护什�
 - 用哪些出图模型由用户自己选：ArtLoom「模型」页卡片上的「启用」（勾上马上生效，`app/draw-choices.mjs`、`POST /api/draw/choices`），或 `setup.ps1 -ChooseModels`（顺便装好要的东西）；两边写的都是 `app/settings.local.json` 的 `models`（没写过 = 全都能用，空数组 = 一个都不用），`draw.mjs` 和出图对话框只用这些；别替用户改。测试用 `RECIPE_SETTINGS` 指向临时设置文件。
 - 这台电脑的 ComfyUI 位置写在 `app/settings.local.json` 的 `comfyHome`（`setup.ps1 -ComfyHome`），优先于模型档案的 `comfy.home`；都没写就到各盘根目录、用户文件夹找 `ComfyUI`、`ComfyUI_windows_portable`（`app/comfy.mjs` 的 `detectComfyHome`）。默认档案里不写本机路径（测试会查）。
 
+- 一键安装（`app/local-setup.mjs`，「模型」页的「在本机出图」）：只装模型文件档案里写了 `download`（Hugging Face 的 `repo`、`path`）和 `sha256`、`bytes` 的，页面只传方案编号；镜像也照样比哈希，不许跳过。加能一键装的模型就在 `app/defaults/model-files` 补这三项，哈希从 Hugging Face 的 LFS 指针抄。默认推荐 = `model-catalog.json` 的 `starter`。测试用 `RECIPE_COMFY_PORTABLE_URL`、`RECIPE_COMFY_INSTALL_ROOT`、`RECIPE_HF_URL` 指假的，别往真硬盘根目录装。ComfyUI 新的英文报错加进 `app/comfy-errors.mjs`。
+
 ## 出图命令
 - `tools/draw.mjs` 是给别的工具和 AI 用的出图入口（即梦或本机 ComfyUI），不经过 ArtLoom 后台，图存数据文件夹的草稿 `drafts/<来源>/<日期>/`（`app/drafts.mjs`；来源 = `--from`，没写用调用方所在 git 仓库名，不在仓库里用当前目录名）。草稿不进 git（`drafts/.gitignore`，没有就自动写），只有来源的显示名、合并 `drafts/sources.json` 进；「作品」页（`drafts.js`）看「最近」或「按项目」，收进配方、设定图存进角色才复制进会进 git 的地方。`tmp/quick/` 只放出图命令干活用的东西（即梦报价单、参考图缓存、转换配方的中间图），旧版本存在那里的图用 `--migrate-quick` 或作品页的「移入草稿」搬。项目 skill `quick-draw` 讲怎么用；`.claude/skills/quick-draw` 和 `.agents/skills/quick-draw` 两份要一样（测试会比）。
 - `--model`、`--ratio` 没有默认值（即梦不是默认引擎）；即梦不写 `--max-credits` 只报价（退出码 10）。把报价告诉用户，同意了再 `--resume`，别自己调高。

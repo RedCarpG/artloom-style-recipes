@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import { execFile } from 'node:child_process';
+import { explainComfyError } from './comfy-errors.mjs';
 import { updateSettingsFile } from './settings-file.mjs';
 
 export const DEFAULT_COMFY_PORT = 8188;
@@ -97,7 +98,7 @@ export function portProblemText(port, chk) {
 export function explainComfyExit(tail, port) {
   if (/WinError 10013|EACCES|permission denied/i.test(tail)) return portProblemText(port, { reason: 'denied' });
   if (/WinError 10048|address already in use|EADDRINUSE/i.test(tail)) return portProblemText(port, { reason: 'in-use' });
-  return '';
+  return explainComfyError(tail);
 }
 
 // 启动 ComfyUI 前查端口：能用就原样返回 url；被预留（或系统不让用）就换一个能用的端口、记进本机设置的 comfyPort，

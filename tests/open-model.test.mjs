@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { ROOT, startServer, waitFor } from './helpers.mjs';
 import { viewerArgs } from '../app/open-file.mjs';
 import { makeGlb, makeVrm } from './glb.mjs';
@@ -82,9 +82,10 @@ test('装在别的盘、Steam 里的也列出来，同名的分得清', async ()
   assert.ok(found.every(x => fs.existsSync(x.path)));
 });
 
-test('系统默认程序的检查：有的认得，没有的说没有', { skip: process.platform === 'win32' ? false : '只有 Windows 有' }, () => {
-  const ask = ext => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'app', 'default-app.ps1'), '-Ext', ext], { encoding: 'utf8' });
-  const a = ask('.txt'), b = ask('.artloom-none');
+test('系统默认程序的检查：有的认得，没有的说没有', { skip: process.platform === 'win32' ? false : '只有 Windows 有' }, async () => {
+  // 不用 spawnSync：要好几秒，卡住期间后台关了空闲的连接这边不知道，下一个请求就报 ECONNRESET
+  const ask = ext => new Promise(done => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'app', 'default-app.ps1'), '-Ext', ext], { encoding: 'utf8' }, (_e, stdout, stderr) => done({ stdout, stderr })));
+  const a = await ask('.txt'), b = await ask('.artloom-none');
   assert.deepEqual([a.stdout.trim(), b.stdout.trim()], ['ok', 'none'], a.stderr + b.stderr);
 });
 

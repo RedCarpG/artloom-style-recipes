@@ -50,6 +50,7 @@ function fitRowHtml(m) {
   const act = q.installed
     ? (m.missingExtras ? `<span class="state-chip" data-state="bad" title="主模型已安装，配套的文本编码器、VAE 缺少 ${m.missingExtras} 个：展开查看">缺少配套文件</span>` : `<span class="state-chip" data-state="on" title="本机 ComfyUI 里有">已安装</span>`)
     : m.installed ? `<span class="state-chip" data-state="on" title="本机已安装 ${esc(m.installed)}">已安装 ${esc(m.installed)}</span>`
+    : i === m.rec && m.schemes?.some(lsCanGet) ? `<button type="button" class="btn small-btn" data-fitget="${esc(m.schemes.find(lsCanGet))}" title="自动下载并放到正确的位置">下载</button>`
     : q.source ? `<a class="small" href="${esc(q.source)}" target="_blank" rel="noopener" title="下载页：${esc(q.file || '')} 放进 ComfyUI 的 models/${esc(q.folder || '')}；配套文件请展开查看">下载页 ↗</a>` : '';
   const opt = (x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(x.label)} · ${gbOf(x.bytes * (x.copies || 1))}${x.fit.status === 'unknown' ? '' : ' · ' + FIT_WORD[x.fit.status]}${k === m.rec ? '（推荐）' : ''}</option>`;
   const li = (x, extra = '') => `<li>${x.installed === true ? '<span class="tag ok">已安装</span>' : x.installed === false ? '<span class="tag">未安装</span>' : ''} ${esc(x.name)} <span class="muted">${gbOf(x.bytes)}${x.approx ? '（约）' : ''}${x.file ? ` · ${esc(x.file)}` : ''}${x.folder ? ` → models/${esc(x.folder)}` : ''}</span>${extra}</li>`;
@@ -115,6 +116,7 @@ function bindFit(el) {
   el.querySelectorAll('[data-fituse]').forEach(b => b.onclick = () => { fit.use = b.dataset.fituse; try { localStorage.setItem('fitUse', fit.use); } catch { /* 存不了就算了 */ } paintModelFit(); });
   el.querySelector('[data-fitall]')?.addEventListener('click', () => { fit.showAll = !fit.showAll; paintModelFit(); });
   el.querySelectorAll('[data-fitrow]').forEach(b => b.onclick = () => { const k = b.dataset.fitrow; fit.open.has(k) ? fit.open.delete(k) : fit.open.add(k); paintModelFit(); });
+  el.querySelectorAll('[data-fitget]').forEach(b => b.onclick = () => lsOpen(b.dataset.fitget)); // local-setup.js
   el.querySelectorAll('[data-fitq]').forEach(s => s.onchange = () => { fit.sel[s.dataset.fitq] = +s.value; paintModelFit(); });
 }
 async function askHardware() {

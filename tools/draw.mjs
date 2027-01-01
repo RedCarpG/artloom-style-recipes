@@ -837,7 +837,7 @@ function comfyLeftNote() {
 // 和 ArtLoom（comfy-jobs.mjs 的 ensureComfy）一样：先查端口，被 Windows 预留就换一个、记进本机设置的 comfyPort。返回实际连的地址
 async function startComfy(url, home) {
   if (await comfyStatus(url)) return url;
-  if (!home) fail('ComfyUI 未运行，且未找到其安装位置：运行 tools\\setup.ps1 -ComfyHome <便携版文件夹>');
+  if (!home) fail('未找到 ComfyUI，无法出图：在 ArtLoom「模型」页安装，或运行 tools\\setup.ps1 -ComfyHome <ComfyUI 文件夹>');
   const lay = comfyLayout(home);
   if (!lay) fail(`在 ${home} 未找到 ComfyUI（便携版那一层，或有 main.py 和 venv 的那一层）`);
   const py = lay.python, main = path.join(lay.root, 'main.py');
@@ -858,7 +858,7 @@ async function startComfy(url, home) {
     if (await comfyStatus(url)) return url;
     if (exited !== null) {
       const tail = fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-3).join(' / ');
-      fail((explainComfyExit(tail, urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app\\comfyui.log）');
+      fail((explainComfyExit(fs.readFileSync(logFile, 'utf8').slice(-4000), urlPort(url)) || 'ComfyUI 启动失败：' + tail.slice(0, 300)) + '（完整的在 app\\comfyui.log）');
     }
   }
   fail('ComfyUI 3 分钟还没开好，看 app\\comfyui.log');

@@ -17,6 +17,7 @@
     "https://huggingface.co/Muapi/illustrious-pixel-art-xl-1.5-by-creativehotia",
     "https://civarchive.com/models/43820"
   ],
+  "download": { "repo": "Muapi/illustrious-pixel-art-xl-1.5-by-creativehotia", "path": "illustrious-pixel-art-xl-1.5-by-creativehotia.safetensors" },
   "license": "Hugging Face 转存页没写清许可，发布作品前以 Civitai 原页（作者 creativehotia）为准",
   "note": "SDXL LoRA，dim 8。作者原页在 Civitai，这里用 Hugging Face 上的转存，哈希按转存记。训练图大多是风景（元数据里 no humans、scenery 多）",
   "checked": "2026-11-29"

@@ -21,6 +21,7 @@
 //   convert.js 转换配方（kind: "convert"）的配方页、新建、图片右键「送去转换…」 · cut-at.js 转换结果上点掉背景 · models.js 模型页
 //   model-files.js 模型页的「模型文件」、方案页的「组成」、提示词缺 LoRA 触发词的提醒
 //   model-fit.js 模型页的「适合这台电脑」（按显卡、显存、内存推荐模型和量化）、Civitai 页也用的 fitChip
+//   local-setup.js 模型页最上面的「在本机出图」：装 ComfyUI、下模型，一个按钮做完
 //   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）
 //   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
 //   chat-draw.js「问 AI」里的出图提议卡片（AI 写提议，用户点「出图」才出；chat.js 画消息时带上；排在 app.js 前，只放函数）

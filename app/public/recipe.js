@@ -641,9 +641,10 @@ function bindRecipe(r, vid) {
   if (cmp) cmp.onclick = () => {
     const [a, b] = ui.picked.map(id => byId(r.runs, id));
     if (!a || !b) return;
-    const cell = x => `<div><img src="${dataUrl(`${r._dir}/${x.file}`)}" alt=""><p class="small"><b>${esc(x.version)}</b> · 我的评分：${myScoreText(x)} · AI 评分 ${x.aiScore ?? '—'}</p>${[['我的评价', x.notes], ['AI 的评价', x.aiNotes]].map(([h, t]) => (n => `<p class="small"><b>${h}</b></p><div class="notes-view"><div><span class="good">好</span>${esc(n.good) || '—'}</div><div><span class="bad">不好</span>${esc(n.bad) || '—'}</div></div>`)(splitNotes(t))).join('')}</div>`;
-    modal.innerHTML = `<div class="dlg"><div class="dlg-head"><b>并排对比</b><button class="btn" data-close>关闭</button></div>
+    const cell = x => `<div>${sbsStage(dataUrl(`${r._dir}/${x.file}`))}<p class="small"><b>${esc(x.version)}</b> · 我的评分：${myScoreText(x)} · AI 评分 ${x.aiScore ?? '—'}</p>${[['我的评价', x.notes], ['AI 的评价', x.aiNotes]].map(([h, t]) => (n => `<p class="small"><b>${h}</b></p><div class="notes-view"><div><span class="good">好</span>${esc(n.good) || '—'}</div><div><span class="bad">不好</span>${esc(n.bad) || '—'}</div></div>`)(splitNotes(t))).join('')}</div>`;
+    modal.innerHTML = `<div class="dlg"><div class="dlg-head"><b>并排对比</b>${sbsZoomHtml}<button class="btn" data-close>关闭</button></div>
       <div class="compare">${cell(a)}${cell(b)}</div></div>`;
+    sbsBind(modal); // side-by-side.js
     modal.showModal();
   };
 

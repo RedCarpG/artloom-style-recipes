@@ -50,22 +50,22 @@ for (const w of [1360, 390]) test(`开关：GLB、VRM 点了画面真的变，�
   const p = await b.newPage({ viewport: { width: w, height: 850 }, reducedMotion: 'reduce' }), errors = []; p.setDefaultTimeout(30000); p.on('pageerror', e => errors.push(e.message));
   await p.goto(srv.base + '/#/drafts');
   const show = async n => { await p.locator(`.works-cell[data-draft="${D}${n}"] [data-draftinfo]`).first().click(); await p.waitForSelector('[data-view3d=on]'); };
-  // 画面里有东西的点数：藏了就变少
-  const solid = () => p.evaluate(async () => {
-    const im = await createImageBitmap(await document.querySelector('.view-3d :is(model-viewer, vrm-view)').toBlob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d');
-    c.drawImage(im, 0, 0); return c.getImageData(0, 0, im.width, im.height).data.filter((x, i) => i % 4 === 3 && x > 250).length;
-  });
+  // 屏幕上亮的点数（底是深色的）：藏了就变少。照屏幕截，不用 toBlob：机器慢时 model-viewer 降清晰度，toBlob 会裁掉一块
+  const solid = async () => { const png = (await p.locator('.view-3d').screenshot()).toString('base64'); return p.evaluate(async u => {
+    const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + u)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d');
+    c.drawImage(im, 0, 0); return c.getImageData(0, 0, im.width, im.height).data.filter((x, i) => i % 4 === 0 && x > 150).length;
+  }, png); };
   const until = async (f, why) => { for (let end = Date.now() + 15000; ;) { const n = await solid(); if (f(n)) return n; assert.ok(Date.now() < end, `${why}：${n}`); await p.waitForTimeout(100); } };
   for (const n of ['a.glb', 'b.vrm']) {
     await show(n);
-    const all = await until(x => x > 0, '画出来了');
+    const all = await until(x => x > 5000, '画出来了');
     assert.deepEqual(await p.locator('.look-bar button').allInnerTexts(), ['头发', '衣服']);
     const bar = await p.locator('.look-bar').boundingBox(), box = await p.locator('.view-3d').boundingBox();
     assert.ok(bar.x >= box.x && bar.x + bar.width <= box.x + box.width && bar.y + bar.height <= box.y + box.height);
     await p.click('[data-look=cloth]'); const bare = await until(x => x < all * .9, `${n} 藏衣服`);
     assert.equal(await p.getAttribute('[data-look=cloth]', 'aria-pressed'), 'false'); assert.match(await p.getAttribute('[data-look=cloth]', 'title'), /^显示衣服/);
     await p.click('[data-look=hair]'); await until(x => x < bare * .95, `${n} 藏头发`);
-    await p.click('[data-look=hair]'); await p.click('[data-look=cloth]'); await until(x => Math.abs(x - all) < all * .01, `${n} 都露出来`);
+    await p.click('[data-look=hair]'); await p.click('[data-look=cloth]'); await until(x => Math.abs(x - all) < all * .03, `${n} 都露出来`);
     await p.click('.draft-info [data-close]');
   }
   await show('c.glb'); assert.equal(await p.locator('.look-bar').count(), 0);

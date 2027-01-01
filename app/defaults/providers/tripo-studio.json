@@ -9,6 +9,11 @@
   "pricePage": "https://www.tripo3d.ai/product-doc/studio/mcp/mcp-guide",
   "checked": "2026-12-30",
   "note": "使用 Tripo 官方的 Studio MCP，登录后从个人会员的积分中扣除；团队账户不支持。多张图片和 P2 需付费会员。生成的模型不会出现在 Tripo 网站的作品库中，请在 ArtLoom 的「作品」页查看。",
+  "privacy": {
+    "text": "模型默认私密，仅本人可见",
+    "source": "https://www.tripo3d.ai/product-doc/studio/mcp/mcp-guide",
+    "checked": "2026-12-31"
+  },
   "modelProtocol": "tripo-mcp",
   "models3d": [
     {

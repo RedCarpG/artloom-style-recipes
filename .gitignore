@@ -22,6 +22,10 @@ tmp/
 # 本机的桌面壁纸文件夹设置
 app/settings.local.json
 
+# 密钥和登录授权（只在这台电脑上）
+app/credentials.local.json
+app/*.local.json.tmp
+
 # ArtLoom 在后台运行时的输出和出错信息
 app/*.log
 

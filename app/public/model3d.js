@@ -131,3 +131,41 @@ async function pickLibImages(cid = '') {
   }, '使用');
   return fd ? [...picked] : [];
 }
+
+// ---------- 角色的 3D 定稿 ----------
+// 从作品复制进角色（characters/<角色>/models/，会进数据仓库的 git）；草稿不动
+async function saveModelToChar(file, cid = '') {
+  const { it } = draftItemOf(file), cs = LIB.characters || [];
+  if (!it) return;
+  if (!cs.length) return toast('暂无角色');
+  const cur = cid || it.characters[0] || '';
+  const fd = await askForm('存进角色', `<label>角色 <select name="who">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label>名称 <input name="name" maxlength="80" value="${esc(file.split('/').pop().replace(/\.[^.]+$/, ''))}" placeholder="例如：cirra_head_v1"></label>
+    <label>说明<textarea name="note" placeholder="例如：头部参考，未绑定骨骼"></textarea></label>
+    <p class="muted small" title="作品不进 git。数据文件夹是自己的私有 git 仓库时，提交并推送后，定稿在别处才有一份">提交并推送数据文件夹后才有备份。</p>`, null, '存进');
+  if (!fd) return;
+  try {
+    const r = await api('POST', `/api/characters/${encodeURIComponent(fd.get('who'))}/models`, { file, name: fd.get('name').trim(), note: fd.get('note').trim() });
+    if (modal.open) modal.close();
+    it.savedTo = [...it.savedTo.filter(x => x !== r.file), r.file];
+    await load(); render();
+    toast(r.duplicate ? `角色里已有相同的模型（${r.file.split('/').pop()}），未重复保存` : `已存进 ${byId(LIB.characters, fd.get('who'))?.name || fd.get('who')}：${r.file.split('/').pop()}`);
+  } catch (e) { toast(e.message); }
+}
+const charModelItem = (c, m) => ({ file: `${c._dir}/${m.file}`, poster: m.poster ? `${c._dir}/${m.poster}` : '', rig: !!m.bones });
+const charModelsPanel = c => !c.models?.length ? '' : `<div class="panel" id="sec-models"><h2 title="从作品存进来的定稿，在角色的 models 文件夹中">3D 模型 <span class="muted small">${c.models.length} 个</span></h2>
+  <div class="refs">${c.models.map(m => { const it = charModelItem(c, m), name = m.file.split('/').pop(); return `<figure>${tile3d(it, `data-charmodel="${esc(m.file)}"`)}<figcaption><span title="${esc(m.note || name)}">${esc(name)} · ${esc(sizeText(m.size))}</span>
+    <div class="acts"><button type="button" class="btn" data-charmodel="${esc(m.file)}">预览</button>${cardMenuBtn()}${menuActs(`<button type="button" data-reveal="${esc(it.file)}">在文件夹中显示</button><button type="button" data-danger data-modeldrop="${esc(m.file)}" title="挪进 models/_deleted，能撤销">移出角色</button>`)}</div></figcaption></figure>`; }).join('')}</div></div>`;
+function bindCharModels(c) {
+  view.querySelectorAll('[data-charmodel]').forEach(b => b.onclick = () => {
+    const m = c.models.find(x => x.file === b.dataset.charmodel), it = { ...charModelItem(c, m), poster: 'saved' }; // 不用再截预览图
+    modal.innerHTML = `<div class="dlg draft-info"><div class="dlg-head"><b>${esc(m.file.split('/').pop())}</b><button type="button" class="btn" data-close>关闭</button></div>${view3dHtml(it)}${m.note ? `<p>${esc(m.note)}</p>` : ''}</div>`;
+    modal.querySelector('[data-close]').onclick = () => modal.close();
+    modal.addEventListener('close', () => modal.querySelector('[data-view3d]')?.remove(), { once: true });
+    modal.showModal();
+    show3d(modal.querySelector('[data-view3d]'), it);
+  });
+  view.querySelectorAll('[data-modeldrop]').forEach(b => b.onclick = async () => {
+    try { const r = await api('DELETE', `/api/characters/${encodeURIComponent(c.id)}/models?file=${encodeURIComponent(b.dataset.modeldrop)}`); await load(); render(); toastUndo('已移出角色', r.undo); } catch (e) { toast(e.message); }
+  });
+}

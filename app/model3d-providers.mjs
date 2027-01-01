@@ -97,8 +97,10 @@ export function find3d(providers, ref) {
 }
 export const texturesOf = m => Object.keys(TEXTURES).filter(k => m.textures[k]);
 export const defaultTexture = m => (m.textures.standard ? 'standard' : texturesOf(m)[0]);
+// 生成的模型公不公开：档案写了 privacy（要有官方依据）就照它，没写就请用户看那家的说明
+export const privacyOf = p => p.privacy?.text ? { text: p.privacy.text, why: `依据 ${p.name}官方说明（${p.privacy.checked} 查）：${p.privacy.source}`, known: true } : { text: '是否公开以该服务的说明为准', why: `ArtLoom 未核对${p.name}是否公开生成的模型，请查看其网站的说明`, known: false };
 export const item3d = (p, m) => ({ id: `${p.id}:${m.id}`, name: m.name || m.id, engine: 'api', kind: 'online', media: '3d', provider: p.id, providerName: p.name, note: m.note || '',
-  caps: { id: `${p.id}:${m.id}`, name: m.name || m.id, kind: 'online', engine: 'api', maxRefs: m.maxRefs || 0, views: m.views || 'any', text: !!m.text, promptWithImages: !!m.input?.promptWithImages, textures: texturesOf(m).map(id => ({ id, name: TEXTURES[id] })), defaultTexture: defaultTexture(m),
+  caps: { id: `${p.id}:${m.id}`, name: m.name || m.id, kind: 'online', engine: 'api', maxRefs: m.maxRefs || 0, views: m.views || 'any', privacy: privacyOf(p), text: !!m.text, promptWithImages: !!m.input?.promptWithImages, textures: texturesOf(m).map(id => ({ id, name: TEXTURES[id] })), defaultTexture: defaultTexture(m),
     faces: m.faces || null, ratios: null, resolutions: null, count: null, params: [], loras: false } });
 // 图没写是哪一面的：按正面、左、背、右的顺序。写错了返回 null
 export function viewsFor(n, given) {

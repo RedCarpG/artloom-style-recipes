@@ -64,7 +64,7 @@ test('ArtLoom：设置写坏了，改设置的接口都报错、不动文件，�
   try {
     let r = await srv.api('POST', '/api/civitai/key', { key: 'abc' });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { ...FULL, civitaiKey: 'abc' }, 'BOM 的设置改完别的键都在');
+    assert.deepEqual([readSettingsFile(f), JSON.parse(fs.readFileSync(f, 'utf8'))], [{ ...FULL, civitaiKey: 'abc' }, FULL], 'BOM 的设置改完别的键都在，密钥另存');
     assert.equal((await srv.api('GET', '/api/version')).json.settingsError, '');
 
     fs.writeFileSync(f, '{ "dataDir": "D:/data", "models": [');

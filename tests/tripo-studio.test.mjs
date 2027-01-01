@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { readSettingsFile, updateSettingsFile } from '../app/settings-file.mjs';
 import { startServer, ROOT, waitFor } from './helpers.mjs';
 import { makeGlb } from './glb.mjs';
 import { argsProblem, loginToken } from '../app/mcp.mjs';
@@ -85,7 +86,7 @@ before(async () => {
     models3d: [{ id: 'hd1', name: 'HD', family: 'hd', text: true, maxRefs: 4, views: 'named', textures, faces: { min: 500, max: 20000 }, price: { unit: 'model', byTexture: { none: 30, standard: 45 }, text: { none: 35, standard: 50 }, currency: '积分', estimate: true, checked: '2026-12-30' } }] }));
 });
 after(async () => { await srv?.stop(); fake?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
-const saved = () => JSON.parse(fs.readFileSync(settings, 'utf8')).providerLogins?.fakestudio || {};
+const saved = () => readSettingsFile(settings).providerLogins?.fakestudio || {};
 const choice = async () => (await srv.api('GET', '/api/draw/choices')).json.choices.find(c => c.id === 'fakestudio');
 async function login() { const r = await srv.api('POST', '/api/providers/fakestudio/login'); assert.equal(r.status, 200, r.text); return fetch(r.json.url); }
 const cli = (...a) => new Promise(ok => {
@@ -114,6 +115,7 @@ test('登录：没登录先说；取消、过期的跳转、登录服务给别�
   assert.equal(r.status, 200, html); assert.match(html, /已登录假会员/);
   assert.equal(regs, 1, '注册一次就够');
   const c = await srv.api('GET', '/api/draw/choices'), s = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  assert.ok(!/secret/.test(fs.readFileSync(settings, 'utf8')), '登录授权不留在普通设置里');
   assert.ok(!/secret/.test(c.text) && !/secret/.test((await srv.api('GET', '/api/providers/fakestudio/login')).text));
   assert.deepEqual([(await choice()).status.text, s.models, s.custom], ['已登录', ['jimeng', 'fakestudio'], 1]);
 });
@@ -172,7 +174,7 @@ test('没交成的说清楚；接口变了在扣积分之前停下；断了用�
 });
 
 test('令牌快过期：两个地方同时要也只刷新一次；作废了请用户重新登录；退出登录删掉并撤销', async () => {
-  const age = () => { const s = JSON.parse(fs.readFileSync(settings, 'utf8')); s.providerLogins.fakestudio.expiresAt = Date.now() + 1000; fs.writeFileSync(settings, JSON.stringify(s)); };
+  const age = () => { updateSettingsFile(settings, s => { s.providerLogins.fakestudio.expiresAt = Date.now() + 1000; }); };
   const p = { id: 'fakestudio', name: '假会员', mcp: at + '/mcp', oauth: at };
   age();
   const got = await Promise.all([1, 2, 3].map(() => loginToken(p, { file: settings })));

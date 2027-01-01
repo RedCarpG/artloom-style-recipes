@@ -14,7 +14,7 @@ import { resolveDataDir } from '../app/datadir.mjs';
 
 const SELF = path.relative(ROOT, new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')).replace(/\\/g, '/');
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'tmp', '.local', 'data']);
-const SKIP_FILES = new Set(['app/settings.local.json', '.claude/settings.local.json', 'CLAUDE.local.md']);
+const SKIP_FILES = new Set(['app/settings.local.json', 'app/credentials.local.json', '.claude/settings.local.json', 'CLAUDE.local.md']);
 
 function listFiles() {
   try {

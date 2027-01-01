@@ -5,11 +5,13 @@
 //   node tools/draw.mjs "提示词" --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --prompt-file 提示词.txt --model <模型> --ratio <比例> [选项]
 //   node tools/draw.mjs --list        能用哪些模型
+//   node tools/draw.mjs --settings    本机设置；密钥和登录只显示填没填（不要直接打开 app/credentials.local.json）
 //   node tools/draw.mjs --credits     即梦账户还剩多少积分
 //   node tools/draw.mjs --history [--last 20] [--from 名字]   出图记录（drafts/log.jsonl，别的项目要的图也在这里）
 //   node tools/draw.mjs --projects    作品里已有哪些项目：要用 --from 时先看这里，属于已有项目的就写它的名字，不另起一个
 //   node tools/draw.mjs --discard <文件> [--discard <文件>] --reason "原因"   把明显画错的作品标为弃用：「作品」页默认不列，文件不删
 //   node tools/draw.mjs --restore <文件>   取消弃用
+//   node tools/draw.mjs --save-model <3D 模型> --character <角色> [--name cirra_head_v1]   把 3D 定稿复制进角色（characters/<角色>/models/，会进数据仓库的 git）
 //   node tools/draw.mjs --comfy status|free|stop   本机 ComfyUI：看开着没有、闲了多久；释放显存（不关程序）；关闭。正在出图时不释放、不关
 //   node tools/draw.mjs --migrate-quick   把以前存在 tmp/quick/<日期>/ 的图搬进草稿（按来源分好；先复制再删原图，可以反复跑）
 //   node tools/draw.mjs "提示词" --kind video --model <接口>:<模型> --ratio 16:9 [选项]   直接生成视频（见下面「视频」）
@@ -123,7 +125,9 @@ import { a1111Text, embedParameters } from '../app/genmeta.mjs';
 import { createTask, importPath, KIND_WORD, listTasks, resolveSite, sniffMedia, sniffModel } from '../app/draft-tasks.mjs';
 import { findVideo, videoModels, videoProblem, defaultDuration, quoteVideo, submitVideo, checkVideo, saveVideo } from '../app/video-providers.mjs';
 import { loginToken } from '../app/mcp.mjs';
-import { find3d, models3d, problem3d, defaultTexture, quote3d, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
+import { maskedSettings, readSettingsFile } from '../app/settings-file.mjs';
+import { saveCardModel } from '../app/card-models.mjs';
+import { find3d, models3d, problem3d, defaultTexture, quote3d, privacyOf, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
 import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
@@ -137,13 +141,13 @@ let DATA = (() => { try { return resolveDataDir(); } catch (e) { DATA_ERR = e.me
 const QUICK = path.resolve(process.env.RECIPE_QUICK || path.join(ROOT, 'tmp', 'quick')); // 测试换成临时文件夹（和 server.mjs 一样）
 const SETTINGS = process.env.RECIPE_SETTINGS || path.join(ROOT, 'app', 'settings.local.json'); // 测试换成临时文件
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''));
-const settings = (() => { try { return readJson(SETTINGS); } catch { return {}; } })();
+const settings = readSettingsFile(SETTINGS); // 密钥和登录在旁边的凭证文件里，一起读
 
 // ---------- 参数 ----------
-const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects']);
+const FLAGS = new Set(['json', 'list', 'help', 'credits', 'history', 'quote', 'img2img', 'reuse', 'migrate-quick', 'approve', 'recipes', 'show', 'no-title', 'task', 'tasks', 'no-audio', 'projects', 'settings']);
 // 后面要跟一个值的选项。写错的选项名（--raito、--max-credit）直接报错：以前悄悄忽略，照默认出了图、花了时间才发现
 const VALUES = new Set(['model', 'ratio', 'ref', 'count', 'out', 'name', 'from', 'last', 'character', 'prompt-file', 'jimeng-model', 'resolution', 'max-credits', 'resume',
-  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'rig', 'topology', 'skeleton', 'comfy', 'discard', 'restore', 'reason']);
+  'seed', 'negative', 'denoise', 'ref-weight', 'ref-start', 'lora', 'convert', 'input', 'version', 'override', 'recipe', 'scene', 'site', 'kind', 'for', 'import', 'duration', 'first-frame', 'last-frame', 'views', 'texture', 'faces', 'rig', 'topology', 'skeleton', 'comfy', 'discard', 'restore', 'reason', 'save-model']);
 function parseArgs(argv) {
   const o = { ref: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -756,11 +760,11 @@ async function quote3dJob(o, job) {
   const bad = problem3d(p, m, job);
   if (bad) fail(bad);
   Object.assign(current, { kind: '3d', texture: job.texture, count: 1, ...(faces ? { faces } : {}), ...(views.length ? { views } : {}) });
-  const quote = { engine: 'api', provider: p.id, providerName: p.name, model: job.model, texture: job.texture, ...quote3d(p, m, job) };
+  const quote = { engine: 'api', provider: p.id, providerName: p.name, model: job.model, texture: job.texture, ...quote3d(p, m, job), privacy: privacyOf(p) };
   const id = 'm3d-' + crypto.randomUUID().slice(0, 12);
   savePending({ submitId: id, engine: '3d', quote, job, record: current, ...(o.out ? { outDir: path.resolve(o.out) } : {}) });
   const src = job.refs.length ? (views.length ? views.map(v => VIEWS[v]).join('、') + '图' : `图片 ${job.refs.length} 张`) : '文字描述';
-  const msg = `报价：${p.name} · ${m.name} · 3D 模型 · ${src} · ${TEXTURES[job.texture]}${faces ? ` · ${faces} 面` : ''}，${quoteText(quote)}。${quote.note}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
+  const msg = `报价：${p.name} · ${m.name} · 3D 模型 · ${src} · ${TEXTURES[job.texture]}${faces ? ` · ${faces} 面` : ''}，${quoteText(quote)}。${quote.note}。${quote.privacy.text}。还没花钱。用户同意后运行：node "${path.join(ROOT, 'tools', 'draw.mjs')}" --resume ${id} --approve`;
   const extra = { needsApproval: true, quote, resume: id };
   if (o.quote) done('quote', msg, extra);
   fail(msg, 10, extra);
@@ -906,6 +910,7 @@ async function drawComfy(o, job, prof) {
 const o = parseArgs(process.argv.slice(2));
 if (o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\nimport ')[0].replace(/^#!.*\n/, '').replace(/^\/\/ ?/gm, '')); process.exit(0); }
 if (o.list) { listModels(); process.exit(0); }
+if (o.settings) { try { console.log(JSON.stringify(asJson ? { ok: true, settings: maskedSettings(SETTINGS) } : maskedSettings(SETTINGS), null, asJson ? 0 : 2)); } catch (e) { fail(e.message); } process.exit(0); }
 if (o.credits) {
   const b = jimengBalance();
   if (!b) fail('查不到即梦余额：未安装即梦 CLI 或未登录（双击 安装作图环境.cmd）');
@@ -954,6 +959,19 @@ if (o.projects) {
   if (asJson) { console.log(JSON.stringify({ ok: true, projects: list })); process.exit(0); }
   log(list.length ? '已有的项目（属于其中一个时，--from 写它的名字）：' : '还没有作品');
   for (const g of list) log(`  ${g.name}  ${g.count} 件${g.folders.length > 1 || g.folders[0] !== g.name ? `  来源：${g.folders.join('、')}` : ''}${g.minor ? '  （页面上归在「其他」）' : ''}`);
+  process.exit(0);
+}
+if (o['save-model']) {
+  if (!DATA) fail('找不到数据文件夹：' + DATA_ERR);
+  if (o.character?.length !== 1) fail('--save-model 要用 --character 写明存进哪个角色（一个）');
+  const extra = Object.keys(o).find(k => !['save-model', 'character', 'name', 'json', 'from', 'ref'].includes(k) || (k === 'ref' && o.ref.length));
+  if (extra) fail(`--${extra} 不能和 --save-model 一起用`);
+  const id = findCharacter(draftCharacters(DATA), o.character[0]);
+  if (!id) fail(`找不到这个角色：${o.character[0]}`);
+  try {
+    const r = saveCardModel(DATA, id, path.resolve(o['save-model']), { name: o.name }), msg = r.duplicate ? `角色里已有相同的模型：${r.file}` : `已存进 ${r.file}${r.git ? '。提交并推送数据仓库后才有备份' : '。数据文件夹不是 git 仓库，目前没有备份'}`;
+    if (asJson) console.log(JSON.stringify({ ok: true, message: msg, ...r })); else log(msg);
+  } catch (e) { fail(e.message); }
   process.exit(0);
 }
 if (o.reason != null && !o.discard) fail('--reason 要和 --discard 一起用');

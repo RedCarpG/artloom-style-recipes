@@ -1,5 +1,5 @@
 // ArtLoom 前端 · VRM 角色预览 <vrm-view>：model-viewer 不认 VRM 的卡通材质（MToon），只画得出平涂的底色，所以 .vrm 用 three.js + three-vrm 画，阴影和描边才出得来。
-// 用法和 model-viewer 对得上（make3d 两种都建）：src、auto-rotate、disable-pan；load、progress（detail.totalProgress）、error（detail.type）；toBlob()、getCameraOrbit()。
+// 用法和 model-viewer 对得上（make3d 两种都建）：src、auto-rotate、disable-pan；load、progress（detail.totalProgress）、error（detail.type）；toBlob()、getCameraOrbit()；另有 root3d、repaint()（开关部件用）。
 // 不动就不画；挪到画面外也不画。拿掉就把显卡上的东西都还回去。普通脚本，vendor/three-vrm.min.js 用到时才加载（model3d.js 的 loadViewer3d，读好了再登记这个元素）。
 'use strict';
 
@@ -36,7 +36,7 @@ function defineVrmView() {
         const ctl = new K.OrbitControls(camera, gl.domElement);
         ctl.enableDamping = true; ctl.autoRotateSpeed = -1.5; ctl.addEventListener('change', () => this._wake());
         gl.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
-        this._three = { gl, scene, camera, ctl, free, box: new K.Box3().setFromObject(root) };
+        this._three = { gl, scene, camera, ctl, free, root, box: new K.Box3().setFromObject(root) };
         this.replaceChildren(gl.domElement);
         this._size = new ResizeObserver(() => this._fit()); this._size.observe(this);
         this._eye = new IntersectionObserver(l => { this._off = !l.at(-1).isIntersecting; this._wake(); }); this._eye.observe(this);
@@ -81,6 +81,8 @@ function defineVrmView() {
       const t = this._three; this._three = null; this._started = false;
       if (t) { t.ctl.dispose(); t.free(); t.gl.dispose(); t.gl.forceContextLoss(); t.gl.domElement.remove(); }
     }
+    get root3d() { return this._three?.root || null; }
+    repaint() { this._paint(); } // 藏了、露出了部件
     getCameraOrbit() { const t = this._three; return t ? { theta: t.ctl.getAzimuthalAngle(), phi: t.ctl.getPolarAngle(), radius: t.ctl.getDistance() } : { theta: 0, phi: 0, radius: 0 }; }
     toBlob({ mimeType = 'image/png' } = {}) { this._paint(); return new Promise((ok, no) => this._three ? this._three.gl.domElement.toBlob(b => b ? ok(b) : no(new Error('截图失败')), mimeType) : no(new Error('还没读好'))); }
   }

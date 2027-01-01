@@ -186,7 +186,12 @@ async function svcLogin(id) {
   if (mine !== svcTry) return;
   svcWait = svcUrl = ''; paintModelsSection();
 }
-// 没有示例图的：用名字的第一个字当图，底色按名字固定一种
+// 各家的标志（brands/<名>.svg，来源和许可见 brands/LICENSE.txt）：按编号、名字认；认不出的没有标志，用字标
+const ML_BRANDS = [['jimeng', /即梦|jimeng|dreamina/i], ['midjourney', /midjourney/i], ['tripo', /tripo/i], ['meshy', /meshy/i], ['gemini', /gemini|谷歌/i], ['openai', /openai/i], ['openrouter', /openrouter/i],
+  ['replicate', /replicate/i], ['volcengine', /火山|volcengine/i], ['qwen', /qwen|通义/i], ['kling', /可灵|kling/i], ['hailuo', /海螺|hailuo/i], ['runway', /runway/i], ['vidu', /vidu/i], ['luma', /\bluma/i], ['flux', /\bflux/i], ['fal', /\bfal\b/i], ['comfyui', /comfyui/i]];
+const brandOf = (...words) => ML_BRANDS.find(([, re]) => words.some(w => re.test(w || '')))?.[0] || '';
+const brandImg = (b, cls) => b ? `<img class="${cls}" src="brands/${b}.svg" alt="">` : '';
+// 没有示例图、也没有标志的：用名字的第一个字当图，底色按名字固定一种
 const mlHue = name => [...String(name)].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7);
 const mlMark = name => `<i class="mdl-mark" aria-hidden="true">${esc([...String(name).trim()][0]?.toUpperCase() || '')}</i>`;
 const ML_KINDS = { image: '图片', video: '视频', '3d': '3D 模型' };
@@ -199,14 +204,14 @@ function useModelsHtml(d) {
   const retiring = m => String(m.status || '').startsWith('即将下线');
   const retChip = m => retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : '';
   const numHtml = st => st.runs.length ? `<span class="mdl-num" title="已出图 ${st.runs.length} 张${st.avg ? `，均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${cineIcon('image', 16)}${st.runs.length}${st.avg ? ` ${cineIcon('star', 16)}${st.avg}` : ''}</span>` : '';
-  // 一张卡：图（出过的最好一张，没有就用字标）上压着名字，右上角是开关，下面一条放状态、价格和按钮。href 点进它那页，key 点开下面的详情
+  // 一张卡：图（出过的最好一张，名字前放标志；没有图就放大标志，没有标志用字标）上压着名字，右上角是开关，下面一条放状态、价格和按钮。href 点进它那页，key 点开下面的详情
   const card = ({ href, key, name, line, cover, kinds = [], state = '', acts = '', c, off = false, tip = '', more = '' }) => {
     const open = key && mlOpen.has(key), tag = href ? 'a' : more ? 'button' : 'div';
-    const on = !c || c.chosen;
+    const on = !c || c.chosen, brand = brandOf(name);
     return `<article class="mdl${off ? ' small' : ''}${on ? '' : ' is-off'}${open ? ' open' : ''}" style="--h:${mlHue(name)}">
       <${tag} class="mdl-link"${href ? ` href="${href}"` : more ? ` type="button" data-mlrow="${esc(key)}" aria-expanded="${!!open}"` : ''}${tip || (more && !href) ? ` title="${esc(tip || (open ? '收起' : '查看模型和价格'))}"` : ''}>
-        <span class="mdl-pic${cover ? ' has-img' : ''}"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : mlMark(name)}${mlKinds(kinds)}</span>
-        <span class="mdl-name"><b>${esc(name)}</b><span>${esc(line)}</span></span></${tag}>
+        <span class="mdl-pic${cover ? ' has-img' : brand ? ' has-brand' : ''}"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : brandImg(brand, 'mdl-logo') || mlMark(name)}${mlKinds(kinds)}</span>
+        <span class="mdl-name"><b>${cover ? brandImg(brand, 'mdl-brand') : ''}${esc(name)}</b><span>${esc(line)}</span></span></${tag}>
       ${c ? pick(c) : ''}<div class="mdl-foot">${state}<span class="mdl-acts">${acts}</span></div></article>${open && more ? `<div class="mdl-more">${more}</div>` : ''}`;
   };
   // 一家里的一个模型：小图、名字、一句说明、价格
@@ -223,7 +228,7 @@ function useModelsHtml(d) {
   const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="未添加出图的工作流：点击名称进入，在「高级：工作流」中导入">没有工作流</span>' : ''; };
   const noComfy = same && /未找到 ComfyUI/.test(same.text);
   const localHtml = !local.length ? '' : `<section>${head('chip', '本地模型', '使用本机显卡，免费')}
-    ${same ? `<div class="ml-note" title="${esc(same.why || '')}">${cineIcon('tune', 24)}<span><b>${esc(same.text)}</b><span class="small">${noComfy ? '免费的本地出图软件，装好后这些模型才能用' : esc(same.why || '')}</span></span>
+    ${same ? `<div class="ml-note" title="${esc(same.why || '')}">${noComfy ? brandImg('comfyui', 'note-brand') : cineIcon('tune', 24)}<span><b>${esc(same.text)}</b><span class="small">${noComfy ? '免费的本地出图软件，装好后这些模型才能用' : esc(same.why || '')}</span></span>
       <span class="ml-end">${noComfy ? '<a class="btn" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ↗</a>' : ''}<button type="button" class="btn" data-mlopen="comfy">${noComfy ? '已安装，指定位置' : '前往设置'}</button></span></div>` : ''}
     <div class="mdl-grid">${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => { const st = modelStats(m); return card({ href: '#/model/' + encodeURIComponent(m.id), name: modelLabel(m), line: goodForOf(m), cover: modelCover(st.runs), c: choice(m.id),
       state: (numHtml(st) || '<span class="mdl-price">还没出过图</span>') + badChip(m) + retChip(m), tip: [m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · ') }); }).join('')}</div></section>`;

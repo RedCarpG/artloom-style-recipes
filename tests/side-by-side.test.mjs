@@ -90,10 +90,11 @@ test('多选：一起收藏、一起收入配方；手机宽度一行两张、�
   await p.locator('dialog[open] button', { hasText: '收入' }).last().click();
   await p.locator('#toast', { hasText: '3 张' }).filter({ hasText: '已收入' }).waitFor();
   assert.equal(n(), was + 3);
-  assert.equal(await p.locator('.works-bar').evaluate(e => getComputedStyle(e).position), 'sticky');
+  // 收入后列表会重画：找元素和量样式要在同一下，不然量到换下来的那份，是空的
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.works-bar')).position), 'sticky');
   await p.goto(srv.base + '/#/favorites');
   await p.locator('.refs figure').first().waitFor();
-  assert.equal(await p.locator('.refs').first().evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length), 2);
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.refs')).gridTemplateColumns.split(' ').length), 2);
   assert.deepEqual(p.errors, []);
   await p.close();
 });

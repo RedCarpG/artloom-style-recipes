@@ -46,14 +46,15 @@ async function sbs3d(files) {
       <button type="button" class="btn" data-close>关闭</button></div>
     <div class="c3-bar"><span class="c3-cam"><span class="c3-label">范围</span>${seg('range', C3_RANGES, '范围')}</span>
       <span class="c3-cam c3-turn"><span class="c3-label">方位</span>${seg('angle', C3_VIEWS, '方位', 'c3-angles')}</span>
-      <span class="c3-tools"><button type="button" class="btn" data-c3clear title="去掉所有横线">清除横线</button><button type="button" class="btn" data-c3clay title="去掉颜色和贴图，只比造型">素模</button><button type="button" class="btn" data-c3guides title="两边同一位置显示十字线；点一下留一条横线，再点去掉">辅助线</button>
+      <span class="c3-cam c3-looks"><span class="c3-label">样子</span><span class="c3-seg" role="group" aria-label="样子">${viewBtns3d('data-c3look')}</span></span>
+      <span class="c3-tools"><button type="button" class="btn" data-c3clear title="去掉所有横线">清除横线</button><button type="button" class="btn" data-c3guides title="两边同一位置显示十字线；点一下留一条横线，再点去掉">辅助线</button>
         <span class="c3-pop-at"><button type="button" class="btn" data-c3parts aria-expanded="false" title="显示或隐藏妆容、服装、部件，两边同名的一起">部件</button><div class="c3-pop c3-parts" data-c3partlist hidden></div></span></span></div>
-    <div class="c3-stages">${picked.map(() => '<div class="c3-stage"><p class="c3-msg" role="status"></p></div>').join('')}</div>
+    <div class="c3-stages">${picked.map(() => '<div class="c3-stage"><p class="c3-msg" role="status"></p></div>').join('')}<span class="c3-beam" data-c3beam>${LIGHT_3D}</span></div>
     <div class="c3-feet">${picked.map((_, i) => `<div class="c3-foot" data-c3foot="${i}"><span class="c3-pop-at"><button type="button" class="btn c3-name" data-c3pick="${i}" aria-expanded="false"><i class="c3-dot" aria-hidden="true"></i><span></span>${cineIcon('down', 16)}</button><div class="c3-pop c3-versions" data-c3versions="${i}" hidden></div></span>
       <span class="acts"><button type="button" class="btn" data-c3save="${i}" title="把定稿复制到角色文件夹">存进角色…</button><button type="button" class="btn" data-c3bad="${i}"></button></span></div>`).join('')}</div></div>`;
   const $ = s => modal.querySelector(s), $$ = s => [...modal.querySelectorAll(s)], box = $('.c3-dlg');
   const sides = picked.map((x, i) => ({ ...x, scene: null, turn: 0, wrap: $$('.c3-stage')[i], foot: $(`[data-c3foot="${i}"]`), msg: $$('.c3-msg')[i] }));
-  const ui = { mode: 'side', heat: false, flip: false, guides: false, clay: false, amount: .5, lines: [] };
+  const ui = { mode: 'side', heat: false, flip: false, guides: false, look: '', beam: CLAY_TURN, amount: .5, lines: [] };
   const on = new AbortController(), sig = { signal: on.signal };
   let closed = false, raf = 0, hot = 0, still = 0, stale = true, lead = null, looks = [], lastView = null, mix = null, heat = null, guides = null, flipper = 0, dirty = false, saved = false;
   const both = () => sides.every(s => s.scene), other = s => sides[1 - sides.indexOf(s)];
@@ -92,15 +93,16 @@ async function sbs3d(files) {
   const names = () => sides.forEach((s, i) => s.foot.classList.toggle('resting', ui.mode === 'blend' && ui.flip && ui.amount !== i));
   const paintBar = () => {
     const ok = both(), colors = ui.mode === 'diff' && ui.heat;
-    press('[data-c3mode]', b => b.dataset.c3mode === ui.mode); press('[data-c3mark]', b => (b.dataset.c3mark === 'heat') === ui.heat); press('[data-c3flip]', () => ui.flip); press('[data-c3guides]', () => ui.guides); press('[data-c3clay]', () => ui.clay);
+    press('[data-c3mode]', b => b.dataset.c3mode === ui.mode); press('[data-c3mark]', b => (b.dataset.c3mark === 'heat') === ui.heat); press('[data-c3flip]', () => ui.flip); press('[data-c3guides]', () => ui.guides); press('[data-c3look]', b => b.dataset.c3look === ui.look);
     $$('[data-c3for]').forEach(e => { e.hidden = e.dataset.c3for !== ui.mode; });
     $('[data-c3legend]').hidden = !colors; if (!colors) $('[data-c3left]').textContent = '';
     $('[data-c3clear]').hidden = !ui.guides || !ui.lines.length;
     $$('[data-c3mode]:not([data-c3mode=side]), [data-c3guides]').forEach(b => { b.disabled = !ok; });
-    $('[data-c3clay]').disabled = !sides.some(s => s.scene) || ok && colors; $('[data-c3clay]').title = ok && colors ? '「上色」时已是灰色' : ui.clay ? '恢复颜色和贴图' : '去掉颜色和贴图，只比造型';
+    $$('[data-c3look]').forEach(b => { b.disabled = !sides.some(s => s.scene) || ok && colors; }); // 「上色」自己有一套画法
+    $('[data-c3beam]').hidden = ui.look !== 'light' || ok && colors;
     $$('[data-c3range], [data-c3angle], [data-c3parts]').forEach(b => { b.disabled = !sides.some(s => s.scene); });
     $('[data-c3amount]').value = Math.round(ui.amount * 100);
-    for (const [k, v] of Object.entries({ stacked: ok && ui.mode !== 'side', coloring: ok && colors, lining: ok && ui.mode === 'diff' && !ui.heat, guiding: ok && ui.guides })) box.classList.toggle(k, v);
+    for (const [k, v] of Object.entries({ paper: ui.look === 'shape' && !(ok && colors), stacked: ok && ui.mode !== 'side', coloring: ok && colors, lining: ok && ui.mode === 'diff' && !ui.heat, guiding: ok && ui.guides })) box.classList.toggle(k, v);
     names();
   };
   // 两边同名（同一个名字出了几次）就带上时间
@@ -120,7 +122,7 @@ async function sbs3d(files) {
   const link = () => {
     clearInterval(flipper); flipper = 0;
     paintBar();
-    const colors = ui.mode === 'diff' && ui.heat, paint = () => sides.forEach((s, i) => s.scene?.setClay(ui.clay && !(colors && !i && both())));
+    const colors = ui.mode === 'diff' && ui.heat, paint = () => sides.forEach((s, i) => s.scene?.setView(colors && !i && both() ? '' : ui.look, ui.beam));
     if (!both()) { unlink(); paint(); return wake(); }
     const [l, r] = sides.map(s => s.scene);
     l.orbit.alignHeads = r.orbit.alignHeads = ui.mode !== 'side' || ui.guides; // 叠起来、对着线看时，不是同一个身体的两个先按头对齐
@@ -201,7 +203,9 @@ async function sbs3d(files) {
   $('[data-c3amount]').oninput = e => { ui.amount = e.target.value / 100; ui.flip = false; link(); };
   $('[data-c3flip]').onclick = () => { ui.flip = !ui.flip; ui.amount = ui.flip ? 1 : .5; link(); };
   $('[data-c3guides]').onclick = () => { ui.guides = !ui.guides; link(); };
-  $('[data-c3clay]').onclick = () => { ui.clay = !ui.clay; link(); };
+  $$('[data-c3look]').forEach(b => b.onclick = () => { ui.look = b.dataset.c3look; link(); });
+  const beam = $('[data-c3beam] input'); beam.value = ui.beam;
+  beam.oninput = () => { ui.beam = Number(beam.value); sides.forEach(s => s.scene?.setView(s.scene.clay.view, ui.beam)); wake(); };
   $('[data-c3clear]').onclick = () => { ui.lines.length = 0; paintBar(); wake(); };
   $$('[data-c3range]').forEach(b => b.onclick = () => look({ range: b.dataset.c3range }));
   $$('[data-c3angle]').forEach(b => b.onclick = () => look({ angle: b.dataset.c3angle }));

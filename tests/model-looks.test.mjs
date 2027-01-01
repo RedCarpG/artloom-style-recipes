@@ -1,4 +1,4 @@
-// 单独看一个 3D 模型时的「素模」和「头发」「衣服」开关：照名字和材质认；GLB（model-viewer）、VRM 点了真的藏起来；拆不开的没有开关
+// 单独看一个 3D 模型时的看法（素模、剪影、线框、打光）和「头发」「衣服」开关：照名字和材质认；GLB（model-viewer）、VRM 点了真的藏起来；拆不开的没有开关
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -38,10 +38,18 @@ test('素模：妆容、描边不画，眼睛、睫毛、头发留着；透明�
   const face = mesh('face'), blush = mesh('makeup_blush'), root = { name: 'scene', userData: {}, children: [face, blush] }, was = face.material = [mat('skin'), mat('line', { isOutline: true }), mat('lash', { transparent: true })], own = blush.material = mat('skin');
   const gone = []; class Shader { constructor(o) { Object.assign(this, o); } dispose() { gone.push(this); } }
   const clay = new ctx.Clay3d(root, Shader);
-  clay.show(true); clay.show(true);
+  clay.show('clay'); clay.show('clay');
   assert.deepEqual([...face.material].map(m => [m.visible, m.uniforms.cut.value]), [[true, 0], [false, 0], [true, .5]]); assert.equal(blush.material.visible, false);
-  clay.show(false);
-  assert.equal(face.material, was); assert.equal(blush.material, own); assert.equal(gone.length, 4); assert.equal(clay.on, false);
+  clay.show('');
+  assert.equal(face.material, was); assert.equal(blush.material, own); assert.equal(gone.length, 4); assert.equal(clay.view, '');
+  // 线框：同一个网格画面和线两遍，换走后 groups、材质、多加的数据都还原
+  class Attr { constructor(l, size = 3) { this.l = l; this.count = l.length / size; } getX(i) { return this.l[i * 3]; } getY(i) { return this.l[i * 3 + 1]; } getZ(i) { return this.l[i * 3 + 2]; } }
+  const g = { index: null, groups: [], attributes: { position: new Attr([0, 0, 0, 3, 0, 0, 0, 4, 0]), normal: {} }, setAttribute(k, v) { this.attributes[k] = v; }, deleteAttribute(k) { delete this.attributes[k]; }, addGroup(start, count, materialIndex) { this.groups.push({ start, count, materialIndex }); } };
+  root.children = [blush]; blush.name = 'body'; blush.userData.name = 'body'; blush.geometry = g;
+  const two = new ctx.Clay3d(root, Shader); two.show('wire');
+  assert.deepEqual([...blush.material].map(m => !!m.wireframe), [false, true]); assert.deepEqual(g.groups.map(x => x.materialIndex), [0, 1]); assert.deepEqual([...g.attributes.edge.l], [3.5, 4, 4.5]);
+  two.show('shape'); assert.equal(blush.material.uniforms.mode.value, 1); assert.equal(g.groups.length, 0); assert.equal('edge' in g.attributes, false);
+  two.show(''); assert.equal(blush.material, own); assert.equal(Object.hasOwn(blush, 'onBeforeRender'), false);
 });
 
 test('素模：没有法线的现算，缓的接缝抹顺、直角的棱留着；眼睛认得出', () => {
@@ -87,23 +95,31 @@ for (const w of [1360, 390]) test(`开关：GLB、VRM 点了画面真的变，�
     const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + u)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d');
     c.drawImage(im, 0, 0); return c.getImageData(0, 0, im.width, im.height).data.filter((x, i) => i % 4 === 0 && x > 150).length;
   }, png); };
+  const glow = async () => { const png = (await p.locator('.view-3d').screenshot()).toString('base64'); return p.evaluate(async u => { // 整块画面一共多亮
+    const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + u)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d'); c.drawImage(im, 0, 0);
+    return Math.round(c.getImageData(0, 60, im.width, im.height - 120).data.reduce((n, x, i) => i % 4 ? n : n + x, 0) / 255);
+  }, png); };
   const until = async (f, why, count = solid) => { for (let end = Date.now() + 15000; ;) { const n = await count(); if (f(n)) return n; assert.ok(Date.now() < end, `${why}：${n}`); await p.waitForTimeout(100); } };
   for (const n of ['a.glb', 'b.vrm']) {
     await show(n);
     const all = await until(x => x > 5000, '画出来了');
-    assert.deepEqual(await p.locator('.look-bar button').allInnerTexts(), ['素模', '头发', '衣服']);
-    const bar = await p.locator('.look-bar').boundingBox(), box = await p.locator('.view-3d').boundingBox();
-    assert.ok(bar.x >= box.x && bar.x + bar.width <= box.x + box.width && bar.y + bar.height <= box.y + box.height);
+    assert.deepEqual(await p.locator('.look-bar button').allInnerTexts(), ['头发', '衣服']); assert.deepEqual(await p.locator('.view-bar button').allInnerTexts(), ['原样', '素模', '剪影', '线框', '打光']);
+    const box = await p.locator('.view-3d').boundingBox();
+    for (const s of ['.look-bar', '.view-bar']) { const bar = await p.locator(s).boundingBox(); assert.ok(bar.x >= box.x && bar.x + bar.width <= box.x + box.width && bar.y + bar.height <= box.y + box.height); }
     await p.click('[data-look=cloth]'); const bare = await until(x => x < all * .9, `${n} 藏衣服`);
     assert.equal(await p.getAttribute('[data-look=cloth]', 'aria-pressed'), 'false'); assert.match(await p.getAttribute('[data-look=cloth]', 'title'), /^显示衣服/);
     await p.click('[data-look=hair]'); await until(x => x < bare * .95, `${n} 藏头发`);
     await p.click('[data-look=hair]'); await p.click('[data-look=cloth]'); await until(x => Math.abs(x - all) < all * .03, `${n} 都露出来`);
-    const color = await until(x => x > 1000, `${n} 有颜色`, vivid), still = () => p.evaluate(() => document.querySelector('[data-look=clay]').getAttribute('aria-pressed'));
-    await p.click('[data-look=clay]'); await until(x => x < color * .02, `${n} 素模没有颜色`, vivid); assert.equal(await still(), 'true');
+    const color = await until(x => x > 1000, `${n} 有颜色`, vivid), still = () => p.evaluate(() => document.querySelector('[data-view][aria-pressed=true]').dataset.view);
+    await p.click('[data-view=clay]'); await until(x => x < color * .02, `${n} 素模没有颜色`, vivid); assert.equal(await still(), 'clay'); assert.equal(await p.isVisible('.view-bar input'), false);
     const grey = await until(x => x > 1000, `${n} 素模还看得见`); await p.click('[data-look=cloth]'); await until(x => x < grey * .95, `${n} 素模下藏衣服`); await p.click('[data-look=cloth]');
-    await p.click('[data-look=clay]'); await until(x => Math.abs(x - color) < color * .05, `${n} 颜色回来`, vivid); assert.equal(await still(), 'false');
+    await p.click('[data-view=shape]'); await until(x => x > all * 1.5, `${n} 剪影是浅底`);
+    await p.click('[data-view=wire]'); await until(x => x > 1000 && x < all * 1.5, `${n} 线框回到深底`);
+    await p.click('[data-view=""]'); await until(x => Math.abs(x - color) < color * .05, `${n} 颜色回来`, vivid); assert.equal(await still(), '');
+    const at = await p.locator('.view-3d').boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2; await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 60, y, { steps: 4 }); await p.mouse.up(); // 转一点：正对着的平面，光转到哪都一样亮
+    await p.click('[data-view=light]'); const lit = await until(x => x > 1000, `${n} 打光看得见`, glow); await p.locator('.view-bar input').fill('120'); await until(x => Math.abs(x - lit) > lit * .1, `${n} 光转过去`, glow);
     await p.click('.draft-info [data-close]');
   }
-  await show('c.glb'); assert.deepEqual(await p.locator('.look-bar button').allInnerTexts(), ['素模']);
+  await show('c.glb'); assert.equal(await p.locator('.look-bar').count(), 0); assert.equal(await p.locator('.view-bar button').count(), 5);
   assert.deepEqual(errors, []); await p.close();
 });

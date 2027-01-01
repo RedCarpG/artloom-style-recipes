@@ -64,25 +64,41 @@ async function snap3d(v, it, onPoster = () => {}) {
     if (r.ok) { it.poster = (await r.json()).poster; onPoster(); }
   } catch { /* 截不了就没有预览图 */ }
 }
-// 画面左下角：「素模」（clay3d.js，去掉颜色只看造型）和「头发」「衣服」（点一下藏起来，再点露出来；拆不开的模型没有）。只改显示，不改文件
-// model-viewer 没有这些接口，从它内部的 scene 取（vendor 里的版本是固定的，换版本要跑 tests/model-looks.test.mjs）；画素模要的 ShaderMaterial 它不给，借地面阴影用的那个
+// 画面左上角选怎么看（原样、素模、剪影、线框、打光，clay3d.js），左下角选显示什么（「头发」「衣服」，点一下藏起来，再点露出来；拆不开的模型没有）：两类不放在一起。只改显示，不改文件
+// model-viewer 没有这些接口，从它内部的 scene 取（vendor 里的版本是固定的，换版本要跑 tests/model-looks.test.mjs）；换画法要的 ShaderMaterial 它不给，借地面阴影用的那个
 function look3d(box, v) {
   const inner = isVrm(v.getAttribute('src')) ? null : v[Object.getOwnPropertySymbols(v).find(s => s.description === 'scene')], root = inner ? inner.model : v.root3d;
   if (!root) return;
   const Shader = inner ? inner.shadow?.horizontalBlurMaterial?.constructor : VrmKit.ShaderMaterial, clay = Shader && new Clay3d(root, Shader);
   const looks = findQuickLooks(root); // model-looks.js
+  const redraw = () => { if (inner) { inner.queueShadowRender(); inner.queueRender(); } else v.repaint(); };
+  if (clay) { if (!inner) v.clay = clay; box.append(viewBar3d(box, v, clay, redraw)); }
   const bar = Object.assign(document.createElement('div'), { className: 'look-bar' });
-  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '显示方式');
+  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '显示的部件');
   const add = (key, name, on, icon, tip, turn) => {
     const b = Object.assign(document.createElement('button'), { type: 'button' });
     const paint = () => { b.innerHTML = `${cineIcon(icon(on), 18)}<span>${name}</span>`; b.setAttribute('aria-pressed', on); b.title = `${tip(on)}，只影响预览`; };
     b.dataset.look = key; paint();
-    b.onclick = () => { on = !on; turn(on); paint(); if (inner) { inner.queueShadowRender(); inner.queueRender(); } else v.repaint(); };
+    b.onclick = () => { on = !on; turn(on); paint(); redraw(); };
     bar.append(b);
   };
-  if (clay) { if (!inner) v.clay = clay; add('clay', '素模', false, () => 'clay', on => on ? '恢复颜色和贴图' : '去掉颜色和贴图，只看造型', on => clay.show(on)); }
   for (const k of Object.keys(looks)) add(k, LOOK_QUICK[k], true, on => on ? 'eye' : 'hide', on => `${on ? '隐藏' : '显示'}${LOOK_QUICK[k]}`, on => { for (const o of looks[k]) o.visible = on; });
   if (bar.children.length) box.append(bar);
+}
+const LIGHT_3D = '<input type="range" min="0" max="360" step="5" aria-label="光的方向" title="转动光的方向">';
+const viewBtns3d = (attr, now = '') => Object.entries(CLAY_VIEWS).map(([k, [name, tip]]) => `<button type="button" ${attr}="${k}" aria-pressed="${k === now}" title="${esc(tip)}">${name}</button>`).join('');
+function viewBar3d(box, v, clay, redraw) {
+  const bar = Object.assign(document.createElement('div'), { className: 'view-bar', innerHTML: `<span class="c3-seg" role="group" aria-label="怎么看">${viewBtns3d('data-view')}</span>${LIGHT_3D}` }), light = bar.querySelector('input');
+  light.value = CLAY_TURN; light.hidden = true;
+  light.oninput = () => { clay.turn(Number(light.value)); redraw(); };
+  bar.querySelectorAll('button').forEach(b => b.onclick = () => {
+    const view = b.dataset.view;
+    clay.show(view); light.hidden = view !== 'light';
+    box.classList.toggle('paper-3d', view === 'shape'); v.setAttribute('shadow-intensity', view === 'shape' ? '0' : '0.8'); // 剪影：白底，不要地面的影子
+    bar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    redraw();
+  });
+  return bar;
 }
 // 把预览放进对话框里的那一块；关掉对话框就拿掉（停止渲染）
 async function show3d(box, it) {

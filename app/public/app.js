@@ -13,7 +13,7 @@
 //   draft-tasks.js「作品」页的导入、待在网站完成的任务、筛选
 //   vrm-view.js VRM 角色的预览（卡通材质的阴影、描边；用到时才加载 vendor/three-vrm.min.js）
 //   model3d.js 3D 模型：作品页的格子和可旋转的预览（用到时才加载 vendor/model-viewer.min.js）、创作页选哪一面、从作品和角色里挑图
-//   clay3d.js 素模：去掉颜色和贴图，只用一种灰看造型（预览、3D 对比共用）
+//   clay3d.js 换一种画法看 3D 模型：素模、剪影、线框、打光（预览、3D 对比共用）
 //   compare3d.js 两个 3D 模型的对比窗口（并排、叠放、找不同）· compare3d-scene.js 它的镜头和画面 · compare3d-marks.js 画线、上色、辅助线 · surface-shift.js 上色的算法（在后台线程里跑）· model-looks.js 照节点名认部件
 //   character.js 角色页、风格页 · draw-bar.js 出图条（选模型、LoRA、比例、张数、改参数，设定图和局部重绘共用）
 //   sheets.js 修图、设定图「生成…」、导出训练集 · palette.js 角色页的色板、拼设定表

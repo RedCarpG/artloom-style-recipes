@@ -142,7 +142,7 @@ class C3Scene {
     this.scene.traverse(o => parts.push(o.visible ? 1 : 0));
     return parts.join();
   }
-  setClay(on) { if (on !== this.clay.on) { this.clay.show(on); this.redraw(); } }
+  setView(view, deg) { if (view !== this.clay.view || view === 'light') { this.clay.show(view); this.clay.turn(deg); this.redraw(); } }
   redraw() { this.drawn = null; } // 换了材质：看不出来的也要重画一格
   // 和上次一样就不画；画了回 true
   paint() {
@@ -153,7 +153,7 @@ class C3Scene {
     return true;
   }
   dispose() {
-    this.clay.show(false); this.orbit.controls.dispose(); this.drop(); this.env?.dispose();
+    this.clay.show(''); this.orbit.controls.dispose(); this.drop(); this.env?.dispose();
     this.gl.dispose(); this.gl.forceContextLoss(); this.gl.domElement.remove(); // 不主动还，换几次模型显存就满了
   }
 }

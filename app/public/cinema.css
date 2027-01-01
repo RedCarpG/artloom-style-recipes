@@ -785,6 +785,9 @@ dialog :is(.c3-bar, .c3-head) .btn[aria-pressed=true]:not(.primary) { background
 .c3-legend i { width: 80px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e6e6e8 2%, #ffb85c 30%, #fa5729 65%, #b8081f); }
 .c3-stages { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 12px; }
 .c3-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 12px; background: #20242e; user-select: none; }
+.paper .c3-stage, .view-3d.paper-3d { background: #e4e6ea; } /* 剪影：浅底才看得见黑的外轮廓 */
+.c3-looks { padding-left: 20px; border-left: 1px solid #343b4a; } .c3-stages { position: relative; }
+.c3-beam { position: absolute; left: 12px; top: 12px; z-index: 1; display: flex; padding: 0 12px; border-radius: 17px; background: #1e232e; } .c3-beam[hidden] { display: none; } .c3-beam input { width: 150px; min-height: 34px; margin: 0; accent-color: var(--accent); }
 .c3-canvas, .c3-mix { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .c3-canvas { cursor: grab; touch-action: none; } .c3-canvas:active { cursor: grabbing; }
 .guiding .c3-canvas { cursor: crosshair; }
 .c3-mix { pointer-events: none; }
@@ -810,7 +813,7 @@ dialog .c3-name.btn { display: inline-flex; align-items: center; gap: 6px; max-w
 .c3-versions span { min-width: 0; overflow-wrap: anywhere; } .c3-versions small { display: block; font-size: 12px; }
 @media (max-width: 1100px) { .c3-head > [data-close] { order: 1; } .c3-head > :is(.c3-seg, .c3-sub) { order: 2; } .c3-head::after { content: ''; order: 1; flex-basis: 100%; } .c3-dlg .c3-head { row-gap: 10px; } }
 @media (max-width: 560px) {
-  .c3-dlg { gap: 8px; } .c3-bar, .c3-sub, .c3-tools { gap: 6px; } .c3-seg button { padding: 0 10px; } .c3-sub input[type=range] { width: 110px; } .c3-dlg .c3-head { gap: 8px; } .c3-bar { gap: 8px; } .c3-label { display: none; } .c3-turn { order: 1; width: 100%; padding: 0; border: 0; } .c3-angles { width: 100%; gap: 2px; } .c3-angles button { flex: 1; justify-content: center; gap: 4px; padding: 0 2px; } .c3-angles .c3-icon { width: 18px; height: 18px; } .c3-stages, .c3-feet { gap: 6px; }
+  .c3-dlg { gap: 8px; } .c3-bar, .c3-sub, .c3-tools { gap: 6px; } .c3-seg button { padding: 0 10px; } .c3-sub input[type=range] { width: 110px; } .c3-dlg .c3-head { gap: 8px; } .c3-bar { gap: 8px; } .c3-label { display: none; } .c3-turn { order: 1; width: 100%; padding: 0; border: 0; } .c3-looks { order: 2; padding: 0; border: 0; } .c3-beam { left: 8px; top: 8px; } .c3-beam input { width: 130px; } .c3-angles { width: 100%; gap: 2px; } .c3-angles button { flex: 1; justify-content: center; gap: 4px; padding: 0 2px; } .c3-angles .c3-icon { width: 18px; height: 18px; } .c3-stages, .c3-feet { gap: 6px; }
   .c3-parts { right: auto; left: 0; } .c3-foot + .c3-foot .c3-versions { right: 0; } .c3-foot .c3-pop-at:has(.c3-versions) { width: 100%; }
 }
 
@@ -845,8 +848,9 @@ dialog .c3-name.btn { display: inline-flex; align-items: center; gap: 6px; max-w
 
 /* 3D 预览左下角的「头发」「衣服」：藏起来的变暗，眼睛划掉 */
 .view-3d { position: relative; }
+.view-bar { position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .view-bar .c3-seg { background: #1e232e; box-shadow: 0 0 0 1px #343b4a; } .view-bar input[type=range] { width: 150px; min-height: 28px; margin: 0; accent-color: var(--accent); } .view-bar [hidden] { display: none; }
 .look-bar { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; }
 .look-bar button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 11px; border: 0; border-radius: 18px; background: #39425a; color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .look-bar button[aria-pressed=false] { background: #1e232e; color: var(--muted); box-shadow: inset 0 0 0 1px #343b4a; }
 .look-bar button:hover { filter: brightness(1.15); } .look-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 600px) { .look-bar { flex-direction: column; } } /* 竖着放，不挡脚 */
+@media (max-width: 600px) { .look-bar { flex-direction: column; } .view-bar { right: 12px; } .view-bar .c3-seg button { padding: 0 11px; } } /* 竖着放，不挡脚 */

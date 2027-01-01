@@ -200,15 +200,19 @@ test('不是同一个身体的：按头顶和头宽对齐，脸长的差别还�
   await p.close();
 });
 
-test('素模：两边一起变灰、一起恢复；上色时左边交给上色，换上来的也是灰的', { skip }, async () => {
+test('看法：两边一起变灰、一起恢复；上色时左边交给上色，换上来的也是灰的', { skip }, async () => {
   const p = await open(), look = () => p.evaluate(() => c3Ui.sides.map(s => { const m = s.scene.root.getObjectByName('face').material; return m.isShaderMaterial ? m.uniforms.shift || m.uniforms.limit ? 'heat' : 'clay' : 'own'; }));
   await p.evaluate(f => { sbs3d(f); }, [D + 'Mika-002-脸.glb', D + 'Mika-001-起稿.glb']); await calm(p);
   assert.deepEqual(await look(), ['own', 'own']);
-  await p.click('[data-c3clay]'); await calm(p); assert.deepEqual(await look(), ['clay', 'clay']); assert.equal(await p.getAttribute('[data-c3clay]', 'aria-pressed'), 'true');
+  await p.click('[data-c3look=clay]'); await calm(p); assert.deepEqual(await look(), ['clay', 'clay']); assert.equal(await p.getAttribute('[data-c3look=clay]', 'aria-pressed'), 'true');
   await swap(p, 1, 'Mika-003-头发.glb'); assert.deepEqual(await look(), ['clay', 'clay']);
-  await p.click('[data-c3mode=diff]'); await p.click('[data-c3mark=heat]'); await calm(p); assert.deepEqual(await look(), ['heat', 'clay']); assert.equal(await p.isDisabled('[data-c3clay]'), true);
+  await p.click('[data-c3mode=diff]'); await p.click('[data-c3mark=heat]'); await calm(p); assert.deepEqual(await look(), ['heat', 'clay']); assert.equal(await p.isDisabled('[data-c3look=clay]'), true);
   await p.click('[data-c3mark=line]'); await calm(p); assert.deepEqual(await look(), ['clay', 'clay']);
-  await p.click('[data-c3clay]'); await calm(p); assert.deepEqual(await look(), ['own', 'own']);
+  // 线框是面加线两种材质；打光才有滑杆，两边一起转
+  await p.click('[data-c3look=wire]'); await calm(p); assert.deepEqual(await p.evaluate(() => c3Ui.sides.map(s => s.scene.root.getObjectByName('face').material.length)), [2, 2]); assert.equal(await p.isVisible('[data-c3beam]'), false);
+  await p.click('[data-c3look=shape]'); await calm(p); assert.equal(await p.locator('.c3-dlg.paper').count(), 1);
+  await p.click('[data-c3look=light]'); await p.locator('[data-c3beam] input').fill('90'); await calm(p); assert.deepEqual(await p.evaluate(() => c3Ui.sides.map(s => Math.round(s.scene.clay.beam.value[0]))), [1, 1]);
+  await p.click('[data-c3look=""]'); await calm(p); assert.deepEqual(await look(), ['own', 'own']);
   assert.deepEqual(p.errors, []); await p.close();
 });
 

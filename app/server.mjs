@@ -17,7 +17,8 @@ import { PROVIDERS } from './chat.mjs';
 import { makeZip } from './lora.mjs';
 import { jimengModels } from './jimeng-models.mjs';
 import { createdDataDirs } from './datadir.mjs';
-import { APP_DIR, DATA, PORT, PUBLIC, inside } from './paths.mjs';
+import { APP_DIR, DATA, PORT, PUBLIC, SETTINGS, inside } from './paths.mjs';
+import { moveCredentials } from './settings-file.mjs';
 import { listenErrorMessage } from './listen-error.mjs';
 import { resolveData } from './cards.mjs';
 import { tidyIfChanged } from './recipes.mjs';
@@ -117,6 +118,7 @@ if (isMain()) server.listen(PORT, '127.0.0.1', () => {
   const jimengOn = modelChosen('jimeng');
   if (!process.env.RECIPE_JIMENG_MODELS && jimengOn) jimengModels(path.join(APP_DIR, '..'));
   const port = server.address().port;
+  try { moveCredentials(SETTINGS); } catch (e) { console.error('移动本机凭证时出错：', e.message); }
   LOCAL_HOSTS = localHosts(port);
   console.log(`ArtLoom 已打开：http://localhost:${port}`); // tests/helpers.mjs、tools/build-site.mjs 从这行读实际端口
   console.log(`数据文件夹：${DATA}${createdDataDirs.has(DATA) ? '（第一次启动，新建的，里面有一张示例角色卡）' : ''}`);

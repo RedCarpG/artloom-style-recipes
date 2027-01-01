@@ -122,6 +122,9 @@ node <ArtLoom>\tools\draw.mjs ["文字描述"] --kind 3d --model <接口>:<模�
 - 规矩和视频一样：先报价（退出码 10），把价钱告诉用户，同意了才 `--resume <id> --approve`；只交一次，断了再跑同一句取回。成品是 `.glb`。
 - 不做动作、减面。要绑定骨骼的，生成时写 `--faces 30000`（Tripo 绑定骨骼最多 10 万面），见下一节。
 - 用户想用 Tripo 网站的会员积分：选 `tripo-studio:` 开头的模型（如 `tripo-studio:v3.5-20261108`），报价是官方参考积分，规矩一样。报「还没有登录」就请用户在「模型」页「Tripo 会员」一行点「登录」，不要代为登录。用户不想登录时改用 `--task "描述" --site tripo --kind 3d --ref 正面图 --views front` 建网站任务，由用户在网站做。
+- 用户的图不能公开时，先看报价里的私密说明（`quote.privacy`）：「Tripo 会员」生成的默认私密，仅本人可见；其他服务没有核对过，请用户看那家网站的说明再决定。
+- 定稿存进角色：`--save-model <模型文件> --character <角色> --name cirra_head_v1`，复制到数据文件夹的 `characters/<角色>/models/`。草稿不进 git，存进角色的会进；提交并推送数据仓库后才有备份。用户说了是定稿才存。
+- 要看 ArtLoom 的本机设置用 `--settings`，不要打开 `app/settings.local.json`、`app/credentials.local.json`：后者有密钥和登录授权，会原样显示在对话里。
 
 ## 绑定骨骼（`--rig`）
 

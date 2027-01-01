@@ -174,6 +174,7 @@ function pageCharacter(id) {
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
   view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
     <div class="split"><div class="col-img">${refsPanel('characters', c)}
+    ${charModelsPanel(c)}
     ${charDraftsPanel(c)}
     <p class="section-title" id="sec-recipes">用到这个角色的配方</p>${usedBy('character', c.id)}</div><div class="col-text">
     ${charOverview(c)}
@@ -182,8 +183,9 @@ function pageCharacter(id) {
     ${lookPanels(c)}
     ${aiSpecPanel(c)}
     </div></div>`;
-  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ['sec-drafts', '作品'], ['sec-recipes', '用到的配方']]);
+  pageToc([['sec-refs', '参考图'], ['sec-ops', '设定图'], ['sec-palette', '色板'], ['sec-looks', '造型'], ['sec-ai', '给 AI 看的设定'], ...(c.models?.length ? [['sec-models', '3D 模型']] : []), ['sec-drafts', '作品'], ['sec-recipes', '用到的配方']]);
   bindCard('characters', c);
+  bindCharModels(c); // model3d.js
   bindAiOps(c);
   bindPalette(c);
   bindCharMenu(c);

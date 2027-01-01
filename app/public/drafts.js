@@ -29,7 +29,7 @@ function draftFig(g, it, cid) {
     : `<img src="${thumbOf(src)}" ${LAZY} data-zoom="${src}" data-caption="${esc(cap)}" alt="">`}
       <figcaption><span title="${esc(it.prompt)}">${esc(g.name)} · ${esc(draftTime(it.at))}${place ? ' · ' + esc(place) : ''}</span>
         ${it.savedTo.length ? `<span class="state-chip" data-state="on" title="${esc(it.savedTo.join('\n'))}">已收入</span>` : ''}
-        <div class="acts">${solid ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">预览</button>` : video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（作品留着）">存进…</button>`}${cardMenuBtn()}
+        <div class="acts">${solid ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">预览</button><button type="button" class="btn" data-modelchar="${esc(it.file)}" data-cid="${esc(cid)}" title="把定稿复制到角色文件夹">存进…</button>` : video ? `<button type="button" class="btn" data-draftinfo="${esc(it.file)}">播放</button>` : `<button type="button" class="btn" data-draftchar="${esc(it.file)}" data-cid="${esc(cid)}" title="复制一份存成这个角色的参考图（作品留着）">存进…</button>`}${cardMenuBtn()}
           ${menuActs(`<button type="button" data-draftinfo="${esc(it.file)}">提示词和参数…</button>
           ${it.imported ? `<button type="button" data-draftedit="${esc(it.file)}">修改导入信息…</button>` : ''}
           ${!video && !solid ? `<button type="button" ${keep}>收入配方…</button>` : ''}
@@ -341,6 +341,7 @@ function bindDraftActs(root = view) {
   on('[data-draftinfo]', b => draftInfo(b.dataset.draftinfo));
   on('[data-draftkeep]', b => keepDraft(b.dataset.draftkeep));
   on('[data-draftchar]', b => saveDraftToChar(b.dataset.draftchar, b.dataset.cid));
+  on('[data-modelchar]', b => saveModelToChar(b.dataset.modelchar, b.dataset.cid)); // model3d.js
   on('[data-draftwho]', b => editDraftWho(JSON.parse(b.dataset.draftwho)));
   on('[data-discard]', b => discardDrafts(JSON.parse(b.dataset.files), b.dataset.discard === 'on'));
   on('[data-draftdel]', b => deleteDraft(b.dataset.draftdel));
@@ -404,7 +405,7 @@ function draftInfo(file) {
     ${it.prompt ? `<div class="label">提示词 <button type="button" class="btn" data-copy="${esc(it.prompt)}">复制</button></div><pre class="draft-prompt">${esc(it.prompt)}</pre>` : ''}
     ${it.negative ? `<div class="label">负向</div><pre class="draft-prompt">${esc(it.negative)}</pre>` : ''}
     ${refs || outside ? `<div class="label">参考图</div>${refs ? `<div class="refs">${refs}</div>` : ''}${outside ? `<p class="muted small">${outside}</p>` : ''}` : ''}
-    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">重新编辑</button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn primary" data-dl3d>下载</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
+    <div class="acts"><button type="button" class="btn danger" data-del>删除</button><button type="button" class="btn ${bad ? 'primary' : ''}" data-toggle title="${bad ? '恢复到作品中' : '不再列出，文件保留，可在「已弃用」中恢复'}">${bad ? '恢复' : '弃用'}</button>${!bad && canRedo(it) ? '<button type="button" class="btn" data-redo title="把提示词、参考图和设置填入「创作」页，修改后再生成">重新编辑</button>' : ''}${!bad && video ? '<button type="button" class="btn" data-lastframe title="截取最后一帧，作为新视频的首帧">从最后一帧续作</button>' : ''}${bad ? '' : solid ? `<button type="button" class="btn" data-reveal="${esc(it.file)}">在文件夹中显示</button>${it.rig || !/\.glb$/i.test(it.file) ? '' : '<button type="button" class="btn" data-rig title="生成带骨架的新模型，先报价，确认后计费">绑定骨骼…</button>'}<button type="button" class="btn" data-dl3d>下载</button><button type="button" class="btn primary" data-modelchar="${esc(it.file)}" title="把定稿复制到角色文件夹">存进角色…</button>` : video ? '' : here ? `<button type="button" class="btn" data-keep>收入配方</button><button type="button" class="btn primary" data-tochar>存进…</button>` : '<button type="button" class="btn primary" data-keep>收入配方</button>'}</div></div>`;
   modal.querySelector('[data-toggle]').onclick = () => {
     const next = !bad && batch.length > 1 ? batch[batch.indexOf(it) + 1] || batch[batch.indexOf(it) - 1] : null; // 一批里挑：弃用后接着看下一张
     if (!next) modal.close();
@@ -422,6 +423,7 @@ function draftInfo(file) {
   if (bad) { /* 弃用的先恢复，才能收入配方、下载 */ }
   else if (solid) {
     modal.querySelector('[data-rig]')?.addEventListener('click', () => rigStart(it)); // model3d.js
+    modal.querySelector('[data-modelchar]').onclick = () => saveModelToChar(file, here);
     modal.querySelector('[data-dl3d]').onclick = () => Object.assign(document.createElement('a'), { href: dataUrl(it.file), download: it.file.split('/').pop() }).click();
   }
   else if (!video) modal.querySelector('[data-keep]').onclick = () => keepDraft(file);

@@ -52,7 +52,7 @@ ArtLoom 不绑定哪个模型：在线工具、本机 ComfyUI 的底模、LoRA �
 **更多在线接口**：ArtLoom 不绑一家。OpenRouter（一个账号用很多家的模型）、谷歌 Gemini（Nano Banana）、OpenAI（GPT Image）、火山方舟（直连 Seedream）、fal、Replicate 各有一份档案（`app/defaults/providers/`；想加一家或改地址，在数据文件夹的 `providers/` 放一份同样的 JSON）。用法：
 
 1. 到那一家的网站申请一个 key（钱直接付给它，按量收费）。
-2. ArtLoom「模型」页的「在线模型」里展开「更多在线服务（N）」，在那一家点「填写密钥」，贴进去保存。key 只存在这台电脑的 `app/settings.local.json`，不进 git；也可以用环境变量。
+2. ArtLoom「模型」页的「在线模型」里展开「更多在线服务（N）」，在那一家点「填写密钥」，贴进去保存。key 只存在这台电脑的 `app/credentials.local.json`（要查看本机设置，用 `node tools/draw.mjs --settings`，密钥和登录只显示填没填），不进 git；也可以用环境变量。
 3. 配方页、设定图、局部重绘、对话出图的模型下拉框里就有它的模型：先「报价」（不花钱），同意了再出，图和别的一样进草稿、记进出图记录。按用量计费的只能报个大概，以那一家的账单为准。
 
 转换配方的「AI 改图」也能选能带参考图的那些，一样先报价。连不上、要走代理的，设环境变量 `HTTPS_PROXY` 和 `NODE_USE_ENV_PROXY=1` 再启动。命令行：
@@ -133,6 +133,8 @@ node tools/draw.mjs --convert <转换配方 id> --input <图> --out <文件夹> 
 - **生成 3D 模型：** `--kind 3d` 加 `--list` 里【3D 模型】一栏的模型（Tripo、Meshy，或用 fal 的密钥调用 Tripo、混元 3D、Rodin）。用 `--ref` 给 1～4 张同一物体不同面的图，`--views` 写明各是哪一面；也可以只写文字（混元 3D 除外）。`--texture` 选贴图，`--faces` 指定面数。成品是带贴图的 `.glb`，报价、提交、取回的规矩和视频一样。
   - 「Tripo 接口」的余额要单独充值；用网站会员的积分见下一条。Meshy 的接口要 Pro 或更高的订阅，用订阅里的积分。
   - 不包括动作和减面。
+  - **私密：** 用「Tripo 会员」生成的模型默认私密，仅本人可见（Tripo 官方说明，2026-12-31 查，没有可改的开关）；报价和「创作」页会写明。其他服务以各自网站的说明为准。
+- **保存 3D 定稿：** 在「作品」页或角色页打开模型，点「存进角色…」，会复制一份到数据文件夹的 `characters/<角色>/models/`；出图命令写 `--save-model <文件> --character <角色> [--name cirra_head_v1]`。草稿不进 git，存进角色的会进：数据文件夹是自己的私有 git 仓库时，提交并推送后就有了备份。GitHub 不收超过 100 MB 的文件，这种情况会先提示、不保存。
 - **给 3D 模型绑定骨骼：** `--rig <模型.glb> --model tripo-studio:rig`（Tripo 会员积分，约 20 积分一次），或 `tripo:rig`、`meshy:rig`。`--topology` 选体型（人形、四足、鸟类等），人形可以用 `--skeleton` 选骨骼命名（Mixamo、Unity、Unreal、VRM 等；Meshy 不能选，且只支持带贴图的人形）。Tripo 最多 10 万面，要绑定骨骼的模型生成时建议设 `--faces 30000`。先报价，同意后才扣费；成品是新的 `.glb`，原模型保留。只有骨架和权重，没有动作、表情和头发物理；选 VRM 命名得到的也是 GLB，不是 `.vrm` 文件。
 - **用 Tripo 会员的积分做 3D 模型：** 在「模型」页展开「更多在线服务」，在「Tripo 会员」一行点「登录」，在浏览器打开的 Tripo 网页中授权（登录页没有打开时，复制该行下方的链接到 Edge 或 Chrome 中打开）。之后「创作」页的「3D 模型」中就能选「Tripo 会员」的模型，出图命令写 `--model tripo-studio:v3.5-20261108`。这是 Tripo 官方的 Studio MCP，ArtLoom 看不到账号密码，授权只存在本机，随时可以在「模型」页退出，或在 Tripo 账户的 Authorized apps 中取消。仅支持个人账户；多张图片需付费会员。报价是官方参考值，实际扣除以 Tripo 为准；生成的模型不会出现在 Tripo 网站的作品库中。
 - **在网站上做 3D 模型：** 也可以不登录，直接在 Tripo、Meshy 的网站上生成。「创作」页切到「3D 模型」，在「使用」中选「在网站完成」下的 Tripo，创建任务后点「下载图片」和「打开网站」，网站会在 ArtLoom 旁边的 Edge 窗口打开，沿用平常的登录。生成后下载 GLB，ArtLoom 会在任务下列出「下载」文件夹中的新文件，点「导入」即可。

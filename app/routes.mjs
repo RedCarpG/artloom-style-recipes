@@ -21,6 +21,7 @@ import { QUICK_DIR } from './draw-jobs.mjs';
 import { readLog } from './model-fit.mjs';
 import { spendByMonth } from './spend.mjs';
 import { deleteDrafts, draftFile, listDrafts, migrateQuick, noteSaved, quickLeft, savePoster, setDiscarded, setDraftCharacters, setSource, splitGroup } from './drafts.mjs';
+import { dropCardModel, restoreCardModel, saveCardModel } from './card-models.mjs';
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { openWindow, siteWins } from './app-window.mjs';
 import { listPages, webPageRoutes } from './web-pages.mjs';
@@ -182,6 +183,7 @@ export const routes = {
     const { token } = await body(req);
     const u = undoLog.get(String(token || ''));
     if (!u) throw new Error('太久了，撤销不了（或者 ArtLoom 重启过）。图片还在 _deleted 文件夹里，可以手动挪回去');
+    if (u.type === 'model') { restoreCardModel(u); undoLog.delete(String(token)); return { ok: true }; }
     if (u.type === 'drafts') { // 草稿：只挪回文件，没有 JSON 记录要改
       if (u.moved.some(m => fs.existsSync(m.from))) throw new Error('原来的位置已经有同名的图了，撤销不了');
       for (const m of u.moved) fs.renameSync(m.to, m.from);
@@ -311,6 +313,10 @@ export const routes = {
     writeJsonAtomic(p, c);
     return { ok: true };
   },
+
+  // 3D 定稿存进角色：{ file（作品，drafts/…）, name?, note? }；移出：?file=models/…，能撤销（card-models.mjs）
+  'POST /api/characters/:id/models': async (req, { id }) => { const b = await body(req), f = String(b.file || ''); if (path.isAbsolute(f)) throw new Error('只能存作品里的 3D 模型'); return saveCardModel(DATA, id, f, { name: String(b.name || ''), note: String(b.note || '') }); },
+  'DELETE /api/characters/:id/models': (req, { id }, url) => ({ ok: true, undo: rememberUndo({ type: 'model', ...dropCardModel(DATA, id, url.searchParams.get('file') || '') }) }),
 
   // 删上传的参考图（移到 refs/_deleted）。配方还在用的不让删；关联文件夹里的图不在这里删
   'DELETE /api/:kind/:id/refs': async (req, { kind, id }, url) => {

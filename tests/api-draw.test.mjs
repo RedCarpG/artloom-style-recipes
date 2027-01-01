@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { normSteps } from '../app/convert.mjs';
 import { createRequire } from 'node:module';
+import { readSettingsFile } from '../app/settings-file.mjs';
 import { startServer, FIXTURE, ROOT, waitFor } from './helpers.mjs';
 
 let chromium = null;
@@ -59,7 +60,8 @@ test('没填 key：模型页说没填，出图的下拉框里没有；填了就�
   const r = await srv.api('POST', '/api/providers/fakehub/key', { key: ` ${KEY} ` });
   assert.equal(r.status, 200, r.text);
   assert.ok(!r.text.includes(KEY), '回答里不带 key');
-  const s = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  const raw = JSON.parse(fs.readFileSync(settings, 'utf8')), s = readSettingsFile(settings);
+  assert.equal(raw.providerKeys, undefined, '密钥不留在普通设置里');
   assert.deepEqual([s.providerKeys.fakehub, s.models, s.custom], [KEY, ['jimeng', 'fakehub'], 1]);
   const m = (await srv.api('GET', '/api/draw/models')).json.find(x => x.id === ID);
   assert.deepEqual([m.name, m.providerName, m.caps.maxRefs, m.caps.count, m.caps.defaultResolution], ['Pic 1', '假接口', 2, [1, 4], '1K']);

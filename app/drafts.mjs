@@ -6,6 +6,7 @@
 //   drafts/log.jsonl       出图记录（每一单一行：报价、出好、出错；--history 看）。每台电脑自己的，改得勤，不进 git
 //   drafts/<来源>/<日期>/<名字>.png + 同名 .json（提示词、模型、参考图……）
 //   drafts/<来源>/_deleted/  删掉的草稿（不彻底删）
+//   drafts/_running/       其他工具正在做的任务，页面显示进度用（app/tool-jobs.mjs）
 //   drafts/_tasks/         待在网站完成的任务，一个一份 .json；drafts/_import/ 正在导入的临时文件（app/draft-tasks.mjs）
 //   drafts/_inspo/         新造型的衣服参考图（用户传的，只学款式；作品页不列：下划线开头的不是来源）
 // 来源 = 出图命令的 --from（没写用调用方当前目录名），做成安全的文件夹名（sourceFolder）。

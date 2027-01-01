@@ -117,8 +117,9 @@ function keepSlip(s) { try { fs.mkdirSync(SENT, { recursive: true }); fs.writeFi
 const RETRY_MS = Number(process.env.RECIPE_DRAW_RETRY_MS) || 60e3, RETRIES = 5;
 
 function runDraw(id, j, args, { onDone, settle, slip, engine, tries = 0 }) {
+  // RECIPE_APP_JOB：告诉出图命令这一单后台自己知道，不用再写给页面看（tool-jobs.mjs）
   // RECIPE_DATA：转换配方（--convert）要把结果记进 ArtLoom 正在用的数据文件夹
-  const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', 'ArtLoom'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA } });
+  const child = spawn(process.execPath, [DRAW_SCRIPT, ...args, '--json', '--from', 'ArtLoom'], { cwd: path.join(APP_DIR, '..'), windowsHide: true, env: { ...process.env, RECIPE_DATA: DATA, RECIPE_APP_JOB: id } });
   // 停下用（cancelDrawJob）；不放进 j（j 会整个发给页面）。接着出报过价的单（--resume）是即梦已经在出了，停不了
   drawChildren.set(id, { child, resume: args[0] === '--resume', engine });
   if (slip) { slip.pid = child.pid; keepSlip(slip); }

@@ -26,6 +26,7 @@ import { loginState, logout, startLogin } from './mcp.mjs';
 import { listProviders } from './providers.mjs';
 import { capsContext, drawJobs, drawModels, draw3dModels, drawRigModels, drawVideoModels, modelCaps, startDrawJob, cancelDrawJob } from './draw-jobs.mjs';
 import { cleanOrigin, runningJobs } from './running-jobs.mjs';
+import { dismissToolJob, listToolJobs } from './tool-jobs.mjs';
 import { drawChoices, saveDrawChoices, modelCheck, saveProviderKey } from './draw-choices.mjs';
 import { glbInfo } from './glb-info.mjs';
 import { draftFile, ensureDrafts, noteSaved } from './drafts.mjs';
@@ -286,7 +287,9 @@ Object.assign(routes, {
   // 停下本机出图：让 ComfyUI 停掉正在算的那张（/interrupt），这一批后面的不再交；出好的照样记在出图记录里
   'POST /api/comfy/jobs/:id/cancel': (req, { id }) => cancelComfyJob(id),
   // 正在出的图和刚出完的（配方页、设定图、新造型、局部重绘、转换配方、批量重转、修手修脸、试跑）：页面角落的「出图中」小卡轮询这里
-  'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches }) }),
+  'GET /api/jobs': () => ({ jobs: runningJobs({ drawJobs, comfyJobs, convertBatches, toolJobs: listToolJobs(DATA) }) }),
+  // 「其他工具」里结束了的一条：从列表移除（不动作品和出图记录）
+  'POST /api/jobs/:id/dismiss': (req, { id }) => dismissToolJob(DATA, id),
   // 正在出的图（只读）：重启 ArtLoom.cmd 先问这里，有的话弹窗确认（在线出图重启后接得上，draw-jobs.mjs 的 recoverDrawJobs；本机 ComfyUI 的任务只在内存里，重启就丢）
   'GET /api/busy': () => {
     const draw = [...drawJobs.values()].filter(j => j.state === 'running').length;

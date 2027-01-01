@@ -4,6 +4,8 @@
 //   只报价的、没带 origin 的（批量重转里一张张跑的，算在那一批上）不列
 // - 本机 ComfyUI 的任务（comfy-jobs.mjs 的 comfyJobs）：配方页出图、修手修脸、局部重绘（kind: 'region'）、模型页试跑工作流
 // - 批量重转（convert-jobs.mjs 的 convertBatches）
+// - 其他工具直接跑出图命令的（tool-jobs.mjs 的 listToolJobs，kind: 'tool'）：已经是这里的样子，多 from（项目名）、prompt、files、quote、fetchable，
+//   state 多 quoting 报价中、quote 等工具那边确认；结束了的留 24 小时，创作页的「其他工具」列
 // 每项：{ id, kind, recipe?, version?, variant?, character?, op?, label?, model, count, done, state, step, progress, error, href, doneHref, dialog, startedAt, endedAt }
 //   kind：recipe 配方页出图 · fix 修手修脸 · region 局部重绘 · try 试跑工作流 · sheet 设定图「生成…」· outfit「生成新造型…」· convert 转换配方 · batch 批量重转
 //         · chat「问 AI」对话里的出图卡片（origin.ctx 是对话所在的页面：recipe:<id>、style:<id>、character:<id>、home；点了回到那一页、打开对话框，chat: true）
@@ -77,11 +79,11 @@ function fromBatch(id, b, drawJobs) {
 }
 
 // { drawJobs: Map, comfyJobs: [], convertBatches: Map }（draw-jobs.mjs、comfy-jobs.mjs、convert-jobs.mjs 里的那几张）
-export function runningJobs({ drawJobs = new Map(), comfyJobs = [], convertBatches = new Map() } = {}, now = Date.now()) {
+export function runningJobs({ drawJobs = new Map(), comfyJobs = [], convertBatches = new Map(), toolJobs = [] } = {}, now = Date.now()) {
   const list = [
     ...[...drawJobs.entries()].filter(([, j]) => j.origin && !j.quoteOnly && j.state !== 'quote').map(([id, j]) => fromDraw(id, j)),
     ...comfyJobs.map(fromComfy),
     ...[...convertBatches.entries()].map(([id, b]) => fromBatch(id, b, drawJobs)),
-  ].filter(x => recent(x, now));
+  ].filter(x => recent(x, now)).concat(toolJobs);
   return list.sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
 }

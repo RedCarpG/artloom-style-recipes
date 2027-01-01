@@ -1679,6 +1679,9 @@ body.drag-files .no-runs-line { display: none; }
 .create-preview[open] summary::before { content: "▾ "; }
 .task-prompt-full { padding: 10px 12px; background: var(--bg); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .create-page [data-createitems] { margin-top: 20px; }
+.tool-jobs { margin-top: 20px; }
+.tool-jobs details { margin-top: 8px; }
+.tool-jobs summary { min-height: 28px; line-height: 28px; color: var(--muted); cursor: pointer; }
 .create-done img { width: 88px; height: 88px; }
 .create-pic { position: relative; display: inline-flex; }
 /* 任务行里的小图：外框是整行，角上的按钮会飘到行尾；放大看图、右键里都有。成品图有自己的外框，留「⋯」和 ♡，只去掉尺寸 */

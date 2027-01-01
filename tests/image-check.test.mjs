@@ -62,7 +62,7 @@ test('出图命令：全黑的不存进作品，报错并留失败记录', () =>
   const r = draw('--resume', draw('一只猫', '--model', 'jimeng', '--ratio', '1:1', '--from', 'game').out.resume, '--max-credits', '6');
   assert.equal(r.status, 1);
   assert.match(r.out.error, /没有存进作品.*全黑/);
-  const left = fs.readdirSync(path.join(data, 'drafts'), { recursive: true }).filter(f => /\.(png|json)$/.test(f));
-  assert.deepEqual(left, [], '图和占位的 .json 都没留');
+  const left = fs.readdirSync(path.join(data, 'drafts'), { recursive: true }).filter(f => !f.startsWith('_running') && /\.(png|json)$/.test(f));
+  assert.deepEqual(left, [], '图和占位的 .json 都没留（_running 是给页面看进度的）');
   assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'drafts', 'log.jsonl'), 'utf8').trim().split('\n').pop()).status, 'failed');
 });

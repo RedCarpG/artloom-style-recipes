@@ -129,6 +129,7 @@ import { maskedSettings, readSettingsFile } from '../app/settings-file.mjs';
 import { saveCardModel } from '../app/card-models.mjs';
 import { find3d, models3d, problem3d, defaultTexture, quote3d, privacyOf, viewsFor, submitModel, checkModel, saveModel, finder3d, TEXTURES, VIEWS } from '../app/model3d-providers.mjs';
 import { SKELETONS, TOPOLOGIES, checkRig, finderRig, findRig, problemRig, quoteRig, rigsOf, submitRig } from '../app/rig3d-providers.mjs';
+import { startToolJob } from '../app/tool-jobs.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders, findModel, keyMissing, providerKey, quoteJob, livePrice, jobProblem, runProvider, extOf, apiCaps, mimeOf, quoteText } from '../app/providers.mjs';
 
@@ -172,11 +173,36 @@ let LOG = DATA ? draftsLog(DATA) : null;
 let current = null; // 这一单：{ id, from, cwd, model, prompt, ratio, count, refs, ... }
 let T0 = null; // 开始出图（或报价）的时间：报价、出错也记用了多少秒
 function record(status, extra = {}) {
+  endLive(status, extra);
   if (!current || !LOG) return;
   ensureDrafts(DATA);
   const seconds = T0 != null && extra.seconds == null ? { seconds: Math.round((Date.now() - T0) / 1000) } : {};
   fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), status, ...current, ...seconds, ...extra }) + '\n');
   current = null;
+}
+// 正在做的这一单，写给 ArtLoom 的页面看（app/tool-jobs.mjs）。ArtLoom 自己发起的不用写，本机 ComfyUI 的报价马上就好、不花钱，也不写
+let live = null, liveQuoting = false;
+function goLive(o, job, engine) {
+  if (live || !DATA || !current || process.env.RECIPE_APP_JOB || (o.quote && engine === 'comfyui')) return;
+  let pend = null;
+  if (o.resume) try { pend = readJson(pendingFile(o.resume)); } catch { return; } // 没有这一单：马上就会报错
+  if (pend && !(engine === 'jimeng' ? o['max-credits'] != null || pend.submitted || pend.submitting : o.approve)) return; // 还没得到同意：不会往下做，报价那条留着
+  const x = { ...pend?.record, ...current, ...(pend?.job ? { convert: pend.job.convert, kind: pend.job.kind, rig: pend.job.rig } : { convert: job.convert }) };
+  const online = !!engine && engine !== 'comfyui';
+  const quoting = !o.resume && online && !!(o.quote || engine !== 'jimeng' || o['max-credits'] == null);
+  liveQuoting = quoting;
+  live = startToolJob(DATA, { state: quoting ? 'quoting' : 'running', from: pend?.record?.from || from, online, ...(o.resume ? { resume: o.resume } : {}), ...(pend?.submitted ? { submitted: true } : {}),
+    media: engine === 'rig' || x.rig ? 'rig' : engine === 'video' || engine === '3d' ? engine : '', model: x.model === 'local' ? '' : x.model, jimengModel: x.jimengModel || (engine === 'jimeng' ? o['jimeng-model'] : undefined), prompt: String(x.prompt || '').slice(0, 300), count: x.count, characters: x.characters,
+    recipe: x.convert?.id || x.recipe?.id, version: x.convert?.version || x.recipe?.version, convert: x.convert ? true : undefined });
+}
+function endLive(status, { kept, error, quote, resume, unfinished } = {}) {
+  if (!live) return;
+  const l = live; live = null;
+  if (status === 'quote') return l.end('quote', { ...(quote ? { quote } : {}), ...(resume ? { resume } : {}) });
+  if (status === 'done') return l.end('done', { files: kept || [] });
+  if (liveQuoting) return l.drop(); // 报价没成：没花钱，工具自己会改了再报
+  // 怎么续跑的命令是给工具看的，页面上只留原因
+  l.end('failed', { error: String(error || '').split(/。(?:这一单已提交，成品|图可能已经生成)/)[0], unfinished: !!unfinished, files: kept || [] });
 }
 let fromRecipe = null; // 按配方出的：{ recipe, version }，--json 的结果（报价、出错也算）里带上
 function fail(msg, code = 1, extra = {}) {
@@ -315,6 +341,7 @@ function savePending(pend) {
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f + '.tmp', JSON.stringify(pend, null, 2));
   fs.renameSync(f + '.tmp', f);
+  if (pend.submitted) live?.set({ resume: pend.submitId, submitted: true });
 }
 const dropPending = pend => { try { fs.unlinkSync(pendingFile(pend.submitId)); } catch { /* 没有 */ } };
 
@@ -515,7 +542,7 @@ async function drawJimeng(o, job) {
 // 出图进度：--json 时往 stderr 写一行「@progress {…}」，ArtLoom 拿去画进度条（不进日志）。
 // 即梦只给状态（pending 排队、running 生成中），没有百分比：按这台电脑以前出同一个模型用了多少秒来估
 const STARTED = Date.now();
-function progress(p) { if (asJson) console.error('@progress ' + JSON.stringify({ startedAt: STARTED, ...p })); }
+function progress(p) { p = { startedAt: STARTED, ...p }; if (asJson) console.error('@progress ' + JSON.stringify(p)); live?.progress(p); }
 // status：按哪种记录估（done 出图、quote 报价）；perImage：按每张多少秒（ComfyUI 一张一张跑）；没有记录就用 fallback
 function typicalSeconds(job, { status = 'done', perImage = false, fallback = status === 'quote' ? 20 : 90 } = {}) {
   let rows = [];
@@ -1148,7 +1175,7 @@ if (o.resume) {
   job.out = draftOut();
 } else if (o.convert) {
   const local = await setupConvert(o, job, { from, cwd, day, time });
-  if (local) await finishConvert(o, job, null); // 只有本机步骤，或者沿用了以前的 AI 结果：不用出图模型
+  if (local) { goLive(o, job, ''); await finishConvert(o, job, null); } // 只有本机步骤，或者沿用了以前的 AI 结果：不用出图模型
   prof = job.prof || null; delete job.prof;
 } else if (o.rig) {
   const all = providers.flatMap(p => rigsOf(p).map(m => `${p.id}:${m.id}`));
@@ -1201,6 +1228,7 @@ if (o.resume) {
 T0 = Date.now();
 let files;
 try {
+  goLive(o, job, pendEngine || job.engine);
   if (!o.quote) fs.mkdirSync(job.out, { recursive: true });
   files = await ENGINES[pendEngine || job.engine](o, job, prof);
 } catch (e) { fail(e.message); }

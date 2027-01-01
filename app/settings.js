@@ -45,7 +45,7 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group" id="set-models">${modelsLinkHtml(drawChoicesLast)}</section>
     <section class="set-group" id="set-cache">${cacheSectionHtml(undefined)}</section>
     <section class="set-group" id="set-notify">${notifySectionHtml()}</section>
-    <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">桌面壁纸</h3>
+    <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">${cineIcon('desk')}桌面壁纸</h3>
       <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
     <section class="set-group" id="set-lan">${lanSectionHtml(null)}</section>
     <section class="set-group" id="set-editor">${editorSectionHtml(null)}</section>
@@ -117,7 +117,7 @@ function aiSectionHtml(st) {
     if (s.installed) return ' <span class="state-chip" data-state="bad">未登录</span>';
     return ` <span class="state-chip" data-state="bad" title="本机上找不到 ${esc(p.name)}">未安装</span>`;
   };
-  return `<h3 title="具体模型在「问 AI」对话框右上角选择，各服务分别记录。切换服务后，当前页面会新建对话并带入之前的内容。">「问 AI」服务</h3>
+  return `<h3 title="具体模型在「问 AI」对话框右上角选择，各服务分别记录。切换服务后，当前页面会新建对话并带入之前的内容。">${cineIcon('chat')}「问 AI」服务</h3>
       ${AI_PROVIDERS.map(p => `<label class="provider ${p.wired ? '' : 'off'}" title="${esc(p.how)}">
         <input type="radio" name="provider" value="${esc(p.id)}" ${p.id === cur.id ? 'checked' : ''} ${p.wired ? '' : 'disabled'}>
         <span><b>${esc(p.name)}</b>${p.wired ? badge(p) : ' <span class="state-chip">暂不支持</span>'}</span></label>${st?.[p.id]?.installed && !st[p.id].ready ? (p.id === 'codex' ? codexLoginBox(st.codex.login) : p.id === 'claude' ? claudeLoginBox(st.claude.login) : '') : ''}`).join('')}`;
@@ -165,7 +165,7 @@ function bindAiSection(st) {
 function modelsLinkHtml(d) {
   const n = d?.choices?.filter(c => c.chosen).length;
   const word = !d ? '<span class="muted small">正在查…</span>' : !n ? '<span class="state-chip" data-state="bad" title="出图对话框会提示「未选择出图模型」：请至少启用一个">未选择任何模型</span>' : `<span class="muted small">${d.chosen == null ? '未设置，全部可用' : `用 ${n} 个`}</span>`;
-  return `<div class="set-row"><h3 title="出图的下拉框里只列勾上的；在「模型」页勾">出图模型</h3>${word}<button type="button" class="btn" data-gomodels>前往模型页选择</button></div>`;
+  return `<div class="set-row"><h3 title="出图的下拉框里只列勾上的；在「模型」页勾">${cineIcon('image')}出图模型</h3>${word}<button type="button" class="btn" data-gomodels>前往模型页选择</button></div>`;
 }
 function bindCacheSection() {
   const clear = document.getElementById('cache-clear');
@@ -181,10 +181,10 @@ function bindCacheSection() {
 const fmtBytes = n => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
 // 设置里的「缓存」：问 AI 看图、打分时现做的图，删了下次用到再做。caches 是 undefined（还在问）时先占个位
 function cacheSectionHtml(caches) {
-  if (!caches) return '<div class="set-row"><h3>缓存</h3><span class="muted small">正在算…</span></div>';
+  if (!caches) return `<div class="set-row"><h3>${cineIcon('box')}缓存</h3><span class="muted small">正在算…</span></div>`;
   const total = caches.reduce((s, c) => s + c.bytes, 0);
   const tip = `「问 AI」看图、打分时现做的图，放在 data/.chat/：${caches.map(c => `${c.name} ${c.files} 个文件、${fmtBytes(c.bytes)}`).join('；')}。清理掉不影响配方和出图，下次用到再做，第一次会慢一点。对话记录和用量记录不会删。`;
-  return `<div class="set-row" title="${esc(tip)}"><h3>缓存</h3><b>${total ? fmtBytes(total) : '没有'}</b>
+  return `<div class="set-row" title="${esc(tip)}"><h3>${cineIcon('box')}缓存</h3><b>${total ? fmtBytes(total) : '没有'}</b>
     <button type="button" class="btn" id="cache-clear" ${total ? '' : 'disabled'}>清理</button></div>`;
 }
 // 设置里的「局域网访问」（后台 app/lan.mjs）：默认关；开了显示手机要打开的地址和口令
@@ -192,7 +192,7 @@ const LAN_TIP = '在手机、平板的浏览器中查看出图、挑选、评分
 function lanSectionHtml(d) {
   const chip = !d ? '<span class="muted small">查询中…</span>' : d.running ? '<span class="state-chip" data-state="on">已开启</span>'
     : d.on ? `<span class="state-chip" data-state="bad" title="${esc(d.problem)}">开启失败</span>` : '<span class="state-chip">未开启</span>';
-  return `<div class="set-row"><h3 title="${esc(LAN_TIP)}">局域网访问</h3>${chip}
+  return `<div class="set-row"><h3 title="${esc(LAN_TIP)}">${cineIcon('phone')}局域网访问</h3>${chip}
       <button type="button" class="btn" data-lan ${d ? '' : 'disabled'}>${d?.on ? '关闭' : '开启…'}</button></div>
     ${d?.on && d.problem ? `<p class="warn small">${esc(d.problem)}</p>` : ''}
     ${d?.running ? `<dl class="lan-info"><dt>地址</dt><dd>${d.urls.map(u => `<code>${esc(u)}</code> <button type="button" class="btn" data-copy="${esc(u)}">复制</button>`).join('<br>') || '<span class="muted">未找到局域网地址，请检查网络连接</span>'}</dd>
@@ -225,7 +225,7 @@ function notifySectionHtml() {
   else if (on && perm === 'default') chip = '<span class="state-chip" title="第一次要提醒时浏览器会问一次能不能弹通知；点「试一下」现在就问">未授权</span>';
   else if (on && perm === 'granted') chip = '<span class="state-chip" data-state="on" title="系统通知能弹">可用</span>';
   const test = on && perm !== 'unsupported' && perm !== 'denied' ? '<button type="button" class="btn" id="notify-test" title="发送一条测试通知（未授权时浏览器会先询问）">试一下</button>' : '';
-  return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check"><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}> 出图完成时提醒</label></h3>${chip}${test}</div>`;
+  return `<div class="set-row"><h3 title="${esc(tip)}"><label class="check">${cineIcon('bell')}<span>出图完成时提醒</span><input type="checkbox" id="notify-on" ${on ? 'checked' : ''}></label></h3>${chip}${test}</div>`;
 }
 function paintNotifySection() {
   const el = document.getElementById('set-notify');

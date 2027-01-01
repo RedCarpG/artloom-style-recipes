@@ -58,8 +58,7 @@ function lookGroups(c, fig) {
     const where = [`${c.id}/refs${folder ? '/' + folder : ''}`, linkName && (look ? linkFolder && linked.has(linkFolder) : true) ? `${linkName}${look ? '/' + linkFolder : ''}` : ''].filter(Boolean);
     return `<div class="look-group drop-target" data-droplook="${esc(look || '')}" ${look ? `id="look-${esc(look)}"` : ''}>
       <div class="look-title"><b>${esc(title)}</b> <span class="muted small">${kindWord}</span>
-        <span class="muted small path" title="图片所在文件夹">${where.map(esc).join(' + ')}</span>
-        <span class="acts"><button class="btn" data-reveal="${esc(`${c._dir}/refs${folder ? '/' + folder : ''}`)}">打开文件夹</button></span></div>
+        <span class="acts"><button class="btn" data-reveal="${esc(`${c._dir}/refs${folder ? '/' + folder : ''}`)}" title="打开文件夹：${where.map(esc).join(' + ')}">${cineIcon('folder', 18)}<span class="vh">打开文件夹</span></button></span></div>
       ${items.length ? `<div class="refs">${items.map(([f, isFolder]) => fig(f, isFolder)).join('')}</div>` : ''}
       <div class="drop-hint">拖入图片，直接归入「${esc(title)}」</div></div>`;
   };
@@ -114,8 +113,7 @@ function lookPanels(c) {
           <span class="acts">${cardMenuBtn()}${menuActs(`<button data-editlook="${esc(l.id)}">修改名称、类型…</button><button data-danger data-dellook="${esc(l.id)}">删除造型…</button>`)}</span></div>
         ${detail}</div></div>`;
   };
-  return `<div class="panel" id="sec-looks"><h2>造型 <span class="h2-acts"><button class="btn" data-newoutfit title="填写目标服装，参考角色的脸和素体生成几张正面全身图，选中的存为新造型">生成新造型…</button><button class="btn" id="addlook" title="新建一个空造型，再拖入图片">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>
-    <p class="muted small" style="margin-top:-6px">每套服装为一个造型，在配方中选用；「素体」仅用于参考脸和身材比例。</p>
+  return `<div class="panel" id="sec-looks"><h2 title="每套服装为一个造型，在配方中选用；「素体」仅用于参考脸和身材比例">造型 <span class="h2-acts"><button class="btn" data-newoutfit title="填写目标服装，参考角色的脸和素体生成几张正面全身图，选中的存为新造型">生成新造型…</button><button class="btn" id="addlook" title="新建一个空造型，再拖入图片">新建造型</button>${looks.some(l => l.kind === 'base') ? '' : '<button class="btn" data-newbase>新建素体造型</button>'}</span></h2>
     ${looks.length ? looks.map(row).join('') : '<p class="muted">暂无造型。</p>'}</div>`;
 }
 
@@ -131,8 +129,8 @@ function pageToc(items) {
   const have = items.filter(([id]) => view.querySelector('#' + id));
   if (have.length < 2) return;
   const nav = document.createElement('nav');
-  nav.className = 'page-toc';
-  nav.innerHTML = '<span class="muted small">跳到</span>' + have.map(([id, t]) => `<button type="button" class="chip" data-jump="${id}">${esc(t)}</button>`).join('');
+  nav.className = 'page-toc'; nav.setAttribute('aria-label', '跳到');
+  nav.innerHTML = have.map(([id, t]) => `<button type="button" class="chip" data-jump="${id}">${esc(t)}</button>`).join('');
   view.querySelector('.head')?.after(nav);
   // 右栏贴顶、自己滚：让它贴在目录下面（和配方页的版本栏一样用 --vbar）
   const split = view.querySelector('.split');
@@ -152,6 +150,8 @@ function pageToc(items) {
     } else el.scrollIntoView({ behavior: smooth, block: 'start' });
   });
 }
+// 顶上的大图：封面，没选就用第一张参考图
+const cardHero = x => { const f = allRefs(x).find(o => o.file === x.cover) || allRefs(x)[0]; return f ? dataUrl(`${x._dir}/${f.file}`) : ''; };
 // 标题行：名字 · 状态小标 …… 操作 ⋯（和配方页、转换配方一个排法，样子是 style.css 的 .rhead）；下面一行是说明，再下面是「跳到」
 function cardHead(x, sub, { tags = '', acts = '', menu = '' } = {}) {
   return `<div class="head rhead rhead-card"><h1>${esc(x.name)}</h1>${tags}
@@ -161,7 +161,7 @@ function cardHead(x, sub, { tags = '', acts = '', menu = '' } = {}) {
 
 function usedBy(field, id) {
   const rs = LIB.recipes.filter(r => r[field] === id);
-  return rs.length ? `<div class="grid">${rs.map(recipeCard).join('')}</div>` : '<p class="muted">尚无配方使用。</p>';
+  return rs.length ? `<div class="grid posters">${rs.map(recipeCard).join('')}</div>` : '<p class="muted">尚无配方使用。</p>';
 }
 
 function pageCharacter(id) {
@@ -170,7 +170,7 @@ function pageCharacter(id) {
   if (!c) return view.innerHTML = '<p>找不到这个角色。</p>';
   ui.lastChar = id; // 新建配方默认选刚看过的
   // 右栏：人看的在上（概况、设定图、造型），写给 AI 的长文字收在最下面的折叠区；导出训练集在标题旁的「⋯」里
-  view.innerHTML = `${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
+  view.innerHTML = `${heroHtml(cardHero(c))}${backLink('#/characters', '所有角色')}${cardHead(c, c.alias, { menu: charMenu(c) })}
     <div class="split"><div class="col-img">${refsPanel('characters', c)}
     ${charModelsPanel(c)}
     ${charDraftsPanel(c)}
@@ -188,6 +188,7 @@ function pageCharacter(id) {
   bindPalette(c);
   bindCharMenu(c);
   loadCharDrafts(c.id); // drafts.js
+  bindHero(); // cinema.js
   // 概况卡上的格子：点了和顶上目录一样跳过去（右栏自己滚的时候也对）
   view.querySelectorAll('[data-jumpto]').forEach(b => b.onclick = () => {
     const t = view.querySelector(`.page-toc [data-jump="${b.dataset.jumpto}"]`);
@@ -204,7 +205,7 @@ function charOverview(c) {
   const hasBase = looksOf(c).some(l => l.kind === 'base') && any('base');
   const recipes = LIB.recipes.filter(r => r.character === c.id).length;
   const item = (ok, label, value, to, title = '') => `<button type="button" class="ov-item ${ok === true ? 'ok' : ok === false ? 'miss' : ''}" data-jumpto="${to}" title="${esc(title)}">
-      <span class="ov-mark">${ok === true ? '✓' : ok === false ? '✗' : ''}</span><span class="ov-label">${label}</span><b>${value}</b></button>`;
+      <span class="ov-mark">${ok === true ? cineIcon('check', 18) : ok === false ? cineIcon('plus', 18) : ''}</span><span class="ov-label">${label}</span><b>${value}</b></button>`;
   return `<div class="panel ov" id="sec-overview">
     <div class="ov-grid">
       ${item(outfits.length ? withTurn === outfits.length : false, '全身三视图', `${withTurn}/${outfits.length} 个造型`, 'sec-ops', '每个造型均需一张')}
@@ -223,8 +224,7 @@ function aiSpecPanel(c) {
   const line = s => esc(String(s || '').replace(/\s+/g, ' ').slice(0, 40)) + (String(s || '').length > 40 ? '…' : '');
   const sec = (key, title, summary, body) => `<details class="ai-spec" data-key="ai-${key}"><summary><b>${title}</b><span class="muted small">${summary}</span></summary><div class="ai-spec-body">${body}</div></details>`;
   const traits = c.traits || [], pits = c.pitfalls || [];
-  return `<div class="panel" id="sec-ai"><h2>给 AI 看的设定</h2>
-    <p class="muted small" style="margin:-6px 0 8px">AI 据此编写提示词、修改卡片。让 AI 分析参考图会自动更新；通常无需查看。</p>
+  return `<div class="panel" id="sec-ai"><h2 title="AI 据此编写提示词、修改卡片。让 AI 分析参考图会自动更新；通常无需查看">给 AI 看的设定</h2>
     ${sec('traits', '固定特征', traits.length ? `${traits.length} 条：${esc(traits.map(t => t.part).join('、'))}` : '未填写',
       traits.length ? `<table>${traits.map(t => `<tr><th>${esc(t.part)}</th><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="muted">未填写。把参考图拖进左边，再点「让 AI 分析」。</p>')}
     ${c.promptBlock ? sec('prompt', '提示词里的角色描述', line(c.promptBlock), `<div class="prompt"><pre>${esc(c.promptBlock)}</pre><button class="btn copy" data-copy="${esc(c.promptBlock)}">复制</button></div>`) : ''}
@@ -279,13 +279,14 @@ function pageStyle(id) {
   ui.lastStyle = id;
   if (s._builtin) return pageBuiltinStyle(s);
   const prompt = stylePromptPanel(s);
-  view.innerHTML = `${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布尺寸、颜色数、描边方式；配方提示词里的像素画要求按它写">设为像素画</button>' })}
+  view.innerHTML = `${heroHtml(cardHero(s))}${backLink('#/styles', '所有风格')}${cardHead(s, s.summary, { tags: s._builtinCopy ? builtinChip(s) : '', acts: s.pixel ? '' : '<button class="btn" id="pixeledit" title="画布尺寸、颜色数、描边方式；配方提示词里的像素画要求按它写">设为像素画</button>' })}
     <div class="split"><div class="col-img">${refsPanel('styles', s)}
     <p class="section-title" id="sec-recipes">用到这个风格的配方</p>${usedBy('style', s.id)}</div><div class="col-text">
     ${s.pixel ? pixelPanel(s) : ''}${prompt}${aspectsPanel(s)}
     </div></div>`;
   pageToc(styleToc(s, !!prompt));
   bindCard('styles', s);
+  bindHero();
   document.getElementById('pixeledit').onclick = () => pixelDialog(s);
 }
 // 内置风格页：只读，没有参考图；「复制一份来改」把它复制进数据文件夹（id 不变），之后就是普通风格页

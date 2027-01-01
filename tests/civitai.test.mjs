@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { startServer, pageJs, PAGE_SCRIPTS, waitFor } from './helpers.mjs';
+import { startServer, pageJs, PAGE_SCRIPTS, ROOT, waitFor } from './helpers.mjs';
 import { safeName, archOf, search } from '../app/civitai.mjs';
 
 const LORA_BYTES = Buffer.from('fake-lora-weights'.repeat(500));
@@ -136,5 +136,6 @@ test('搜：Civitai 连不上时报一句人话', async () => {
 test('页面：civitai.js 在 index.html 里，路由和入口都在', () => {
   assert.ok(PAGE_SCRIPTS().includes('civitai.js'));
   const js = pageJs();
-  assert.match(js, /kind === 'civitai'\) pageCivitai\(\)/); assert.match(js, /href="#\/civitai"/);
+  assert.match(js, /kind === 'civitai'\) pageCivitai\(\)/); assert.match(js, /href="\$\{esc\(s\.search\)\}"/, '入口在「模型来源」那张卡');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'defaults', 'sources', 'civitai.json'), 'utf8')).search, '#/civitai');
 });

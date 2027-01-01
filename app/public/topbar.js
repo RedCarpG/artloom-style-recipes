@@ -183,6 +183,39 @@ async function pollComfyDot() {
 }
 onPageSight(seen => { if (seen) pollComfyDot(); else clearTimeout(comfyDotTimer); });
 
+// 菜单只列在用的（后台 app/services.mjs 定，规则写在那里）：没用过的网站、没接入的服务在「模型」页，下载模型的网站（Civitai 这类）在「添加本地模型」。
+let svcInfo = null; // GET /api/services：{ sites, apis, sources }；还没读到是 null
+async function loadServices() {
+  let d;
+  try { d = await api('GET', '/api/services'); } catch { return; }
+  setServices(d);
+}
+function setServices(d) {
+  svcInfo = d;
+  if (toolsMenu.matches(':popover-open')) fillToolsMenu();
+  paintToolsStrip();
+  if (typeof paintModelsSection === 'function') paintModelsSection();
+  if (typeof paintModelSources === 'function') paintModelSources(); // model-fit.js
+}
+// 配方里用它的模型出过图的工具：按资料算，资料没换就用上次的
+let toolRuns = { lib: null, ids: new Set() };
+function toolHasRuns(id) {
+  if (toolRuns.lib !== LIB) toolRuns = { lib: LIB, ids: new Set((LIB?.models || []).filter(m => toolOfModel(m) && modelStats(m).runs.length).map(m => toolOfModel(m).id)) };
+  return toolRuns.ids.has(id);
+}
+const apisOf = t => (svcInfo?.apis || []).filter(a => a.tool === t.id);
+// 一个在线工具在不在用。即梦这类接了出图命令的跟着「启用」开关，没选过模型的看装没装
+function siteOn(t) {
+  const on = svcInfo?.sites?.[t.id], st = creditsLast[t.id]?.state;
+  if (t.draw) return on ?? (!!jmLogin || (!!st && st !== 'nocli'));
+  return on ?? toolHasRuns(t.id);
+}
+const pageOn = p => svcInfo?.sites?.['page:' + p.id] === true;
+async function setSiteOn(id, name, on) {
+  try { setServices(await api('POST', '/api/services/site', { id, on })); toast(on ? `${name}已加入顶栏菜单` : `${name}已从菜单移除，可在「模型」页重新加入`); }
+  catch (e) { toast(e.message); paintModelsSection(); }
+}
+
 // 菜单只列这台电脑能用的出图工具，每个一行：▸ 名字、状态或余额（有问题时一个小黄点），右边最常用的按钮。
 // 点这一行展开，看详情和更多操作（ComfyUI 闲了多久、释放显存、关闭；即梦快过期的积分、重新查），再点收起。默认收起，展开了哪些记在 localStorage。
 // 没装好的（即梦没装 CLI、没登录）不和能用的混在一起，放在最后一行，点了去「模型」页装、登录。
@@ -192,10 +225,10 @@ const TOOLS_OPEN_KEY = 'drawToolsOpen';
 const toolsOpen = new Set((() => { try { return JSON.parse(localStorage.getItem(TOOLS_OPEN_KEY)) || []; } catch { return []; } })());
 // 一个工具：可以展开的一行 + 展开后的详情。warn 给了原因就在行尾画小黄点
 function toolRow({ id, name, label, state, act = '', more, warn }) {
-  const open = toolsOpen.has(id);
+  const open = toolsOpen.has(id), brand = brandOf(name);
   return `<div class="tool-row${open ? ' open' : ''}" role="group" aria-label="${esc(label || name)}">
     <button type="button" role="menuitem" class="tool-toggle" data-toolrow="${esc(id)}" aria-expanded="${open}" aria-controls="tool-more-${esc(id)}" title="${open ? '收起' : '展开看详情'}">
-      <span class="tool-name">${esc(name)}</span><span class="tool-st">${state}</span>${warn ? `<i class="warn-dot" title="${esc(warn)}" aria-label="${esc(warn)}"></i>` : ''}</button>
+      ${brand ? brandImg(brand, 'tool-logo') : `<i class="tool-logo" aria-hidden="true">${esc([...name][0]?.toUpperCase() || '')}</i>`}<span class="tool-name">${esc(name)}</span><span class="tool-st">${state}</span>${warn ? `<i class="warn-dot" title="${esc(warn)}" aria-label="${esc(warn)}"></i>` : ''}</button>
     <span class="tool-acts">${act}</span></div>
     <div class="tool-more" id="tool-more-${esc(id)}" ${open ? '' : 'hidden'}>${more}</div>`;
 }
@@ -271,11 +304,12 @@ function siteRowHtml(t) {
   const isOpen = siteOpen.has(t.id);
   const open = isOpen ? menuBtn(`data-siterefresh="${esc(t.id)}"`, '刷新', `切换到已打开的${t.name}窗口，刷新它（F5）`)
     : menuBtn(`data-opensite="${esc(t.id)}"`, siteOpening.has(t.id) ? '正在打开…' : '打开网页', `在 ArtLoom 旁边开一个${t.name}窗口（${domain}），需几秒；完成的图拖回 ArtLoom`, siteOpening.has(t.id) ? '正在打开，请稍候' : '');
+  const linked = apisOf(t), drop = t.draw || linked.length ? '' : dropBtn(t.id, t.name);
   const another = isOpen ? menuBtn(`data-opensite="${esc(t.id)}"`, '再开一个', `在 ArtLoom 旁边再开一个${t.name}窗口`) : '';
   const again = `<button type="button" role="menuitem" class="tool-btn" data-credits-refresh="${esc(t.id)}" title="立即查询（需几秒）">↻ 重新检查</button>${another}`;
   let state, more, warn = '';
   if (!c) { state = '<span class="muted">查询中…</span>'; more = `<span class="muted">正在查积分</span>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
-  else if (c.state === 'site') { state = `<span class="muted">${esc(t.cost || '')}</span>`; more = `<span class="muted">余额请在网站查看：</span><a href="${esc(t.site)}" target="_blank" rel="noopener" role="menuitem">${esc(domain)}</a>${another ? `<span class="tool-more-acts">${another}</span>` : ''}`; }
+  else if (c.state === 'site') { state = linked.length ? apiChip(linked.find(a => a.login) || linked[0]) : ''; more = `<span class="muted">${esc(t.cost ? t.cost + '，' : '')}余额请在网站查看</span>${another || drop ? `<span class="tool-more-acts">${another}${drop}</span>` : ''}`; }
   else if (c.state === 'ok') {
     const cli = t.draw ? `<span class="state-chip" data-state="on" title="ArtLoom 已连上${esc(t.name)} CLI（登录成功，能直接出图）">CLI 已连接</span> ` : '';
     state = `${cli}<span class="credit-num">剩余 <b>${esc(String(c.available))}</b></span>${c.refreshing ? '<span class="muted small">更新中</span>' : ''}`;
@@ -287,31 +321,36 @@ function siteRowHtml(t) {
   }
   return toolRow({ id: t.id, name: t.name, state, act: open, more, warn });
 }
-// 「网页」那组（web-tabs.js 的列表）：能嵌的点「打开」去 ComfyUI 页旁边的标签，不让嵌的点「打开」开 Edge 窗口
+const dropBtn = (id, name) => menuBtn(`data-sitedrop="${esc(id)}" data-name="${esc(name)}"`, '从菜单移除', '只是不再列在这里，可在「模型」页重新加入');
+const apiChip = a => `<span class="state-chip" data-state="on">${a.login ? '已登录' : '密钥已填写'}</span>`;
+// 填了密钥、登录了的接口（谷歌、OpenAI……）：在 ArtLoom 里直接生成，没有要开的网页。有对应网站的（Tripo）并进网站那一行
+const apiRowHtml = a => toolRow({ id: 'api:' + a.id, name: a.name, state: apiChip(a),
+  more: `<span class="muted">余额请在官网查看</span>${a.site ? `<a href="${esc(a.site)}" target="_blank" rel="noopener" role="menuitem">官网 ↗</a>` : ''}${a.pricePage ? `<a href="${esc(a.pricePage)}" target="_blank" rel="noopener" role="menuitem">价格 ↗</a>` : ''}` });
+// 自己添加的网页（web-tabs.js 的列表，下载模型的网站不列）：能嵌的点「打开」去 ComfyUI 页旁边的标签，不让嵌的开 Edge 窗口
 function webRowHtml(p) {
   const win = p.openAs === 'window';
   const host = p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   return toolRow({ id: 'web:' + p.id, name: p.name, label: p.name,
-    state: win ? `<span class="muted small" title="${esc(p.check?.why || '设成了在新窗口打开')}">新窗口 ↗</span>` : '',
-    act: win ? menuBtn(`data-webopen="${esc(p.id)}"`, '打开', `在 ArtLoom 旁边开一个${p.name}窗口（Edge，登录共用）`)
-      : `<a role="menuitem" class="tool-btn" href="#/web/${encodeURIComponent(p.id)}" data-toolsact="page" title="在 ArtLoom 里打开（ComfyUI 旁边的标签）">打开</a>`,
-    more: `<span class="muted">${esc(host)}${p.check?.why ? ` · ${esc(p.check.why)}` : ''}</span>` });
+    state: '',
+    act: win ? menuBtn(`data-webopen="${esc(p.id)}"`, '打开网页', `在 ArtLoom 旁边开一个${p.name}窗口（Edge，登录共用）`)
+      : `<a role="menuitem" class="tool-btn" href="#/web/${encodeURIComponent(p.id)}" data-toolsact="page" title="在 ArtLoom 里打开（ComfyUI 旁边的标签）">打开网页</a>`,
+    more: `<span class="muted">${esc(host)}</span><span class="tool-more-acts">${dropBtn('page:' + p.id, p.name)}</span>` });
 }
 function fillToolsMenu() {
   const c = comfyDotLast;
   // 重画后焦点回到同一项：按它是哪一项认（重画时项数可能变了）
-  const itemKey = el => ['data-toolrow', 'data-toolsact', 'data-opensite', 'data-webopen', 'data-webmanage', 'data-siterefresh', 'data-credits-refresh', 'data-notready', 'href'].map(a => el.getAttribute(a) || '').join('|');
+  const itemKey = el => ['data-toolrow', 'data-toolsact', 'data-opensite', 'data-webopen', 'data-sitedrop', 'data-siterefresh', 'data-credits-refresh', 'data-notready', 'href'].map(a => el.getAttribute(a) || '').join('|');
   const keep = toolsMenu.contains(document.activeElement) ? itemKey(document.activeElement) : null;
-  const sites = siteTools(), rows = sites.map(t => [t, siteRowHtml(t)]);
-  const ready = rows.filter(([, h]) => h), notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
-  const pages = typeof webPages !== 'undefined' ? webPages || [] : [];
-  const web = `<div class="tools-menu-head" title="自行添加的网页：在 ArtLoom 中切换查看，不支持嵌入的在新窗口打开">网页</div>${pages.map(webRowHtml).join('')}
-    ${menuBtn('data-webmanage', pages.length ? '添加网页、管理…' : '添加网页（Civitai……）', '加常用的网站，在 ArtLoom 中切换查看')}<hr>`;
-  const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') + web +
-    `<div class="tools-menu-head" title="在 ArtLoom 旁边开一个网页窗口，完成的图拖回 ArtLoom">在线</div>
-      ${ready.length ? ready.map(([, h]) => h).join('') : `<p class="tools-menu-empty muted small">${!LIB ? '读取中…' : sites.length ? '在线工具都未安装完成' : '工具清单里暂无在线工具'}</p>`}
+  const sites = siteTools().filter(t => siteOn(t) || apisOf(t).length), rows = sites.map(t => [t, siteRowHtml(t)]);
+  const notReady = rows.filter(([, h]) => !h).map(([t]) => `${t.name}（${CREDIT_SHORT[creditsLast[t.id].state]}）`);
+  const online = [...rows.filter(([, h]) => h).map(([, h]) => h), ...(svcInfo?.apis || []).filter(a => !siteTools().some(t => t.id === a.tool)).map(apiRowHtml),
+    ...(typeof webPages !== 'undefined' ? webPages || [] : []).filter(pageOn).map(webRowHtml)];
+  const html = (c?.local ? `<div class="tools-menu-head">本机</div>${comfyRowHtml(c)}<hr>` : '') +
+    `<div class="tools-menu-head" title="已接入的服务和常用的网站。没用过的在「模型」页">在线</div>
+      ${online.length ? online.join('') : `<p class="tools-menu-empty muted small">${!LIB || !svcInfo ? '读取中…' : '还没有在用的在线服务'}</p>`}
     ${notReady.length ? `<a href="#/models" role="menuitem" data-toolsact="models" data-notready="1" class="tools-notready" title="去「模型」页装好、登录">未安装完成：${esc(notReady.join('、'))}</a>` : ''}
-    <hr><a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">管理模型（启用、安装、填写密钥）</a>`;
+    <hr><a href="#/models" role="menuitem" data-toolsact="addservice" class="tools-more">添加服务或网站</a>
+    <a href="#/models" role="menuitem" data-toolsact="models" class="tools-more">管理模型</a>`;
   if (html === fillToolsMenu.last && toolsMenu.childElementCount) return; // 没变就不重画：免得正要点的那项被换掉
   toolsMenu.innerHTML = fillToolsMenu.last = html;
   if (keep != null) [...toolsMenu.querySelectorAll('[role=menuitem]')].find(el => itemKey(el) === keep)?.focus(); // 状态刷新了，焦点留在原来那项
@@ -326,11 +365,17 @@ toolsMenu.addEventListener('click', e => {
   fillToolsMenu();
 });
 
+toolsMenu.addEventListener('click', e => {
+  const b = e.target.closest('[data-sitedrop]');
+  if (b) setSiteOn(b.dataset.sitedrop, b.dataset.name, false);
+});
+
 toolsMenu.addEventListener('beforetoggle', e => {
   if (e.newState !== 'open') return;
   fillToolsMenu();
   pollComfyDot(); // 打开时顺便问一次现在的
   loadCredits(); // 积分也是（后台先给上次查的，不用等）
+  loadServices(); // 刚登录、刚建了网站任务的马上列出来
   loadSiteOpen(); // 在线工具的窗口还开没开着（开着的那行显示「刷新」）
 });
 
@@ -406,6 +451,7 @@ toolsMenu.addEventListener('click', async e => {
   const b = e.target.closest('[data-toolsact]');
   if (!b) return;
   const what = b.dataset.toolsact;
+  if (what === 'addservice') { e.preventDefault(); closeToolsMenu(); return findServiceList(); } // finder.js
   if (what === 'models' || what === 'page') return closeToolsMenu();
   if (b.getAttribute('aria-disabled') === 'true') return;
   closeToolsMenu();
@@ -431,14 +477,14 @@ function toolsStripHtml() {
   const comfy = st ? `<a class="tool-chip${location.hash === '#/comfy' ? ' on' : ''}" href="#/comfy" data-nav="comfy" data-state="${st}" title="本机 ComfyUI ${comfyStateName(c)}，在 ArtLoom 中打开其网页"><i aria-hidden="true"></i>ComfyUI</a>` : '';
   // 在线工具的小块只看状态、点了展开「模型与服务」菜单，网页要在菜单里点「打开网页」才开（开窗口要几秒，免得点错）
   // 只做某一类的网站（kinds，如只做 3D 模型的）只列在菜单里，不占顶栏
-  const sites = siteTools().filter(t => !t.kinds).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
+  const sites = siteTools().filter(t => !t.kinds && siteOn(t)).filter(t => t.draw || !['nocli', 'login'].includes(creditsLast[t.id]?.state)).map(t => {
     const cr = creditsLast[t.id], bad = ['nocli', 'login'].includes(cr?.state);
     const num = cr?.state === 'ok' ? `<span class="credit-num">剩余 <b>${esc(String(cr.available))}</b></span>` : '';
     const dot = !t.draw ? '' : `<i aria-hidden="true"></i>`;
     const tip = t.draw ? (cr?.state === 'ok' ? `${t.name} CLI 已连接` : bad ? `${t.name} CLI ${cr.state === 'nocli' ? '未安装' : '未登录'}` : `${t.name} CLI 状态查询中`) : t.name;
     return `<button type="button" class="tool-chip" popovertarget="draw-tools-menu" ${t.draw ? `data-state="${cr?.state === 'ok' ? 'on' : bad ? 'bad' : ''}"` : ''} title="${esc(tip)}。展开菜单可「打开网页」">${dot}${esc(t.name)}${bad ? `<span class="credit-num">${cr.state === 'nocli' ? '未安装' : '未登录'}</span>` : num}</button>`;
   }).join('');
-  return `<button type="button" class="tool-chip more" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="模型与服务：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">模型与服务 ▾</button>${comfy}${sites}`;
+  return `<button type="button" class="tool-chip more${/^#\/(models?\b|civitai)/.test(location.hash) ? ' on' : ''}" popovertarget="draw-tools-menu" aria-haspopup="menu" aria-expanded="false" title="模型与服务：状态、打开网页、释放显存、关闭 ComfyUI、积分详情">模型与服务 ▾</button>${comfy}${sites}`;
 }
 function paintToolsStrip() {
   const html = toolsStripHtml();
@@ -455,3 +501,4 @@ window.addEventListener('resize', fitToolsStrip);
 pollComfyDot();
 loadCredits(); // 横着摊开时要显示积分（后台先给上次查的）
 loadSiteOpen();
+loadServices();

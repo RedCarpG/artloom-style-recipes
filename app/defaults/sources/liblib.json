@@ -1,0 +1,1 @@
+{ "name": "哩布哩布", "order": 2, "site": "https://www.liblib.art", "hosts": ["liblib.art"], "goodFor": "国内的模型社区，中文界面", "has": ["底模", "LoRA", "工作流"], "note": "部分模型仅限在其网站使用，不提供下载" }

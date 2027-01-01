@@ -36,6 +36,7 @@ const FIND_PLACES = [
   ['花费记录', '模型', '费用 积分 账单 余额 花了多少', findModels('spend')],
   ['ComfyUI 设置', '模型', '显存 显卡 资源占用 模型文件 插件 位置', findModels('comfy')],
   ['添加本地模型', '模型', '下载 安装 推荐 lora civitai', findModels('install')],
+  ['添加服务或网站', '模型', 'midjourney 可灵 海螺 网站 网页 菜单', () => findServiceList()],
   ['ComfyUI', '页面', '节点 工作流 comfy', () => findGo('#/comfy')],
   ['Civitai', '页面', '搜索模型 下载 lora', () => findGo('#/civitai')],
   ['新建配方…', '新建', 'new', () => findGo('#/recipes', () => findWait('#newrecipe', el => el.click(), view))],
@@ -60,6 +61,11 @@ function findServices(id = '') {
   findGo('#/models', () => findWait('[data-mlsec="use"]', () => { openModelSec('use'); findWait(at, x => { x.scrollIntoView({ block: 'center' }); x.focus({ preventScroll: true }); }, view); }, view));
 }
 
+// 「模型」页里还没接入的服务、没在用的网站那一段（顶栏菜单的「添加服务或网站」）
+function findServiceList() { // 等服务读完再滚，不然后面排版会变
+  findGo('#/models', () => findWait('[data-mlsec="use"]', () => { openModelSec('use'); findWait('#ml-use:has([data-pickmodel]) #ml-more, #ml-use:has([data-pickmodel]):not(:has(#ml-more)) .mdl-add', x => { x.scrollIntoView({ block: 'start' }); x.focus({ preventScroll: true }); }, view); }, view));
+}
+
 // 全部能找的：{ key, kind, name, sub, more（也在这里面找，不显示）, img, go }
 function findItems() {
   const L = LIB || {}, out = [], cover = (x, refs = allRefs(x)) => { const f = refs.find(r => r.file === x.cover) || refs[0]; return f ? thumbUrl(`${x._dir}/${f.file}`) : ''; };
@@ -76,6 +82,7 @@ function findItems() {
   for (const s of L.styles || []) out.push({ key: 'style:' + s.id, kind: '风格', name: s.name, sub: s.summary || '', more: s.id, img: cover(s), go: () => findGo('#/style/' + encodeURIComponent(s.id)) });
   for (const m of L.models || []) out.push({ key: 'model:' + m.id, kind: '模型', name: modelLabel(m), sub: goodForOf(m) || '', more: `${m.id} ${m.name}`, go: () => findGo('#/model/' + encodeURIComponent(m.id)) });
   for (const c of findUi.services) { const on = c.status?.state === 'on'; out.push({ key: 'service:' + c.id, kind: '在线服务', name: c.name, sub: on ? (c.login ? '已登录' : '密钥已填写') : c.login ? '未登录' : '未填写密钥', more: `${c.id} ${c.goodFor || ''} 登录 密钥 key`, go: () => findServices(c.id) }); }
+  for (const s of svcInfo?.sources || []) out.push({ key: 'source:' + s.id, kind: '模型来源', name: s.name, sub: s.goodFor || '', more: `${s.id} ${s.has.join(' ')} 下载 模型`, go: () => findGo('#/models', () => findWait('[data-mlsec="install"]', () => { openModelSec('install'); findWait('#model-sources', x => x.scrollIntoView({ block: 'start' }), view); }, view)) });
   for (const t of siteTools()) out.push({ key: 'site:' + t.id, kind: '网站', name: `打开 ${t.name} 网站`, sub: t.site.replace(/^https?:\/\//, ''), more: t.id, go: () => openSite(t.id) }); // topbar.js
   for (const [name, sub, more, go] of FIND_PLACES) out.push({ key: 'place:' + name, kind: '功能', name, sub, more, go });
   for (const b of findUi.works || []) {

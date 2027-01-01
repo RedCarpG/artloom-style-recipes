@@ -132,7 +132,7 @@ test('页面：嵌在沙箱里、不许跳走 ArtLoom；入口在「出图工具
   assert.doesNotMatch(sandbox, /allow-top-navigation/, '网页里的防嵌脚本不能把 ArtLoom 跳走');
   assert.match(js, /sandbox="\$\{WEB_SANDBOX\}"/);
   assert.match(js, /else if \(kind === 'web'\) pageWeb\(id\)/);
-  assert.match(js, /webRowHtml/, '顶栏「出图工具」菜单里有「网页」那组');
+  assert.match(js, /webRowHtml/, '顶栏「模型与服务」菜单里列自己添加的网页');
   assert.match(js, /'\/api\/web-pages': \{ pages: \[\] \}/, '演示版 DEMO_STUBS');
   assert.doesNotMatch(js, /civitai\.com\/|huggingface\.co/, '网址不写死在页面里，只开用户加的');
   // 嵌进来 / 开窗口能切；嵌着的网页上面有「在窗口里打开」

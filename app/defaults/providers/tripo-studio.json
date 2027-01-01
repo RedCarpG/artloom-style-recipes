@@ -1,5 +1,6 @@
 {
   "name": "Tripo 会员",
+  "tool": "tripo",
   "goodFor": "用 Tripo 网站的会员积分生成 3D 模型",
   "baseUrl": "https://msapi.tripo3d.ai/mcp",
   "mcp": "https://msapi.tripo3d.ai/mcp",

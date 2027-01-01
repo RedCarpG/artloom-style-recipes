@@ -135,9 +135,10 @@ async function refreshModelsSection(fresh = false) {
   paintModelsSection();
 }
 function paintModelsSection() {
+  if (paintModelsSection.seen !== drawChoicesLast) { if (paintModelsSection.seen) loadServices(); paintModelsSection.seen = drawChoicesLast; } // 启用、登录、密钥变了：菜单跟着变（topbar.js）
   const el = document.getElementById('ml-use');
   if (!el) return;
-  const was = document.activeElement, by = el.contains(was) && ['pickmodel', 'svclogin', 'apikey'].find(k => was.dataset[k]), focus = by && was.dataset[by]; // 焦点在勾选框、登录、填密钥上：重画后放回去
+  const was = document.activeElement, by = el.contains(was) && ['pickmodel', 'picksite', 'svclogin', 'apikey'].find(k => was.dataset[k]), focus = by && was.dataset[by]; // 焦点在勾选框、登录、填密钥上：重画后放回去
   el.innerHTML = useModelsHtml(drawChoicesLast);
   if (focus) el.querySelector(`[data-${by}="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   bindModelsSection();
@@ -188,7 +189,7 @@ async function svcLogin(id) {
 }
 // 各家的标志（brands/<名>.svg，来源和许可见 brands/LICENSE.txt）：按编号、名字认；认不出的没有标志，用字标
 const ML_BRANDS = [['jimeng', /即梦|jimeng|dreamina/i], ['midjourney', /midjourney/i], ['tripo', /tripo/i], ['meshy', /meshy/i], ['gemini', /gemini|谷歌/i], ['openai', /openai/i], ['openrouter', /openrouter/i],
-  ['replicate', /replicate/i], ['volcengine', /火山|volcengine/i], ['qwen', /qwen|通义/i], ['kling', /可灵|kling/i], ['hailuo', /海螺|hailuo/i], ['runway', /runway/i], ['vidu', /vidu/i], ['luma', /\bluma/i], ['flux', /\bflux/i], ['fal', /\bfal\b/i], ['comfyui', /comfyui/i]];
+  ['replicate', /replicate/i], ['volcengine', /火山|volcengine/i], ['qwen', /qwen|通义/i], ['kling', /可灵|kling/i], ['hailuo', /海螺|hailuo/i], ['runway', /runway/i], ['vidu', /vidu/i], ['luma', /\bluma/i], ['flux', /\bflux/i], ['fal', /\bfal\b/i], ['comfyui', /comfyui/i], ['civitai', /civitai/i], ['huggingface', /hugging ?face/i], ['modelscope', /modelscope|魔搭/i]];
 const brandOf = (...words) => ML_BRANDS.find(([, re]) => words.some(w => re.test(w || '')))?.[0] || '';
 const brandImg = (b, cls) => b ? `<img class="${cls}" src="brands/${b}.svg" alt="">` : '';
 // 没有示例图、也没有标志的：用名字的第一个字当图，底色按名字固定一种
@@ -201,18 +202,19 @@ function useModelsHtml(d) {
   const ms = [...(LIB.models || [])].sort((a, b) => statusRank(a.status) - statusRank(b.status));
   const choice = id => d?.choices?.find(c => c.id === id);
   const pick = c => c ? `<label class="ml-pick" title="${c.chosen ? '已启用，出图时可选择' : '未启用，出图时不可选择'}"><input type="checkbox" data-pickmodel="${esc(c.id)}" ${c.chosen ? 'checked' : ''}><span class="vh"> 启用${esc(c.name || '')}</span></label>` : '';
+  const pickSite = s => `<label class="ml-pick" title="${s.on ? '已列在顶栏「模型与服务」菜单' : '列入顶栏「模型与服务」菜单'}"><input type="checkbox" data-picksite="${esc(s.id)}" data-name="${esc(s.name)}" ${s.on ? 'checked' : ''}><span class="vh"> 在顶栏菜单显示${esc(s.name)}</span></label>`;
   const retiring = m => String(m.status || '').startsWith('即将下线');
   const retChip = m => retiring(m) ? '<span class="state-chip" title="官方即将停用此模型，建议不再用于新图">即将下线</span>' : '';
   const numHtml = st => st.runs.length ? `<span class="mdl-num" title="已出图 ${st.runs.length} 张${st.avg ? `，均分 ${st.avg}：仅统计使用此方案 LoRA 和强度的出图` : ''}">${cineIcon('image', 16)}${st.runs.length}${st.avg ? ` ${cineIcon('star', 16)}${st.avg}` : ''}</span>` : '';
   // 一张卡：图（出过的最好一张，名字前放标志；没有图就放大标志，没有标志用字标）上压着名字，右上角是开关，下面一条放状态、价格和按钮。href 点进它那页，key 点开下面的详情
-  const card = ({ href, key, name, line, cover, kinds = [], state = '', acts = '', c, off = false, tip = '', more = '' }) => {
+  const card = ({ href, key, name, line, cover, kinds = [], state = '', acts = '', c, site, off = false, tip = '', more = '' }) => {
     const open = key && mlOpen.has(key), tag = href ? 'a' : more ? 'button' : 'div';
     const on = !c || c.chosen, brand = brandOf(name);
     return `<article class="mdl${off ? ' small' : ''}${on ? '' : ' is-off'}${open ? ' open' : ''}" style="--h:${mlHue(name)}">
       <${tag} class="mdl-link"${href ? ` href="${href}"` : more ? ` type="button" data-mlrow="${esc(key)}" aria-expanded="${!!open}"` : ''}${tip || (more && !href) ? ` title="${esc(tip || (open ? '收起' : '查看模型和价格'))}"` : ''}>
         <span class="mdl-pic${cover ? ' has-img' : brand ? ' has-brand' : ''}"${cover ? ` style="background-image:url('${thumbOf(runImg(cover))}')"` : ''}>${cover ? '' : brandImg(brand, 'mdl-logo') || mlMark(name)}${mlKinds(kinds)}</span>
         <span class="mdl-name"><b>${cover ? brandImg(brand, 'mdl-brand') : ''}${esc(name)}</b><span>${esc(line)}</span></span></${tag}>
-      ${c ? pick(c) : ''}<div class="mdl-foot">${state}<span class="mdl-acts">${acts}</span></div></article>${open && more ? `<div class="mdl-more">${more}</div>` : ''}`;
+      ${c ? pick(c) : site ? pickSite(site) : ''}<div class="mdl-foot">${state}<span class="mdl-acts">${acts}</span></div></article>${open && more ? `<div class="mdl-more">${more}</div>` : ''}`;
   };
   // 一家里的一个模型：小图、名字、一句说明、价格
   const sub = ({ href, name, line, cover, kind = 'image', price = '', end = '', tip = '' }) => `<${href ? `a href="${href}"` : 'div'} class="mdl-sub"${tip ? ` title="${esc(tip)}"` : ''}>
@@ -236,15 +238,22 @@ function useModelsHtml(d) {
   // ---- 在线模型：一家一张卡，点开看它有哪些模型。能用的在前，没接的另起一排小卡 ----
   const groups = new Map();
   for (const m of ms.filter(m => (m._kind || 'online') === 'online')) { const t = toolOfModel(m), k = t?.name || m.tool || '其他'; if (!groups.has(k)) groups.set(k, { t, list: [] }); groups.get(k).list.push(m); }
-  for (const t of (LIB.tools || []).filter(t => t.kind === 'online' && !t.kinds)) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
-  const toolCards = [...groups].map(([k, { t, list }]) => {
+  for (const t of (LIB.tools || []).filter(t => t.kind === 'online')) if (!groups.has(t.name)) groups.set(t.name, { t, list: [] });
+  // 没接出图命令的工具、自己添加的网页：在它的网站做，另起一排小卡，开关管顶栏菜单列不列它
+  const inMenu = t => siteOn(t) || apisOf(t).length > 0; // 登录了会员的（Tripo）一直列着，不用开关
+  const isSite = ([, { t }]) => !!t && !t.draw;
+  const toolCard = ([k, { t, list }]) => {
     const jm = t?.draw === 'jimeng', st = creditsLast.jimeng?.state, now = list.filter(m => !retiring(m)), old = list.filter(retiring);
     const act = !jm ? '' : st === 'login' && !(jmLogin && !jmLogin.msg) ? '<button type="button" class="btn primary" data-modellogin title="在浏览器中打开即梦授权页，确认后即可在 ArtLoom 中使用即梦出图">登录</button>'
       : st && st !== 'ok' ? `<button type="button" class="cine-btn" data-modelrecheck title="重新检查" aria-label="重新检查即梦">${cineIcon('redo', 18)}</button>` : '';
-    return card({ key: 'tool:' + k, name: k, line: t?.goodFor || t?.cost || '', cover: modelCover(list.flatMap(m => modelStats(m).runs)), kinds: t?.kinds || ['image'], c: jm ? choice('jimeng') : null,
-      state: jm ? jimengChoiceState() : t?.draw ? '' : '<span class="mdl-price" title="ArtLoom 无法直接调用：请复制提示词到其网站出图，再将图片拖回">在网站出图</span>',
+    return card({ key: 'tool:' + k, name: k, line: t?.goodFor || t?.cost || '', cover: modelCover(list.flatMap(m => modelStats(m).runs)), kinds: t?.kinds || ['image'], c: jm ? choice('jimeng') : null, ...(t && !t.draw ? { off: true, site: apisOf(t).length ? null : { id: t.id, name: k, on: siteOn(t) } } : {}),
+      state: jm ? jimengChoiceState() : t?.draw ? '' : `<span class="mdl-price">${esc(t?.cost || '')}</span>`,
       acts: act + (t?.site ? siteBtn(t, 'btn') : ''), more: !list.length ? '' : `<div class="mdl-subs">${[...now, ...old].map(modelSub).join('')}</div>` });
-  }).join('');
+  };
+  const toolCards = [...groups].filter(g => !isSite(g)).map(toolCard).join('');
+  const pages = (typeof webPages !== 'undefined' ? webPages || [] : []).filter(p => !svcInfo?.sourcePages?.includes(p.id));
+  const siteCards = [...groups].filter(isSite).sort((a, b) => inMenu(b[1].t) - inMenu(a[1].t)).map(toolCard).join('') + pages.map(p => card({ name: p.name, line: p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), off: true, site: { id: 'page:' + p.id, name: p.name, on: pageOn(p) },
+    acts: p.openAs === 'window' ? `<button type="button" class="btn" data-webopen="${esc(p.id)}">打开网页</button>` : `<a class="btn" href="#/web/${encodeURIComponent(p.id)}">打开网页</a>` })).join('');
   // 自己填 key、要登录的几家（app/providers.mjs）
   const apis = (d?.choices || []).filter(c => c.engine === 'api'), isOn = c => c.status?.state === 'on';
   const apiCard = c => { const on = isOn(c), form = apiKeyOpen === c.id, wait = !on && svcWait === c.id && svcUrl, info = c.modelInfo || (c.models || []).map(name => ({ name })), key = 'api:' + c.id;
@@ -268,11 +277,13 @@ function useModelsHtml(d) {
           <button class="btn primary">保存</button>${c.keyPage ? `<a href="${esc(c.keyPage)}" target="_blank" rel="noopener">申请密钥 ↗</a>` : ''}</form>` : ''); };
   const off = apis.filter(c => !isOn(c));
   const onlineHtml = toolCards || apis.length ? `<section>${head('cloud', '在线模型', '按金额或积分计费，出图前先报价')}<div class="mdl-grid">${toolCards}${apis.filter(isOn).map(apiCard).join('')}</div>
-    ${off.length ? `<h3 class="ml-head2">还可以接入</h3><div class="mdl-grid smalls">${off.map(apiCard).join('')}</div>` : ''}</section>` : '';
+    ${off.length ? `<h3 class="ml-head2" id="ml-more" tabindex="-1">还可以接入</h3><div class="mdl-grid smalls">${off.map(apiCard).join('')}</div>` : ''}</section>` : '';
+  const siteHtml = `<section>${head('globe', '在网站上使用', '在其网站生成后导入，开关控制是否列在顶栏菜单')}<div class="mdl-grid smalls">${siteCards}
+    <button type="button" class="mdl small mdl-add" data-webmanage title="添加、删除网页，切换打开方式">${cineIcon('plus', 22)}添加其他网站</button></div></section>`;
 
   const n = d?.choices?.filter(c => c.chosen && (c.engine !== 'api' || isOn(c))).length;
   const none = d && d.chosen != null && !n ? `<div class="ml-note" title="出图对话框会提示「未选择出图模型」">${cineIcon('bell', 24)}<span><b>未选择任何模型</b><span class="small">请至少启用一个，否则无法出图</span></span></div>` : '';
-  return none + (localHtml + onlineHtml || emptyHtml('chip', '暂无模型档案', '点顶栏「问 AI」，说「给模型 X 建档案」。'));
+  return none + (localHtml + onlineHtml + siteHtml || emptyHtml('chip', '暂无模型档案', '点顶栏「问 AI」，说「给模型 X 建档案」。'));
 }
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
@@ -292,6 +303,7 @@ function bindModelsSection() {
     } catch (e) { toast(e.message); }
     paintModelsSection();
   });
+  box.querySelectorAll('[data-picksite]').forEach(x => x.onchange = () => setSiteOn(x.dataset.picksite, x.dataset.name, x.checked));
   box.querySelectorAll('[data-svclogin]').forEach(b => b.onclick = () => svcLogin(b.dataset.svclogin));
   const copy = box.querySelector('[data-svccopy]'), link = box.querySelector('[data-svcurl]');
   if (copy) copy.onclick = () => { link.select(); copyText(link.value); }; // 先选中：不让用剪贴板时可以直接按 Ctrl+C
@@ -333,7 +345,7 @@ function bindModelsSection() {
 
 // 页面分四页（标题旁的标签）：我的模型、添加本地模型、花费、ComfyUI；状态写在标签上
 let mlTab = 'use';
-const ML_TABS = [['use', '我的模型', ''], ['install', '添加本地模型', '按本机显卡和内存推荐，也可在 Civitai 搜索'], ['spend', '花费', '在线模型每月的花费，按服务统计'], ['comfy', 'ComfyUI', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整']];
+const ML_TABS = [['use', '我的模型', ''], ['install', '添加本地模型', '按本机显卡和内存推荐；也可从 Civitai 等网站下载'], ['spend', '花费', '在线模型每月的花费，按服务统计'], ['comfy', 'ComfyUI', 'ComfyUI 位置、资源占用、模型文件和插件；通常无需调整']];
 const modelSecHtml = (key, body) => `<section class="ml-sec" data-mlsec="${key}" ${key === mlTab ? '' : 'hidden'}>${body}</section>`;
 function paintModelSums() {
   const put = (k, html) => { const el = document.querySelector(`[data-mlsum="${k}"]`); if (el) el.innerHTML = html; };
@@ -377,7 +389,7 @@ function pageModels() {
   view.innerHTML = `<div class="models-page"><div class="panel-head tab-head"><h1 title="仅已启用的模型会出现在出图选项中。${esc(SETUP_CMD_TIP)}">模型</h1></div>
     <div class="works-views ml-tabs" role="group" aria-label="模型页的内容">${ML_TABS.map(([k, t, tip]) => `<button type="button" data-mltab="${k}" aria-pressed="${k === mlTab}"${tip ? ` title="${esc(tip)}"` : ''}>${t}<span data-mlsum="${k}"></span></button>`).join('')}</div>
     ${modelSecHtml('use', `<div id="ml-use">${useModelsHtml(drawChoicesLast)}</div>`)}
-    ${modelSecHtml('install', '<div id="model-fit"></div>')}
+    ${modelSecHtml('install', '<div id="model-fit"></div><div id="model-sources"></div>')}
     ${modelSecHtml('spend', '<div id="spend"><p class="muted small">正在读取……</p></div>')}
     ${modelSecHtml('comfy', `<div class="comfy-two"><div class="panel comfy-panel"></div><div class="panel" id="comfy-res"></div></div><div class="panel" id="model-files"></div><div class="panel" id="comfy-plugins" hidden></div>
       <p class="muted small">导入工作流：打开本地模型的详情页，在「高级：工作流」中导入。</p>`)}</div>`;
@@ -388,6 +400,7 @@ function pageModels() {
   paintComfyPanel();
   loadComfyRes();
   loadPlugins(); // 可信名单里的 ComfyUI 插件（comfy-plugins.js）
+  paintModelSources();
   paintModelFit(); if (!fit.r) loadModelFit(); // 适合这台电脑（model-fit.js）
   paintModelFiles(); loadModelFiles(); // 后台扫过的直接给，没扫过的现扫（不卡页面）
 }

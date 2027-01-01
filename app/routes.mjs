@@ -25,6 +25,7 @@ import { dropCardModel, restoreCardModel, saveCardModel } from './card-models.mj
 import { credits, jimengAuth, startJimengLogin } from './jimeng.mjs';
 import { openWindow, siteWins } from './app-window.mjs';
 import { listPages, webPageRoutes } from './web-pages.mjs';
+import { services, setMenuSite } from './services.mjs';
 import { loraFiles, loraFor, splitPlan, splitRecipe } from './lora-split.mjs';
 
 export const routes = {
@@ -593,6 +594,9 @@ export const routes = {
   },
   // 哪些在线工具的窗口（从 ArtLoom 开的）还开着：{ open: [工具 id] }。「模型与服务」菜单打开时问，开着的那行显示「刷新」
   'GET /api/site-windows': async () => ({ open: await siteWins.openIds() }),
+  // 「模型与服务」菜单列哪些、有哪些模型来源（app/services.mjs）；开关一个网站：{ id, on }
+  'GET /api/services': () => services(),
+  'POST /api/services/site': async (req) => { const b = await body(req); return setMenuSite(String(b.id || ''), b.on === true); },
   // 「网页」标签的列表：加、删、改嵌入方式、重新检查（app/web-pages.mjs）
   ...webPageRoutes({ body }),
 };

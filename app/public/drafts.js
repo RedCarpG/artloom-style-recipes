@@ -611,7 +611,7 @@ async function deleteDraft(file) {
 // 作品详情的按键：← → 上一件下一件，F 收藏，X 弃用（大图里的挑图也是 X = 不要）
 document.addEventListener('keydown', e => {
   const sel = { ArrowLeft: '[data-step="-1"]', ArrowRight: '[data-step="1"]', f: '[data-infofav]', x: '[data-toggle]' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-  if (!sel || e.repeat && e.key.length === 1 || e.ctrlKey || e.metaKey || e.altKey || !modal.open || viewerLayer.open || formLayerOpen() || e.target.closest?.('input,textarea,select,video,model-viewer')) return;
+  if (!sel || e.repeat && e.key.length === 1 || e.ctrlKey || e.metaKey || e.altKey || !modal.open || viewerLayer.open || formLayerOpen() || e.target.closest?.('input,textarea,select,video,model-viewer,vrm-view')) return;
   modal.querySelector(`.draft-info ${sel}:not(:disabled)`)?.click();
 });
 // 横图裁成方格会切掉两边：作品页里占两格宽

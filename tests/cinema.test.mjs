@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { RECIPE, startServer } from './helpers.mjs';
-import { makeGlb } from './glb.mjs';
+import { makeGlb, makeVrm } from './glb.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -190,6 +190,29 @@ test('创作页 3D：模型直接在主画面上，拖着能转，点画面不�
   assert.equal(await p.locator('dialog[open]').count(), 0);
   await p.click('[data-createkind=image]');
   await p.waitForFunction(() => !document.querySelector('.stage-3d'));
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('VRM 角色：卡通材质的暗面、描边画得出来；能拖着转，没有预览图的补一张，换成图片就拿掉', { skip }, async () => {
+  const dir = path.join(srv.data, 'drafts', 'ArtLoom', 'solid'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'v1.vrm'), makeVrm()); fs.writeFileSync(path.join(dir, 'v1.json'), JSON.stringify({ createdAt: '2026-12-20T10:00:00.000Z', kind: '3d', prompt: 'v1', model: 'x', from: 'ArtLoom' }));
+  const p = await b.newPage({ viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' }); p.setDefaultTimeout(60000); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
+  await p.goto(srv.base + '/#/create'); await p.waitForFunction(() => createUi.ready);
+  await p.click('[data-createkind="3d"]');
+  await p.waitForFunction(() => document.querySelector('vrm-view.stage-3d:not(.parked)') && !document.querySelector('.stage-wait'));
+  await p.mouse.move(480, 200); await p.mouse.down(); await p.mouse.move(550, 200, { steps: 6 }); await p.mouse.up();
+  await p.waitForFunction(() => Math.abs(document.querySelector('vrm-view').getCameraOrbit().theta) > 0.9);
+  const seen = await p.evaluate(async () => {
+    const im = await createImageBitmap(await document.querySelector('vrm-view').toBlob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d'); c.drawImage(im, 0, 0);
+    const d = c.getImageData(0, 0, im.width, im.height).data, n = { light: 0, shade: 0, line: 0 };
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) { const [r, g, l] = [d[i], d[i + 1], d[i + 2]]; if (g > 150) n.light++; else if (r > 120 && g < 140) n.shade++; else if (l > 120 && r < 90) n.line++; }
+    return n;
+  });
+  assert.ok(seen.light > 200 && seen.shade > 200 && seen.line > 50, JSON.stringify(seen));
+  await p.waitForFunction(() => createShow()[0].it.poster);
+  await p.click('[data-createkind=image]');
+  await p.waitForFunction(() => !document.querySelector('vrm-view'));
   assert.deepEqual(p.errors, []);
   await p.close();
 });

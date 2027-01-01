@@ -49,7 +49,7 @@ async function compareOpen() {
   };
   boxes.forEach(b => { b.onchange = fit; }); fit();
   modal.querySelector('[data-close]').onclick = () => modal.close();
-  go.onclick = () => { const ids = boxes.filter(b => b.checked).map(b => b.value); modal.close(); compareStart(rows.filter(x => ids.includes(x.m.id))); };
+  go.onclick = () => { const ids = boxes.filter(b => b.checked).map(b => b.value); modal.close(); compareStart(rows.filter(x => ids.includes(x.m.id))); createTray(true); };
   if (!modal.open) modal.showModal();
 }
 function compareStart(rows) {
@@ -93,7 +93,7 @@ function compareCell(it) {
     quoting: [chip('报价中', 'busy'), x], login: [chip('需要登录即梦', 'bad'), b('login', '登录即梦') + x], loggingin: [chip('等待登录', 'busy'), x],
     quote: [`<span>${esc(priceText(it.quote))}</span>`, x], held: [it.go ? chip('排队中', 'busy') : '<span>免费</span>', x],
     running: [chip('生成中', 'busy'), it.online ? '' : b('drop', '停止')],
-    done: ['', b('edit', '用此模型继续', '将描述和设置填回上方，并选中这个模型')],
+    done: ['', b('edit', '用此模型继续', '将描述和设置填回输入框，并选中这个模型')],
     failed: [chip('失败', 'bad'), (it.fetchable ? b('fetch', '重新取回', '已提交，取回成品不再计费') : b('retry', it.online ? '重新报价' : '重试')) + x],
   }[it.state] || ['', x];
   const pic = it.state !== 'done' ? '' : it.files.map(f => it.solid ? tile3d({ file: f, poster: draftItemOf(f).it?.poster }, `data-cmp3d="${esc(f)}"`) : it.video ? `<video src="${dataUrl(f)}" controls preload="metadata" playsinline></video>` : `<img src="${thumbUrl(f)}" data-zoom="${dataUrl(f)}" data-caption="${esc(it.model)}" alt="${esc(it.model)}">`).join('');

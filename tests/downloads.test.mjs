@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { startServer } from './helpers.mjs';
+import { startServer, tray } from './helpers.mjs';
 import { makeGlb, meshoptGlb } from './glb.mjs';
 
 let chromium = null;
@@ -71,6 +71,7 @@ test('页面：3D 的网站任务（带图、哪一面）、下载图片、打�
     await p.click('#create-pane [data-paneclose]');
     await p.click('[data-creatego]');
     const row = p.locator('.task-row[data-task]', { hasText: 'Tripo' });
+    await tray(p);
     await row.waitFor();
     assert.match(await row.textContent(), /按 2 张图片生成/);
     const names = [];

@@ -43,6 +43,7 @@ function toolJobsHtml(jobs) {
 function toolJobsPaint() {
   const box = view.querySelector('[data-tooljobs]');
   if (!box) return;
+  createPaintDeck(); // create.js：左上角「待处理」的数字
   // 还是这几条、状态没变：只换在做的那几行（上面没有按钮），别的不动，正点着的按钮、缩略图不会被换掉
   const key = JSON.stringify(toolUi.jobs.map(x => [x.id, x.state, x.from])) + (LIB ? 1 : 0);
   if (box._key === key) {

@@ -36,11 +36,12 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
   .pane-done { display: none; }
 }
 @media (max-width: 899px) {
-  .pane > .pane-box, .pane > .create-form > .pane-box { position: fixed; z-index: 14; left: 0; right: 0; bottom: 0; max-height: 78dvh; border-radius: 20px 20px 0 0; animation: pane-up .28s var(--ease); }
+  .pane-box { display: flex; visibility: hidden; transform: translateY(100%); transition: transform .28s var(--ease), visibility .28s; }
+  .pane > .pane-box, .pane > .create-form > .pane-box { visibility: visible; transform: none; }
+  .pane-box, .pane > .pane-box, .pane > .create-form > .pane-box { position: fixed; z-index: 14; left: 0; right: 0; bottom: 0; max-height: 78dvh; border-radius: 20px 20px 0 0; }
   .pane > .pane-shade, .pane > .create-form > .pane-shade { display: block; position: fixed; z-index: 13; inset: 0; border: 0; background: rgb(7 9 13 / .6); }
   .pane-box > footer { display: flex !important; }
 }
-@keyframes pane-up { from { transform: translateY(40%); opacity: 0; } }
 
 /* ---------- 看得见的选项（pickTiles） ---------- */
 .opts { position: relative; min-width: 0; }
@@ -81,12 +82,13 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 .pane-search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .pane-search input { flex: 1; min-width: 0; height: 42px; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
 :is(.opts, .facet-pics, .stage-strip, .info-strip, .create-refs) :is(.imginfo, .imgfav, .imgmenu) { display: none; }
-.flash { animation: flash 1s; border-radius: 10px; }
-@keyframes flash { 30% { background: var(--accent-soft); box-shadow: 0 0 0 8px var(--accent-soft); } }
+.flash { animation: flash 1.6s; border-radius: 10px; }
+@keyframes flash { 30%, 70% { background: var(--accent-soft); box-shadow: 0 0 0 8px var(--accent-soft), 0 0 0 10px var(--accent); } }
 
 /* ---------- 创作：台面 ---------- */
-.create-page { --tone: var(--accent); margin: calc(-1 * var(--mtop)) calc(-1 * var(--gut)) 0; }
-.create-form { display: grid; grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 53px - var(--demo-h, 0px) - 56px); min-height: 460px; }
+.create-page { --tone: var(--accent); position: relative; margin: calc(-1 * var(--mtop)) calc(-1 * var(--gut)) 0; }
+main:has(> .create-page) { padding-bottom: 0 !important; } /* 一屏放下，不出滚动条 */
+.create-form { display: grid; grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 53px - var(--demo-h, 0px)); min-height: 460px; }
 .stage { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; background: var(--bg); isolation: isolate; }
 .stage-pics, .stage-pic { position: absolute; inset: 0; z-index: -2; }
 .stage-pic { opacity: 0; transition: opacity .6s; }
@@ -105,9 +107,36 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 @keyframes develop { from { filter: blur(26px) saturate(.3); } }
 .stage-pics .imgbox, .stage-pics .imgwrap { position: static; display: contents; }
 .stage::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: 78%; background: linear-gradient(rgb(7 9 13 / 0), rgb(7 9 13 / .82) 52%, var(--bg)); pointer-events: none; }
-.stage-kinds { display: flex; gap: 4px; align-self: flex-end; margin: 12px 16px; padding: 4px; border-radius: 24px; background: rgb(7 9 13 / .72); }
+.stage-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 12px 16px; }
+.stage-recent { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.recent-deck { display: flex; align-items: center; }
+.recent-deck .recent-cell { flex: none; width: 46px; height: 60px; aspect-ratio: auto; margin-right: -18px; border: 0; border-radius: 6px; box-shadow: 0 0 0 2px rgb(7 9 13 / .7); transform-origin: 50% 0; transition: margin .25s var(--ease), transform .2s var(--ease); }
+.recent-deck .recent-cell:nth-child(odd) { rotate: -2deg; } .recent-deck .recent-cell:nth-child(even) { rotate: 2deg; }
+.recent-deck .recent-cell:first-child { transform-origin: 0 0; }
+@media (hover: hover) { .recent-deck:is(:hover, :focus-within) .recent-cell { margin-right: 6px; } }
+@media (hover: hover) { .recent-deck .recent-cell:is(:hover, :focus-visible) { z-index: 2; rotate: 0deg; transform: scale(2.6); box-shadow: 0 0 0 1px var(--ink), 0 6px 18px var(--bg); transition-delay: 0s, .08s; } }
+.recent-deck .recent-cell .works-n { display: none; }
+.recent-deck .cine-btn { margin-left: 22px; background: rgb(7 9 13 / .6); }
+@media (hover: hover) { .recent-deck:is(:hover, :focus-within) .cine-btn { margin-left: 0; } }
+.tray-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: rgb(7 9 13 / .72); color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.tray-btn:hover, .tray-btn[aria-expanded=true] { background: var(--accent-soft); }
+.tray-btn b { min-width: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; line-height: 20px; text-align: center; }
+.tray-spin { width: 14px; height: 14px; border: 2px solid rgb(255 255 255 / .25); border-top-color: var(--accent); border-radius: 50%; animation: tray-spin 1s linear infinite; }
+@keyframes tray-spin { to { transform: rotate(360deg); } }
+.create-below:has(.cmp-grid) { width: min(860px, calc(100% - 32px)); }
+.tray-btn.bad b { background: var(--danger); }
+.stage-show { display: flex; align-items: center; margin: 0 0 4px -8px; }
+.stage-show[hidden] { display: none; }
+.stage-show button { display: grid; place-items: center; height: 32px; padding: 0 3px; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.stage-show .show-play { width: 32px; margin-right: 2px; border-radius: 50%; }
+.stage-show .show-play:hover { background: var(--accent-soft); }
+.show-dot i { display: block; width: 18px; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .38); transition: width .4s var(--ease), background .4s; }
+.show-dot:hover i { background: rgb(255 255 255 / .7); }
+.show-dot[aria-current=true] i { width: 40px; background: var(--ink); }
+.stage-kinds { display: flex; gap: 4px; flex: none; padding: 4px; border-radius: 24px; background: rgb(7 9 13 / .72); }
 .stage-kinds .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: none; color: var(--muted); font-size: 14px; }
 .stage-kinds .chip.on { background: var(--accent-soft); color: var(--ink); }
+.stage { cursor: zoom-in; } .stage :is(.stage-foot, .stage-kinds, .stage-recent) { cursor: default; }
 .stage-foot { width: min(820px, 100%); margin: 0 auto; padding: 0 20px 14px; box-sizing: border-box; }
 .stage-foot p { margin: 6px 4px; }
 .stage-foot .warn { color: var(--warn-ink); }
@@ -149,11 +178,23 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 .stage-ring.spin circle + circle { animation: ring 1.4s linear infinite; }
 .stage-ring text { fill: var(--ink); font-size: 18px; font-weight: 600; text-anchor: middle; }
 @keyframes ring { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-.create-below { padding: 0 var(--gut); }
-.create-below .recent-works, .create-below .draft-tasks { margin-top: 14px; }
+.create-below { display: none; position: absolute; z-index: 5; left: 16px; top: 84px; width: min(460px, calc(100% - 32px)); max-height: min(620px, calc(100% - 100px)); box-sizing: border-box; padding: 4px 16px 16px; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; border-radius: 14px; background: var(--panel); box-shadow: 0 10px 40px var(--bg); }
+.create-page.tray > .create-below { display: block; animation: tray-in .22s var(--ease); }
+@keyframes tray-in { from { transform: translateY(-10px); opacity: 0; } }
+.create-below .task-row { flex-direction: column; align-items: stretch; padding: 10px 0; } .create-below .task-row > .acts { justify-content: flex-start; }
+.sum-wrap { position: relative; }
+.sum-pop { position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 0; width: max-content; min-width: 200px; max-width: min(440px, 100%); max-height: min(420px, 56dvh); box-sizing: border-box; padding: 12px; overflow: auto; scrollbar-width: thin; border-radius: 14px; background: #1e232e; box-shadow: 0 10px 40px var(--bg), 0 0 0 1px #343b4a; transform-origin: var(--tip, 50%) 100%; animation: pop-in .2s var(--ease); }
+.sum-pop[hidden] { display: none; }
+@keyframes pop-in { from { transform: scale(.92) translateY(8px); opacity: 0; } }
+.sum-pop.pop-ratio, .sum-pop.pop-who { width: 400px; } .sum-pop.pop-refs { width: 360px; } .sum-pop.pop-use { width: 360px; }
+.sum-pop .tiles .opts-list button, .sum-pop .ref-add { background: #2b3241; }
+.sum-pop .opts-list button:hover, .sum-pop .tiles .opts-list button:hover { background: #363f51; }
+.sum-pop .opts-list button[aria-pressed=true] { background: #2f3c56; }
+.sum-pop > .btn { margin-top: 10px; }
+.sum-pop h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.stage-sum button[aria-expanded=true] { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.create-below .draft-tasks { margin-top: 14px; }
 .create-below h2 { font: 600 18px/1.4 var(--serif); }
-.create-below .recent-row { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
-.create-below .recent-cell { border: 0; }
 .create-below .task-row { border: 0; }
 .create-page [data-createitems] { margin-top: 0; }
 /* 设置面板里的出图条：一项一段，不排成一行 */
@@ -180,7 +221,15 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 .create-frame { margin: 0; }
 .ref-add { display: grid; place-items: center; align-content: center; gap: 2px; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .ref-add:hover { background: #262c39; }
-@media (min-width: 900px) { .pane > .create-form { grid-template-columns: minmax(0, 1fr) 340px; } .pane > .create-form > .pane-box { min-height: 0; } }
+/* 宽屏开合设置面板：台面让出地方，面板跟着滑出来 */
+@media (min-width: 900px) {
+  .create-form { grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns .32s var(--ease); }
+  .pane > .create-form { grid-template-columns: minmax(0, 1fr) 340px; }
+  .create-form > .pane-box { display: flex; visibility: hidden; min-height: 0; overflow: hidden; border-left: 0; opacity: 0; transition: opacity .25s, visibility .32s; }
+  .create-form > .pane-box > * { width: 340px; box-sizing: border-box; }
+  .pane > .create-form > .pane-box { visibility: visible; opacity: 1; }
+  .create-form .pane-body { scrollbar-width: thin; }
+}
 
 /* ---------- 作品 ---------- */
 .draft-page.pane { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -238,6 +287,12 @@ html.cine main { container-type: normal; } /* 容器会困住窄屏的底部面�
 .lane-more:hover { background: #262c39; }
 
 /* ---------- 详情：灯箱 ---------- */
+.info-stage { position: relative; overflow: hidden; touch-action: pan-y; cursor: zoom-in; -webkit-user-select: none; user-select: none; }
+.info-stage.zoomed { touch-action: none; cursor: zoom-out; } .info-stage.zoomed.drag { cursor: grabbing; }
+.draft-info .info-stage .draft-big { cursor: inherit; transform-origin: 0 0; transition: transform .28s var(--ease); }
+.info-stage.drag .draft-big { transition: none !important; }
+@media (min-width: 900px) { .info-main > .info-stage { flex: 1; min-height: 0; } }
+@media (max-width: 899px) { .draft-info .info-stage { height: 58dvh; } .draft-info .info-stage .draft-big { width: 100%; height: 100%; max-height: none; object-fit: contain; } }
 dialog:has(> .draft-info) { background: var(--bg); color: var(--ink); }
 dialog .draft-info { position: relative; isolation: isolate; }
 .info-glow { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(50px) brightness(.38) saturate(1.3); pointer-events: none; }
@@ -277,8 +332,11 @@ dialog .draft-info { position: relative; isolation: isolate; }
 /* ---------- 窄屏 ---------- */
 @media (max-width: 640px) { :root { --gut: 16px; --mtop: 16px; } }
 @media (max-width: 560px) {
-  .create-form { height: calc(100dvh - 53px - var(--demo-h, 0px) - 44px); }
-  .stage-kinds { margin: 8px 10px; }
+  .stage-top { margin: 8px 10px; gap: 6px; } .stage-recent { gap: 6px; }
+  .recent-deck .recent-cell { width: 36px; height: 46px; margin-right: -12px; } .recent-deck .recent-cell:nth-of-type(n+4) { display: none; }
+  .recent-deck .cine-btn { display: none; } .recent-deck { padding-right: 12px; }
+  .tray-btn { padding: 0 10px; } .tray-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .create-page > .create-below { left: 10px; right: 10px; top: 64px; width: auto; }
   .stage-kinds .chip { padding: 0 12px; }
   .stage-kinds .chip:not(.on) span { display: none; }
   .stage-foot { padding: 0 14px 6px; }
@@ -304,7 +362,8 @@ dialog .draft-info { position: relative; isolation: isolate; }
 @media (prefers-reduced-motion: reduce) {
   .stage-pic, .stage-main, .works-img img, .stage-go { transition: none; animation: none !important; }
   .stage-ring.spin circle + circle { animation-duration: 6s; }
-  .pane-box, .flash { animation: none !important; }
+  .create-form, .pane-box, .recent-cell, .info-stage .draft-big { transition: none !important; }
+  .flash, .sum-pop, .create-below { animation: none !important; }
 }
 
 /* ---------- 全站：标题、按钮、开关、列表 ---------- */

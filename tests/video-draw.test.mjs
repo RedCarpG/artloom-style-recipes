@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { startServer, ROOT, waitFor } from './helpers.mjs';
+import { startServer, ROOT, waitFor, paneOpen, tray } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -145,6 +145,7 @@ test('创作页：视频选模型、时长，首帧；报价后确认才交；�
     const p = await b.newPage(), errors = [];
     p.setDefaultTimeout(20000);
     p.on('pageerror', e => errors.push(e.message));
+    await paneOpen(p);
     await p.goto(srv.base);
     await p.click('[data-createkind=video]');
     await p.waitForFunction(id => [...document.querySelectorAll('[data-createuse] option')].some(o => o.value.includes(id)), ID);
@@ -154,6 +155,7 @@ test('创作页：视频选模型、时长，首帧；报价后确认才交；�
     await p.locator('.create-ref', { hasText: '首帧' }).waitFor();
     const go = p.locator('[data-creatego]'), item = p.locator('[data-citem]').first();
     await go.click();
+    await tray(p);
     await item.locator('[data-ci=approve]').waitFor();
     assert.match(await item.textContent(), /视频 8 秒/);
     assert.match(await item.locator('[data-ci=approve]').textContent(), /生成视频（约 \$0\.8/);

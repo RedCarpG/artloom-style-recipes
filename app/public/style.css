@@ -1695,11 +1695,7 @@ body.drag-files .no-runs-line { display: none; }
 }
 .info-side > .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
-/* 首页「最近作品」一排 */
-.recent-works { margin-top: 24px; }
-.recent-works h2 { font-size: 16px; }
-.recent-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
-@media (max-width: 760px) { .recent-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 首页「最近作品」的小图 */
 .recent-cell { position: relative; aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: pointer; }
 .recent-cell:hover, .recent-cell:focus-visible { border-color: var(--accent); outline: none; }
 .recent-cell:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { startServer, ROOT, FIXTURE, waitFor } from './helpers.mjs';
+import { startServer, ROOT, FIXTURE, waitFor, tray } from './helpers.mjs';
 import { makeGlb } from './glb.mjs';
 import { createTask, importPath, sniffModel } from '../app/draft-tasks.mjs';
 import { deleteDrafts, draftFile, listDrafts, savePoster } from '../app/drafts.mjs';
@@ -188,6 +188,7 @@ test('页面：选图、哪一面、报价、确认、预览；导入的打开�
     await p.locator('[data-view3]').nth(1).selectOption('back');
     await p.click('#create-pane [data-paneclose]');
     await p.click('[data-creatego]');
+    await tray(p);
     await p.waitForSelector('[data-ci=approve]');
     assert.match(await p.textContent('[data-ci=approve]'), /生成 3D 模型（约 \$0\.4）/);
     assert.equal(posts.length, 0);

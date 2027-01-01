@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { startServer, FIXTURE, RECIPE } from './helpers.mjs';
+import { startServer, FIXTURE, RECIPE, paneOpen, tray } from './helpers.mjs';
 import { cleanOrigin, hrefOf } from '../app/running-jobs.mjs';
 
 let chromium = null;
@@ -56,6 +56,7 @@ test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在�
     const p = await b.newPage(), errors = [];
     p.setDefaultTimeout(20000);
     p.on('pageerror', e => errors.push(e.message));
+    await paneOpen(p);
     await p.goto(srv.base);
     assert.deepEqual(await p.locator('header nav a').allTextContents(), ['创作', '作品', '配方', '角色与风格']);
     const go = p.locator('[data-creatego]');
@@ -66,6 +67,7 @@ test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在�
     await p.locator('.create-ref img').waitFor();
     await go.click();
     const item = p.locator('[data-citem]').first();
+    await tray(p);
     await item.locator('[data-ci=approve]').waitFor();
     assert.match(await item.textContent(), /海边 <b>日落<\/b>/);
     let c = calls();
@@ -74,7 +76,9 @@ test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在�
     assert.match(c[0][0], /^海边[^]*角色：外貌以图1为准/);
     assert.equal(val(c[0], '--character'), 'Cirra');
     await p.reload();
+    await tray(p);
     await item.locator('[data-ci=approve]').click();
+    await tray(p);
     await item.locator('.create-done img').waitFor();
     c = calls();
     assert.equal(c.length, 2);
@@ -84,10 +88,12 @@ test('页面：描述 → 报价 → 确认后才出图；刷新后报价还在�
     await p.waitForFunction(() => createUi.plan);
     await p.fill('[data-createtext]', '在窗边看书');
     await go.click();
+    await tray(p);
     await item.locator('[data-ci=approve]').waitFor();
     c = calls().at(-1);
     assert.equal(val(c, '--recipe'), RECIPE);
     assert.equal(val(c, '--scene'), '在窗边看书');
+    await tray(p);
     await item.locator('[data-ci=drop]').click(); // 不出：不花钱
     // 视频：没填 key，没有能直接生成的模型，只建任务
     await p.click('[data-createkind=video]');
@@ -110,7 +116,7 @@ test('页面：刷新后填的内容、设置还在；两个窗口的待处理�
   const b = await chromium.launch();
   try {
     const c = await b.newContext(), errors = [];
-    const open = async () => { const p = await c.newPage(); p.setDefaultTimeout(20000); p.on('pageerror', e => errors.push(e.message)); await p.goto(srv.base); await p.waitForFunction(() => createUi.ready); return p; };
+    const open = async () => { const p = await c.newPage(); p.setDefaultTimeout(20000); p.on('pageerror', e => errors.push(e.message)); await paneOpen(p); await p.goto(srv.base); await p.waitForFunction(() => createUi.ready); return p; };
     const p = await open(), row = (q, t) => q.locator('[data-citem]', { hasText: t }), form = q => q.evaluate(() => [createUi.text, createUi.bar.ratio, createUi.bar.count]);
     await p.fill('[data-createtext]', '甲');
     await p.selectOption('[data-dbratio]', '1:1');
@@ -120,25 +126,33 @@ test('页面：刷新后填的内容、设置还在；两个窗口的待处理�
     assert.deepEqual(await form(p), ['甲', '1:1', 3], '刷新后还在');
     assert.equal(await p.inputValue('[data-createtext]'), '甲');
     await p.press('[data-createtext]', 'Control+Enter');
+    await tray(p);
     await row(p, '甲').locator('[data-ci=approve]').waitFor();
     // 另一个窗口：看得到甲；它报的价，这边也看得到，不互相盖掉
     const q = await open();
+    await tray(q);
     await row(q, '甲').waitFor();
     await q.fill('[data-createtext]', '乙');
     await q.click('[data-creatego]');
+    await tray(p);
     await row(p, '乙').locator('[data-ci=approve]').waitFor();
     await p.fill('[data-createtext]', '丙');
     await p.click('[data-creatego]');
+    await tray(p);
     await row(p, '丙').locator('[data-ci=approve]').waitFor();
     assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage['artloom.create']).slice(0, 3).map(x => x.text)), ['丙', '乙', '甲']);
     const before = calls().filter(a => a.includes('--resume')).length;
+    await tray(p);
     await row(p, '甲').locator('[data-ci=approve]').click();
+    await tray(q);
     await row(q, '甲').locator('.create-done img').waitFor();
     assert.equal(calls().filter(a => a.includes('--resume')).length, before + 1, '两个窗口都开着也只交一次');
+    await tray(q);
     await row(q, '乙').locator('[data-ci=drop]').click();
     await row(p, '乙').waitFor({ state: 'detached' });
     // 重新编辑：填回甲的描述和张数；原来写着的能撤销
     await p.selectOption('[data-dbcount]', '2');
+    await tray(p);
     await row(p, '甲').locator('[data-ci=edit]').click();
     await p.waitForFunction(() => createUi.text === '甲');
     assert.deepEqual(await form(p), ['甲', '1:1', 3]);
@@ -152,7 +166,7 @@ test('页面：刷新后填的内容、设置还在；两个窗口的待处理�
     await p.click('.create-preview summary');
     await p.waitForFunction(() => /画面：在雪地散步/.test(document.querySelector('[data-createprompt]').textContent));
     // 图片菜单「用于创作…」
-    const to = async k => { await row(p, '甲').locator('.create-done img').first().click({ button: 'right' }); await p.click('[data-menu=create]'); await p.click(`.imgmenu-pop [data-to="${k}"]`); };
+    const to = async k => { await tray(p); const im = row(p, '甲').locator('.create-done img').first(); await im.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await im.click({ button: 'right' }); await p.click('[data-menu=create]'); await p.click(`.imgmenu-pop [data-to="${k}"]`); };
     await to('video');
     await p.waitForFunction(() => createUi.kind === 'video' && createUi.refs.length === 1 && document.querySelector('.create-ref img'));
     await to('3d');

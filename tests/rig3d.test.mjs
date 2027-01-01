@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { startServer, ROOT, waitFor } from './helpers.mjs';
+import { startServer, ROOT, waitFor, tray } from './helpers.mjs';
 import { makeGlb } from './glb.mjs';
 import { glbInfo } from '../app/glb-info.mjs';
 import { listProviders } from '../app/providers.mjs';
@@ -168,6 +168,7 @@ test('页面：打开作品里的模型，选骨骼命名、报价、确认，�
     await p.selectOption('select[name=skeleton]', 'vrm');
     await shot('绑定骨骼');
     await p.click('dialog[open] form button.primary');
+    await tray(p);
     await p.waitForSelector('[data-ci=approve]');
     assert.match(await p.textContent('[data-ci=approve]'), /绑定骨骼（约 20 积分）/);
     assert.equal(named('tripo_rig_model').length, 0);

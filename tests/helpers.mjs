@@ -104,3 +104,7 @@ export async function startServer(env = {}) {
   };
   return { base, port, data, api, stop, log: () => log };
 }
+
+// 创作页：设置面板平时收着，要直接改面板里的下拉框就先开着；「待处理」收在左上角的按钮里，点开才看得到
+export const paneOpen = p => p.addInitScript(() => { try { localStorage['artloom.panel.make'] ??= '1'; } catch { /* 空白页 */ } });
+export const tray = async p => { await p.waitForSelector('[data-traybtn]'); if (!await p.evaluate(() => createUi.tray)) await p.click('[data-traybtn]'); };

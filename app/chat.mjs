@@ -21,6 +21,7 @@
 // - 模型写死，默认 Sonnet；对话框里可以换成 Haiku（小改动用，省用量），按钮也可以指定
 import fs from 'node:fs';
 import { aiChanges, revertJson } from './undo-merge.mjs';
+import { chatDiffs } from './chat-diff.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -285,6 +286,15 @@ export function createChat({ DATA, readCards, resolveImage, drawPlan = null }) {
     const base = path.join(DEFAULTS, 'styles'), p = path.resolve(base, String(id), 'style.json');
     return p.startsWith(base + path.sep) && fs.existsSync(p) ? p : null;
   }
+  // 配方里的出图：recipes/<配方>/outputs/… →「出图 r3，v2」；别的图返回空
+  function runOfImage(rel) {
+    const m = /^recipes\/([^/]+)\/(.+)$/.exec(rel);
+    if (!m) return '';
+    try {
+      const x = (JSON.parse(fs.readFileSync(path.join(DATA, 'recipes', m[1], 'recipe.json'), 'utf8')).runs || []).find(r => r.file === m[2]);
+      return x ? `出图 ${x.id}，${x.version}` : '';
+    } catch { return ''; }
+  }
   // 卡片当前内容（压成一行的 JSON，省一半字数）；读不出来就不附
   function cardText(rel) {
     try { return JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(DATA, rel), 'utf8'))); } catch { return null; }
@@ -455,7 +465,8 @@ ${card}`,
     turnRec = { before, after: null, edits: {} };
     snapshots.set(turn, turnRec);
     while (snapshots.size > 30) snapshots.delete(snapshots.keys().next().value);
-    thread.messages.push({ role: 'user', text, turn, ...(show ? { auto: true, show } : {}) });
+    const said = { role: 'user', text, turn, ...(show ? { auto: true, show } : {}) };
+    thread.messages.push(said);
     const reply = { role: 'assistant', text: '', tools: [], changed: [], turn };
     if (recap && switched) reply.tools.push(`换成了 ${codex ? 'Codex' : 'Claude'}，开了新对话（说过的话带过去了）`);
     else if (recap) reply.tools.push('前面聊得太长，开了新对话（说过的话带过去了）');
@@ -472,6 +483,11 @@ ${card}`,
     const imgs = [...new Set(images)].slice(0, MAX_IMAGES).map(r => ({ rel: r, src: resolveImage?.(r) })).filter(x => x.src && fs.existsSync(x.src));
     const thumbs = imgs.length ? await makeThumbs(imgs.map(x => x.src), path.join(DATA, '.chat', 'thumbs')) : [];
     const attached = imgs.map((x, i) => ({ ...x, thumb: thumbs[i] })).filter(x => x.thumb);
+    // 用户自己选的图：记在这句话上（页面在气泡里显示），告诉 AI 是哪次出图、哪一版
+    const chosen = !show && !blind && imgs.length > 0;
+    if (chosen) { said.images = imgs.map(x => x.rel); for (const x of attached) x.run = runOfImage(x.rel); save(); }
+    // 缩略图做不出来的（图太特别、不是 Windows）：不能悄悄少一张，让 AI 自己去看
+    const unseen = chosen ? imgs.filter(x => !attached.some(a => a.rel === x.rel)).map(x => `${x.rel}${(r => r ? `（${r}）` : '')(runOfImage(x.rel))}`) : [];
     // 打分时再从原图裁出手和脸放大（crops.py），每张图后面跟着它的放大图
     let cropNote = '';
     if (crops && attached.length) {
@@ -492,12 +508,13 @@ ${card}`,
     // unsure：第二遍放低门槛补上的，常把冰链、冰棱当成手
     const what = c => c.unsure ? `可能是${c.name.replace(/\d+$/, '')}的地方（检测不太确定，不是就忽略）` : `的${c.name.replace(/\d+$/, '')}（从原图裁出放大）`;
     const cropLine = (x, i) => (x.crops || []).map(c => `\n  图${i + 1}·${c.name} = 图${i + 1} 里${what(c)}`).join('');
-    const textOf = p => attached.length
+    const unseenNote = unseen.length ? `\n\n（附：用户${attached.length ? '还' : ''}选了这些图给你看，没能附上，先打开看再回答：\n${unseen.join('\n')}）` : '';
+    const textOf = p => (attached.length
       ? `${p}
 
 （附：下面按顺序附上了这些图（已缩小，看风格、构图够用），不用再 Read 它们：
-${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}）`
-      : p;
+${attached.map((x, i) => `图${i + 1} = ${x.rel}${x.run ? `（${x.run}）` : ''}${cropLine(x, i)}`).join('\n')}${chosen ? '\n这是用户选给你看的图，「这张」「这里」说的就是它们；和参考图的「图1、图2」编号无关。' : ''}）`
+      : p) + unseenNote;
     const content = [{ type: 'text', text: textOf(prompt) }];
     const imgBlock = f => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: fs.readFileSync(f).toString('base64') } });
     attached.forEach((x, i) => {
@@ -571,6 +588,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (asked !== reply.text) { reply.text = asked; reply.ask = true; }
       const after = snapshot();
       reply.changed = Object.keys(after).filter(r => after[r] !== before[r] && !onlyUser(turnRec.edits[r], before[r], after[r]));
+      if (reply.changed.length) { try { reply.diffs = chatDiffs(reply.changed, before, after, turnRec.edits); } catch (e) { console.error('[chat] 算改动前后的差别失败：', e.message); } }
       turnRec.after = Object.fromEntries(reply.changed.filter(r => r in after).map(r => [r, after[r]]));
       turnRec = null;
       thread.lastAt = Date.now();
@@ -578,7 +596,7 @@ ${attached.map((x, i) => `图${i + 1} = ${x.rel}${cropLine(x, i)}`).join('\n')}�
       if (card) { const now = rel && cardText(rel); thread.cardHash = now && hashOf(now); }
       Object.assign(reply, extra);
       save();
-      write({ type: 'done', changed: reply.changed, turn, usage: reply.usage || null, totals: usageTotals(), ...(reply.ask ? { ask: true } : {}), ...(reply.plans ? { plans: reply.plans } : {}), ...extra });
+      write({ type: 'done', changed: reply.changed, turn, usage: reply.usage || null, totals: usageTotals(), ...(reply.ask ? { ask: true } : {}), ...(reply.diffs ? { diffs: reply.diffs } : {}), ...(reply.plans ? { plans: reply.plans } : {}), ...extra });
       res.end();
     };
 

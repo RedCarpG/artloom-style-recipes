@@ -28,6 +28,15 @@ const createHere = () => /^(#\/?|#\/create)?$/.test(location.hash) && !DEMO || l
 const create3d = () => createUi.kind === '3d';
 const createBar = () => createUi.kind === 'video' ? createUi.vbar : create3d() ? createUi.mbar : createUi.bar;
 // 在网站做的：只列能做这一类的网站（工具清单的 kinds），自己加的网页都列
+// 选着的 3D 模型那一家既有 HD Model 又有 Smart Mesh：返回 { 现在哪种, 每种切过去用哪个模型 }（这次打开时选过的版本优先，没选过用档案里排第一的）；没得选返回 null
+function createMesh() {
+  const u = createUi, m = create3d() && !createIsSite() && createBar() ? drawBarModel(createBar()) : null, now = m && drawBarCaps(m).family;
+  if (!now) return null;
+  const own = createBar().models.filter(x => x.provider === m.provider), last = u.mesh ||= {};
+  last[m.provider + now] = m.id;
+  const to = Object.fromEntries(Object.keys(MESH_3D).map(f => { const l = own.filter(x => drawBarCaps(x).family === f); return [f, (l.find(x => x.id === last[m.provider + f]) || l[0])?.id]; }));
+  return Object.values(to).every(Boolean) ? { now, to } : null;
+}
 const createSites = () => createUi.sites.filter(([,, kinds]) => !kinds || kinds.includes(createUi.kind));
 const createIsSite = () => createUi.use.startsWith('site:');
 const createRecipe = () => createUi.kind === 'image' && createUi.recipe ? byId(LIB.recipes || [], createUi.recipe) : null;
@@ -436,11 +445,12 @@ function createReveal(it) {
 function createPaintSum() {
   const box = view.querySelector('[data-createsum]'), u = createUi, bar = createBar();
   if (!box) return;
-  const m = !createIsSite() && bar ? drawBarModel(bar) : null, c = m ? drawBarCaps(m) : null, diff = m ? drawBarChanges(bar) : [], solid = create3d();
+  const m = !createIsSite() && bar ? drawBarModel(bar) : null, c = m ? drawBarCaps(m) : null, diff = m ? drawBarChanges(bar) : [], solid = create3d(), mesh = createMesh();
   const b = (sec, html, tip, ch = false) => `<button type="button" data-pane="${sec}" class="${ch ? 'changed' : ''}" title="${esc(tip)}${ch ? '（与配方不同）' : ''}" aria-label="${esc(tip)}">${html}</button>`;
   const name = m ? modelLabel(m) : u.use === 'site:*' ? u.other.trim() || '其他网站' : createIsSite() ? u.sites.find(([id]) => 'site:' + id === u.use)?.[1] || '网站' : '读取中…';
   const ratio = solid ? '' : createIsSite() ? u.siteRatio : bar?.ratio, refs = createRefs().length + (createRecipe() ? u.plan?.refs?.length || 0 : 0), rest = diff.filter(x => x !== '比例' && x !== '分辨率');
   box.innerHTML = b('use', `${cineIcon(!m ? 'globe' : c.local ? 'chip' : 'cloud')}<span class="sum-name">${esc(name)}</span>`, `${!m ? '在网站完成' : c.local ? '本机，免费' : '在线，先报价'}：${name}`)
+    + (mesh ? b('mesh', `${meshPic(mesh.now, 20)}${MESH_3D[mesh.now].name}`, `${MESH_3D[mesh.now].name}：${MESH_3D[mesh.now].tip}`) : '')
     + (ratio ? b('ratio', `${ratioBox(ratio, 18)}${esc(ratio)}`, `比例 ${ratio}`, diff.includes('比例')) : '') + (m && !c.local && c.resolutions?.length ? b('res', esc(bar.resolution), `分辨率 ${bar.resolution}`, diff.includes('分辨率')) : '')
     + (m && c.durations ? b('dur', `${cineIcon('clock', 16)}${bar.duration} 秒`, `时长 ${bar.duration} 秒`) : '') + (m && c.textures ? b('tex', esc(c.textures.find(t => t.id === bar.texture)?.name || ''), '贴图') : '')
     + (m && u.kind === 'image' ? b('count', `×${bar.count}`, `${bar.count} 张`) : '') + (u.kind === 'image' && !createRecipe() && (LIB.characters || []).length ? b('who', `${cineIcon('who', 16)}${createWho() ? `<span class="sum-name">${esc(createWho().name)}</span>` : ''}`, createWho() ? `角色：${createWho().name}` : '选择角色') : '') + b('refs', `${cineIcon('image', 16)}${refs || '+'}`, refs ? `图片 ${refs} 张` : solid || u.kind === 'video' ? '添加图片' : '添加参考图') + (rest.length ? b('bar', `改了 ${rest.length} 项`, rest.join('、'), true) : '')
@@ -455,7 +465,7 @@ function createPaintSum() {
 }
 // 点「现在的设置」里的一项：选项在它上方展开，点一个就生效、收起。选项照面板里的那一组画，点了也交给面板那边，只有一份逻辑；
 // 参考图是把面板里的那一段整个搬过来，收起时搬回去
-const CREATE_POP = { use: '.opts-use', ratio: '.opts-ratio', res: '.opts-res', dur: '.opts-dur', tex: '.opts-tex', count: '.opts-count', who: '.opts-who' };
+const CREATE_POP = { use: '.opts-use', mesh: '.opts-mesh', ratio: '.opts-ratio', res: '.opts-res', dur: '.opts-dur', tex: '.opts-tex', count: '.opts-count', who: '.opts-who' };
 function createPop(sec, focus = true) {
   const box = view.querySelector('[data-createpop]');
   if (!box) return;
@@ -524,7 +534,7 @@ async function createPickRecipe(id) {
 }
 const createRecipes = () => (LIB.recipes || []).filter(x => !isConvert(x) && (x.versions || []).length);
 function createPaint() {
-  const u = createUi, r = createRecipe(), video = u.kind === 'video', solid = create3d(), models = createBar()?.models || [], old = view.querySelector('.create-page');
+  const u = createUi, r = createRecipe(), video = u.kind === 'video', solid = create3d(), models = createBar()?.models || [], mesh = createMesh(), old = view.querySelector('.create-page');
   const opt = (v, n, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`;
   const kind = (v, t) => `<button type="button" class="chip ${u.kind === v ? 'on' : ''}" data-createkind="${v}" aria-pressed="${u.kind === v}" aria-label="${t}">${cineIcon(v)}<span>${t}</span></button>`;
   const recipes = video || solid ? [] : createRecipes(), noScene = r && u.plan && !u.plan.scenable, pane = old ? old.classList.contains('pane') : cinePanelOpen('make', Infinity);
@@ -551,6 +561,7 @@ function createPaint() {
     ${cinePanelHtml('create-pane', '设置', `
       <div class="pane-sec" data-createusebox><label>模型 <select data-createuse>${modelOptions(models, { selected: m => m.id === u.use })}<optgroup label="在网站完成">${createSites().map(([id, n]) => opt('site:' + id, n, u.use)).join('')}${opt('site:*', '其他网站…', u.use)}</optgroup></select></label>
         ${u.use === 'site:*' ? `<label class="small">网站名称 <input data-createother maxlength="60" value="${esc(u.other)}" ${solid ? 'placeholder="例如 Tripo、Meshy"' : ''}></label>` : ''}
+        ${mesh ? `<label>类型 <select data-createmesh>${Object.entries(MESH_3D).map(([f, x]) => `<option value="${f}" ${f === mesh.now ? 'selected' : ''}>${x.name}：${x.tip}</option>`).join('')}</select></label>` : ''}
         ${models.length > 1 && !createIsSite() ? '<button type="button" class="btn" data-compare title="同一段描述交给几个模型，先看合计报价，确认后再生成，并排挑选">对比模型…</button>' : ''}</div>
       ${!r && chars.length ? `<div class="pane-sec"><label>角色 <select data-createwho><option value="">不指定</option>${chars.map(c => opt(c.id, c.name, u.who)).join('')}</select></label></div>` : ''}
       <div class="pane-sec" data-createrefs></div>
@@ -571,6 +582,7 @@ function createPaint() {
   fold.innerHTML = `<summary><span class="use-now">${cineIcon(useIcon(u.use))}<span><small>模型</small>${esc(cur ? modelLabel(cur, 'long') : view.querySelector('[data-createuse]').selectedOptions[0]?.textContent || '读取中…')}</span></span><span class="use-tag">${!models.length && !u.use ? '' : u.use.startsWith('site:') ? '网站' : useIcon(u.use) === 'chip' ? '免费' : '先报价'}</span></summary>`;
   fold.append(use.querySelector('.opts-list')); use.prepend(fold);
   fold.ontoggle = () => { u.useOpen = fold.open; };
+  pickTiles(view.querySelector('[data-createmesh]'), { title: '类型', cls: 'opts-mesh tiles', draw: o => `${meshPic(o.value)}<b>${MESH_3D[o.value].name}</b><small>${MESH_3D[o.value].word}</small>` });
   pickTiles(view.querySelector('[data-createwho]'), { title: '角色', cls: 'opts-who', draw: o => { const c = byId(chars, o.value), f = c && face(c); return `${f ? `<img src="${f}" ${LAZY} alt="">` : `<i>${cineIcon(c ? 'who' : 'x')}</i>`}<span>${esc(o.textContent)}</span>`; } });
   view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; u.shown = null; u.show = 0; createFitUse(); createPaint(); });
   const fit = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px'; };
@@ -598,6 +610,7 @@ function createPaint() {
   createDirectOn();
   on('[data-compare]', 'onclick', compareOpen); // create-compare.js
   on('[data-createuse]', 'onchange', e => createUse(e.target.value));
+  on('[data-createmesh]', 'onchange', e => createUse(mesh.to[e.target.value]));
   on('.create-preview', 'ontoggle', e => { u.preview = e.target.open; if (u.preview) { createPreview(); if (createRecipe()) createPlan().then(createPreview); } });
   const form = view.querySelector('.create-form'), files = l => [...l].filter(f => f.type.startsWith('image/'));
   form.ondragover = e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };

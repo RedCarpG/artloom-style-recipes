@@ -240,7 +240,7 @@ function useModelsHtml(d) {
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.videos || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['视频', m.note].filter(Boolean).join(' · '))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
-      + (c.models3d || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(['3D 模型', m.note].filter(Boolean).join(' · '))}</span></span></span>
+      + (c.models3d || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc([m.family || '3D 模型', m.note].filter(Boolean).join(' · '))}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')
       + (c.rigs || []).map(m => `<div class="ml-row sub"><span class="ml-name" title="${esc(m.note)}"><span class="ml-txt"><b>${esc(m.name)}</b><span class="muted small">${esc(m.note)}</span></span></span>
         <span class="muted small">${m.price ? esc(priceWord(m.price)) : '价格见官网'}</span></div>`).join('')

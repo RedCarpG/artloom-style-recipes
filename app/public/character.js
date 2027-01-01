@@ -20,14 +20,12 @@ function refsPanel(kind, x) {
   const fresh = new Set(newRefs(x).map(f => f.file));
   const fig = (f, folder) => refFigure(x, { ...f, folder }, fresh.has(f.file));
   const card = kind === 'characters' ? '角色卡里的特征和提示词' : '风格卡里的风格要点';
-  return `<div class="panel" id="sec-refs"><h2>参考图${kind === 'characters' ? ' <span class="h2-acts"><button class="btn" id="tidynames" title="按规则统一文件夹名和文件名，确认清单后执行">整理文件名</button></span>' : ''}</h2>
+  return `<div class="panel" id="sec-refs"><div class="panel-head drop-head"><h2>参考图</h2><span class="acts">${kind === 'characters' ? '<button class="btn" id="tidynames" title="按规则统一文件夹名和文件名，确认清单后执行">整理文件名</button>' : ''}</span>${dropLabel({ id: 'refdrop', file: 'reffile', small: allRefs(x).length, text: '拖图到这里、点击选择文件，或 Ctrl+V 粘贴', title: kind === 'characters' ? '拖入下方某个造型可直接归类；拖到此处、选择文件或粘贴时，会逐张询问所属造型' : '' })}</div>
     ${fresh.size ? `<div class="analyze"><span title="即带「新」标记的图片。分析后，${card}才能使用这些图中的信息；仅作补充和修正，有出入时会先询问">${fresh.size} 张新图未分析</span>
       <span class="acts"><button class="btn primary" data-askfresh data-askimages="${esc(JSON.stringify([...fresh].map(f => `${x._dir}/${f}`)))}" data-askshow="让 AI 分析${kind === 'characters' ? '角色' : '风格'}「${esc(x.name)}」新加的 ${fresh.size} 张参考图" data-askclaude="分析这张卡片还没分析过的参考图（附在后面了，不用再 Read），更新卡片">让 AI 分析</button>
         <details class="head-menu right"><summary class="btn" title="更多操作" aria-label="更多操作">⋯</summary><div class="head-menu-pop">
           <button type="button" data-copy="${esc(analyzeAsk(kind, x))}" title="${esc(analyzeAsk(kind, x))}">复制这段文字，用于其他 AI 对话</button>
           <button type="button" id="skipall" title="移除「新」标记，卡片不变">全部无需分析</button></div></details></span></div>` : ''}
-    <label class="drop" id="refdrop" ${kind === 'characters' ? 'title="拖入下方某个造型可直接归类；拖到此处、选择文件或粘贴时，会逐张询问所属造型"' : ''}>拖图到这里、点击选择文件，或 Ctrl+V 粘贴
-      <input type="file" id="reffile" accept="image/*" multiple hidden></label>
     ${kind === 'characters' ? lookGroups(x, fig) : `<div class="look-group drop-target" data-droplook="">${up.length ? `<div class="refs">${up.map(f => fig(f, false)).join('')}</div>` : ''}
       <div class="drop-hint">拖入参考图，直接保存</div></div>`}
     <div class="folder-bar">

@@ -23,10 +23,17 @@ const pageSightFns = [];
 const onPageSight = f => pageSightFns.push(f);
 const pageSightTell = () => pageSightFns.forEach(f => f(!pageUnseen()));
 document.addEventListener('visibilitychange', pageSightTell);
-if (window.IntersectionObserver) new IntersectionObserver(l => {
-  const off = !l.at(-1).isIntersecting;
-  if (off !== pageOffView) { pageOffView = off; pageSightTell(); }
-}).observe(document.documentElement);
+if (window.IntersectionObserver) {
+  // 看一块固定铺满窗口的空元素，不看 <html>：<html> 要是写了 height: 100%，滚过一屏它就出了窗口，会误判成看不见
+  const eye = document.createElement('div');
+  eye.id = 'page-eye'; eye.setAttribute('aria-hidden', 'true');
+  eye.style.cssText = 'position:fixed;inset:0;z-index:-1;visibility:hidden;pointer-events:none';
+  document.documentElement.append(eye);
+  new IntersectionObserver(l => {
+    const off = !l.at(-1).isIntersecting;
+    if (off !== pageOffView) { pageOffView = off; pageSightTell(); }
+  }).observe(eye);
+}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

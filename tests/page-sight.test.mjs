@@ -36,6 +36,12 @@ test('嵌着切走：空闲时一次都不查，回来马上查；有任务在�
       const run = async secs => { asked = []; for (let i = 0; i < secs; i++) { await p.clock.runFor(1000); await f.evaluate(() => fetch('data:,')); } return [...new Set(asked)].sort(); };
       const ALL = ['/api/comfy/status', '/api/drafts/downloads', '/api/jobs', '/api/version'];
       assert.deepEqual(await run(65), ALL, '看得见时照常查');
+      // 滚过一屏不算看不见：<html> 只有一屏高时也一样（别的样式改成 height: 100% 也不会误判）
+      const long = on => f.evaluate(on => { document.documentElement.style.height = on ? '100%' : ''; document.body.style.minHeight = on ? '4000px' : ''; scrollTo(0, on ? 2500 : 0); return scrollY; }, on);
+      assert.equal(await long(true), 2500);
+      assert.deepEqual(await run(65), ALL, '滚过一屏照常查');
+      assert.equal(await f.evaluate('pageOffView'), false);
+      await long(false);
       if (!embed) { assert.deepEqual(errors, []); await p.close(); continue; }
       const style = async (css, off) => { asked = []; await p.evaluate(c => { document.querySelector('iframe').style.cssText = 'border:0;width:100%;height:100%;' + c; }, css); await waitFor(() => f.evaluate('pageOffView'), { until: v => v === off, what: '认出切走、回来', timeout: 15000 }); };
       for (const css of ['display:none', 'position:absolute;left:-5000px']) {

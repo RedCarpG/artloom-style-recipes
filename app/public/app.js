@@ -24,7 +24,7 @@
 //   comfy-plugins.js 模型页的「ComfyUI 插件」、工作流「检查本机」缺节点旁的「安装」（只装模型档案、工作流里写明的插件）
 //   civitai.js「Civitai」页（从模型页进）：搜底模、LoRA、工作流，下载装进 ComfyUI
 //   chat-draw.js「问 AI」里的出图提议卡片（AI 写提议，用户点「出图」才出；chat.js 画消息时带上；排在 app.js 前，只放函数）
-//   external-edit.js 用外部软件打开出图、回到窗口时收回改过的图、设置里的「图片软件」
+//   external-edit.js 用外部软件打开出图、回到窗口时收回改过的图、用外部软件打开 3D 模型、设置里的「图片软件」「3D 查看软件」
 //   side-by-side.js 并排对比：作品多选后的「对比」、一批作品的「对比这一批」；几张同步放大（配方页的并排对比也用）
 //   finder.js 快速查找：顶栏的「查找」和 Ctrl+K，找配方、角色、作品、模型、在线服务、页面和设置（新页面、新设置要在 FIND_PLACES 里加一行）
 //   tool-jobs.js 创作页的「其他工具」：别的项目、AI 直接跑出图命令的任务，进度和成品（后台 app/tool-jobs.mjs）
@@ -34,16 +34,18 @@
 
 // ---------- 全局点击 ----------
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-copy],[data-copyimg],[data-reveal],[data-zoom]');
+  const t = e.target.closest('[data-copy],[data-copyimg],[data-reveal],[data-open3d],[data-zoom]');
   if (!t) return;
-  // 对话框里的按钮各自绑了事件；只有对话框里的图（[data-zoom]，大图本身除外）在这里管：大图叠在对话框上面开（images.js 的 viewerLayer）
+  // 这两个在页面和对话框里都一样
+  if (t.dataset.reveal) return void reveal(t.dataset.reveal);
+  if (t.dataset.open3d) return void openModel3d(t.dataset.open3d); // external-edit.js
+  // 对话框里别的按钮各自绑了事件；只有对话框里的图（[data-zoom]，大图本身除外）在这里管：大图叠在对话框上面开（images.js 的 viewerLayer）
   if (modal.contains(t) || viewerLayer.contains(t)) {
     if (t.dataset.zoom && !t.closest('.viewer')) { e.preventDefault(); const z = zoomItem(t); showImage(z.src, z.caption, z.ctx, zoomList(t)); }
     return;
   }
   if (t.dataset.copy != null) copyText(t.dataset.copy);
   else if (t.dataset.copyimg) copyImage(t.dataset.copyimg);
-  else if (t.dataset.reveal) reveal(t.dataset.reveal);
   else if (t.dataset.zoom) { const z = zoomItem(t); showImage(z.src, z.caption, z.ctx, zoomList(t)); }
 });
 

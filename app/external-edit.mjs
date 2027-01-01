@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { startDetached } from './open-file.mjs';
-import { DATA, IMAGE_EXT, inside, readJson, readSettings, updateSettings, writeJsonAtomic } from './paths.mjs';
+import { externalApp } from './external-app.mjs';
+import { DATA, IMAGE_EXT, inside, readJson, writeJsonAtomic } from './paths.mjs';
 import { safeName } from './cards.mjs';
 import { nextRunId, recipePath } from './recipes.mjs';
 import { today, withRecipeLock } from './convert.mjs';
@@ -19,46 +19,8 @@ const KEEP_DAYS = 14;
 const sha = buf => crypto.createHash('sha1').update(buf).digest('hex');
 
 // ---- 用哪个软件 ----
-// 常见图片软件的安装位置（Windows），* 是版本号那一段。只列真的装着的
-const KNOWN = [['Krita', 'Krita (x64)/bin/krita.exe'], ['Photoshop', 'Adobe/Adobe Photoshop*/Photoshop.exe'], ['CLIP STUDIO PAINT', 'CELSYS/CLIP STUDIO */CLIP STUDIO PAINT/CLIPStudioPaint.exe'],
-  ['GIMP', 'GIMP */bin/gimp-*.exe'], ['Aseprite', 'Aseprite/Aseprite.exe'], ['Aseprite', 'Steam/steamapps/common/Aseprite/Aseprite.exe'], ['Paint.NET', 'paint.net/paintdotnet.exe'], ['SAI', 'PaintToolSAI*/sai*.exe']];
-export function findEditors(roots) {
-  const out = [];
-  for (const root of roots) for (const [name, pat] of KNOWN) {
-    let at = [root];
-    for (const seg of pat.split('/')) {
-      if (!seg.includes('*')) { at = at.map(d => path.join(d, seg)); continue; }
-      const re = new RegExp('^' + seg.split('*').map(s => s.replace(/[.\\+?^${}()|[\]]/g, '\\$&')).join('.*') + '$', 'i');
-      at = at.flatMap(d => { try { return fs.readdirSync(d).filter(n => re.test(n)).map(n => path.join(d, n)); } catch { return []; } });
-    }
-    const hit = at.filter(p => fs.existsSync(p)).sort().pop();
-    if (hit && !out.some(e => e.name === name)) out.push({ name, path: hit });
-  }
-  return out;
-}
-const programRoots = () => process.platform === 'win32' ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean) : [];
-export function editorView() {
-  const own = readSettings().imageEditor || '', found = findEditors(programRoots());
-  return { path: own, name: own ? found.find(e => e.path === own)?.name || path.basename(own).replace(/\.(exe|app)$/i, '') : '', missing: !!own && !fs.existsSync(own), found };
-}
-export function setEditor(p) {
-  const s = String(p || '').trim().replace(/^"(.*)"$/, '$1');
-  if (s) {
-    if (!path.isAbsolute(s) || !fs.existsSync(s)) throw new Error('找不到此程序，请填写完整路径');
-    // 直接当程序启动：只收程序本身，脚本、文档不收
-    if (process.platform === 'win32' ? !/\.exe$/i.test(s) : fs.statSync(s).isDirectory() && !/\.app$/.test(s)) throw new Error('请选择图片软件的程序文件' + (process.platform === 'win32' ? '（.exe）' : ''));
-  }
-  updateSettings(x => { if (s) x.imageEditor = s; else delete x.imageEditor; });
-  return editorView();
-}
-function launch(file) {
-  const ed = editorView();
-  if (ed.missing) throw new Error('设置中的图片软件已不存在，请在「设置」中重新选择：' + ed.path);
-  // 没选就交给系统：Windows 是看图默认用的那个程序
-  const [cmd, args] = ed.path ? (process.platform === 'darwin' && /\.app$/.test(ed.path) ? ['open', ['-a', ed.path, file]] : [ed.path, [file]])
-    : process.platform === 'win32' ? ['explorer.exe', [file]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [file]];
-  return startDetached(cmd, args, '图片软件').then(() => ed.name || '系统默认软件');
-}
+const editor = externalApp({ key: 'imageEditor', what: '图片软件', known: [['Krita', 'Krita (x64)/bin/krita.exe'], ['Photoshop', 'Adobe/Adobe Photoshop*/Photoshop.exe'], ['CLIP STUDIO PAINT', 'CELSYS/CLIP STUDIO */CLIP STUDIO PAINT/CLIPStudioPaint.exe'],
+  ['GIMP', 'GIMP */bin/gimp-*.exe'], ['Aseprite', 'Aseprite/Aseprite.exe'], ['Aseprite', 'Steam/steamapps/common/Aseprite/Aseprite.exe'], ['Paint.NET', 'paint.net/paintdotnet.exe'], ['SAI', 'PaintToolSAI*/sai*.exe']] });
 
 // ---- 一次次打开的记录 ----
 const sessionFile = dir => path.join(dir, 'session.json');
@@ -79,7 +41,7 @@ export async function openExternal(id, runId) {
     fs.writeFileSync(path.join(dir, s.name), buf);
     saveSession(s);
   }
-  return { editor: await launch(path.join(s.dir, s.name)), file: s.name };
+  return { editor: await editor.launch(path.join(s.dir, s.name)), file: s.name };
 }
 
 // 软件可能正写到一半：刚动过的等它停下来，还要读得出宽高；PNG 要有结尾
@@ -150,8 +112,8 @@ function prune(s, st) {
 
 Object.assign(routes, {
   // 设置里的「图片软件」：{ path, name, missing, found: [{ name, path }] }；存：{ path }，传空改回系统默认
-  'GET /api/image-editor': () => editorView(),
-  'POST /api/image-editor': async req => setEditor((await body(req)).path),
+  'GET /api/image-editor': () => editor.view(),
+  'POST /api/image-editor': async req => editor.set((await body(req)).path),
   // 用外部软件打开一张出图（拷出来的一份）→ { editor, file }
   'POST /api/recipes/:id/runs/:run/open-external': async (req, { id, run }) => {
     const { src } = findRun(id, run);

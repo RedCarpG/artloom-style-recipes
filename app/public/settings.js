@@ -48,7 +48,8 @@ async function settingsDialog(tab = 'settings') {
     <section class="set-group"><div class="set-row"><h3 title="图片右键菜单可「设为桌面背景」「放进壁纸文件夹」；在此查看或更换文件夹。仅支持 Windows">${cineIcon('desk')}桌面壁纸</h3>
       <button type="button" class="btn" data-wallpaper>壁纸文件夹…</button></div></section>
     <section class="set-group" id="set-lan">${lanSectionHtml(null)}</section>
-    <section class="set-group" id="set-editor">${editorSectionHtml(null)}</section>
+    <section class="set-group" id="set-editor">${extAppHtml('set-editor')}</section>
+    <section class="set-group" id="set-viewer3d">${extAppHtml('set-viewer3d')}</section>
     ${restartSection()}`;
   const about = `
     <div class="about">
@@ -77,7 +78,7 @@ async function settingsDialog(tab = 'settings') {
   const still = () => seq === settingsDialog.seq && modal.open;
   modal.querySelector('[data-gomodels]').onclick = openModelSettings;
   bindNotifySection();
-  bindEditorSection(still);
+  for (const id of Object.keys(EXT_APPS)) bindExtApp(id, still); // external-edit.js
   bindLanSection(still);
   api('GET', '/api/draw/choices').catch(() => null).then(d => {
     if (!still()) return;

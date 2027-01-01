@@ -4,14 +4,15 @@
 //   刷新过页面、页面没接上的任务（单张转换、几批在线模型里靠前的）在发起页也显示，免得看不到。
 // - 一个任务：一行「在出什么 + 状态小标」；几个：合成一行「出图中 2」，点开是列表（列表往上展开）。
 // - 出好了：小标变「出好了」，点了去看图（对话框里出的设定图去「作品」页），8 秒后或点过就消失；没出成：小标「没出成」，原因在悬停和那一行里，点 × 才消失。
+// - 其他工具发起的（kind: 'tool'，tool-jobs.js）：在创作页列着，那一页不显示小卡；点了去创作页看进度，做好了直接打开成品。
 // - 只在这次打开页面后见过它在出的才报「出好了」（刷新页面不会冒出一堆旧的）。
 // - 轮询：有别处的任务在出每 2 秒一次；只有发起页上的在出 6 秒一次（看它出完没，出完了别到别的页面再报）；
-//   没有在出的就停，切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停。
+//   没有在出的每 10 秒问一次（其他工具随时可能开始），切页面、关对话框、回到窗口时问一次；页面藏起来（最小化、切到别的标签）时停。
 // 普通脚本（不是模块），用 core.js 的 api、esc、LIB、modal、ui、drawShown，recipe-draw.js 的 drawProgressCalc（运行时才调，不受加载顺序限制）。
 'use strict';
 
-const DC_FAST = 2000, DC_SLOW = 6000, DC_DONE_MS = 8000;
-const dc = { jobs: [], seen: new Set(), gone: new Set(), doneAt: new Map(), open: false, timer: null, asking: false, el: null };
+const DC_FAST = 2000, DC_SLOW = 6000, DC_IDLE = 10000, DC_DONE_MS = 8000;
+const dc = { jobs: [], seen: new Set(), gone: new Set(), doneAt: new Map(), open: false, timer: null, at: 0, asking: false, el: null };
 
 // 地址比较：解开百分号编码再比（#/recipe/%E5%A4%A9 和 #/recipe/天 是同一页）
 // 首页就是「创作」页（演示版不是）
@@ -20,6 +21,7 @@ const dcNorm = h => { if (!(typeof DEMO !== 'undefined' && DEMO) && /^#?\/?$/.te
 const dcShownAt = x => typeof drawShown !== 'undefined' ? drawShown.get(x.id) : undefined;
 // 这个任务的进度现在就在眼前：在显示它进度的那一页；对话框里出的还要对话框开着
 function dcHere(x) {
+  if (x.kind === 'tool') return dcNorm(location.hash) === '#/create';
   const at = dcShownAt(x);
   if (at == null || dcNorm(location.hash) !== dcNorm(at)) return false;
   // 对话里的出图卡片：进度在「问 AI」面板里，面板开着才算在眼前
@@ -54,6 +56,7 @@ function dcTitle(x) {
     case 'convert': return `${rn} · 转换`;
     case 'batch': return `${rn} · 批量重转`;
     case 'chat': return `问 AI · ${[rn, ver].filter(Boolean).join(' · ') || x.label || '出图'}`;
+    case 'tool': return `${x.from} · ${toolWhat(x)}`;
     case 'create': return `创作 · ${rn || cn || (MEDIA_WORD[x.media] || '出图')}`;
     default: return rn || cn || '出图';
   }
@@ -107,6 +110,12 @@ function dcGo(x) {
   const to = dcTarget(x);
   if (!dcActive(x)) dc.gone.add(x.id);
   dc.open = false;
+  if (x.kind === 'tool') { // tool-jobs.js
+    dcPaint();
+    if (x.state === 'done' && x.files?.length) return toolOpen(x);
+    location.hash = '#/create';
+    return;
+  }
   // 配方：切到出图的那一版（和点系统通知一样，notify.js 的 notifyGo）
   if (x.recipe && x.version && typeof ui !== 'undefined') ui.version[x.recipe] = x.version;
   if (dcNorm(location.hash) === dcNorm(to)) { if (typeof render === 'function') render(); dcPaint(); }
@@ -125,17 +134,19 @@ function dcTake(jobs) {
   }
   dc.jobs = jobs;
 }
+// 还要接着问的：在出的，和其他工具正在报价的（小卡不显示，创作页列着）
+const dcAsk = () => dc.jobs.filter(x => (dcActive(x) || x.state === 'quoting') && !dc.gone.has(x.id));
 function dcNext() {
   clearTimeout(dc.timer); dc.timer = null;
   if (document.hidden) return;
-  const act = dc.jobs.filter(x => dcActive(x) && !dc.gone.has(x.id));
+  const act = dcAsk();
   const doneShown = dcVisible().filter(x => x.state === 'done');
-  const wait = act.some(x => !dcHere(x)) ? DC_FAST : act.length ? DC_SLOW : doneShown.length ? 1000 : 0;
+  const wait = act.some(x => x.kind === 'tool' || !dcHere(x)) ? DC_FAST : act.length ? DC_SLOW : doneShown.length ? 1000 : typeof DEMO !== 'undefined' && DEMO ? 0 : DC_IDLE;
   if (wait) dc.timer = setTimeout(dcTick, wait);
 }
 // 只是出好了的在倒计时（没有在出的）：不问后台，到点拿掉
 function dcTick() {
-  if (dc.jobs.some(x => dcActive(x) && !dc.gone.has(x.id))) return dcPoll();
+  if (dcAsk().length || Date.now() - dc.at >= DC_IDLE - 500) return dcPoll();
   dcExpire(); dcPaint(); dcNext();
 }
 function dcExpire(now = Date.now()) {
@@ -143,8 +154,8 @@ function dcExpire(now = Date.now()) {
 }
 async function dcPoll() {
   if (dc.asking) return;
-  dc.asking = true;
-  try { const d = await api('GET', '/api/jobs'); dcTake(d?.jobs || []); } catch { /* 后台没开（正在重启）：下次再问 */ }
+  dc.asking = true; dc.at = Date.now();
+  try { const d = await api('GET', '/api/jobs'); dcTake(d?.jobs || []); if (typeof toolJobsTake === 'function') toolJobsTake(dc.jobs); } catch { /* 后台没开（正在重启）：下次再问 */ }
   finally { dc.asking = false; }
   dcExpire(); dcPaint(); dcNext();
 }

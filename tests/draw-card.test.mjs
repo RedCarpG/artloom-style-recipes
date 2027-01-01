@@ -123,7 +123,7 @@ function loadCard({ hash = '#/', modalOpen = false } = {}) {
   };
   ctx.render = () => { ctx.rendered++; };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'app', 'public', 'draw-card.js'), 'utf8')
-    + '\nthis.T = { dc, dcVisible, dcTake, dcHtml, dcPaint, dcGo, dcNext, dcHere, DC_FAST, DC_SLOW };', ctx);
+    + '\nthis.T = { dc, dcVisible, dcTake, dcHtml, dcPaint, dcGo, dcNext, dcHere, DC_FAST, DC_SLOW, DC_IDLE };', ctx);
   ctx.T.dc.el = el;
   return { ...ctx.T, ctx, el, timers };
 }
@@ -230,7 +230,7 @@ test('页面：没出成显示原因和 ✕；几个任务合成一行「出图�
   assert.match(c.el.innerHTML, /class="dc-err small"[^>]*>显存不够</);
 });
 
-test('页面：轮询——别处有在出的 2 秒；只有发起页上的在出放慢；没有在出的就停；页面藏起来停', () => {
+test('页面：轮询——别处有在出的 2 秒；只有发起页上的在出放慢；没有在出的 10 秒问一次（其他工具随时会开始）；页面藏起来停', () => {
   const c = loadCard({ hash: '#/' });
   c.dcTake([recipeJob()]);
   c.dcNext();
@@ -239,12 +239,12 @@ test('页面：轮询——别处有在出的 2 秒；只有发起页上的在�
   c.ctx.drawShown.set('comfy:1', '#/recipe/r1');
   c.dcNext();
   assert.equal(c.timers.at(-1), c.DC_SLOW);
-  const n = c.timers.length;
   c.dcTake([]);
   c.dcNext();
-  assert.equal(c.timers.length, n, '没有任务：不再问');
+  assert.equal(c.timers.at(-1), c.DC_IDLE);
   c.dcTake([recipeJob()]);
   c.ctx.document.hidden = true;
+  const n = c.timers.length;
   c.dcNext();
   assert.equal(c.timers.length, n, '页面藏起来：不问');
 });

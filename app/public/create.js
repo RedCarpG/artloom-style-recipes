@@ -265,6 +265,7 @@ function createPaint() {
       <details class="create-preview" ${u.preview ? 'open' : ''} ${solid ? 'hidden' : ''}><summary class="small">查看完整提示词</summary><div class="task-prompt-full small" data-createprompt></div></details>
       ${createBar() && !models.length ? `<p class="muted small">${solid ? '尚未启用可生成 3D 模型的服务（如 Tripo、Meshy），目前只能建立网站任务。<a href="#/models">前往「模型」页登录或填写密钥</a>' : video ? '尚未启用可直接生成视频的服务，目前只能建立网站任务。<a href="#/models">前往「模型」页填写密钥</a>' : '本机未启用出图模型，目前只能建立网站任务。<a href="#/models">前往「模型」页启用</a>'}</p>` : ''}
     </section>
+    <section data-tooljobs></section>
     <section data-createitems></section></div>`;
   const on = (sel, ev, fn) => { const el = view.querySelector(sel); if (el) el[ev] = fn; };
   view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; createFitUse(); createPaint(); });
@@ -281,6 +282,7 @@ function createPaint() {
   form.ondrop = e => { const fs = files(e.dataTransfer?.files || []); if (fs.length) { e.preventDefault(); createAddRefs(fs); } };
   createPaintGo();
   createPaintWarn();
+  toolJobsPaint(); // tool-jobs.js
   createPaintItems();
   document.onpaste = e => { const fs = files(e.clipboardData?.files || []); if (fs.length && !document.querySelector('dialog[open]') && !e.target.closest?.('#chat')) { e.preventDefault(); createAddRefs(fs); } };
 }

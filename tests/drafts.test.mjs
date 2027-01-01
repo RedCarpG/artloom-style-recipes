@@ -321,7 +321,7 @@ test('页面：角色页列出画这个角色的草稿，点「存进…」存�
     // 草稿页多选：只看没指定角色的，全选，一次指定
     await p.goto(srv.base + '/#/drafts');
     await p.click('[data-draftsel=on]');
-    await p.selectOption('[data-workswho]', '-');
+    await p.click('[data-facet=who][data-v="-"]');
     assert.equal(await p.locator('figure[data-draft]').count(), 1);
     assert.ok(await p.isDisabled('[data-draftwhoall]'));
     await p.click('figure[data-draft] img');

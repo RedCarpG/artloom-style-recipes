@@ -5,6 +5,7 @@
 //   core.js 公共（LIB、view、modal、esc、api、toast、load、askConfirm；GitHub Pages 演示版的 DEMO 模式也在这里）· images.js 放大看图、壁纸、收藏、右键菜单、角标
 //   notify.js 出图完成提醒（notifyDone：页面不在前台时改标题、弹系统通知）
 //   settings.js 设置 · topbar.js 顶栏（出图工具菜单、积分、更新提示）· nav-history.js 顶栏的后退、前进，回到上一页时滚回原处
+//   cinema.js 创作页、作品页「放映」样式的共用件：可见的选项、比例方框、侧面板、图标、取图的主色（样式在 cinema.css）
 //   lists.js 列表页、收藏页
 //   drafts.js「作品」页：出图命令出的图按来源分组，收进配方
 //   create.js「创作」页（首页）：写要做什么、选用什么做，直接生成、先报价，或建一个在网站完成的任务；下面是待处理的

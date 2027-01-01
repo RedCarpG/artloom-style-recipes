@@ -165,10 +165,10 @@ test('页面：建任务、导入成品、筛选、取消和撤销、普通导�
     await p.click('[data-drafttype=video]');
     assert.equal(await p.locator('figure[data-draft]').count(), 1);
     await p.click('[data-drafttype=""]');
-    await p.selectOption('[data-draftplace]', '别处');
+    await p.click('[data-facet=place][data-v="别处"]');
     assert.equal(await p.locator('figure[data-draft] img').count(), 1);
     // 看视频，关掉就停
-    await p.selectOption('[data-draftplace]', '');
+    await p.click('[data-facetoff=place]');
     await p.click('.draft-video');
     await p.waitForSelector('dialog[open] video[controls]');
     await p.click('dialog[open] [data-close]');

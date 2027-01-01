@@ -9,6 +9,7 @@ const workTabs = cur => pageTabs(cur, [['all', '#/drafts', '全部'], ['fav', '#
 // 角色、风格合成一项；收藏在「作品」里；模型在「模型与服务」里
 const NAV_OF = { characters: 'cards', styles: 'cards', favorites: 'drafts', models: 'comfy' };
 function setNav(key) {
+  document.documentElement.classList.toggle('cine', key === 'create' || key === 'drafts'); // 「放映」深色样式只用在这两页（cinema.css）
   key = NAV_OF[key] || key;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === key));
 }

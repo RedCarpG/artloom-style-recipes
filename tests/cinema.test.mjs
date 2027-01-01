@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { RECIPE, startServer } from './helpers.mjs';
+import { makeGlb } from './glb.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* 没装 playwright */ }
@@ -111,7 +112,7 @@ test('配方、角色是海报墙，详情页顶上有大图；版本按钮垫�
   await p.close();
 });
 
-test('创作页：大图在收藏的和高分的图里轮播，能点、能暂停，弃用的不放；点大图看那一张，再点就地放大，Esc 先还原', { skip }, async () => {
+test('创作页：大图在收藏的和高分的图里轮播，能暂停，弃用的不放；点主画面左右切换，不弹窗口；作品详情里点图就地放大，Esc 先还原', { skip }, async () => {
   const p = await open('#/drafts');
   await p.evaluate(async () => { for (const n of ['a', 'b', 'c']) if (!FAV.has(`drafts/ArtLoom/cine/${n}.png`)) await setFav(`drafts/ArtLoom/cine/${n}.png`, true); await api('POST', '/api/drafts/discard', { files: ['drafts/ArtLoom/cine/c.png'], on: true, reason: '试' }); });
   await p.goto(srv.base + '/#/create'); await p.reload(); await p.waitForFunction(() => createUi.ready);
@@ -120,8 +121,27 @@ test('创作页：大图在收藏的和高分的图里轮播，能点、能暂�
   await p.click(`[data-showto="${rels.indexOf('drafts/ArtLoom/cine/a.png')}"]`);
   await p.click('[data-showplay]');
   assert.equal(await p.getAttribute('[data-showplay]', 'aria-label'), '继续轮播');
-  await p.locator('.stage').click({ position: { x: 700, y: 200 } });
-  await p.locator('.draft-prompt', { hasText: '画面 a' }).waitFor();
+  const at = () => p.evaluate(() => createUi.show), n = rels.length, was = await at();
+  await p.locator('.stage').click({ position: { x: 1200, y: 250 } });
+  assert.equal(await at(), (was + 1) % n, '点右边是下一张');
+  await p.locator('.stage').click({ position: { x: 300, y: 250 } });
+  assert.equal(await at(), was, '点左边是上一张');
+  await p.click('[data-stagenav="1"]');
+  assert.equal(await at(), (was + 1) % n);
+  await p.click('[data-createsum] [data-pane=ratio]');
+  await p.locator('.stage').click({ position: { x: 1200, y: 250 } });
+  assert.equal(await at(), (was + 1) % n, '收起选项的那一下不换图');
+  assert.equal(await p.locator('dialog[open]').count(), 0, '不弹窗口');
+  // 最近作品：移上去就展开，那一叠自己不动，移到「全部作品」上还开着、点得到
+  await p.hover('[data-recentbtn]');
+  await p.locator('.recent-shelf').waitFor();
+  await p.waitForTimeout(300); // 等展开动画放完
+  const spot = await p.locator('.recent-all').boundingBox();
+  await p.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2, { steps: 12 });
+  await p.waitForTimeout(500);
+  assert.ok(await p.locator('.recent-all').isVisible());
+  assert.deepEqual(await p.locator('.recent-all').boundingBox(), spot, '不跟着鼠标跑');
+  await p.locator('[data-recent]').first().click();
   await p.click('.info-stage');
   await p.locator('.info-stage.zoomed').waitFor();
   assert.equal(await p.locator('dialog[open]').count(), 1, '没有再开一层');
@@ -143,6 +163,27 @@ test('作品页按配方看：配方自己的出图也列出来；收入过的�
   assert.equal(await p.locator('.run-cell').count(), got.runs);
   await p.locator('.run-cell .works-img').first().press('Enter');
   await p.locator('dialog[open] .viewer').waitFor();
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('创作页 3D：模型直接在主画面上，拖着能转、不会误换；点左右换一个；换走就拿掉', { skip }, async () => {
+  const dir = path.join(srv.data, 'drafts', 'ArtLoom', 'solid'); fs.mkdirSync(dir, { recursive: true });
+  for (const [i, n] of ['m1', 'm2'].entries()) { fs.writeFileSync(path.join(dir, n + '.glb'), makeGlb(i ? [0.9, 0.4, 0.3] : undefined)); fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ createdAt: `2026-12-1${i}T10:00:00.000Z`, kind: '3d', prompt: n, model: 'x', from: 'ArtLoom' })); }
+  const p = await b.newPage({ viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' }); p.setDefaultTimeout(60000); p.errors = []; p.on('pageerror', e => p.errors.push(e.message)); // CI 靠 CPU 画，窗口小一点、不自转
+  await p.goto(srv.base + '/#/create'); await p.waitForFunction(() => createUi.ready);
+  await p.click('[data-createkind="3d"]');
+  const on = n => p.waitForFunction(n => { const l = document.querySelectorAll('.stage-3d'); return l.length === 1 && l[0].src.includes(n) && document.querySelector('.stage-pic.loaded'); }, n);
+  await on('m2.glb');
+  const orbit = () => p.evaluate(() => document.querySelector('.stage-3d').getCameraOrbit().theta), from = await orbit();
+  await p.mouse.move(600, 260); await p.mouse.down(); await p.mouse.move(700, 260, { steps: 5 }); await p.mouse.up();
+  await p.waitForFunction(t => Math.abs(document.querySelector('.stage-3d').getCameraOrbit().theta - t) > 0.05, from);
+  assert.equal(await p.evaluate(() => createUi.show), 0, '拖动不算点');
+  await p.mouse.click(700, 260);
+  await on('m1.glb');
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  await p.click('[data-createkind=image]');
+  await p.waitForFunction(() => !document.querySelector('.stage-3d'));
   assert.deepEqual(p.errors, []);
   await p.close();
 });

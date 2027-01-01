@@ -11,7 +11,7 @@ const CREATE_KEY = 'artloom.create'; // 待处理的几条
 const CREATE_USE = 'artloom.createUse'; // 上次用什么做：{ image, video, 3d }
 const CREATE_FORM = 'artloom.createForm'; // 正在填的内容和设置：刷新、重启后台、关掉窗口再打开都还在
 const createUi = { kind: 'image', text: '', recipe: '', who: '', noWhoRef: false, refs: [], use: '', other: '', siteRatio: '16:9', bar: null, vbar: null, mbar: null, views: {}, imgUse: 'frames', sites: [], logins: [], plan: null, planErr: '', planSeq: 0, preview: false,
-  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false, shown: null, useOpen: false, tray: false, show: 0, still: false };
+  items: (() => { try { return JSON.parse(localStorage.getItem(CREATE_KEY)) || []; } catch { return []; } })(), watching: new Set(), sending: false, busy: new Set(), status: {}, ready: false, barKeep: null, fitFrame: false, shown: null, useOpen: false, tray: false, recent: false, show: 0, still: false };
 // 上次关页面时还没拿到任务 id 的：接不上了
 for (const x of createUi.items) if (['quoting', 'running'].includes(x.state) && !x.job) Object.assign(x, { state: 'failed', error: x.state === 'running' ? '页面在提交时关闭，请先到「作品」页查看是否已生成' : '报价未完成，请重新报价' });
 // 别的窗口改了「待处理」：跟着换，免得两个窗口互相盖掉对方的报价。自己正在盯进度的那条只收新状态，不收旧的
@@ -270,10 +270,10 @@ function createStagePic() {
   if (u.shown) return { ...u.shown };
   if (r) { const l = createShow(); return l[u.show] || { src: recipeCover(r) }; }
   if (u.kind !== 'image' && createRefs()[0]) return { src: dataUrl(createRefs()[0]) };
+  const l = createShow();
+  if (l.length) return l[u.show] || l[0];
   const own = c && (allRefs(c).find(x => x.file === c.cover) || allRefs(c)[0]);
   if (own) return { src: dataUrl(`${c._dir}/${own.file}`) };
-  const l = u.kind === 'image' ? createShow() : [];
-  if (l.length) return l[u.show] || l[0];
   const last = worksAll().filter(x => !x.it.discarded && (x.it.type === u.kind || x.it.type === 'image')).sort((a, b) => (b.it.type === u.kind) - (a.it.type === u.kind) || byNew(a.it, b.it)).map(({ it }) => it.type === 'image' ? it.file : it.poster).find(Boolean); // drafts.js
   return { src: last ? dataUrl(last) : '' };
 }
@@ -281,7 +281,14 @@ function createStagePic() {
 const CREATE_SHOW = 8, CREATE_SHOW_MS = 9000;
 function createShow() {
   const u = createUi, r = createRecipe();
-  if (u.shown || u.kind !== 'image' || (!r && u.who)) return [];
+  const made = (type, ok = () => true) => worksAll().filter(x => !x.it.discarded && x.it.type === type && ok(x.it)).sort((a, b) => byNew(a.it, b.it)).map(({ it }) => ({ it, rel: it.file, src: dataUrl(it.file), name: it.prompt?.slice(0, 40) || '' }));
+  if (u.kind !== 'image' && createRefs()[0]) return []; // 选了首帧、参考图：主画面放那张
+  if (u.kind === 'video') return made('video').slice(0, CREATE_SHOW).map(x => ({ ...x, video: true }));
+  if (u.kind === '3d') return made('3d', it => canView3d(it.file)).slice(0, CREATE_SHOW).map(x => ({ ...x, solid: true, file: x.rel }));
+  if (!r && u.who) { // 选了角色：角色的封面打头，后面是画了这个角色的作品
+    const c = createWho(), own = c && (allRefs(c).find(x => x.file === c.cover) || allRefs(c)[0]);
+    return [...(own ? [{ src: dataUrl(`${c._dir}/${own.file}`), name: c.name }] : []), ...made('image', it => it.characters.includes(u.who)).sort((a, b) => FAV.has(b.rel) - FAV.has(a.rel))].slice(0, CREATE_SHOW);
+  }
   const good = (r ? [r] : createRecipes()).flatMap(x => (x.runs || []).filter(y => y.file && y.pick !== 'drop' && (y.pick === 'best' || (myScore(y) ?? 0) >= (r ? 1 : 8))).map(y => ({ rel: `${x._dir}/${y.file}`, n: (y.pick === 'best' ? 20 : 0) + (myScore(y) ?? 0), at: String(y.date || ''), name: recipeName(x) })))
     .sort((a, b) => b.n - a.n || b.at.localeCompare(a.at));
   if (!r) { // 收藏的排前面，和高分的隔着放；同一个配方最多两张，免得全是一种画风
@@ -291,7 +298,7 @@ function createShow() {
   }
   const cover = r && recipeCover(r), l = [...new Map(good.map(x => [x.rel, { src: dataUrl(x.rel), rel: x.rel, name: x.name }])).values()];
   if (cover) { const i = l.findIndex(x => x.src === cover); l.unshift(i < 0 ? { src: cover, name: recipeName(r) } : l.splice(i, 1)[0]); } // 配方的封面打头，和小图条上的是同一张
-  return l.slice(0, CREATE_SHOW);
+  return (l.length ? l : made('image')).slice(0, CREATE_SHOW); // 还没有收藏和高分的：放最近的作品
 }
 let createShowTimer = 0;
 function createShowGo(i) {
@@ -299,56 +306,73 @@ function createShowGo(i) {
   if (!l.length) return;
   createUi.show = (i + l.length) % l.length;
   createPaintStage();
-  new Image().src = l[(createUi.show + 1) % l.length].src; // 下一张先读好
+  if (createUi.kind === 'image') for (const d of [1, l.length - 1]) new Image().src = l[(createUi.show + d) % l.length].src; // 前后两张先读好
 }
 // 现在该不该自己换：页面在后台、正在写描述、开着窗口或选项、正在生成时都停住
 const createShowHold = () => createUi.still || document.hidden || !!view.querySelector('.stage.developing, .create-page.tray, [data-createpop]:not([hidden]), .stage-in:focus-within, [data-createrecent]:hover') || !!document.querySelector('dialog[open]');
 function createPaintShow() {
-  const box = view.querySelector('[data-createshow]'), u = createUi, l = createShow(), key = l.map(x => x.src).join() + u.still;
+  const box = view.querySelector('[data-createshow]'), u = createUi, all = createShow(), l = u.shown ? [] : all, auto = u.kind === 'image', key = l.map(x => x.src).join() + u.still; // 视频放完一遍才换；3D 不自己换，免得反复读大文件
   clearTimeout(createShowTimer);
   if (!box) return;
-  if (u.show >= l.length) u.show = 0;
+  if (u.show >= all.length) u.show = 0;
+  box.closest('.stage').classList.toggle('can-nav', all.length > (u.shown ? 0 : 1));
   box.hidden = l.length < 2;
   if (box.hidden) { box.innerHTML = ''; box._key = ''; return; }
   if (box._key !== key) {
     box._key = key;
-    box.innerHTML = `<button type="button" class="show-play" data-showplay title="${u.still ? '继续轮播' : '暂停轮播'}" aria-label="${u.still ? '继续轮播' : '暂停轮播'}">${cineIcon(u.still ? 'play' : 'pause', 16)}</button>${l.map((x, i) => `<button type="button" class="show-dot" data-showto="${i}" title="${esc(x.name || '')}" aria-label="第 ${i + 1} 张，共 ${l.length} 张"><i></i></button>`).join('')}`;
-    box.querySelector('[data-showplay]').onclick = () => { u.still = !u.still; try { localStorage.setItem(CREATE_STILL, u.still ? '1' : ''); } catch { /* 不记 */ } createPaintShow(); box.querySelector('[data-showplay]').focus(); };
+    box.innerHTML = `${u.kind === '3d' ? '' : `<button type="button" class="show-play" data-showplay title="${u.still ? '继续轮播' : '暂停轮播'}" aria-label="${u.still ? '继续轮播' : '暂停轮播'}">${cineIcon(u.still ? 'play' : 'pause', 16)}</button>`}${l.map((x, i) => `<button type="button" class="show-dot" data-showto="${i}" title="${esc(x.name || '')}" aria-label="第 ${i + 1} 张，共 ${l.length} 张"><i></i></button>`).join('')}`;
+    const play = box.querySelector('[data-showplay]');
+    if (play) play.onclick = () => { u.still = !u.still; try { localStorage.setItem(CREATE_STILL, u.still ? '1' : ''); } catch { /* 不记 */ } createPaintShow(); box.querySelector('[data-showplay]').focus(); };
     box.querySelectorAll('[data-showto]').forEach(b => b.onclick = () => createShowGo(+b.dataset.showto));
   }
   box.querySelectorAll('[data-showto]').forEach((b, i) => b.setAttribute('aria-current', i === u.show));
   const tick = () => { if (!createHere() || !box.isConnected) return; if (createShowHold()) createShowTimer = setTimeout(tick, 2000); else createShowGo(u.show + 1); };
-  if (!u.still) createShowTimer = setTimeout(tick, CREATE_SHOW_MS);
+  if (!u.still && auto) createShowTimer = setTimeout(tick, CREATE_SHOW_MS);
 }
-// 点台面上的图：看这一张。作品开详情，配方的图开放大窗口
-async function createShowOpen() {
-  const pic = createStagePic(), rel = pic.file || pic.rel || relOf(pic.src);
-  if (!pic.src) return;
-  if (/^drafts\//.test(rel || '')) { if (!draftItemOf(rel).it) await createLoadTasks(); if (draftItemOf(rel).it) return draftInfo(rel); }
-  if (!pic.video) showImage(pic.src, pic.name || '');
+// 点主画面的左半边、右半边（或两边的箭头）：换上一张、下一张。看着刚做好的那张时，先回到轮播
+function createShowStep(d) {
+  const u = createUi;
+  if (!createShow().length) return;
+  if (u.shown) { u.shown = null; createShowGo(u.show); createPaintLive(); } else createShowGo(u.show + d);
 }
+// 3D 模型直接在主画面上转：能拖着转、滚轮缩放。一次只留一个，正在生成时不自己转，把显卡让出来
+async function createStage3d(el, pic, done) {
+  const note = t => { el.insertAdjacentHTML('beforeend', `<p class="stage-note muted">${esc(t)}</p>`); done(); };
+  try { await loadViewer3d(); } catch (e) { return note(e.message); } // model3d.js
+  if (!el.isConnected) return;
+  const v = make3d(pic.it || { file: pic.file, poster: true });
+  v.classList.add('stage-3d'); v.setAttribute('disable-pan', '');
+  v.addEventListener('load', () => { el.classList.add('loaded'); done(); }, { once: true });
+  v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') { v.remove(); note('无法显示此模型，可在「作品」页下载'); } });
+  el.append(v);
+  createSpin();
+}
+const createSpin = () => { const v = view.querySelector('.stage-3d'); if (v) v.toggleAttribute('auto-rotate', !matchMedia('(prefers-reduced-motion: reduce)').matches && !createUi.items.some(x => x.state === 'running') && !toolUi.jobs.some(toolBusy)); };
 function createPaintStage() {
   createPaintShow();
   const box = view.querySelector('[data-createstage]'), pic = createStagePic();
   if (!box) return;
-  const root = box.closest('.create-page'), key = pic.src + (pic.video ? 'v' : '');
+  const root = box.closest('.create-page'), key = pic.src + (pic.video ? 'v' : ''), glow = pic.solid ? (pic.it || draftItemOf(pic.file).it)?.poster : '';
   if (box._key === key) return;
   box._key = key;
   const old = [...box.children], el = document.createElement('div');
   el.className = `stage-pic ${pic.fresh ? 'fresh' : ''}`;
-  el.innerHTML = !pic.src ? '' : pic.video ? `<video src="${esc(pic.src)}" autoplay muted loop playsinline></video>` : `<img class="stage-blur" src="${esc(thumbOf(pic.src))}" alt=""><img class="stage-main" src="${esc(pic.src)}" alt="">`;
+  el.innerHTML = !pic.src ? '' : pic.solid ? (glow ? `<img class="stage-poster" src="${dataUrl(glow)}" alt="">` : '') : pic.video ? `<video src="${esc(pic.src)}" autoplay muted playsinline></video>` : `<img class="stage-blur" src="${esc(thumbOf(pic.src))}" alt=""><img class="stage-main" src="${esc(pic.src)}" alt="">`;
   box.append(el);
   const done = () => { el.classList.add('in'); setTimeout(() => old.forEach(x => x.remove()), 700); };
   const im = el.querySelector('.stage-main');
   // 竖图放进横台面：整张放下，两边用虚化的同一张图
-  if (im) im.decode().then(() => { const k = im.naturalWidth / im.naturalHeight, w = box.clientWidth / box.clientHeight; if (k < w * 0.62 || pic.fresh) im.classList.add('whole'); done(); }, done); else done();
-  cineTone(pic.video ? '' : thumbOf(pic.src)).then(c => { if (box._key === key) { if (c) root.style.setProperty('--tone', c); else root.style.removeProperty('--tone'); } });
+  if (im) im.decode().then(() => { const k = im.naturalWidth / im.naturalHeight, w = box.clientWidth / box.clientHeight; if (k < w * 0.62 || pic.fresh) im.classList.add('whole'); done(); }, done); else if (pic.solid) { if (glow) done(); createStage3d(el, pic, done); } else done();
+  const vid = el.querySelector('video');
+  if (vid) vid.onended = () => { if (createShow().length > 1 && !createUi.shown && !createShowHold()) createShowGo(createUi.show + 1); else vid.play().catch(() => {}); };
+  cineTone(pic.video ? '' : pic.solid ? (glow ? thumbUrl(glow) : '') : thumbOf(pic.src)).then(c => { if (box._key === key) { if (c) root.style.setProperty('--tone', c); else root.style.removeProperty('--tone'); } });
 }
 // 台面上的进度：最近发出、还没结束的那一条；刚做好的给几个接着做的按钮。完整的列表在下面「待处理」
 function createPaintLive() {
   const box = view.querySelector('[data-createlive]'), u = createUi;
   if (!box) return;
   const it = u.items.find(x => !['done', 'failed'].includes(x.state)), run = it && ['running', 'quoting', 'loggingin'].includes(it.state);
+  createSpin();
   box.closest('.stage').classList.toggle('developing', !!it && it.state === 'running');
   box.closest('.stage').classList.toggle('revealed', !it && !!u.shown);
   const b = (act, html, cls = '', tip = '') => `<button type="button" class="stage-act ${cls}" data-live="${act}" title="${esc(tip)}">${html}</button>`;
@@ -358,7 +382,7 @@ function createPaintLive() {
     box.innerHTML = `${run ? `<svg class="stage-ring ${f == null ? 'spin' : ''}" viewBox="0 0 64 64" role="img" aria-label="${n === '' ? '进行中' : `已完成 ${n}%`}"><circle cx="32" cy="32" r="28"/><circle cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="${f == null ? 25 : n} 100"/>${n === '' ? '' : `<text x="32" y="38">${n}</text>`}</svg>` : ''}
       <span class="stage-state">${{ running: '生成中', quoting: '报价中', loggingin: '等待登录', login: '需要登录即梦', quote: '确认后开始计费', held: '等待确认' }[it.state] || ''}</span>${it.state === 'quote' && it.quote?.privacy ? `<span class="small" title="${esc(it.quote.privacy.why)}">${esc(it.quote.privacy.text)}</span>` : ''}
       ${it.state === 'quote' ? b('approve', `${cineIcon('coin')}${esc(drawPriceLabel(it.quote))}`, 'main') + b('drop', '取消', '', '尚未计费，取消不产生费用') : it.state === 'login' ? b('login', '登录即梦', 'main') + b('drop', '取消') : it.state === 'running' && it.online ? '' : b('drop', it.state === 'running' ? '停止' : '取消')}`;
-  } else if (u.shown) box.innerHTML = `${u.shown.video ? '' : b('fav', cineIcon('heart'), FAV.has(u.shown.file) ? 'on' : '', FAV.has(u.shown.file) ? '取消收藏' : '收藏')}${b('open', '查看详情')}${b('clear', cineIcon('x'), '', '返回')}`;
+  } else if (u.shown) box.innerHTML = `${u.shown.video || u.shown.solid ? '' : b('fav', cineIcon('heart'), FAV.has(u.shown.file) ? 'on' : '', FAV.has(u.shown.file) ? '取消收藏' : '收藏')}${b('open', '查看详情')}${b('clear', cineIcon('x'), '', '返回')}`;
   else box.innerHTML = '';
   const act = { approve: () => createApprove(it), drop: () => createDrop(it), login: () => createLogin(it), below: () => createTray(true),
     clear: () => { u.shown = null; createPaintStage(); createPaintLive(); }, open: async () => { const f = u.shown.file; if (!draftItemOf(f).it) await createLoadTasks(); if (draftItemOf(f).it) draftInfo(f); else toast('找不到这件作品，可能已删除或移动'); },
@@ -368,8 +392,8 @@ function createPaintLive() {
 // 做好了：结果显影到台面上
 function createReveal(it) {
   const f = it.files?.[0];
-  if (!f || it.solid || it.group || !createUi.items.includes(it)) return;
-  createUi.shown = { file: f, src: dataUrl(f), video: !!it.video, fresh: true };
+  if (!f || (it.solid && !canView3d(f)) || it.group || !createUi.items.includes(it)) return;
+  createUi.shown = { file: f, src: dataUrl(f), video: !!it.video, solid: !!it.solid, fresh: true };
   createPaintStage(); createPaintLive();
 }
 // 输入框下面一行：现在用的设置。点哪一项，选项就在它上方展开（createPop）；和配方不一样的变黄
@@ -431,14 +455,16 @@ document.addEventListener('pointerdown', e => {
   if (!createHere() || document.querySelector('dialog[open]')) return;
   const pop = view.querySelector('[data-createpop]');
   if (pop && !pop.hidden && !e.target.closest('[data-createpop], [data-createsum]')) createPop('', false);
+  if (createUi.recent && !e.target.closest('.recent-box')) createRecentOpen(false);
   if (createUi.tray && e.target.closest('.stage') && !e.target.closest('[data-createrecent]')) createTray(false);
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !createHere() || document.querySelector('dialog[open]')) return;
-  if (view.querySelector('[data-createpop]')?.dataset.sec) createPop(''); else if (createUi.tray) { createTray(false); view.querySelector('[data-traybtn]')?.focus(); }
+  if (view.querySelector('[data-createpop]')?.dataset.sec) createPop(''); else if (createUi.recent) { createRecentOpen(false); view.querySelector('[data-recentbtn]')?.focus(); } else if (createUi.tray) { createTray(false); view.querySelector('[data-traybtn]')?.focus(); }
 });
 // 「待处理」收在左上角的一个按钮里，点开浮在台面上，不占页面的高度
 function createTray(on) {
+  if (on) createRecentOpen(false);
   createUi.tray = on;
   view.querySelector('.create-page')?.classList.toggle('tray', on);
   view.querySelector('[data-traybtn]')?.setAttribute('aria-expanded', on);
@@ -470,7 +496,7 @@ function createPaint() {
   const chars = (LIB.characters || []), face = c => { const f = allRefs(c).find(x => x.file === c.cover) || allRefs(c)[0]; return f ? thumbUrl(`${c._dir}/${f.file}`) : ''; };
   view.innerHTML = `<div class="create-page ${pane ? 'pane' : ''} ${u.tray ? 'tray' : ''}"><h1 class="vh">创作</h1>
     <div class="create-form">
-    <section class="stage" aria-label="描述和生成"><div class="stage-pics" data-createstage></div>
+    <section class="stage" aria-label="描述和生成"><div class="stage-pics" data-createstage></div><button type="button" class="stage-nav prev" data-stagenav="-1" title="上一个" aria-label="上一个">${cineIcon('left', 28)}</button><button type="button" class="stage-nav next" data-stagenav="1" title="下一个" aria-label="下一个">${cineIcon('right', 28)}</button>
       <div class="stage-top"><div class="stage-recent" data-createrecent></div><div class="stage-kinds" role="group" aria-label="类型">${kind('image', '图片')}${kind('video', '视频')}${kind('3d', '3D 模型')}</div></div>
       <div class="stage-foot">
         <div class="stage-live swipe-skip" data-createlive role="status"></div>
@@ -510,18 +536,28 @@ function createPaint() {
   fold.append(use.querySelector('.opts-list')); use.prepend(fold);
   fold.ontoggle = () => { u.useOpen = fold.open; };
   pickTiles(view.querySelector('[data-createwho]'), { title: '角色', cls: 'opts-who', draw: o => { const c = byId(chars, o.value), f = c && face(c); return `${f ? `<img src="${f}" ${LAZY} alt="">` : `<i>${cineIcon(c ? 'who' : 'x')}</i>`}<span>${esc(o.textContent)}</span>`; } });
-  view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; u.shown = null; createFitUse(); createPaint(); });
+  view.querySelectorAll('[data-createkind]').forEach(b => b.onclick = () => { if (u.kind === b.dataset.createkind) return; u.kind = b.dataset.createkind; u.use = ''; u.swapped = false; u.shown = null; u.show = 0; createFitUse(); createPaint(); });
   const fit = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px'; };
   on('[data-createtext]', 'oninput', e => { u.text = e.target.value; fit(e.target); createPaintGo(); createPreviewSoon(); });
   on('[data-createtext]', 'onkeydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); view.querySelector('[data-creatego]:not(:disabled)')?.click(); } });
   fit(view.querySelector('[data-createtext]'));
   on('[data-createrecipe]', 'onchange', e => createPickRecipe(e.target.value));
   view.querySelectorAll('[data-recipe]').forEach(b => b.onclick = () => createPickRecipe(b.dataset.recipe));
-  on('[data-createwho]', 'onchange', e => { u.who = e.target.value; u.noWhoRef = false; u.shown = null; createPaint(); });
+  on('[data-createwho]', 'onchange', e => { u.who = e.target.value; u.noWhoRef = false; u.shown = null; u.show = 0; createPaint(); });
   on('[data-createother]', 'oninput', e => { u.other = e.target.value; createPaintGo(); });
   view.querySelectorAll('[data-paneclose]').forEach(b => b.onclick = () => { createPane('', false); view.querySelector('.sum-all')?.focus({ preventScroll: true }); });
-  cineSwipe(view.querySelector('.stage'), d => { const ids = recipes.length ? ['', ...recipes.map(x => x.id)] : [], to = ids[ids.indexOf(u.recipe) + d]; if (to !== undefined) createPickRecipe(to); });
-  view.querySelector('.stage').addEventListener('click', e => { if (e.target.matches('.stage, .stage-top, .stage-pic, .stage-pics, .stage-main')) createShowOpen(); });
+  const stage = view.querySelector('.stage'), side = e => { const q = stage.getBoundingClientRect(); return e.clientX < q.left + q.width / 2 ? -1 : 1; };
+  let down = null; // 拖着转 3D 松手时也会来一下 click：手指、鼠标挪过的不算点
+  cineSwipe(stage, createShowStep);
+  stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, shut: u.tray || u.recent || !!view.querySelector('[data-createpop]')?.dataset.sec }; }, true); // 收起弹出的选项、待处理的那一下不换图
+  stage.addEventListener('click', e => {
+    if (!e.target.matches('.stage, .stage-top, .stage-pic, .stage-pics, .stage-pic > *')) return;
+    if (!down || down.shut || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+    createShowStep(side(e));
+  });
+  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') stage.dataset.side = e.target.closest('.stage-foot, .stage-kinds, .stage-recent') ? '' : side(e); });
+  stage.addEventListener('pointerleave', () => { stage.dataset.side = ''; });
+  view.querySelectorAll('[data-stagenav]').forEach(b => b.onclick = () => createShowStep(+b.dataset.stagenav));
   createDirectOn();
   on('[data-compare]', 'onclick', compareOpen); // create-compare.js
   on('[data-createuse]', 'onchange', e => createUse(e.target.value));
@@ -771,8 +807,8 @@ function createPaintItem(it) {
   const el = view.querySelector(`[data-citem="${it.id}"]`);
   if (el) { el.innerHTML = createItemHtml(it); createBindItem(el, it); }
 }
-// 最近作品：台面左上角一叠小图，鼠标移上去摊开、放大，点开就是作品详情；一批只列最后一张，弃用的不列
-const CREATE_RECENT = 7;
+// 最近作品：台面左上角一叠小图，鼠标移上去（或点一下）在下面展开一格格大一点的图，那一叠自己不动；一批只列最后一张，弃用的不列
+const CREATE_RECENT = 17; // 加上「全部作品」正好 18 格：6 × 3
 const createRecent = () => worksBatches(worksAll().filter(x => !x.it.discarded)).slice(0, CREATE_RECENT); // drafts.js
 function createRecentHtml() {
   const l = createRecent();
@@ -780,7 +816,9 @@ function createRecentHtml() {
     const it = b.items.at(-1), pic = it.type === 'image' ? it.file : it.poster, tip = [b.g.name, draftTime(it.at), it.prompt].filter(Boolean).join(' · ');
     return `<button type="button" class="recent-cell" data-recent="${esc(it.file)}" title="${esc(tip)}" aria-label="查看作品：${esc(tip.slice(0, 80))}">${pic ? `<img src="${thumbUrl(pic)}" ${LAZY} alt="">` : it.type === 'video' ? `<video src="${dataUrl(it.file)}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''}${it.type === 'image' ? '' : `<span class="works-n">${esc(kindWord(it.type))}</span>`}</button>`;
   };
-  return l.length ? `<div class="recent-deck" role="group" aria-label="最近作品">${l.map(cell).join('')}<a href="#/drafts" class="cine-btn" title="全部作品" aria-label="全部作品">${cineIcon('right')}</a></div>` : '';
+  const pic = b => { const it = b.items.at(-1), f = it.type === 'image' ? it.file : it.poster; return f ? `<img src="${thumbUrl(f)}" alt="">` : `<i>${cineIcon(it.type)}</i>`; };
+  return l.length ? `<div class="recent-box"><button type="button" class="recent-deck" data-recentbtn aria-controls="recent-shelf" title="最近作品" aria-label="最近作品">${l.slice(0, 4).map(pic).join('')}${cineIcon('down', 18)}</button>
+    <div class="recent-shelf" id="recent-shelf" role="group" aria-label="最近作品">${l.map(cell).join('')}<a href="#/drafts" class="recent-all">${cineIcon('right')}<span>全部作品</span></a></div></div>` : '';
 }
 // 左上角：最近作品，和「待处理」按钮（有几条没做完的、失败的变红；什么都没有就不显示）
 function createPaintDeck() {
@@ -793,10 +831,27 @@ function createPaintDeck() {
   if (box._key !== html) {
     box._key = html; box.innerHTML = html;
     box.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => draftInfo(b.dataset.recent)); // drafts.js
+    const rb = box.querySelector('.recent-box'), btn = rb?.querySelector('[data-recentbtn]');
+    if (rb) {
+      // 鼠标停一下才展开，离开一会儿才收：斜着移过去不会中途收起。点一下也能开合（触屏、键盘）
+      let timer = 0, byHover = 0;
+      const later = (on, ms) => { clearTimeout(timer); timer = setTimeout(() => { if (on && !createUi.recent) byHover = Date.now(); createRecentOpen(on); }, ms); };
+      rb.onpointerenter = e => { if (e.pointerType === 'mouse') later(true, 120); };
+      rb.onpointerleave = e => { if (e.pointerType === 'mouse') later(false, 350); };
+      btn.onclick = () => { clearTimeout(timer); if (createUi.recent && Date.now() - byHover < 600) return; createRecentOpen(!createUi.recent); }; // 刚因为移上来展开的，紧跟着的一点不收
+    }
     const t = box.querySelector('[data-traybtn]');
     if (t) t.onclick = () => createTray(!createUi.tray); else if (createUi.tray) createTray(false);
   }
   box.querySelector('[data-traybtn]')?.setAttribute('aria-expanded', createUi.tray);
+  createRecentOpen(createUi.recent);
+}
+function createRecentOpen(on) {
+  if (on && createUi.tray && !createUi.recent) createTray(false);
+  createUi.recent = on;
+  const rb = view.querySelector('.recent-box');
+  rb?.classList.toggle('open', on);
+  rb?.querySelector('[data-recentbtn]').setAttribute('aria-expanded', on);
 }
 function createPaintItems() {
   const box = view.querySelector('[data-createitems]');

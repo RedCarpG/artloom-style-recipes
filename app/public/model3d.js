@@ -28,24 +28,29 @@ function loadViewer3d() {
 }
 const view3dHtml = it => canView3d(it.file) ? '<div class="view-3d" data-view3d><p class="muted">正在加载 3D 预览…</p></div>'
   : `<div class="view-3d"><p class="muted">${esc(it.file.split('.').pop().toUpperCase())} 格式不支持预览，请下载后用建模软件打开。</p></div>`;
+// 一个能转的模型。没有预览图的，读好后截一张存下（onPoster）。对话框和创作页的主画面都用
+function make3d(it, onPoster = () => {}) {
+  const v = document.createElement('model-viewer');
+  for (const [k, x] of Object.entries({ src: dataUrl(it.file), alt: '3D 模型预览', 'camera-controls': '', ...(matchMedia('(prefers-reduced-motion: reduce)').matches ? {} : { 'auto-rotate': '' }), 'shadow-intensity': '0.8', 'interaction-prompt': 'none', 'touch-action': 'none' })) v.setAttribute(k, x);
+  v.addEventListener('load', async () => {
+    if (it.poster) return;
+    try {
+      const png = await v.toBlob({ mimeType: 'image/png' });
+      const r = await fetch('/api/drafts/poster?file=' + encodeURIComponent(it.file), { method: 'POST', body: png });
+      if (r.ok) { it.poster = (await r.json()).poster; onPoster(); }
+    } catch { /* 截不了就没有预览图 */ }
+  }, { once: true });
+  return v;
+}
 // 把预览放进对话框里的那一块；关掉对话框就拿掉（停止渲染）
 async function show3d(box, it) {
   if (!box) return;
   const say = t => { box.innerHTML = `<p class="muted">${esc(t)}</p>`; };
   try { await loadViewer3d(); } catch (e) { return say(e.message); }
   if (!box.isConnected) return;
-  const v = document.createElement('model-viewer');
-  for (const [k, x] of Object.entries({ src: dataUrl(it.file), alt: '3D 模型预览', 'camera-controls': '', ...(matchMedia('(prefers-reduced-motion: reduce)').matches ? {} : { 'auto-rotate': '' }), 'shadow-intensity': '0.8', 'interaction-prompt': 'none', 'touch-action': 'none' })) v.setAttribute(k, x);
+  const v = make3d(it, () => { box.dataset.poster = 'new'; });
   v.addEventListener('error', e => { if (e.detail?.type === 'loadfailure') say('无法预览此文件，请下载后用建模软件打开。'); });
-  v.addEventListener('load', async () => {
-    box.dataset.view3d = 'on';
-    if (it.poster) return;
-    try {
-      const png = await v.toBlob({ mimeType: 'image/png' });
-      const r = await fetch('/api/drafts/poster?file=' + encodeURIComponent(it.file), { method: 'POST', body: png });
-      if (r.ok) { it.poster = (await r.json()).poster; box.dataset.poster = 'new'; }
-    } catch { /* 截不了就没有预览图 */ }
-  }, { once: true });
+  v.addEventListener('load', () => { box.dataset.view3d = 'on'; }, { once: true });
   box.replaceChildren(v);
 }
 // 对话框关掉：拿掉预览；刚截了预览图的，把页面上那一格换成图

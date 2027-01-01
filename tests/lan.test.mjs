@@ -66,7 +66,7 @@ test('没口令什么数据都看不到；登录后只有挑好的几项', async
     assert.equal((await ask(port, 'GET', img, { cookie })).status, 200);
 
     // 主后台的接口、数据里的别的文件
-    for (const [m, u] of [['GET', '/api/library'], ['GET', '/api/lan'], ['POST', '/api/lan'], ['POST', '/api/image-editor'], ['POST', '/api/model-viewer'], ['POST', '/api/models3d/open'], ['POST', '/api/restart'], ['POST', '/api/draw/jobs'], ['DELETE', patch], ['POST', '/api/chat'],
+    for (const [m, u] of [['GET', '/api/library'], ['GET', '/api/lan'], ['POST', '/api/lan'], ['POST', '/api/image-editor'], ['POST', '/api/model-viewer'], ['POST', '/api/models3d/open'], ['POST', '/api/pick-program'], ['POST', '/api/restart'], ['POST', '/api/draw/jobs'], ['DELETE', patch], ['POST', '/api/chat'],
       ['GET', `/data/${rec._dir}/recipe.json`], ['GET', '/data/favorites.json'], ['GET', '/data/.chat/x.png'], ['GET', '/data/recipes/%2e%2e/.chat/x.png'], ['GET', '/data/recipes/..%5c.chat%5cx.png'], ['GET', '/app.js'], ['GET', '/..%2flan.mjs']])
       assert.equal((await ask(port, m, u, { cookie, ...(m === 'GET' ? {} : { body: {} }) })).status, 404, `${m} ${u}`);
 

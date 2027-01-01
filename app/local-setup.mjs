@@ -13,7 +13,7 @@ import { comfyModelsDir } from './comfy.mjs';
 import { modelCheck } from './draw-choices.mjs';
 import { loadCatalog, rateModel } from './model-fit.mjs';
 import { CANCELLED, fetchFile } from './fetch-file.mjs';
-import { NEED_BYTES, FOLDER, installPortable, listDrives, portableAsset } from './comfy-portable.mjs';
+import { INSTALLED_BYTES, NEED_BYTES, installPortable, listDrives, portableAsset } from './comfy-portable.mjs';
 
 const HF = 'https://huggingface.co', MIRROR = 'https://hf-mirror.com';
 const SPARE = 2 * 2 ** 30; // 下完至少还剩这么多
@@ -46,7 +46,7 @@ export async function setupState(hw) {
   // 推荐：能跑的里挑清单写了 starter 的，没有就第一个
   const runs = models.filter(m => m.fit?.status !== 'no'), rec = runs.find(m => cat.some(c => c.starter && c.schemes?.includes(m.id))) || runs[0];
   const gpuOk = !!portableAsset(hw?.gpu);
-  return { home, gpu: { name: hw?.gpu || '', vram: hw?.vram || null, ok: gpuOk, known: !!(hw?.gpu || hw?.vram || hw?.shared) }, canInstall: canInstall() && gpuOk, comfyBytes: NEED_BYTES, folder: FOLDER,
+  return { home, platform: process.env.RECIPE_COMFY_PORTABLE_URL ? 'win32' : process.platform, gpu: { name: hw?.gpu || '', vram: hw?.vram || null, ok: gpuOk, known: !!(hw?.gpu || hw?.vram || hw?.shared) }, canInstall: canInstall() && gpuOk, comfyBytes: INSTALLED_BYTES, needBytes: NEED_BYTES,
     drives: home || !canInstall() ? [] : process.env.RECIPE_COMFY_INSTALL_ROOT ? [{ root: process.env.RECIPE_COMFY_INSTALL_ROOT, free: 2 ** 40 }] : await listDrives(),
     models, recommended: rec?.id || '', mirror: readSettings().hfMirror === true, job: jobView() };
 }

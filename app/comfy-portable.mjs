@@ -10,7 +10,9 @@ import { CANCELLED, fetchFile } from './fetch-file.mjs';
 export const FOLDER = 'ComfyUI_windows_portable'; // 安装包里的文件夹名；放在盘的根目录，detectComfyHome 找得到
 export const MANUAL_PAGE = 'https://docs.comfy.org/installation/comfyui_portable_windows';
 const GB = 2 ** 30;
-export const NEED_BYTES = 10 * GB; // 安装包加解压后，留些余量
+// 0.46 的 NVIDIA 版实测：安装包 1.8 GB，解压后 4.2 GB（2027-01，GitHub Actions 的 Windows）
+export const INSTALLED_BYTES = 4.2 * GB; // 装好占多少（页面上写的）
+export const NEED_BYTES = 7 * GB; // 装的时候要多少：安装包和解压后的同时在，再留些余量
 const API = 'https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest';
 const LATEST = 'https://github.com/Comfy-Org/ComfyUI/releases/latest/download/';
 
@@ -45,7 +47,7 @@ async function latestRelease(asset, { fetchFn = fetch, signal }) {
 // 解压工具：装了 7-Zip 就用它，没有就用 Windows 自带的 tar（System32 里的，别用 PATH 里 Git 带的那个，它不认 7z）
 const extractors = () => [
   ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean).map(d => path.join(d, '7-Zip', '7z.exe')).filter(p => fs.existsSync(p)).map(bin => ({ bin, args: (a, d) => ['x', '-y', '-bso0', '-bsp0', `-o${d}`, a] })),
-  { bin: process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'bsdtar', args: (a, d) => ['-xf', a, '-C', d] },
+  { bin: process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', args: (a, d) => ['-xf', a, '-C', d] },
 ];
 const run1 = (bin, args, signal) => new Promise((resolve, reject) => {
   const c = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });

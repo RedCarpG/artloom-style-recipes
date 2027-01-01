@@ -111,7 +111,8 @@ test('启动参数带 --port；ComfyUI 自己退出时 WinError 10013 换成人�
   const tail = "PermissionError: [WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。";
   assert.match(explainComfyExit(tail, 8188), /端口 8188 系统不让用.*net stop winnat/);
   assert.match(explainComfyExit('OSError: [WinError 10048] 通常每个套接字地址只允许使用一次', 8188), /被其他程序占用/);
-  assert.equal(explainComfyExit('ModuleNotFoundError: No module named torch', 8188), '');
+  assert.match(explainComfyExit('ModuleNotFoundError: No module named torch', 8188), /缺少组件 torch/);
+  assert.equal(explainComfyExit('something unknown', 8188), '');
   assert.match(portProblemText(8188, { reason: 'reserved', range: { start: 8125, end: 8224 } }), /8125–8224/);
 });
 

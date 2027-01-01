@@ -20,6 +20,14 @@ test('便携版：models、custom_nodes 在 ComfyUI 那一层，Python 是 pytho
   assert.equal(comfyPython(d), path.join(d, 'python_embeded', 'python.exe'));
 });
 
+test('官方桌面版：ComfyUI + standalone-env，Python 用 standalone-env 里的', t => {
+  const d = tmp(); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  touch(d, 'standalone-env', 'python.exe'); touch(d, 'ComfyUI', 'main.py');
+  assert.equal(comfyLayout(d).kind, 'desktop');
+  assert.equal(comfyPython(d), path.join(d, 'standalone-env', 'python.exe'));
+  assert.equal(comfyModelsDir(d), path.join(d, 'ComfyUI', 'models'));
+});
+
 test('main.py + venv（自己克隆的、Stability Matrix 装的）：就是这一层，Python 用 venv 里的', t => {
   for (const py of [['venv', 'Scripts', 'python.exe'], ['venv', 'bin', 'python'], ['.venv', 'bin', 'python3']]) {
     const d = tmp(); t.after(() => fs.rmSync(d, { recursive: true, force: true }));

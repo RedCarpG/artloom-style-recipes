@@ -351,7 +351,7 @@ function Step-Comfy($chosen, $catalog) {
     if (-not ((Test-Path $py) -and (Test-Path $main))) {
         Warn "ComfyUI：$home_ 里没找到便携版（来自$from）"
         Info '这台电脑装在别处：tools\setup.ps1 -ComfyHome <便携版文件夹>'
-        Info '还没装：到 https://github.com/comfyanonymous/ComfyUI/releases 下载 Windows 便携版解压，再运行 tools\setup.ps1 -ComfyHome <解压的文件夹>'
+        Info '还没装：打开 ArtLoom 的「模型」页，在「在本机出图」里点「安装」'
         return
     }
     Ok "ComfyUI 便携版在 $home_（来自$from）"

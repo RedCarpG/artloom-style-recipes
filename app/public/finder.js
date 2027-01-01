@@ -35,6 +35,7 @@ const FIND_PLACES = [
   ['登录在线服务、填写密钥', '模型', 'tripo 会员 meshy openai gemini 谷歌 fal openrouter 火山方舟 replicate api key 登录 密钥', () => findServices()],
   ['花费记录', '模型', '费用 积分 账单 余额 花了多少', findModels('spend')],
   ['ComfyUI 设置', '模型', '显存 显卡 资源占用 模型文件 插件 位置', findModels('comfy')],
+  ['安装本机出图', '模型', 'comfyui 安装 下载 本地 新手 显卡', () => findGo('#/models', () => findWait('.ls-mini [data-lsback], #ls-panel', el => { if (el.matches('button')) el.click(); }, view))],
   ['添加本地模型', '模型', '下载 安装 推荐 lora civitai', findModels('install')],
   ['ComfyUI', '页面', '节点 工作流 comfy', () => findGo('#/comfy')],
   ['Civitai', '页面', '搜索模型 下载 lora', () => findGo('#/civitai')],

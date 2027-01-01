@@ -65,7 +65,7 @@ function paintComfyTab(c) {
   const st = !c ? null : c.starting ? 'starting' : 'off';
   const tip = !c ? '' : c.home ? `位于 ${c.home}，网页在 ${c.url}` : '未找到 ComfyUI：请在「模型」页安装，或指定其位置';
   const act = st === 'off' && c.home ? '<button class="btn primary" type="button" data-comfytab="start" title="约需 1～2 分钟；出图时也会自动启动">启动</button>'
-    : st === 'off' ? '<a class="btn primary" href="#/models">前往模型页</a>' : '';
+    : st === 'off' ? '<a class="btn primary" href="#/models">前往安装</a>' : '';
   const html = `<div class="comfy-tab-off" title="${esc(tip)}">${emptyHtml(st === 'starting' || !c ? 'redo' : 'chip', !c ? '正在查询 ComfyUI' : st === 'starting' ? 'ComfyUI 启动中' : c.home ? 'ComfyUI 未运行' : '未找到 ComfyUI',
     st === 'starting' ? '约需 1～2 分钟，启动后此处显示 ComfyUI 页面。' : st === 'off' && !c.home ? '在模型页安装，或指定它的位置。' : '', act)}</div>`;
   const old = pane.querySelector('.comfy-tab-off');

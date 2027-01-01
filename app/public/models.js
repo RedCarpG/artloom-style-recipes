@@ -38,6 +38,16 @@ const comfyPortTip = h => `ArtLoom 启动 ComfyUI 时用这个端口（--port）
   + `Windows 有时会把一段端口预留掉（winnat），默认的 ${h.defaultPort} 被预留时 ArtLoom 会自动换一个并记下来。`
   + '改了以后下次启动 ComfyUI 生效；当前运行中的请先在顶栏「模型与服务」里关掉。';
 let comfyHomeInfo = null;
+async function pickComfyHome() {
+  let home = '';
+  try { home = (await api('POST', '/api/pick-folder', { description: '选择 ComfyUI 的文件夹' })).path; } catch (e) { toast(e.message); }
+  if (home) await setComfyHome(home);
+}
+async function setComfyHome(home) {
+  try { comfyHomeInfo = await api('POST', '/api/comfy/home', { home }); toast(home ? 'ComfyUI 位置已保存' : '已恢复自动查找'); }
+  catch (e) { return toast(e.message); }
+  paintComfyPanel(); pollComfyDot(); refreshModelsSection(); loadLocalSetup(); // 换了位置，能用的模型、缺的文件都变了
+}
 async function paintComfyPanel() {
   const el = view.querySelector('.comfy-panel');
   if (!el) return;
@@ -47,16 +57,9 @@ async function paintComfyPanel() {
   cur.outerHTML = comfyHomePanelHtml(comfyHomeInfo);
   paintModelSums();
   view.querySelectorAll('[data-comfyhome]').forEach(b => b.onclick = async () => {
-    let home = '';
-    if (b.dataset.comfyhome === 'pick') {
-      b.disabled = true;
-      try { home = (await api('POST', '/api/pick-folder', { description: '选择 ComfyUI 的文件夹' })).path; } catch (e) { toast(e.message); }
-      b.disabled = false;
-      if (!home) return;
-    }
-    try { comfyHomeInfo = await api('POST', '/api/comfy/home', { home }); toast(home ? 'ComfyUI 位置已保存' : '已恢复自动查找'); }
-    catch (e) { toast(e.message); }
-    paintComfyPanel(); pollComfyDot();
+    b.disabled = true;
+    if (b.dataset.comfyhome === 'pick') await pickComfyHome(); else await setComfyHome('');
+    b.disabled = false;
   });
   const pb = view.querySelector('[data-comfyport]');
   if (pb) pb.onclick = async () => {
@@ -227,11 +230,13 @@ function useModelsHtml(d) {
   const same = local.length > 1 && local.every(m => choice(m.id)?.status?.state === 'bad' && choice(m.id).status.text === choice(local[0].id).status.text) ? choice(local[0].id).status : null;
   const badChip = m => { const s = choice(m.id)?.status; return same ? '' : s && s.state !== 'on' ? `<span class="state-chip" data-state="bad" title="${esc(s.why || '')}">${esc(s.text)}</span>` : !canDraw(m) ? '<span class="state-chip" title="未添加出图的工作流：点击名称进入，在「高级：工作流」中导入">没有工作流</span>' : ''; };
   const noComfy = same && /未找到 ComfyUI/.test(same.text);
+  const setup = localSetupHtml(); // 「在本机出图」安装面板（local-setup.js）
   const localHtml = !local.length ? '' : `<section>${head('chip', '本地模型', '使用本机显卡，免费')}
-    ${same ? `<div class="ml-note" title="${esc(same.why || '')}">${noComfy ? brandImg('comfyui', 'note-brand') : cineIcon('tune', 24)}<span><b>${esc(same.text)}</b><span class="small">${noComfy ? '免费的本地出图软件，装好后这些模型才能用' : esc(same.why || '')}</span></span>
-      <span class="ml-end">${noComfy ? '<a class="btn" href="https://www.comfy.org/download" target="_blank" rel="noopener">下载 ↗</a>' : ''}<button type="button" class="btn" data-mlopen="comfy">${noComfy ? '已安装，指定位置' : '前往设置'}</button></span></div>` : ''}
-    <div class="mdl-grid">${[...local.filter(m => !bad(m)), ...local.filter(bad)].map(m => { const st = modelStats(m); return card({ href: '#/model/' + encodeURIComponent(m.id), name: modelLabel(m), line: goodForOf(m), cover: modelCover(st.runs), c: choice(m.id),
-      state: (numHtml(st) || '<span class="mdl-price">还没出过图</span>') + badChip(m) + retChip(m), tip: [m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · ') }); }).join('')}</div></section>`;
+    ${setup || (same ? `<div class="ml-note" title="${esc(same.why || '')}">${noComfy ? brandImg('comfyui', 'note-brand') : cineIcon('tune', 24)}<span><b>${esc(same.text)}</b><span class="small">${noComfy ? '免费的本地出图软件，装好后这些模型才能用' : esc(same.why || '')}</span></span>
+      <span class="ml-end"><button type="button" class="btn" data-mlopen="comfy">前往设置</button></span></div>` : '')}
+    <div class="mdl-grid">${[...local.filter(m => !bad(m)), ...local.filter(bad)].filter(m => !lsListed(m.id)).map(m => { const st = modelStats(m); return card({ href: '#/model/' + encodeURIComponent(m.id), name: modelLabel(m), line: goodForOf(m), cover: modelCover(st.runs), c: choice(m.id),
+      state: (numHtml(st) || '<span class="mdl-price">还没出过图</span>') + badChip(m) + retChip(m),
+      acts: ls.d?.home && !lsShow() && lsCanGet(m.id) ? `<button type="button" class="btn" data-lsget="${esc(m.id)}" title="下载此模型缺少的文件">下载 ${gbOf(lsModel(m.id).bytes)}</button>` : '', tip: [m._parts?.label, m.maxRefs ? refsWord(m.maxRefs) : ''].filter(Boolean).join(' · ') }); }).join('')}</div></section>`;
 
   // ---- 在线模型：一家一张卡，点开看它有哪些模型。能用的在前，没接的另起一排小卡 ----
   const groups = new Map();
@@ -277,6 +282,7 @@ function useModelsHtml(d) {
 function bindModelsSection() {
   const box = document.getElementById('ml-use');
   if (!box) return;
+  bindLocalSetup(box);
   box.querySelectorAll('[data-pickmodel]').forEach(x => x.onchange = async () => {
     // 没填 key 的在线接口没有勾选框：本来选没选照旧
     const ids = [...[...box.querySelectorAll('[data-pickmodel]:checked')].map(i => i.dataset.pickmodel),
@@ -383,6 +389,7 @@ function pageModels() {
       <p class="muted small">导入工作流：打开本地模型的详情页，在「高级：工作流」中导入。</p>`)}</div>`;
   view.querySelectorAll('[data-mltab]').forEach(b => b.onclick = () => openModelSec(b.dataset.mltab));
   loadSpend();
+  loadLocalSetup(); // 本机出图装好没有（local-setup.js）
   bindModelsSection();
   refreshModelsSection();
   paintComfyPanel();

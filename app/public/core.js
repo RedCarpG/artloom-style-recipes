@@ -47,6 +47,7 @@ const DEMO_MSG = '演示版不能用，下载到本机运行';
 const DEMO_STUBS = {
   '/api/comfy/status': { status: null, url: '', home: '', starting: false, busy: false, queue: null, local: false },
   '/api/comfy/home': { home: '', setting: '' },
+  '/api/local-setup': null, // 演示版不装东西
   '/api/comfy/resource': { reserveGB: 0, freeMinutes: 10, stopMinutes: 60, gpuCheck: true, gpu: null },
   '/api/comfy/jobs': [], '/api/civitai/jobs': [], '/api/jobs': { jobs: [] },
   '/api/busy': { draw: 0, comfy: 0, batch: 0, download: 0, plugin: 0, running: 0 },

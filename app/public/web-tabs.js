@@ -21,6 +21,7 @@ async function loadWebPages() {
   paintWebTabs();
   if (document.body.classList.contains('comfy-on')) showWebTab(webTabCur);
   if (typeof toolsMenu !== 'undefined' && toolsMenu.matches(':popover-open')) fillToolsMenu();
+  if (typeof paintModelsSection === 'function' && typeof svcInfo !== 'undefined') paintModelsSection();
 }
 // #/web/<id>
 function pageWeb(id) {
@@ -129,6 +130,7 @@ modal.addEventListener('submit', async e => {
   try {
     const p = await api('POST', '/api/web-pages', { url: f.get('url'), name: f.get('name') });
     webPages = [...(webPages || []), p];
+    loadServices(); // 菜单、「模型」页跟着列出来（topbar.js）
     toast(p.openAs === 'window' ? `已添加：${p.name}${p.openWhy === 'login' ? '要登录' : '不让嵌进来'}，点它会开窗口` : `已添加：${p.name}`);
     paintWebTabs();
     modal.innerHTML = webManageHtml();
@@ -141,7 +143,7 @@ modal.addEventListener('change', e => {
 document.addEventListener('click', async e => {
   const t = e.target;
   const inMenu = t.closest('#draw-tools-menu');
-  if (inMenu && t.closest('[data-webmanage], [data-webopen]')) closeToolsMenu();
+  if (inMenu && t.closest('[data-webopen]')) closeToolsMenu();
   if (t.closest('[data-webmanage]')) return webManageDialog();
   const act = t.closest('[data-comfyact]');
   if (act) { act.disabled = true; await comfyAct(act.dataset.comfyact); paintWebTabs.last = ''; return paintWebTabs(); }
@@ -164,6 +166,7 @@ document.addEventListener('click', async e => {
     if (!p || !await askConfirm(`删除「${p.name}」？`, '只是从 ArtLoom 的列表里拿掉，以后可以再加。', { ok: '删除', danger: true })) return;
     try { await api('DELETE', '/api/web-pages/' + encodeURIComponent(p.id)); } catch (err) { return toast(err.message); }
     webPages = webPages.filter(x => x.id !== p.id);
+    loadServices();
     webPane()?.querySelector(`.web-body[data-tab="${CSS.escape(p.id)}"]`)?.remove();
     paintWebTabs();
     if (modal.querySelector('.web-dlg')) modal.innerHTML = webManageHtml();

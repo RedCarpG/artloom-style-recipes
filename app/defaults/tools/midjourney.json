@@ -1,6 +1,6 @@
 {
   "name": "Midjourney",
-  "goodFor": "在其网站出图后导入",
+  "goodFor": "生成图片和视频",
   "kind": "online",
   "aliases": ["Midjourney", "MJ"],
   "cost": "按月订阅",

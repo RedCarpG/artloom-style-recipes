@@ -69,6 +69,7 @@ ArtLoom 自己只做别的工具没有的：角色卡 × 风格卡的配方和�
 | 网站任务接成品 | 打开网站后，「下载」文件夹里新出现的同类文件列在任务下，点一下导入；普通导入时自动对上唯一的同类任务；3D 任务带图片和哪一面，Tripo、Meshy 列为可选网站（`kinds: ["3d"]`，不占顶栏）。用户 Windows 电脑的真实下载没试过 | `downloads.mjs`、`draft-tasks.mjs`、`public/draft-tasks.js` |
 | 草稿 | 出图命令的图按来源存进数据文件夹的 `drafts/`（不进 git），「作品」页看「最近」或「按项目」、收进配方，画错的标「弃用」（只隐藏、可恢复，不自动删）；画角色的（`--character`，没写按参考图认）列在角色页，点「存进…」才进角色 | `drafts.mjs`、`image-check.mjs`、`public/drafts.js` |
 | 导入图片和视频、网站任务 | 「作品」页能导入（选文件、拖入、粘贴）任何平台的图片和视频，视频直接播放，按类型、平台筛选。只能在网站上做的平台：先建「待在网站完成」的任务，复制提示词、打开网站，导入成品后带着任务的信息进草稿；出图命令 `--task`、`--tasks`、`--import` 做同样的事。不操作那些网站。视频只能看、删、指定角色，不进配方和角色的参考图。这是「所有作图、做视频都经过 ArtLoom」的第一阶段，下一阶段是创作页和新导航 | `draft-tasks.mjs`、`public/draft-tasks.js` |
+| 「模型与服务」菜单 | 只列在用的服务和网站；没用过的在「模型」页，下载模型的网站（Civitai、哩布哩布、Hugging Face……）在「添加本地模型」的「模型来源」，只放链接 | `services.mjs`、`app/defaults/sources` |
 | Civitai 页 | 搜底模、LoRA、工作流，下载装进本机 ComfyUI | `civitai.mjs` |
 | 适合这台电脑 | 「模型」页按显卡、显存、内存给精选清单里的图片 / 视频模型标流畅、可运行、无法运行和原因，推荐量化、估速度；显卡、显存从系统读（nvidia-smi、注册表、macOS），不用开 ComfyUI；Civitai 搜索结果标同样的判断（设计见 `docs/model-fit.md`） | `model-fit.mjs`、`hw-detect.mjs`、`defaults/model-catalog.json`、`public/model-fit.js` |
 | 资源占用 | 「模型」页「ComfyUI」标签：给别的程序预留显存、闲多久释放和关闭、显卡正被别的程序占着时出图前先问（只读 nvidia-smi）。ArtLoom 没开或中途停了时，由 ArtLoom、出图命令启动的 ComfyUI 有看守进程照同样的时间释放和关闭；`--comfy status / free / stop` 手动查看、释放、关闭。预留显存的实际效果和速度代价还没在本机测过 | `gpu-load.mjs`、`comfy-idle.mjs`、`tools/comfy-watch.mjs` |

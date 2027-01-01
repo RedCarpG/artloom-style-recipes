@@ -48,7 +48,7 @@ test('顶栏只有一个「出图工具」：ComfyUI 圆点和在线网页合在
   assert.match(js, /async function pollComfyDot\(\) \{\s+clearTimeout\(comfyDotTimer\);\s+if \(pageUnseen\(\)\) return;/, '页面看不见时不问 ComfyUI');
   // 窗口够宽时横着摊开：ComfyUI 去「ComfyUI」页，行尾 ▾ 打开同一个菜单
   assert.match(html, /id="tools-strip"/);
-  assert.match(js, /class="tool-chip more" popovertarget="draw-tools-menu"/);
+  assert.match(js, /class="tool-chip more[^>]*popovertarget="draw-tools-menu"/);
   assert.match(js, /href="#\/comfy" data-nav="comfy"/);
 });
 

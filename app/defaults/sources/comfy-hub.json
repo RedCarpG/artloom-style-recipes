@@ -1,0 +1,1 @@
+{ "name": "ComfyUI 工作流库", "order": 6, "site": "https://comfy.org/hub/workflows/", "hosts": ["comfy.org"], "goodFor": "ComfyUI 官方整理的工作流", "has": ["工作流"] }

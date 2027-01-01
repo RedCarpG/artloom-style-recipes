@@ -1,6 +1,6 @@
 {
   "name": "Meshy",
-  "goodFor": "在其网站生成 3D 模型后导入",
+  "goodFor": "生成 3D 模型",
   "kind": "online",
   "kinds": ["3d"],
   "aliases": ["Meshy", "Meshy AI"],

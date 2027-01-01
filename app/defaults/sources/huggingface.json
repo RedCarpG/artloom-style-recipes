@@ -1,0 +1,1 @@
+{ "name": "Hugging Face", "order": 3, "site": "https://huggingface.co/models?pipeline_tag=text-to-image", "hosts": ["huggingface.co", "hf-mirror.com"], "goodFor": "官方原版模型多在此发布", "has": ["底模", "LoRA"] }

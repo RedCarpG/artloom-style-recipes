@@ -48,7 +48,9 @@ function make3d(it, onPoster = () => {}, later = false) {
 }
 async function snap3d(v, it, onPoster = () => {}) {
   try {
+    if (!v.isConnected) return; // 还没读好就关了、去对比了：截到的是空白，下次打开再截
     const png = await v.toBlob({ mimeType: 'image/png' });
+    if (!v.isConnected) return;
     const r = await fetch('/api/drafts/poster?file=' + encodeURIComponent(it.file), { method: 'POST', body: png });
     if (r.ok) { it.poster = (await r.json()).poster; onPoster(); }
   } catch { /* 截不了就没有预览图 */ }
@@ -150,7 +152,8 @@ async function pickLibImages(cid = '') {
 
 // ---------- 角色的 3D 定稿 ----------
 // 从作品复制进角色（characters/<角色>/models/，会进数据仓库的 git）；草稿不动
-async function saveModelToChar(file, cid = '') {
+// stay：从对比窗口点的，窗口留着，由它关掉时再重画；存好了回 true
+async function saveModelToChar(file, cid = '', stay = false) {
   const { it } = draftItemOf(file), cs = LIB.characters || [];
   if (!it) return;
   if (!cs.length) return toast('暂无角色');
@@ -162,10 +165,11 @@ async function saveModelToChar(file, cid = '') {
   if (!fd) return;
   try {
     const r = await api('POST', `/api/characters/${encodeURIComponent(fd.get('who'))}/models`, { file, name: fd.get('name').trim(), note: fd.get('note').trim() });
-    if (modal.open) modal.close();
+    if (modal.open && !stay) modal.close();
     it.savedTo = [...it.savedTo.filter(x => x !== r.file), r.file];
-    await load(); render();
+    await load(); if (!stay) render();
     toast(r.duplicate ? `角色里已有相同的模型（${r.file.split('/').pop()}），未重复保存` : `已存进 ${byId(LIB.characters, fd.get('who'))?.name || fd.get('who')}：${r.file.split('/').pop()}`);
+    return true;
   } catch (e) { toast(e.message); }
 }
 const charModelItem = (c, m) => ({ file: `${c._dir}/${m.file}`, poster: m.poster ? `${c._dir}/${m.poster}` : '', rig: !!m.bones });
